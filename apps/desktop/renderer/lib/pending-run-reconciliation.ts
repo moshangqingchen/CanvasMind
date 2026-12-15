@@ -1,13 +1,28 @@
 export const PENDING_RUN_CREATION_GRACE_MS = 60_000;
 
-export function pendingGeneratedResultLabel(status: unknown, phase?: string): string {
+export const queueLabels = {
+  local: "本机排队中，尚未提交",
+  cloud: "云端已接收，等待派发",
+  provider: "供应商排队中",
+};
+
+export function pendingQueue(status: unknown, phase?: string, providerTaskStatus?: string): keyof typeof queueLabels | undefined {
+  if (status !== "queued" && status !== "submitting" && status !== "running") return;
+  if (phase === "cloud_queued") return "cloud";
+  if (providerTaskStatus === "queued" && (!phase || phase === "generating")) return "provider";
+  if (status === "queued" && !phase && !providerTaskStatus) return "local";
+}
+
+export function pendingGeneratedResultLabel(status: unknown, phase?: string, providerTaskStatus?: string): string {
   if (status === "succeeded") return "已完成";
   if (status === "failed" || status === "needs_attention") return "需要处理";
   if (status === "cancelled") return "已取消";
   if (status === "blocked") return "等待上游";
+  const queue = pendingQueue(status, phase, providerTaskStatus);
+  if (queue) return queueLabels[queue];
   if (status === "queued") return "等待开始";
   if (status === "submitting" || status === "running") {
-    const label = ({ cloud_queued: "云端已接收，等待派发", waiting_provider: "等待供应商响应", generating: "正在生成", receiving: "正在接收供应商结果", cloud_saving: "云端正在保存结果", downloading: "正在取回结果" } as Record<string, string>)[phase ?? ""];
+    const label = ({ waiting_provider: "等待供应商响应", generating: "正在生成", receiving: "正在接收供应商结果", cloud_saving: "云端正在保存结果", downloading: "正在取回结果" } as Record<string, string>)[phase ?? ""];
     if (label) return label;
   }
   if (status === "submitting") return "正在提交";

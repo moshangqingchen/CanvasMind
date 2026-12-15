@@ -157,16 +157,6 @@ export async function installNeuralFixture(
     createdTitles: string[] = [],
     canvasReads: string[] = [],
     errors: string[] = [];
-  const sessions = new Map<
-    string,
-    {
-      id: string;
-      canvasId: string;
-      title: string;
-      messages: unknown[];
-      plans: unknown[];
-    }
-  >();
   let serial = 0;
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(
@@ -227,7 +217,6 @@ export async function installNeuralFixture(
         url.searchParams.get("cached") !== "1") ||
       (path.endsWith("/verification") && method !== "GET") ||
       (path === "/api/runs" && method !== "GET") ||
-      path === "/api/agent/turn" ||
       /\/(?:execute|materialize|preflight)$/u.test(path)
     ) {
       prohibited.push(`${method} ${path}${url.search}`);
@@ -239,6 +228,10 @@ export async function installNeuralFixture(
         },
       });
     }
+    if (method === "GET" && path === "/api/assets" && url.searchParams.has("paged"))
+      return route.fulfill({ json: { items: [], total: 0, nextCursor: null } });
+    if (method === "GET" && path === "/api/creative/threads" && !url.search)
+      return route.fulfill({ json: { threads: [] } });
     if (path === "/api/projects") {
       if (method === "GET") return route.fulfill({ json: { projects } });
       if (method === "POST") {
@@ -347,30 +340,11 @@ export async function installNeuralFixture(
         headers: { "X-Model-Scan-Status": "live" },
       });
     }
-    if (path === "/api/agent/sessions") {
-      if (method === "GET")
-        return route.fulfill({ json: [...sessions.values()] });
-      if (method === "POST") {
-        const input = request.postDataJSON() as { canvasId: string };
-        const session = {
-          id: `neural-session-${input.canvasId}`,
-          canvasId: input.canvasId,
-          title: "创作对话",
-          messages: [],
-          plans: [],
-        };
-        sessions.set(session.id, session);
-        return route.fulfill({ json: session });
-      }
-    }
-    if (method === "GET" && path.startsWith("/api/agent/sessions/"))
-      return route.fulfill({ json: sessions.get(path.split("/").pop()!) });
     if (
       method === "GET" &&
       [
         "/api/assets",
         "/api/runs",
-        "/api/agent/models",
         "/api/integrations/material-drops",
       ].includes(path)
     )

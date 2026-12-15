@@ -7,6 +7,7 @@ import {
   MIKOTO_IMAGE_4K_GROUP,
   MIKOTO_IMAGE_HIGH_GROUP,
   MIKOTO_IMAGE_MEDIUM_GROUP,
+  MIKOTO_IMAGE_MEDIUM_GROUP_LEGACY,
 } from "./mikoto-presets";
 import {
   cangyuanCatalogFromPricing,
@@ -14,7 +15,7 @@ import {
 } from "./cangyuan-catalog";
 import { cangyuanCurrentTransport, type ModelDescriptor } from "@super-canvas/providers";
 import { parametersWithDefaults } from "./model-parameters";
-import { resolutionTierShortcuts, sizeOnTierChange } from "../components/node-parameter-fields";
+import { resolutionTierShortcuts, sizeOnTierChange } from "../features/canvas/parameters/parameter-fields";
 
 const model: ModelDescriptor = {
   id: "gpt-image-2.5-flare",
@@ -28,25 +29,43 @@ describe("verified supplier 2.5 capabilities", () => {
     expect(result.parameters?.find(parameter => parameter.key === "quality")?.options?.map(option => option.value)).toContain("max");
     expect(applyVerifiedImage25Capabilities({ ...connection, config: { ...connection.config, baseUrl: "https://other.example/v1" } }, model)).toEqual(model);
   });
-  it.each([[MIKOTO_IMAGE_HIGH_GROUP, "high"], [MIKOTO_IMAGE_MEDIUM_GROUP, "medium"]])(
+  it.each([[MIKOTO_IMAGE_HIGH_GROUP, "high"], [MIKOTO_IMAGE_MEDIUM_GROUP, "medium"], [MIKOTO_IMAGE_MEDIUM_GROUP_LEGACY, "medium"]])(
     "adds documented size and restricted quality to cached custom group %s", (group, quality) => {
-      const connection = { provider: "openai", config: { supplierKey: "mikoto", baseUrl: "https://api.mikoto.vip", customGroup: true, modelGroup: group } };
+      const connection = { provider: "openai", config: { supplierKey: "mikoto", baseUrl: "https://api.mikoto.vip", customGroup: true,
+        accountKeyGroupId: quality === "medium" ? "16" : "39", modelGroup: group } };
       const scanned: ModelDescriptor = { id: "gpt-image-2", name: "gpt-image-2", operations: ["image.generate", "image.edit"], metadata: { canvasRunnable: true, supplierGroupDescription: quality === "high" ? "能高质量" : "只能中质量", priceLabel: "当前分组价格" } };
       const result = bindScannedModelProtocols(connection, [scanned]).models[0]!;
       const size = result.parameters!.find(p => p.key === "size")!;
-      expect(resolutionTierShortcuts(size).map(t => t.label)).toEqual(["2K", "4K"]);
-      expect(size.options?.map(o => o.value)).toEqual(expect.arrayContaining(["2560x1440", "3840x2160", "2160x3840"]));
+      expect(resolutionTierShortcuts(size).map(t => t.label)).toEqual(quality === "medium" ? ["2K"] : ["2K", "4K"]);
+      expect(size.options?.map(o => o.value)).toEqual(expect.arrayContaining(quality === "medium"
+        ? ["2560x1440", "1152x2048"] : ["2560x1440", "3840x2160", "2160x3840"]));
+      if (quality === "medium") {
+        expect(size.options?.some(option => option.label.startsWith("4K"))).toBe(false);
+        expect(result.metadata?.imageFixedResolution).toBe("2K");
+      }
       expect(result.parameters?.find(p => p.key === "quality")).toMatchObject({ default: quality, options: [{ label: quality === "high" ? "高" : "中", value: quality }] });
       expect(result.metadata?.priceLabel).toBe("当前分组价格");
       expect(result.metadata?.imageCapabilitiesSource).toBe("supplier-group-and-api-docs");
       expect(bindScannedModelProtocols(connection, [result]).models[0]).toEqual(result);
-      for (const different of [{ ...connection, config: { ...connection.config, baseUrl: "https://another.invalid" } }, { ...connection, config: { ...connection.config, modelGroup: "unknown" } }])
+      for (const different of [{ ...connection, config: { ...connection.config, baseUrl: "https://another.invalid" } }, { ...connection, config: { ...connection.config, accountKeyGroupId: undefined, modelGroup: "unknown" } }])
         expect(bindScannedModelProtocols(different, [scanned]).models[0]?.parameters).toBeUndefined();
       expect(bindScannedModelProtocols(connection, [{ ...scanned, id: "gpt-image-2.5" }]).models[0]?.parameters).toBeUndefined();
       const denied = { ...scanned, metadata: { canvasRunnable: false, canvasUnavailableReason: "403 当前 Key 未开通" } };
       expect(bindScannedModelProtocols(connection, [denied]).models[0]?.metadata?.canvasRunnable).toBe(false);
     },
   );
+  it("recognizes the official medium identity without granting the legacy name to another custom group", () => {
+    const scanned: ModelDescriptor = { id: "gpt-image-2", name: "Image 2", operations: ["image.generate", "image.edit"] };
+    const config = { supplierKey: "mikoto", baseUrl: "https://api.mikoto.vip", customGroup: true,
+      modelGroup: MIKOTO_IMAGE_MEDIUM_GROUP_LEGACY, accountKeyGroupId: "16" };
+    const project = (patch: Record<string, unknown> = {}) => applyVerifiedImage25Capabilities({ provider: "openai", config: { ...config, ...patch } }, scanned);
+    expect(project({ modelGroup: "保存的旧显示名" }).parameters?.some(field => field.key === "size")).toBe(true);
+    expect(project({ accountKeyGroupId: "39" })).toBe(scanned);
+    expect(project({ accountKeyGroupId: undefined })).toBe(scanned);
+    expect(project({ accountKeyGroupId: undefined, customGroup: false }).parameters?.some(field => field.key === "size")).toBe(true);
+    expect(project({ manualProtocol: true })).toBe(scanned);
+    expect(applyVerifiedImage25Capabilities({ provider: "openai", config }, { ...scanned, metadata: { source: "manual" } }).parameters).toBeUndefined();
+  });
   it("opens all six Sunburst options after max passed despite an earlier xhigh timeout", () => {
     const result = applyVerifiedImage25Capabilities(
       {

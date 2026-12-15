@@ -117,7 +117,7 @@ describe("supplier automatic catalog policy", () => {
     await f.save("active", { modelCatalogModels: [previous, model("delisted")], connector: { models: [previous] }, modelProtocolTemplate: { models: [previous] } });
     f.refreshCatalog.mockImplementation(async (row, _supplier, staging) => {
       const current = { id: "full-model-id", operations: ["image.generate"], parameters: [{ key: "quality", default: "max" }] };
-      await staging.saveConnection({ ...row, config: { ...row.config, modelCatalogModels: [current, { id: "new/without-price", operations: [] }],
+      await staging.saveConnection({ ...row, config: { ...row.config, modelCatalogModels: [current, { id: "new/without-price", operations: [], outputKinds: ["image"] }],
         connector: { models: [current] }, modelProtocolTemplate: { models: [current] }, modelScanComplete: true, modelScanStatus: "live" } });
       return { complete: true };
     });
@@ -125,6 +125,9 @@ describe("supplier automatic catalog policy", () => {
     const actual = (await f.repository.getConnection("active"))!;
     expect(actual.config.modelCatalogModels).toMatchObject([{ id: "full-model-id", parameters: [{ key: "quality", default: "max" }],
       metadata: { priceStatus: "partial", priceCheckedAt: "2026-10-10T00:00:00Z", priceLabel: "¥0.10/张 · 4K / high（上次价格）" } }, { id: "new/without-price" }]);
+    const unpriced = (actual.config.modelCatalogModels as unknown as Array<{ id: string; operations: string[]; pricing?: unknown }>).find(item => item.id === "new/without-price");
+    expect(unpriced?.operations).toEqual([]);
+    expect(unpriced?.pricing).toBeUndefined();
     expect(actual.config.catalogCheckRetainedPriceModelCount).toBe(1);
     const status = await f.service.status();
     expect(status).toMatchObject({ refreshed: 1, failed: 0, retainedPriceModelCount: 1, manualConnectionIds: [],

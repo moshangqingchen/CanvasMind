@@ -1,4 +1,9 @@
-export type CatalogCheckMode = "off" | "upgrade" | "daily";
+export const CATALOG_CHECK_MODES = ["off", "upgrade", "daily", "live"] as const;
+export type CatalogCheckMode = typeof CATALOG_CHECK_MODES[number];
+export const CATALOG_LIVE_MINUTES = 5;
+export function isCatalogCheckMode(value: unknown): value is CatalogCheckMode {
+  return CATALOG_CHECK_MODES.some(mode => mode === value);
+}
 export type CatalogFailureReason = "network" | "authentication" | "balance" | "upstream" | "unsupported" | "incomplete" | "conflict";
 export interface CatalogChange {
   kind: "price" | "model-added" | "model-removed" | "model-changed" | "group-added" | "group-removed" | "group-changed";

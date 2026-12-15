@@ -62,14 +62,16 @@ export function SupplierReadOnlyCheckPanel({ supplierId, supplierName }: { suppl
     }
   }
 
-  return <section className="sm-readonly-check" aria-label="供应商更新只读检测">
-    <div className="sm-readonly-heading"><div><h3>检查供应商更新</h3><p>检测“{supplierName}”已保存账号与连接的目录、报价和参数变化，结果仅在此展示。</p></div>
-      <button type="button" className="sm-button" disabled={busy} onClick={() => void check()}>
+  const showDetails = Boolean(busy || error || cancelled || report);
+  return <section className="sm-readonly-check" data-open={showDetails} aria-label="供应商更新只读检测">
+    <div className="sm-readonly-heading">{showDetails && <div><h3>检查供应商更新</h3><p>检测“{supplierName}”已保存账号与连接的目录、报价和参数变化，结果仅在此展示。</p></div>}
+      <button type="button" className="sm-button" disabled={busy} onClick={() => void check()}
+        title={`读取“${supplierName}”的目录、报价和参数变化。仅读取，不更新配置或提交生成。`}>
         {busy ? <LoaderCircle size={15} className="sm-spin" /> : <SearchCheck size={15} />}{busy ? "正在只读检测…" : "只读检测当前账号"}
       </button>
       {busy && <button type="button" className="sm-button sm-quiet" onClick={() => { requestRef.current?.abort(); setCancelled(true); }}><X size={14} />取消检测</button>}
     </div>
-    <p className="sm-muted">按已保存配置读取，不保存检测结果、不更新连接、不生成图片或视频。需应用到程序时使用刷新。</p>
+    {showDetails && <p className="sm-muted">仅读取已保存账号的资料。检测结果不会写入连接，如需更新目录请使用刷新。</p>}
     {busy && <p role="status">正在读取当前账号的资料与各连接目录；可继续浏览，切换账号会取消本次检测。</p>}
     {cancelled && <p role="status">本次检测已取消。{report ? "下方保留上次结果与原采样时间。" : ""}</p>}
     {error && <p className="sm-notice is-error" role="alert">{error}{report ? " 下方保留上次结果与原采样时间。" : ""}</p>}

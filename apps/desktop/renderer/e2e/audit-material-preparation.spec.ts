@@ -1,4 +1,5 @@
 import { expect, test } from "./helpers/canvas-offline-test";
+import { taskHistoryFixture } from "./helpers/task-history-fixture";
 import type { RunErrorDetails, RunSnapshot } from "../components/types";
 
 // Presentation fixtures only. Runtime's material-preparation tests independently
@@ -36,6 +37,7 @@ for (const accepted of [false, true]) test(accepted
   await page.route(/\/api\/runs(?:\/[^/?]+)?(?:\?.*)?$/u, route => {
     if (route.request().method() === "POST") { generationPosts++; return route.abort(); }
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/runs/history") return route.fulfill({ json: taskHistoryFixture([snapshot], new URL(route.request().url()).searchParams) });
     return route.fulfill({ json: path === "/api/runs" ? [snapshot] : snapshot });
   });
   await page.setViewportSize({ width: 1280, height: 900 });

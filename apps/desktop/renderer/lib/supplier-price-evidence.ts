@@ -33,6 +33,20 @@ export function pricingFromSupplierEvidence(
   sourceUrl?: string,
 ): StructuredModelPricing | undefined {
   if (label) {
+    // Catalog token labels already include the exact group's multiplier. Keep
+    // their input/output units; never turn a token rate into a per-call quote.
+    // Match the whole label so conditional/tiered quotes stay unflattened.
+    const tokenParts = label.trim().split(/\s*·\s*/u);
+    const tokenRates = tokenParts.map(part => /^(输入|输出)\s*([¥￥$])\s*(\d+(?:\.\d+)?)\s*\/\s*1M$/u.exec(part));
+    if (tokenRates.length <= 2 && tokenRates.every(rate => rate !== null) &&
+        new Set(tokenRates.map(rate => rate![1])).size === tokenRates.length &&
+        new Set(tokenRates.map(rate => rate![2] === "$" ? "USD" : "CNY")).size === 1) {
+      const rates = Object.fromEntries(tokenRates.map(rate => [rate![1] === "输入" ? "inputPerMillion" : "outputPerMillion", Number(rate![3])]));
+      if (Object.values(rates).every(Number.isFinite)) return {
+        kind: "token", currency: tokenRates[0]![2] === "$" ? "USD" : "CNY", ...rates,
+        checkedAt, sourceUrl, confidence: "exact",
+      };
+    }
     const fixed =
       /(?:([¥￥$])\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(元|USD|CNY|RMB|美元))\s*[/／]\s*(张|次|请求|秒)/iu.exec(
         label,

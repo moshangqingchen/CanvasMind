@@ -1,0 +1,81 @@
+{
+  "sourceUrl": "https://newapi.jijiucanvas.com/api/pricing",
+  "documentationUrl": "https://newapi.jijiucanvas.com/docs/api-docs.md",
+  "sampledAt": "2026-10-31T11:14:43.569Z",
+  "data": [
+    {
+      "model_name": "wan3.0-video",
+      "description": "视频生成：1080P 单档；5-30 秒；最多 9 张参考图 + 3 段参考音频，不支持参考视频；画幅 16:9 / 9:16 / 4:3 / 3:4 / 1:1 / 21:9；按次计费 ¥4/次",
+      "icon": "Wan",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频WAN3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"video_count\") * 4)",
+      "billing_usage_schema": {
+        "resolution": {
+          "enum": [
+            "1080p"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "1080p": {
+              "en": "1080P",
+              "zh": "1080P"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "video_count": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "1080P 5s",
+          "facts": {
+            "resolution": "1080p",
+            "seconds": 5,
+            "video_count": 1
+          }
+        },
+        {
+          "label": "1080P 30s",
+          "facts": {
+            "resolution": "1080p",
+            "seconds": 30,
+            "video_count": 1
+          }
+        }
+      ],
+      "display_status": "paused"
+    }
+  ],
+  "group_ratio": {
+    "视频WAN3": 1
+  }
+}

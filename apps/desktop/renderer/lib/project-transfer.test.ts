@@ -96,6 +96,33 @@ function packageFile(
 }
 
 describe("project transfer", () => {
+  it("packages legacy prompt references and remaps them to the imported original asset", async () => {
+    const source: CanvasDocument = { schemaVersion: 1, viewport: graph.viewport, edges: [], nodes: [{
+      id: "legacy", type: "workflow", position: { x: 10, y: 20 }, data: {
+        label: "Legacy prompt", nodeType: "prompt", prompt: [
+          { type: "text", text: "Use this original: " }, { type: "asset", assetId: "old-image", role: "reference" },
+        ], outputs: [{ id: "prompt", kind: "text", label: "Prompt" }],
+      },
+    }] };
+    const bytes = new Uint8Array([1, 2, 3]);
+    const archive = await createPortableProjectPackage({ title: "Legacy", graph: source,
+      assets: [asset("old-image", bytes)], fetchAsset: async () => new Response(bytes) });
+    const prepared = await prepareProjectImport({ file: new File([archive], "legacy.supercanvas"),
+      fallbackTitle: "Legacy", fallbackViewport: graph.viewport, availableAssetIds: new Set() });
+    expect(prepared.missingAssetIds).toEqual([]);
+    const upload = vi.fn(async (file: File) => {
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+      return asset("new-image", bytes);
+    });
+    const imported = await uploadPreparedPackageAssets({ prepared, upload });
+    expect(upload).toHaveBeenCalledOnce();
+    expect(collectReferencedAssetIds(imported.graph)).toEqual(["new-image"]);
+    expect(imported.graph.nodes[0]?.data?.prompt).toEqual([
+      { type: "text", text: "Use this original: " }, { type: "asset", assetId: "new-image", role: "reference" },
+    ]);
+    expect(collectReferencedAssetIds(source)).toEqual(["old-image"]);
+  });
+
   it("packages and remaps mask/source references without rewriting ordinary parameters", async () => {
     const source = structuredClone(graph);
     source.nodes[1]!.data.parameters = { maskAssetId: "mask-old", maskSourceAssetId: "asset-old", prompt: "mask-old" };

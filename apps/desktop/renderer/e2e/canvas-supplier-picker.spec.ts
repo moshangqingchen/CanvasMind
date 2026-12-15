@@ -1,7 +1,36 @@
+import { openRouteSupplier, routeSupplierButton } from "./helpers/route-picker";
 import { expect, test } from "./helpers/canvas-offline-test";
+import type { Page } from "@playwright/test";
 import { clickBlankCanvas, setCanvasZoomWithWheel } from "./canvas-test-actions";
 import { floatingPanelGeometry } from "./floating-panel-geometry";
 import { chooseParameterOption, expectParameterValue } from "./helpers/parameter-controls";
+import { settledScreenshot } from "./helpers/settled-visual";
+
+/** Preserve the local API's masked identity, and supply the successful saved
+ * Key observation that these menu fixtures intend to represent. A models
+ * response's live header alone is not positive membership evidence. */
+async function savedInventoryFixture(page: Page, ids: readonly string[], models: readonly { id: string }[]) {
+  // fetchConnections uses ?fresh=...; match the pathname rather than silently
+  // missing the actual browser request with an exact URL glob.
+  await page.route(url => url.pathname === "/api/providers", async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    const connections = await response.json();
+    return route.fulfill({ response, json: connections.map((connection: {
+      id: string; apiKeySet?: boolean; apiKeyUsable?: boolean; credentialEpoch?: string; config: Record<string, unknown>;
+    }) => {
+      if (!ids.includes(connection.id) || !connection.apiKeySet || connection.config.usage === "disabled") return connection;
+      expect(connection.apiKeyUsable).toBe(true);
+      expect(connection.credentialEpoch).toMatch(/^[a-f0-9]{64}$/u);
+      return { ...connection,
+        config: { ...connection.config, modelScanStatus: "live", modelScanComplete: true,
+          modelScanCheckedAt: "2026-11-16T12:00:00Z", modelScanLastSuccessAt: "2026-11-16T12:00:00Z",
+          scannedModelIds: models.map(model => model.id), modelCatalogModels: models },
+      };
+    }) });
+  });
+}
 
 for (const zoom of [0.4, 1, 1.74])
   test(`供应商与群组实际点击切换并保存（${Math.round(zoom * 100)}% 缩放）`, async ({
@@ -73,6 +102,7 @@ for (const zoom of [0.4, 1, 1.74])
         );
       }
     }
+    await savedInventoryFixture(page, connections.map(connection => connection.id), models);
     let submitted = 0;
     await page.route("**/api/runs", async (route) => {
       if (route.request().method() === "POST") { submitted++; await route.abort(); }
@@ -111,21 +141,11 @@ for (const zoom of [0.4, 1, 1.74])
     });
     expect(response.ok()).toBeTruthy();
     const canvas = await response.json();
-    const savedData = async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data;
+    const savedData = async () => (await (await request.get(`/api/canvas/${canvas.id}`, { maxRetries: 2 })).json()).graph.nodes[0].data;
     await page.goto(`/canvas/${canvas.id}`);
-    const sidebar = page.getByRole("button", {
-      name: "智能体面板",
-      exact: true,
-    });
     await page
       .getByRole("button", { name: "打开 选择测试 模型与参数", exact: true })
       .click();
-    // Opening the panel selects its node and can open the inspector. Close it
-    // afterwards so 174% has room for the attached panel before real clicks;
-    // scrolling an off-canvas field into view is not a pointer-popup test.
-    if ((await sidebar.getAttribute("aria-expanded")) === "true")
-      await sidebar.click();
-    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
     const panel = page.getByRole("dialog", { name: "选择测试 模型与参数", exact: true });
     if (zoom < .55) await setCanvasZoomWithWheel(page, zoom);
     await expect.poll(async () => (await floatingPanelGeometry(panel)).floatingError)
@@ -133,14 +153,15 @@ for (const zoom of [0.4, 1, 1.74])
     if (zoom < 0.5) {
       await expect(page.locator(".canvas-zoom-value")).toHaveText("40%");
       await expect.poll(async () => {
-        const [box, rail, pane] = await Promise.all([
+        const [box, rail, pane, deck] = await Promise.all([
           panel.boundingBox(), page.getByRole("navigation", { name: "创作工具", exact: true }).boundingBox(),
-          page.locator(".react-flow__pane").boundingBox(),
+          page.locator(".react-flow__pane").boundingBox(), page.locator(".canvas-parameter-deck").boundingBox(),
         ]);
-        return Boolean(box && rail && pane && box.x >= rail.x + rail.width + 16 &&
-          box.y >= pane.y && box.x + box.width <= pane.x + pane.width &&
-          box.y + box.height <= pane.y + pane.height);
-      }, { message: "40% 参数面板应位于可见画布内，避开创作轨栏" }).toBe(true);
+        const viewport = page.viewportSize()!;
+        return Boolean(box && rail && pane && deck && box.x >= rail.x + rail.width + 16 &&
+          pane.x + pane.width <= deck.x + 1 && box.x >= deck.x && box.x + box.width <= deck.x + deck.width &&
+          deck.y >= 8 && deck.x + deck.width <= viewport.width - 8 && box.y + box.height <= viewport.height - 8);
+      }, { message: "40% 参数面板应占独立可见停靠列，避开画布和创作轨栏" }).toBe(true);
     }
     // The popover remains open after clearing canvas selection. Opening a field
     // must not reselect its node or open the inspector over the route popup.
@@ -148,7 +169,6 @@ for (const zoom of [0.4, 1, 1.74])
     await expect(
       page.locator('.react-flow__node[data-id="source"]'),
     ).not.toHaveClass(/selected/);
-    const selectionState = await sidebar.getAttribute("aria-expanded");
     const routeTrigger = panel.getByRole("button", { name: "选择测试 线路", exact: true });
     const routes = panel.getByRole("dialog", { name: "选择测试 候选线路", exact: true });
     const routeChoice = (id: string) => routes.locator(`[data-route-id="${id}"] [data-route-choice]`);
@@ -162,7 +182,7 @@ for (const zoom of [0.4, 1, 1.74])
     await expect(
       page.locator('.react-flow__node[data-id="source"]'),
     ).not.toHaveClass(/selected/);
-    await expect(sidebar).toHaveAttribute("aria-expanded", selectionState!);
+    await routeSupplierButton(routes, connections[2]!.supplierKey).click();
     const supplierModelsPath = `/api/providers/${connections[2]!.id}/models`;
     const [supplierModelsRequest] = await Promise.all([
       page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === supplierModelsPath),
@@ -175,6 +195,7 @@ for (const zoom of [0.4, 1, 1.74])
     await expect(panel.getByLabel("当前线路", { exact: true })).toContainText(`供应商乙 ${zoom} › 高质量`);
     await routeTrigger.click();
     await expect(routes).toBeVisible();
+    await routeSupplierButton(routes, connections[3]!.supplierKey).click();
     const groupModelsPath = `/api/providers/${connections[3]!.id}/models`;
     const [groupModelsRequest] = await Promise.all([
       page.waitForRequest(request => request.method() === "GET" && new URL(request.url()).pathname === groupModelsPath),
@@ -189,7 +210,7 @@ for (const zoom of [0.4, 1, 1.74])
     await expect(modelOptions).toContainText("ID: gpt-image-2");
     await expect(modelOptions).not.toContainText(/档位：|比例：|尺寸：|质量：/u);
     await expect(modelOptions.locator('[id$="-parameters"]')).toHaveCount(0);
-    if (zoom === 1) await page.screenshot({ path: testInfo.outputPath("compact-model-menu-with-parameter-controls.png") });
+    if (zoom === 1) await settledScreenshot(page, { path: testInfo.outputPath("compact-model-menu-with-parameter-controls.png") }, testInfo, "compact-model-menu-with-parameter-controls");
     await page.getByRole("option", { name: "图像模型", exact: true }).click();
     await expectParameterValue(quality, "high");
     await expect.poll(savedData).toMatchObject({ model: "gpt-image-2", qualityMode: "highest", parameters: { quality: "high" } });
@@ -199,40 +220,34 @@ for (const zoom of [0.4, 1, 1.74])
     // restores its own explicit choice, including the custom-quality mode.
     await expectParameterValue(quality, "low");
     await expect(page.locator('.react-flow__node[data-id="source"]')).not.toHaveClass(/selected/);
-    await expect
-      .poll(
-        async () =>
-          (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph
-            .nodes[0].data.connectionId,
-      )
-      .toBe(connections[3]!.id);
-    await expect.poll(async () =>
-      (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data.model,
-    ).toBe("gpt-image-2.5");
-    await expect.poll(async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data)
-      .toMatchObject({ qualityMode: "custom", parameters: { quality: "low" } });
+    await expect.poll(savedData).toMatchObject({ connectionId: connections[3]!.id,
+      model: "gpt-image-2.5", qualityMode: "custom", parameters: { quality: "low" } });
     // The unified route picker now uses ArrowDown to open its focused choices.
     // Escape restores its trigger; neither keyboard layer selects the node.
     await routeTrigger.focus();
     await page.keyboard.press("ArrowDown");
     await expect(routes).toBeVisible();
-    await expect(routes.locator("[data-route-choice]").first()).toBeFocused();
+    await expect(routes.locator("[data-route-open-supplier]").first()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(routes).toBeHidden();
     await expect(routeTrigger).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(sidebar).toHaveAttribute("aria-expanded", selectionState!);
     await expect(
       page.locator('.react-flow__node[data-id="source"]'),
     ).not.toHaveClass(/selected/);
     await page.reload();
-    if (zoom < .55) await setCanvasZoomWithWheel(page, 1);
+    if (zoom < .55) {
+      // React Flow starts at 1x before restoring the saved compact viewport.
+      await expect(page.locator(".canvas-zoom-value")).toHaveText(`${Math.round(zoom * 100)}%`);
+      await setCanvasZoomWithWheel(page, 1);
+    }
     await page
       .getByRole("button", { name: "打开 选择测试 模型与参数", exact: true })
       .click();
     if (zoom < .55) await setCanvasZoomWithWheel(page, zoom);
     await expect(panel.getByLabel("当前线路", { exact: true })).toContainText(`供应商乙 ${zoom} › 标准`);
     await routeTrigger.click();
+    await routeSupplierButton(routes, connections[3]!.supplierKey).click();
     await expect(routeChoice(connections[3]!.id)).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
     await expectParameterValue(quality, "low");
@@ -248,7 +263,7 @@ for (const zoom of [0.4, 1, 1.74])
     expect(submitted).toBe(0);
   });
 
-test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择且最近记录不串连接", async ({ page, request }) => {
+test("同群组多连接保留身份，图片模型可选择且最近记录不串连接", async ({ page, request }) => {
   const models = Array.from({ length: 100 }, (_, index) => ({
     id: index ? `picker-image-${String(index).padStart(3, "0")}` : "gpt-image-2",
     name: `列表模型 ${String(index).padStart(3, "0")}`,
@@ -263,13 +278,14 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
     const response = await request.post("/api/providers", { data: {
       name, provider: "openai", ...(name !== "未配置账户" ? { apiKey: "isolated-picker-test" } : {}),
       config: { supplierId: supplier.id, supplierKey: supplier.supplierKey, baseUrl: supplier.apiUrl,
-        usage: name === "停用账户" ? "disabled" : name === "备用账户" ? "agent" : "canvas", customGroup: true, modelGroup: "共享群组", defaultModel: "gpt-image-2" },
+        usage: name === "停用账户" ? "disabled" : "canvas", customGroup: true, modelGroup: "共享群组", defaultModel: "gpt-image-2" },
     } });
     expect(response.ok()).toBeTruthy();
     const connection = await response.json();
     ids.push(connection.id);
     await page.route(`**/api/providers/${connection.id}/models*`, route => route.fulfill({ json: models, headers: { "X-Model-Scan-Status": "live" } }));
   }
+  await savedInventoryFixture(page, ids, models);
   let submissions = 0;
   await page.route("**/api/runs", async route => {
     if (route.request().method() === "POST") { submissions++; await route.abort(); } else await route.continue();
@@ -284,14 +300,13 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   const canvas = await response.json();
   const savedData = async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data;
   await page.goto(`/canvas/${canvas.id}`);
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
   await page.getByRole("button", { name: "打开 多连接测试 模型与参数", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "多连接测试 模型与参数", exact: true });
   const routeTrigger = panel.getByRole("button", { name: "多连接测试 线路", exact: true });
   const routes = panel.getByRole("dialog", { name: "多连接测试 候选线路", exact: true });
   const routeChoice = (id: string) => routes.locator(`[data-route-id="${id}"] [data-route-choice]`);
   await routeTrigger.click();
+  await openRouteSupplier(routes, supplier.supplierKey);
   await expect(routeChoice(ids[2]!)).toHaveAttribute("aria-pressed", "true");
   await expect(routeChoice(ids[1]!)).toHaveAttribute("aria-disabled", "false");
   await expect(routeChoice(ids[3]!)).toHaveCount(0);
@@ -303,7 +318,10 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   const picker = panel.getByRole("combobox", { name: "多连接测试 模型", exact: false });
   await expect(picker).toContainText("列表模型 000");
   await picker.click();
+  await expect(panel.getByRole("tab", { name: "可用 99", exact: true })).toBeVisible();
+  await panel.getByRole("tab", { name: /^全部型号 /u }).click();
   const search = panel.getByRole("combobox", { name: "搜索模型名称或 ID", exact: true });
+  await search.focus();
   await expect(search).toBeFocused();
   const modelList = panel.getByRole("listbox");
   const mountedOptions = modelList.getByRole("option");
@@ -316,7 +334,13 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   await expect(panel.getByRole("option", { name: "列表模型 000", exact: true }).locator("svg.lucide-check")).toHaveCount(1);
   await modelList.hover();
   await page.mouse.wheel(0, 3000);
+  await expect.poll(() => modelList.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
   const endOfPage = panel.getByRole("option", { name: "列表模型 038", exact: true });
+  await expect(endOfPage).toBeAttached();
+  // Dynamic row measurement grows the page while scrolling; a fixed wheel
+  // distance no longer implies its final row is visible. Finish revealing the
+  // already-mounted last row, retaining real wheel and virtualization checks.
+  await endOfPage.scrollIntoViewIfNeeded();
   await expect(endOfPage).toBeInViewport();
   await expect(endOfPage).toHaveAttribute("aria-posinset", "40");
   // Compact prose keeps its complete text and title while the rendered price
@@ -328,21 +352,30 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   await expect(compact.locator("[data-price-part]")).not.toHaveCount(0);
   for (const part of await compact.locator("[data-price-part]").all()) {
     await expect(part).toHaveAttribute("title", (await part.textContent())!.trim());
-    await expect(part).toHaveCSS("white-space", "nowrap");
-    await expect(part).toHaveCSS("text-overflow", "ellipsis");
   }
+  await expect(endOfPage.locator('[id$="-name"]')).toHaveText(models[38]!.name);
+  await expect(endOfPage.locator('[id$="-id"]')).toHaveText(`ID: ${models[38]!.id}`);
+  await expect(endOfPage.locator('[id$="-id"]')).toHaveAttribute("title", models[38]!.id);
   const rowGeometry = await endOfPage.evaluate(element => {
     const row = element.getBoundingClientRect();
     const priceElement = element.querySelector('[id$="-price"]')!;
     const price = priceElement.getBoundingClientRect();
     const previous = element.parentElement!.querySelector('[data-index="38"]')!.getBoundingClientRect();
-    return { height: row.height, priceHeight: price.height, priceLineHeight: Number.parseFloat(getComputedStyle(priceElement).lineHeight), gap: row.top - previous.bottom,
+    const identityInside = ['[id$="-name"]', '[id$="-id"]'].every(selector => {
+      const item = element.querySelector<HTMLElement>(selector)!;
+      const bounds = item.getBoundingClientRect();
+      return bounds.left >= row.left - 1 && bounds.right <= row.right + 1
+        && bounds.top >= row.top - 1 && bounds.bottom <= row.bottom + 1
+        && item.scrollWidth <= item.clientWidth + 1 && getComputedStyle(item).textOverflow !== "ellipsis";
+    });
+    return { identityInside, height: row.height, priceHeight: price.height, priceLineHeight: Number.parseFloat(getComputedStyle(priceElement).lineHeight), gap: row.top - previous.bottom,
       priceInside: price.left >= row.left && price.right <= row.right + 1 && price.top >= row.top && price.bottom <= row.bottom + 1 };
   });
   expect(rowGeometry.height).toBeGreaterThan(0);
   expect(rowGeometry.priceHeight).toBeLessThanOrEqual(rowGeometry.priceLineHeight * 2 + 1);
   expect(rowGeometry.gap).toBeGreaterThanOrEqual(-1);
   expect(rowGeometry.priceInside).toBe(true);
+  expect(rowGeometry.identityInside).toBe(true);
   await expect.poll(() => mountedOptions.count()).toBeLessThan(40);
   await panel.getByRole("button", { name: "下一页", exact: true }).click();
   await panel.getByRole("button", { name: "下一页", exact: true }).click();
@@ -355,7 +388,7 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   await search.press("Home");
   await expect(panel.getByRole("option", { name: "自动模型", exact: true })).toBeInViewport();
   await search.fill("picker-image-097");
-  await panel.getByLabel("模型状态筛选").selectOption("verified");
+  await panel.getByRole("checkbox", { name: "已实测", exact: true }).check();
   await expect(panel.getByRole("listbox").getByRole("option")).toHaveCount(1);
   await expect(panel.getByRole("option", { name: "列表模型 097", exact: true })).toHaveAccessibleDescription(/ID: picker-image-097.*¥0.1\/张/u);
   await search.focus();
@@ -364,16 +397,22 @@ test("同群组多连接保留身份，旧智能体 Key 的图片模型可选择
   await expect(picker).toContainText("picker-image-097");
   await expect.poll(async () => ({ connection: (await savedData()).connectionId, model: (await savedData()).model })).toEqual({ connection: ids[1], model: "picker-image-097" });
   await picker.click();
-  await panel.getByLabel("模型状态筛选").selectOption("recent");
+  await panel.getByRole("tab", { name: /^全部型号 /u }).click();
+  await panel.getByRole("checkbox", { name: "已实测", exact: true }).uncheck();
+  await panel.getByRole("combobox", { name: "模型状态筛选", exact: true }).click();
+  await panel.getByRole("listbox", { name: "模型状态筛选选项", exact: true }).getByRole("option", { name: "最近选择", exact: true }).click();
   await expect(panel.getByRole("listbox").getByRole("option")).toHaveCount(1);
   await search.focus();
   await search.press("Escape");
   await expect(panel).toBeVisible();
   await expect(picker).toBeFocused();
   await routeTrigger.click();
+  await openRouteSupplier(routes, supplier.supplierKey);
   await routeChoice(ids[0]!).click();
   await picker.click();
-  await panel.getByLabel("模型状态筛选").selectOption("recent");
+  await panel.getByRole("tab", { name: /^全部型号 /u }).click();
+  await panel.getByRole("combobox", { name: "模型状态筛选", exact: true }).click();
+  await panel.getByRole("listbox", { name: "模型状态筛选选项", exact: true }).getByRole("option", { name: "最近选择", exact: true }).click();
   await expect(panel.getByRole("listbox").getByRole("option")).toHaveCount(0);
   expect(submissions).toBe(0);
 });
@@ -393,6 +432,7 @@ test("长目录暖开尺寸缓存随新报价与窄窗口重新测量", async ({
   } });
   expect(createdProvider.ok()).toBeTruthy();
   const connection = await createdProvider.json();
+  await savedInventoryFixture(page, [connection.id], models);
   let scans = 0;
   await page.route(`**/api/providers/${connection.id}/models*`, route => {
     scans++;
@@ -418,18 +458,22 @@ test("长目录暖开尺寸缓存随新报价与窄窗口重新测量", async ({
   const panel = page.getByRole("dialog", { name: "测量缓存 模型与参数", exact: true });
   const picker = panel.getByRole("combobox", { name: "测量缓存 模型", exact: false });
   await expect(picker).toContainText(selected.name);
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
   const search = panel.getByRole("combobox", { name: "搜索模型名称或 ID", exact: true });
   const list = panel.getByRole("listbox");
   const row = list.getByRole("option", { name: selected.name, exact: true });
-  await picker.click();
+  const openAllModels = async () => {
+    await picker.click();
+    await expect(panel.getByRole("tab", { name: "可用 32", exact: true })).toBeVisible();
+    await panel.getByRole("tab", { name: /^全部型号 /u }).click();
+    await search.focus();
+  };
+  await openAllModels();
   await expect(row).toBeInViewport();
   await expect(row.locator("svg.lucide-check")).toHaveCount(1);
   const originalWidth = (await list.boundingBox())!.width;
   await search.press("Escape");
   // Reopen the same ModelPicker instance once to exercise its saved estimates.
-  await picker.click();
+  await openAllModels();
   await expect(row).toBeInViewport();
   await search.press("Escape");
   const nextQuote = "¥0.2/张 · 最高质量与参考图片组合，透明输出单独核算，完整报价条件必须换行保留。".repeat(4);
@@ -437,10 +481,16 @@ test("长目录暖开尺寸缓存随新报价与窄窗口重新测量", async ({
   const scansBeforeChange = scans;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => scans).toBeGreaterThan(scansBeforeChange);
-  await expect(panel.getByTestId("param-panel-unit-price")).toContainText(nextQuote);
+  // This fixture contains catalog prose, not a calculable conditional tariff.
+  // The current-request estimate must stay unknown while the catalog row is
+  // updated and its cached height is remeasured.
+  await expect(panel.getByTestId("param-panel-unit-price")).toHaveText("—");
+  await openAllModels();
+  await expect(row.locator('[id$="-price"]')).toHaveText(nextQuote);
+  await search.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
   for (let reopen = 0; reopen < 2; reopen++) {
-    await picker.click();
+    await openAllModels();
     await expect(list.locator('[data-virtual-model-list]')).toHaveCount(1);
     await expect(row.locator('[id$="-price"]')).toHaveText(nextQuote);
     const compact = row.locator("[data-price-compact]");
@@ -449,9 +499,20 @@ test("长目录暖开尺寸缓存随新报价与窄窗口重新测量", async ({
     await expect(compact.locator("[data-price-part]")).not.toHaveCount(0);
     for (const part of await compact.locator("[data-price-part]").all()) {
       await expect(part).toHaveAttribute("title", (await part.textContent())!.trim());
-      await expect(part).toHaveCSS("white-space", "nowrap");
-      await expect(part).toHaveCSS("text-overflow", "ellipsis");
     }
+    await expect(row.locator('[id$="-name"]')).toHaveText(selected.name);
+    await expect(row.locator('[id$="-id"]')).toHaveText(`ID: ${selected.id}`);
+    await expect(row.locator('[id$="-id"]')).toHaveAttribute("title", selected.id);
+    await expect.poll(() => row.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return ['[id$="-name"]', '[id$="-id"]'].every(selector => {
+        const item = element.querySelector<HTMLElement>(selector)!;
+        const rect = item.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+          && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1
+          && item.scrollWidth <= item.clientWidth + 1 && getComputedStyle(item).textOverflow !== "ellipsis";
+      });
+    })).toBe(true);
     await expect(row.locator("svg.lucide-check")).toHaveCount(1);
     await expect.poll(() => list.getByRole("option").count()).toBeLessThan(33);
     await expect.poll(() => list.evaluate(element => element.getBoundingClientRect().width)).toBeLessThan(originalWidth - 20);
@@ -484,8 +545,8 @@ test("长目录暖开尺寸缓存随新报价与窄窗口重新测量", async ({
     await search.press("Escape");
     await expect(picker).toBeFocused();
   }
-  await picker.click();
-  await page.screenshot({ path: testInfo.outputPath("window-cache-updated-price-mobile.png") });
+  await openAllModels();
+  await settledScreenshot(page, { path: testInfo.outputPath("window-cache-updated-price-mobile.png") }, testInfo, "window-cache-updated-price-mobile");
   expect(submissions).toBe(0);
   const saved = await (await request.get(`/api/canvas/${canvas.id}`)).json();
   expect(saved.graph.nodes[0].data).toMatchObject({ connectionId: connection.id, model: selected.id });

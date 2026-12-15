@@ -29,12 +29,12 @@ function fixture(read = async () => idle) {
     rendererRecovery: { stop: () => calls.push(["recovery-stop"]), resume: () => calls.push(["recovery-resume"]) },
     prepareRenderer: async () => {}, referenceChannel: undefined, development: true,
     stopOwnedChild: async () => calls.push(["child-stop"]), stopDevelopmentWatchers: async () => {},
-    window: { isDestroyed: () => false, destroy: () => calls.push(["destroy"]) },
+    window: { isDestroyed: () => false, hide: () => calls.push(["hide"]), destroy: () => calls.push(["destroy"]) },
     updater: { patch: value => calls.push(["phase", value.phase]) },
     electronUpdater: { autoUpdater: { quitAndInstall: () => calls.push(["install"]) } },
     app: { quit: () => calls.push(["quit"]) },
     dialog: { showMessageBox: async (_window, options) => { calls.push(["dialog", options.type]); return { response: 0 }; } },
-    send: (channel, value) => calls.push(["send", channel, value]), show: () => {}, redact: String,
+    send: (channel, value) => calls.push(["send", channel, value]), show: () => calls.push(["show"]), redact: String,
     runtimeRequest: async (path, body) => { calls.push(["request", body]); return read(body); },
   };
   vm.runInNewContext(exitFunctions, context);
@@ -54,6 +54,51 @@ test("the last snapshot must confirm a drained backend and complete, consistent 
     { ...idle, activeRuns: NaN }, { ...idle, activeRuns: Infinity }, { ...idle, activeVerifications: 1 }]) {
     assert.throws(() => exitActivityIsIdle(activity), /无法确认/);
   }
+});
+
+test("ordinary exit hides immediately, flushes the renderer and waits silently for work and writes", async () => {
+  const saved = deferred(), snapshots = [{ ...idle, activeRuns: 1, activeWrites: 1 }, idle, idle];
+  const { context, calls, poll } = fixture(async () => snapshots.shift());
+  context.prepareRenderer = async () => { calls.push(["save"]); await saved.promise; };
+  const exit = context.requestExit();
+  await context.requestExit();
+  assert.equal(calls[0][0], "hide");
+  assert.equal(calls.filter(([kind]) => kind === "hide").length, 1);
+  assert.ok(calls.some(([kind]) => kind === "save"));
+  assert.ok(!calls.some(([kind]) => ["destroy", "request", "dialog", "quit"].includes(kind)));
+  saved.resolve();
+  await exit;
+  assert.ok(!calls.some(([kind]) => ["show", "dialog", "destroy", "quit"].includes(kind)));
+  await poll();
+  assert.deepEqual(calls.filter(([kind]) => ["dialog", "show", "destroy", "child-stop", "quit"].includes(kind)),
+    [["destroy"], ["child-stop"], ["quit"]]);
+  await context.reopenWindow();
+  assert.ok(!calls.some(([kind]) => kind === "show"));
+});
+
+test("opening again resumes the hidden app without letting a stale drain close it", async () => {
+  const draining = deferred(), resuming = deferred();
+  const { context, calls, polls } = fixture(body => body.draining ? draining.promise : resuming.promise);
+  const exit = context.requestExit();
+  await settle();
+  const open = context.reopenWindow();
+  const again = context.reopenWindow();
+  draining.resolve(idle);
+  await settle();
+  assert.deepEqual(calls.filter(([kind]) => kind === "request").map(([, body]) => body.draining), [true, false]);
+  assert.ok(!calls.some(([kind]) => kind === "show"));
+  resuming.resolve({ ...idle, draining: false });
+  await Promise.all([exit, open, again]);
+  assert.deepEqual(calls.filter(([kind]) => ["dialog", "show", "destroy", "quit"].includes(kind)), [["show"]]);
+  assert.equal(polls.size, 0);
+});
+
+test("failed renderer save makes the original window visible with the error", async () => {
+  const { context, calls } = fixture();
+  context.prepareRenderer = async () => { throw new Error("保存失败"); };
+  await context.requestExit();
+  assert.deepEqual(calls.filter(([kind]) => ["hide", "show", "dialog", "destroy", "quit"].includes(kind)),
+    [["hide"], ["show"], ["dialog", "error"]]);
 });
 
 test("work appearing in either final read keeps the app and its monitor alive until confirmed idle", async () => {

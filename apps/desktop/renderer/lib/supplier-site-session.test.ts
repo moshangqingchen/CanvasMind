@@ -6,7 +6,7 @@ vi.mock("@super-canvas/providers", async original => ({
 }));
 import { encryptSecret, loginSupplierSite, SupplierLoginError } from "@super-canvas/providers";
 import { requireServerMasterKey } from "./master-key";
-import { openSupplierSiteSession, supplierSiteLoginCacheIdentity } from "./supplier-site-session";
+import { canReadPublicCatalogAfterLoginFailure, openSupplierSiteSession, supplierSiteLoginCacheIdentity } from "./supplier-site-session";
 
 const site: Pick<SupplierRecord, "siteUrl" | "kind" | "state"> = {
   siteUrl: "https://session.invalid", kind: "newapi",
@@ -16,6 +16,22 @@ const encrypted = (secret: string) => encryptSecret(secret, requireServerMasterK
 beforeEach(() => { vi.mocked(loginSupplierSite).mockReset().mockResolvedValue({ kind: "newapi", fetch: vi.fn() }); });
 
 describe("server-only supplier site sessions", () => {
+  it("permits only the exact public Tk marketplace after a rejected site token", () => {
+    const failure = new SupplierLoginError("redacted", 401, "invalid_token");
+    expect(canReadPublicCatalogAfterLoginFailure(failure, "https://tk1688.com", "https://api.tk1688.com/v1")).toBe(true);
+    for (const site of ["https://other.example", "https://tk1688.com.evil.example", "https://user@tk1688.com", "https://tk1688.com/private"])
+      expect(canReadPublicCatalogAfterLoginFailure(failure, site, "https://api.tk1688.com/v1")).toBe(false);
+    expect(canReadPublicCatalogAfterLoginFailure(failure, "https://tk1688.com", "https://other.example/v1")).toBe(false);
+  });
+  it("requires FriModel's configured public origin and API pair after a rejected account token", () => {
+    const failure = new SupplierLoginError("redacted", 401, "invalid_token");
+    const site = "https://platform.frimodel.com", api = "https://api.frimodel.com/v1";
+    expect(canReadPublicCatalogAfterLoginFailure(failure, site, api)).toBe(true);
+    for (const uri of [site + "/account", "https://platform.frimodel.com.invalid", "https://user@platform.frimodel.com"])
+      expect(canReadPublicCatalogAfterLoginFailure(failure, uri, api)).toBe(false);
+    for (const uri of [api + "?key=abc", "https://api.tk1688.com/v1", "https://api.frimodel.com.invalid/v1"])
+      expect(canReadPublicCatalogAfterLoginFailure(failure, site, uri)).toBe(false);
+  });
   it("reads legacy password records without an auth mode or migration write", async () => {
     const login = { username: "account", encryptedPassword: encrypted("fixture-password"), siteUrl: site.siteUrl };
     const input = { ...site, state: { ...site.state!, siteLogin: login } };

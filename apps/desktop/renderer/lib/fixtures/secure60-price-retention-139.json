@@ -1,0 +1,697 @@
+{
+  "source": {
+    "version": "0.2.139",
+    "catalogFile": ".codex-temp\\supplier-update-20261111\\installed-sync-139-2026-11-11T10-32-54-130Z\\0020-scan.json",
+    "refreshFile": ".codex-temp\\supplier-update-20261111\\installed-sync-139-2026-11-11T10-32-54-130Z\\0162-refresh.json",
+    "quoteAt": "2026-11-11T10:33:33.537Z",
+    "failedAt": "2026-11-11T10:37:16.891Z"
+  },
+  "supplier": {
+    "id": "f54fb210-5888-4da3-a782-01844028f06f",
+    "name": "secure-skill",
+    "supplierKey": "custom-f54fb210-5888-4da3-a782-01844028f06f",
+    "siteUrl": "https://token.secure-skill.com",
+    "apiUrl": "https://token.secure-skill.com/v1",
+    "kind": "auto",
+    "scanStatus": "live",
+    "scanComplete": true,
+    "scannedAt": "2026-11-11T10:33:33.537Z",
+    "createdAt": "2026-09-21T11:55:09.026Z",
+    "updatedAt": "2026-11-11T10:33:35.545Z",
+    "state": {
+      "version": 1,
+      "revision": 297,
+      "visibility": "visible",
+      "sourceId": "74e8d754-541a-4cbb-835b-b8098660f415",
+      "fingerprint": "e1b03c5085345834f8d2ad3882658fd9c593f3ec01f6171c70dae57e42706dcb",
+      "history": []
+    },
+    "catalog": {
+      "groups": [
+        {
+          "id": "海外sd-fast/mini",
+          "label": "海外sd-fast/mini",
+          "source": "catalog",
+          "models": [
+            {
+              "id": "dreamina-seedance-2-0-fast",
+              "name": "dreamina-seedance-2-0-fast",
+              "capability": "video",
+              "protocol": "unknown",
+              "metadata": {
+                "modelFactsSource": "supplier-catalog",
+                "inputKindsSource": "inferred",
+                "outputKindsSource": "declared",
+                "catalogCapability": "video",
+                "catalogGenerationDeclarationSource": "official-price-page",
+                "canvasRunnable": false,
+                "canvasUnavailableReason": "官网已列出视频型号 · 调用协议待确认",
+                "supplierChannelDescription": "BytePlus 海外火山 Ark Seedance 视频模型；已开白，支持nsfw，支持全参数，官方url透传，素材库。支持全分辨率。可过产物认证",
+                "priceSource": "supplier-price-page",
+                "supplierPriceChannel": "海外sd2.0-fast/mini",
+                "supplierPricePlatform": "4stoken",
+                "supplierPriceSourceUrl": "https://token.secure-skill.com/api/v1/pricing/channels",
+                "supplierPriceCheckedAt": "2026-11-11T10:33:33.537Z",
+                "secureSkillCatalogPricing": {
+                  "kind": "token",
+                  "currency": "CNY",
+                  "tiers": [
+                    {
+                      "id": "input_price",
+                      "label": "输入",
+                      "price": 22.2,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "input"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "output_price_480p",
+                      "label": "480p · 不含参考视频",
+                      "price": 22.2,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "480p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "false"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "reference_video_output_price_480p",
+                      "label": "480p · 含参考视频",
+                      "price": 13.2,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "480p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "output_price",
+                      "label": "720p · 不含参考视频",
+                      "price": 22.2,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "720p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "false"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "reference_video_output_price",
+                      "label": "720p · 含参考视频",
+                      "price": 13.2,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "720p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    }
+                  ],
+                  "checkedAt": "2026-11-11T10:33:33.537Z",
+                  "sourceUrl": "https://token.secure-skill.com/api/v1/pricing/channels",
+                  "confidence": "exact"
+                }
+              },
+              "outputKinds": [
+                "video"
+              ],
+              "priceLabel": "输入 ¥22.2/1M tokens；480p · 不含参考视频 ¥22.2/1M tokens；480p · 含参考视频 ¥13.2/1M tokens；720p · 不含参考视频 ¥22.2/1M tokens；720p · 含参考视频 ¥13.2/1M tokens"
+            },
+            {
+              "id": "dreamina-seedance-2-0-mini",
+              "name": "dreamina-seedance-2-0-mini",
+              "capability": "video",
+              "protocol": "unknown",
+              "metadata": {
+                "modelFactsSource": "supplier-catalog",
+                "inputKindsSource": "inferred",
+                "outputKindsSource": "declared",
+                "catalogCapability": "video",
+                "catalogGenerationDeclarationSource": "official-price-page",
+                "canvasRunnable": false,
+                "canvasUnavailableReason": "官网已列出视频型号 · 调用协议待确认",
+                "supplierChannelDescription": "BytePlus 海外火山 Ark Seedance 视频模型；已开白，支持nsfw，支持全参数，官方url透传，素材库。支持全分辨率。可过产物认证",
+                "priceSource": "supplier-price-page",
+                "supplierPriceChannel": "海外sd2.0-fast/mini",
+                "supplierPricePlatform": "4stoken",
+                "supplierPriceSourceUrl": "https://token.secure-skill.com/api/v1/pricing/channels",
+                "supplierPriceCheckedAt": "2026-11-11T10:33:33.537Z",
+                "secureSkillCatalogPricing": {
+                  "kind": "token",
+                  "currency": "CNY",
+                  "tiers": [
+                    {
+                      "id": "input_price",
+                      "label": "输入",
+                      "price": 11.5,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "input"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "output_price_480p",
+                      "label": "480p · 不含参考视频",
+                      "price": 11.5,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "480p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "false"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "reference_video_output_price_480p",
+                      "label": "480p · 含参考视频",
+                      "price": 7,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "480p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "output_price",
+                      "label": "720p · 不含参考视频",
+                      "price": 11.5,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "720p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "false"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "reference_video_output_price",
+                      "label": "720p · 含参考视频",
+                      "price": 7,
+                      "conditionMode": "all",
+                      "conditions": [
+                        {
+                          "parameter": "token_kind",
+                          "operator": "equals",
+                          "value": "output"
+                        },
+                        {
+                          "parameter": "resolution",
+                          "operator": "equals",
+                          "value": "720p"
+                        },
+                        {
+                          "parameter": "has_reference_video",
+                          "operator": "equals",
+                          "value": "true"
+                        }
+                      ]
+                    }
+                  ],
+                  "checkedAt": "2026-11-11T10:33:33.537Z",
+                  "sourceUrl": "https://token.secure-skill.com/api/v1/pricing/channels",
+                  "confidence": "exact"
+                }
+              },
+              "outputKinds": [
+                "video"
+              ],
+              "priceLabel": "输入 ¥11.5/1M tokens；480p · 不含参考视频 ¥11.5/1M tokens；480p · 含参考视频 ¥7/1M tokens；720p · 不含参考视频 ¥11.5/1M tokens；720p · 含参考视频 ¥7/1M tokens"
+            }
+          ],
+          "supplierGroupId": "60",
+          "details": {
+            "source": "key-groups",
+            "rateMultiplier": 1
+          },
+          "status": "available"
+        }
+      ]
+    }
+  },
+  "models": [
+    {
+      "id": "dreamina-seedance-2-0-fast",
+      "name": "dreamina-seedance-2-0-fast",
+      "description": "由当前供应商 API 实时返回；画布协议尚未验证。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]",
+        "video",
+        "video[]",
+        "audio",
+        "audio[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": true,
+      "metadata": {
+        "modelFactsSource": "model-api",
+        "inputKindsSource": "inferred",
+        "outputKindsSource": "declared",
+        "modelKind": "model",
+        "operationsSource": "declared",
+        "canvasRunnable": true,
+        "catalogGroup": "默认群组",
+        "resolutionRangeUnverified": true,
+        "videoResolutionAllowsCustom": true,
+        "supplier": "secure",
+        "modality": "video",
+        "catalogCapability": "video",
+        "protocol": "openai-videos",
+        "documentationUrl": "https://token.secure-skill.com/docs",
+        "videoContractCheckedAt": "2026-10-21T02:56:28.244Z",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/videos",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "supportsFirstLastFrames": true,
+        "videoSupportsFirstLastFrames": true,
+        "allowFrameMediaMix": true,
+        "videoSupportedResolutions": [],
+        "videoParameterAliases": {
+          "duration": [
+            "seconds"
+          ],
+          "aspect_ratio": [
+            "ratio"
+          ]
+        },
+        "videoMinDuration": 1,
+        "videoMaxDuration": 15,
+        "videoContractNote": "仅当前稳定分组60的完整BytePlus映射型号。使用官方文档允许的分组映射ID及兼容视频合同；分辨率按输入发送，480p/720p有本组Token费率，其余档位缺价留空。素材数量未公布，不套用其他渠道。时长范围为用户指定Seedance2.0兜底，并非供应商验证。未进行收费生成。",
+        "priceLabel": "价格查询失败",
+        "priceSource": "supplier-catalog",
+        "priceStatus": "failed",
+        "priceCheckedAt": "2026-11-11T10:37:16.891Z",
+        "priceLastAttemptAt": "2026-11-11T10:37:16.891Z",
+        "supplierPriceGroup": "海外sd-fast/mini",
+        "supplierPriceGroupId": "60",
+        "durationRangeSource": "user-fallback",
+        "durationRangeUnverified": false,
+        "durationRangeFallbackFamily": "seedance-2.0",
+        "userFallbackDurationRange": {
+          "min": 1,
+          "max": 15
+        }
+      },
+      "parameters": [
+        {
+          "key": "duration",
+          "label": "视频时长",
+          "control": "number",
+          "valueType": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "description": "供应商未公布完整时长范围，按用户指定兜底使用 1–15 秒；这不是供应商官方范围，已公布的参数与组合限制优先。"
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "画面比例",
+          "control": "select",
+          "valueType": "string",
+          "default": "16:9",
+          "options": [
+            {
+              "label": "16:9",
+              "value": "16:9"
+            },
+            {
+              "label": "9:16",
+              "value": "9:16"
+            },
+            {
+              "label": "1:1",
+              "value": "1:1"
+            },
+            {
+              "label": "21:9",
+              "value": "21:9"
+            },
+            {
+              "label": "4:3",
+              "value": "4:3"
+            },
+            {
+              "label": "3:4",
+              "value": "3:4"
+            }
+          ]
+        },
+        {
+          "key": "resolution",
+          "label": "输出分辨率",
+          "control": "text",
+          "valueType": "string",
+          "allowCustomValue": true,
+          "description": "按当前完整型号和分组原样提交 resolution；480p/720p有本组Token报价，未公布的档位报价留空，不填造固定像素。",
+          "required": true
+        },
+        {
+          "key": "generate_audio",
+          "label": "生成声音",
+          "control": "toggle",
+          "valueType": "boolean",
+          "default": true
+        },
+        {
+          "key": "watermark",
+          "label": "添加水印",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "seed",
+          "label": "随机种子",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1
+        },
+        {
+          "key": "return_last_frame",
+          "label": "返回尾帧",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "priority",
+          "label": "优先级",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1
+        },
+        {
+          "key": "execution_expires_after",
+          "label": "任务超时（秒）",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1,
+          "min": 1
+        },
+        {
+          "key": "use_asset_library",
+          "label": "自动入库参考素材",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "safety_identifier",
+          "label": "安全标识",
+          "control": "text",
+          "valueType": "string"
+        }
+      ],
+      "limits": {}
+    },
+    {
+      "id": "dreamina-seedance-2-0-mini",
+      "name": "dreamina-seedance-2-0-mini",
+      "description": "由当前供应商 API 实时返回；画布协议尚未验证。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]",
+        "video",
+        "video[]",
+        "audio",
+        "audio[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": false,
+      "metadata": {
+        "modelFactsSource": "model-api",
+        "inputKindsSource": "inferred",
+        "outputKindsSource": "declared",
+        "modelKind": "model",
+        "operationsSource": "declared",
+        "canvasRunnable": true,
+        "catalogGroup": "默认群组",
+        "resolutionRangeUnverified": true,
+        "videoResolutionAllowsCustom": true,
+        "supplier": "secure",
+        "modality": "video",
+        "catalogCapability": "video",
+        "protocol": "openai-videos",
+        "documentationUrl": "https://token.secure-skill.com/docs",
+        "videoContractCheckedAt": "2026-10-21T02:56:28.244Z",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/videos",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "supportsFirstLastFrames": true,
+        "videoSupportsFirstLastFrames": true,
+        "allowFrameMediaMix": true,
+        "videoSupportedResolutions": [],
+        "videoParameterAliases": {
+          "duration": [
+            "seconds"
+          ],
+          "aspect_ratio": [
+            "ratio"
+          ]
+        },
+        "videoMinDuration": 1,
+        "videoMaxDuration": 15,
+        "videoContractNote": "仅当前稳定分组60的完整BytePlus映射型号。使用官方文档允许的分组映射ID及兼容视频合同；分辨率按输入发送，480p/720p有本组Token费率，其余档位缺价留空。素材数量未公布，不套用其他渠道。时长范围为用户指定Seedance2.0兜底，并非供应商验证。未进行收费生成。",
+        "priceLabel": "价格查询失败",
+        "priceSource": "supplier-catalog",
+        "priceStatus": "failed",
+        "priceCheckedAt": "2026-11-11T10:37:16.891Z",
+        "priceLastAttemptAt": "2026-11-11T10:37:16.891Z",
+        "supplierPriceGroup": "海外sd-fast/mini",
+        "supplierPriceGroupId": "60",
+        "durationRangeSource": "user-fallback",
+        "durationRangeUnverified": false,
+        "durationRangeFallbackFamily": "seedance-2.0",
+        "userFallbackDurationRange": {
+          "min": 1,
+          "max": 15
+        }
+      },
+      "parameters": [
+        {
+          "key": "duration",
+          "label": "视频时长",
+          "control": "number",
+          "valueType": "integer",
+          "required": true,
+          "default": 5,
+          "min": 1,
+          "max": 15,
+          "step": 1,
+          "description": "供应商未公布完整时长范围，按用户指定兜底使用 1–15 秒；这不是供应商官方范围，已公布的参数与组合限制优先。"
+        },
+        {
+          "key": "aspect_ratio",
+          "label": "画面比例",
+          "control": "select",
+          "valueType": "string",
+          "default": "16:9",
+          "options": [
+            {
+              "label": "16:9",
+              "value": "16:9"
+            },
+            {
+              "label": "9:16",
+              "value": "9:16"
+            },
+            {
+              "label": "1:1",
+              "value": "1:1"
+            },
+            {
+              "label": "21:9",
+              "value": "21:9"
+            },
+            {
+              "label": "4:3",
+              "value": "4:3"
+            },
+            {
+              "label": "3:4",
+              "value": "3:4"
+            }
+          ]
+        },
+        {
+          "key": "resolution",
+          "label": "输出分辨率",
+          "control": "text",
+          "valueType": "string",
+          "allowCustomValue": true,
+          "description": "按当前完整型号和分组原样提交 resolution；480p/720p有本组Token报价，未公布的档位报价留空，不填造固定像素。",
+          "required": true
+        },
+        {
+          "key": "generate_audio",
+          "label": "生成声音",
+          "control": "toggle",
+          "valueType": "boolean",
+          "default": true
+        },
+        {
+          "key": "watermark",
+          "label": "添加水印",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "seed",
+          "label": "随机种子",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1
+        },
+        {
+          "key": "return_last_frame",
+          "label": "返回尾帧",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "priority",
+          "label": "优先级",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1
+        },
+        {
+          "key": "execution_expires_after",
+          "label": "任务超时（秒）",
+          "control": "number",
+          "valueType": "integer",
+          "step": 1,
+          "min": 1
+        },
+        {
+          "key": "use_asset_library",
+          "label": "自动入库参考素材",
+          "control": "toggle",
+          "valueType": "boolean"
+        },
+        {
+          "key": "safety_identifier",
+          "label": "安全标识",
+          "control": "text",
+          "valueType": "string"
+        }
+      ],
+      "limits": {}
+    }
+  ]
+}

@@ -87,6 +87,12 @@ export const UpdateCanvasRequestSchema = z
   })
   .strict();
 
+export const UpdateCanvasViewportSchema = z.object({
+  viewport: CanvasGraphSchema.shape.viewport.strict(),
+  expectedRevision: z.number().int().nonnegative().safe(),
+  capturedAt: z.number().int().positive().safe().refine(t => t <= (Date.now() + 60_000) * 1000).optional(),
+}).strict();
+
 export { CreateRunRequestSchema };
 
 export const ProviderKindSchema = z.enum([
@@ -251,87 +257,8 @@ export const ProviderConnectionRequestSchema = z
   })
   .strict();
 
-const AgentChatContentPartSchema = z.discriminatedUnion("type", [
-  z
-    .object({
-      type: z.literal("text"),
-      text: z.string().trim().min(1).max(16_000),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("image_url"),
-      image_url: z
-        .object({
-          url: z.string().trim().min(1).max(7_500_000),
-          detail: z.enum(["auto", "low", "high"]).optional(),
-        })
-        .strict(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("input_audio"),
-      input_audio: z
-        .object({
-          data: z.string().trim().min(1).max(7_500_000),
-          format: z.enum(["wav", "mp3", "m4a", "webm"]),
-        })
-        .strict(),
-    })
-    .strict(),
-]);
 
-const AgentChatMessageSchema = z
-  .object({
-    role: z.enum(["user", "assistant"]),
-    content: z.union([
-      z.string().trim().min(1).max(16_000),
-      z.array(AgentChatContentPartSchema).min(1).max(12),
-    ]),
-  })
-  .strict();
 
-export const AgentChatRequestSchema = z
-  .object({
-    canvasId: IdentifierSchema.optional(),
-    connectionId: IdentifierSchema,
-    model: IdentifierSchema,
-    reasoningEffort: z
-      .enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"])
-      .optional(),
-    messages: z.array(AgentChatMessageSchema).min(1).max(40),
-    context: z
-      .object({
-        label: z.string().trim().min(1).max(240),
-        prompt: z.string().trim().max(16_000).optional(),
-        assetKind: z.enum(["image", "video", "audio"]).optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .superRefine((value, context) => {
-    const total = value.messages.reduce(
-      (sum, message) =>
-        sum +
-        (typeof message.content === "string"
-          ? message.content.length
-          : message.content.reduce(
-              (parts, part) =>
-                parts + (part.type === "text" ? part.text.length : 256),
-              0,
-            )),
-      value.context?.prompt?.length ?? 0,
-    );
-    if (total > 64_000) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["messages"],
-        message: "对话上下文总长度不能超过 64000 个字符",
-      });
-    }
-  });
 
 export const RunsQuerySchema = z
   .object({

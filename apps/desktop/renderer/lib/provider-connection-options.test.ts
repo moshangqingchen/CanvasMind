@@ -189,15 +189,18 @@ describe("provider connection navigation", () => {
     );
   });
 
-  it("keeps director connections separate from legacy canvas connections", () => {
+  it("projects retired director connections as disabled without changing their saved group or usage", () => {
     const item = connection("rest", {
       preset: "cangyuan-gpt-image-2",
       modelGroup: "LLM-GPT-pro",
       usage: "agent",
     });
 
+    const original = JSON.stringify(item);
     expect(providerConnectionGroup(item)).toBe("LLM-GPT-pro");
-    expect(providerConnectionUsage(item)).toBe("agent");
+    expect(providerConnectionUsage(item)).toBe("disabled");
+    expect(JSON.stringify(item)).toBe(original);
+    expect(item.config.usage).toBe("agent");
   });
 
   it("keeps disabled legacy connections out of canvas and director usage", () => {

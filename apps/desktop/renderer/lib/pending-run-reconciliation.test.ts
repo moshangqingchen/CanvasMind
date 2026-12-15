@@ -23,7 +23,11 @@ describe("pending run reconciliation", () => {
   it("distinguishes saving a finished result from a generation still running", () => {
     expect(pendingGeneratedResultLabel("archiving")).toBe("已生成，正在下载保存");
     expect(pendingGeneratedResultLabel("running")).toBe("正在生成");
-    expect(pendingGeneratedResultLabel("queued")).toBe("等待开始");
+    expect(pendingGeneratedResultLabel("queued")).toBe("本机排队中，尚未提交");
+    expect(pendingGeneratedResultLabel("queued", "waiting_provider")).toBe("等待开始");
+    expect(pendingGeneratedResultLabel("running", "generating", "queued")).toBe("供应商排队中");
+    expect(pendingGeneratedResultLabel("running", "receiving", "queued")).toBe("正在接收供应商结果");
+    expect(pendingGeneratedResultLabel("failed", "generating", "queued")).toBe("需要处理");
     expect(pendingGeneratedResultLabel("cancel_requested")).toBe("正在取消");
     expect(pendingGeneratedResultLabel("cancelled")).toBe("已取消");
     expect(pendingGeneratedResultLabel("succeeded")).toBe("已完成");

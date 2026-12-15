@@ -1,0 +1,3649 @@
+{
+  "siteUrl": "https://token.secure-skill.com",
+  "reads": [
+    {
+      "url": "https://token.secure-skill.com/api/v1/groups/available",
+      "sampledAt": "2026-10-26T06:24:13.863Z",
+      "httpStatus": 200,
+      "payload": {
+        "code": 0,
+        "message": "success",
+        "data": [
+          {
+            "id": 2,
+            "name": "gpt",
+            "description": "满血gpt pro 20x号池，高速稳定",
+            "platform": "openai",
+            "rate_multiplier": 0.3,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.17,
+            "image_price_2k": 0.17,
+            "image_price_4k": 0.17,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-06T10:37:58.393919+08:00",
+            "updated_at": "2026-07-26T21:30:06.389037+08:00"
+          },
+          {
+            "id": 4,
+            "name": "adobe-image2-mid",
+            "description": "adobe渠道gpt-image-2，中等图片质量号池，1k,2k,4k同价，0.1元一张",
+            "platform": "openai",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.07,
+            "image_price_2k": 0.07,
+            "image_price_4k": 0.07,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-06T10:42:56.352219+08:00",
+            "updated_at": "2026-10-25T10:51:05.571748+08:00"
+          },
+          {
+            "id": 9,
+            "name": "image-2-1k",
+            "description": "",
+            "platform": "official_image2",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.05,
+            "image_price_2k": 0.05,
+            "image_price_4k": 0.05,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-09T15:39:23.502162+08:00",
+            "updated_at": "2026-07-09T15:39:23.502162+08:00"
+          },
+          {
+            "id": 10,
+            "name": "grok",
+            "description": "grok4.5,超牛逼的存在",
+            "platform": "openai",
+            "rate_multiplier": 0.2,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-11T20:25:13.043105+08:00",
+            "updated_at": "2026-07-12T22:17:55.717997+08:00"
+          },
+          {
+            "id": 14,
+            "name": "flow",
+            "description": "flow",
+            "platform": "flow2",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-21T15:47:37.364744+08:00",
+            "updated_at": "2026-07-21T15:47:37.364744+08:00"
+          },
+          {
+            "id": 17,
+            "name": "cc-max",
+            "description": "满血cc max模型，支持最新模型",
+            "platform": "anthropic",
+            "rate_multiplier": 1.2,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-25T21:39:26.591757+08:00",
+            "updated_at": "2026-07-25T21:39:26.591757+08:00"
+          },
+          {
+            "id": 19,
+            "name": "grok-企业",
+            "description": "grok-企业api分组，价格较高",
+            "platform": "grok",
+            "rate_multiplier": 0.2,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-29T12:03:54.104243+08:00",
+            "updated_at": "2026-08-23T20:16:39.843559+08:00"
+          },
+          {
+            "id": 20,
+            "name": "gemini",
+            "description": "",
+            "platform": "gemini",
+            "rate_multiplier": 0.08,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-29T15:22:39.281105+08:00",
+            "updated_at": "2026-09-24T00:27:53.880743+08:00"
+          },
+          {
+            "id": 27,
+            "name": "grok视频特价",
+            "description": "grok视频特价，支持单图15秒，720p，0.55元/条",
+            "platform": "grok2api",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-07T23:29:38.626878+08:00",
+            "updated_at": "2026-08-25T17:14:56.951461+08:00"
+          },
+          {
+            "id": 33,
+            "name": "banana-全系列",
+            "description": "banana系列图片，支持banana 2，banana pro的1k，2k，4k图片",
+            "platform": "leo",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-16T00:57:58.678069+08:00",
+            "updated_at": "2026-08-18T09:40:25.889607+08:00"
+          },
+          {
+            "id": 34,
+            "name": "grok视频-备用",
+            "description": "",
+            "platform": "grok2api",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-16T23:13:43.533214+08:00",
+            "updated_at": "2026-08-16T23:13:43.533215+08:00"
+          },
+          {
+            "id": 36,
+            "name": "minimax-h3-优化版",
+            "description": "minimax-h3-优化版",
+            "platform": "powerby-h3",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-18T21:37:55.72587+08:00",
+            "updated_at": "2026-08-19T10:21:49.31921+08:00"
+          },
+          {
+            "id": 37,
+            "name": "seedance-官方token版",
+            "description": "seedance-官方token版，按token计费，返回火山链接，文档是DOUBAO SEEDANCE",
+            "platform": "newtoken-sd",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-21T19:42:21.589985+08:00",
+            "updated_at": "2026-08-21T20:01:11.275494+08:00"
+          },
+          {
+            "id": 43,
+            "name": "banana-pro统一价格",
+            "description": "banana-pro统一价格，0.05元/张分组",
+            "platform": "leo",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.05,
+            "image_price_2k": 0.05,
+            "image_price_4k": 0.05,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-08-31T23:34:42.000582+08:00",
+            "updated_at": "2026-09-21T21:15:43.170164+08:00"
+          },
+          {
+            "id": 44,
+            "name": "gpt-image-2.5",
+            "description": "gpt-image-2.5普通分组，支持全参数，max质量，16参考图，0.18元一张",
+            "platform": "openai",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-09-09T10:32:01.51377+08:00",
+            "updated_at": "2026-10-23T13:31:41.6597+08:00"
+          },
+          {
+            "id": 48,
+            "name": "seedance2.5/2.5全分辨率-国内",
+            "description": "seedance2.5/2.5全分辨率",
+            "platform": "4stoken",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-09-22T08:11:50.563621+08:00",
+            "updated_at": "2026-10-25T13:33:15.233064+08:00"
+          },
+          {
+            "id": 53,
+            "name": "sd特价分组1",
+            "description": "特价seedance2.5，支持30+10+10，可真人，480p：0.4元/秒，720p：0.52元/秒；特价seedance2.0满血版，可真人，支持933，720p特价3.5元一条",
+            "platform": "vipprompt",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-09-30T16:29:38.817682+08:00",
+            "updated_at": "2026-09-30T16:36:23.040923+08:00"
+          },
+          {
+            "id": 54,
+            "name": "sd2.5特价分组-2",
+            "description": "SD-2.5支持真人不卡脸 满血，满参 支持4-30秒（30 图 / 10 视频 / 10 音频），支持 文生视频、参考图生视频、参考视频生视频、参考音频生视频 以及 首尾帧生成",
+            "platform": "vipprompt",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-03T17:17:50.118611+08:00",
+            "updated_at": "2026-10-03T17:17:50.118611+08:00"
+          },
+          {
+            "id": 55,
+            "name": "sd-2.5-条",
+            "description": "30图10视频10音频参考，时长4-30秒，5.5元一条720p",
+            "platform": "vipprompt",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-08T21:17:59.793773+08:00",
+            "updated_at": "2026-10-13T15:15:45.039203+08:00"
+          },
+          {
+            "id": 56,
+            "name": "海外sd2.0/2.5-7.3折",
+            "description": "BytePlus 海外火山 Ark Seedance 视频模型；已开白，支持nfsw，支持全参数，官方url透传，素材库",
+            "platform": "4stoken",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-09T08:26:51.701626+08:00",
+            "updated_at": "2026-10-23T18:11:29.230087+08:00"
+          },
+          {
+            "id": 57,
+            "name": "muse-video",
+            "description": "Muse 视频，0.03/秒，720p，最大支持30秒",
+            "platform": "muse",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-10T09:02:16.055441+08:00",
+            "updated_at": "2026-10-10T09:42:32.920027+08:00"
+          },
+          {
+            "id": 58,
+            "name": "wan3.0视频",
+            "description": "wan3.0-video：480P $0.25/s · 720P $0.3/s · 1080P $0.35/s；wan3.0-video-prime：480P $0.26/s · 720P $0.31/s · 1080P $0.36/s，返阿里官链，参考视频计费",
+            "platform": "wan3",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-12T13:26:55.490211+08:00",
+            "updated_at": "2026-10-22T10:57:06.049575+08:00"
+          },
+          {
+            "id": 60,
+            "name": "海外sd-fast/mini",
+            "description": "",
+            "platform": "4stoken",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-19T11:12:01.260954+08:00",
+            "updated_at": "2026-10-19T11:12:01.260955+08:00"
+          },
+          {
+            "id": 61,
+            "name": "kling-video-v4",
+            "description": "kling-video-v4，支持全参，720p：0.35/秒；1080p：0.45/秒",
+            "platform": "vipprompt",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": null,
+            "weekly_limit_usd": null,
+            "monthly_limit_usd": null,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-21T08:45:47.631243+08:00",
+            "updated_at": "2026-10-21T08:45:47.631243+08:00"
+          },
+          {
+            "id": 62,
+            "name": "gpt-image-2.5特价",
+            "description": "gpt-image-2.5特价，0.08元一张，124k同价",
+            "platform": "openai",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.08,
+            "image_price_2k": 0.08,
+            "image_price_4k": 0.08,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-21T10:22:07.7812+08:00",
+            "updated_at": "2026-10-21T10:22:07.7812+08:00"
+          },
+          {
+            "id": 63,
+            "name": "az图片分组-5x倍率",
+            "description": "",
+            "platform": "openai",
+            "rate_multiplier": 5,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": true,
+            "image_rate_multiplier": 5,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-22T20:29:02.78863+08:00",
+            "updated_at": "2026-10-22T20:33:22.48028+08:00"
+          },
+          {
+            "id": 65,
+            "name": "gpt-image-2.5-4.3x",
+            "description": "GPT Image 2.5，按官方 token 单价的 4.3 倍计费",
+            "platform": "openai",
+            "rate_multiplier": 4.3,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": null,
+            "weekly_limit_usd": null,
+            "monthly_limit_usd": null,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-25T10:24:54.285082+08:00",
+            "updated_at": "2026-10-25T10:24:54.285082+08:00"
+          },
+          {
+            "id": 66,
+            "name": "gemini-4",
+            "description": "0.3x倍率，ultra反代",
+            "platform": "gemini",
+            "rate_multiplier": 0.3,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": false,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": null,
+            "image_price_2k": null,
+            "image_price_4k": null,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-10-26T08:57:24.276058+08:00",
+            "updated_at": "2026-10-26T09:07:56.86363+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://token.secure-skill.com/api/v1/pricing/channels",
+      "sampledAt": "2026-10-26T06:24:13.864Z",
+      "httpStatus": 200,
+      "payload": {
+        "code": 0,
+        "message": "success",
+        "data": [
+          {
+            "name": "Adobe GPT-Image-2 中等质量图片",
+            "description": "画质与成本均衡，适合日常创作、商品图、社媒配图和通用视觉生成。支持 1K、2K、4K 图片档位。",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 4,
+                    "name": "adobe-image2-mid",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": 0.07,
+                    "image_price_2k": 0.07,
+                    "image_price_4k": 0.07
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.07,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "banana全系列",
+            "description": "支持banana 2，banana pro，gemini-nano-banana-2.1 的1k，2k，4k图片",
+            "platforms": [
+              {
+                "platform": "official_image2",
+                "groups": [
+                  {
+                    "id": 33,
+                    "name": "图片模型",
+                    "platform": "official_image2",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gemini-2.5-flash-image",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-3-pro-image",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-3.0-pro-image",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-3.0-pro-image-preview",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-3.1-flash-image",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-3.1-flash-image-preview",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "gemini-nano-banana-2.1",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "nano-banana-2",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "nano-banana-pro",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "2K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "4K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "gpt",
+            "description": "价格乘以倍率是实际价格，1元=1美金",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 2,
+                    "name": "gpt",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 0.3,
+                    "is_exclusive": false,
+                    "image_price_1k": 0.17,
+                    "image_price_2k": 0.17,
+                    "image_price_4k": 0.17
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-5.4",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000025,
+                      "output_price": 0.000015,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 2.5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-5.5",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000005,
+                      "output_price": 0.00003,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-5.6-luna",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000001,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0.00000125,
+                      "cache_read_price": 1e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-5.6-sol",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000005,
+                      "output_price": 0.00003,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0.00000625,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-5.6-terra",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000025,
+                      "output_price": 0.000015,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0.000003125,
+                      "cache_read_price": 2.5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-6-sol",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.00001,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0.0000025,
+                      "cache_read_price": 2e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-6.1-sol",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.00001,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0.0000025,
+                      "cache_read_price": 1e-7,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "gpt-image-2",
+            "description": "1k的gpt-image-2，codex反代",
+            "platforms": [
+              {
+                "platform": "official_image2",
+                "groups": [
+                  {
+                    "id": 9,
+                    "name": "image-2-1k",
+                    "platform": "official_image2",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": 0.05,
+                    "image_price_2k": 0.05,
+                    "image_price_4k": 0.05
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2",
+                    "platform": "official_image2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": 0.0000025,
+                      "output_price": 0.000015,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 2.5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1K",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.05
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "gpt-image-2.5",
+            "description": "gpt-image-2.5普通分组，支持全参数，max质量，16参考图，0.18元一张",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 44,
+                    "name": "gpt-image-2.5",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2.5-flare",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.18,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-image-2.5-sunburst",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.18,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "gpt-image-2.5-4.3x",
+            "description": "GPT Image 2.5 token billing, 4.3x group multiplier",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 65,
+                    "name": "gpt-image-2.5-4.3x",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 4.3,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2.5-flare",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000005,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": 0.00003,
+                      "image_input_price": 0.000008,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-image-2.5-sunburst",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000005,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": 0.00003,
+                      "image_input_price": 0.000008,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "gpt-image-2.5特价",
+            "description": "gpt-image-2.5特价，124k均0.08一张",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 62,
+                    "name": "gpt-image-2.5特价",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": 0.08,
+                    "image_price_2k": 0.08,
+                    "image_price_4k": 0.08
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2.5-flare",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.08,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gpt-image-2.5-sunburst",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.08,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "grok",
+            "description": "grok4.5，超牛逼的存在，1元=1美金",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 10,
+                    "name": "grok",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 0.2,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "grok-4.5",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "grok-4.6",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "grok-4.7",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "grok 企业版",
+            "description": "grok 企业api，超级稳定，适合企业使用",
+            "platforms": [
+              {
+                "platform": "grok",
+                "groups": [
+                  {
+                    "id": 19,
+                    "name": "grok-企业",
+                    "platform": "grok",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 0.2,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "grok-4.5",
+                    "platform": "grok",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "grok-4.6",
+                    "platform": "grok",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "grok-4.7",
+                    "platform": "grok",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.000002,
+                      "output_price": 0.000006,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": 0,
+                      "cache_read_price": 5e-7,
+                      "image_output_price": 0,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "grok特价视频",
+            "description": "grok特价视频，支持单图15秒，720p，0.55元/条。",
+            "platforms": [
+              {
+                "platform": "grok2api",
+                "groups": [
+                  {
+                    "id": 27,
+                    "name": "grok视频特价",
+                    "platform": "grok2api",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "grok-imagine-video-1.5",
+                    "platform": "grok2api",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.48,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "grok-imagine-video-1.5-preview",
+                    "platform": "grok2api",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.48,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "kling-video-v4",
+            "description": "kling-video-v4，支持全参，720p：0.35/秒；1080p：0.45/秒，高速",
+            "platforms": [
+              {
+                "platform": "video",
+                "groups": [
+                  {
+                    "id": 61,
+                    "name": "视频生成",
+                    "platform": "video",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "kling-video-v4",
+                    "platform": "video",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.35
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1080p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.45
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "minimax h3 电商漫剧优化版",
+            "description": "minimax h3 电商漫剧优化版",
+            "platforms": [
+              {
+                "platform": "minimax-h3",
+                "groups": [
+                  {
+                    "id": 36,
+                    "name": "MiniMax H3",
+                    "platform": "minimax-h3",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "minimax-h3",
+                    "platform": "minimax-h3",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.08,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.08
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "muse-video",
+            "description": "Muse 视频，每秒0.03元",
+            "platforms": [
+              {
+                "platform": "muse",
+                "groups": [
+                  {
+                    "id": 57,
+                    "name": "muse-video",
+                    "platform": "muse",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "muse-video",
+                    "platform": "muse",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.03,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "omni，veo系列",
+            "description": "omni，veo3.1系列，banana 2图片系列，支持高并发，电商神器",
+            "platforms": [
+              {
+                "platform": "flow2",
+                "groups": [
+                  {
+                    "id": 14,
+                    "name": "flow",
+                    "platform": "flow2",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gemini-3-pro-image",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gemini-3.0-pro-image",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.05,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gemini-3.1-flash-image",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.04,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "gemini-3.1-flash-lite-image",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.03,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "omni",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.63,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "omni_video_edit",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.73,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_i2v_lite",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.5,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_i2v_s",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 1.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_i2v_s_fast_fl",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_interpolation_lite",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.5,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_r2v",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 1.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_r2v_fast",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_t2v",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 1.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_t2v_fast",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_3_1_t2v_lite",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.5,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_fast",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.6,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_lite",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.5,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "veo_quan",
+                    "platform": "flow2",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 1.6,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "sd-2.5-按条",
+            "description": "30图10视频10音频参考，时长4-30秒，5.5一条720p",
+            "platforms": [
+              {
+                "platform": "video",
+                "groups": [
+                  {
+                    "id": 55,
+                    "name": "视频生成",
+                    "platform": "video",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "seedance-2.5",
+                    "platform": "video",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 5.5,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "sd-2.5特价分组-2",
+            "description": "SD-2.5-M8支持真人不卡脸 满血，满参 支持4-30秒（30 图 / 10 视频 / 10 音频），支持 文生视频、参考图生视频、参考视频生视频、参考音频生视频 以及 首尾帧生成，速度快",
+            "platforms": [
+              {
+                "platform": "video",
+                "groups": [
+                  {
+                    "id": 54,
+                    "name": "视频生成",
+                    "platform": "video",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "seedance-2.5",
+                    "platform": "video",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.62,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "480p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.4
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.62
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1080p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 1.45
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "sd特价分组1",
+            "description": "特价seedance2.5，支持30+10+10，可真人，480p：0.45元/秒，720p：0.55元/秒；特价seedance2.0满血版，可真人，支持933，720p特价3.5元一条",
+            "platforms": [
+              {
+                "platform": "video",
+                "groups": [
+                  {
+                    "id": 53,
+                    "name": "视频生成",
+                    "platform": "video",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "seedance-2.5",
+                    "platform": "video",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "480p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.45
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.55
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "seedance2.0",
+                    "platform": "video",
+                    "pricing": {
+                      "billing_mode": "per_request",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 3.5
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "seedance2.0/2.5全分辨率",
+            "description": "seedance2.0/2.5全分辨率，2.0支持480，720，1080，2k；2.5支持480，720，1080",
+            "platforms": [
+              {
+                "platform": "4stoken",
+                "groups": [
+                  {
+                    "id": 48,
+                    "name": "seedance2.5/2.5全分辨率-国内",
+                    "platform": "4stoken",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "doubao-seedance-2-0-260128",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.00003358,
+                      "output_price": 0.00003358,
+                      "reference_video_output_price": 0.00002044,
+                      "output_price_1080p": 0.00003723,
+                      "reference_video_output_price_1080p": 0.00002263,
+                      "output_price_4k": 0.00001898,
+                      "reference_video_output_price_4k": 0.00001168,
+                      "output_price_480p": 0.00003358,
+                      "reference_video_output_price_480p": 0.00002044,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "doubao-seedance-2-5-260628",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000511,
+                      "output_price": 0.0000511,
+                      "reference_video_output_price": 0.00003066,
+                      "output_price_1080p": 0.00005621,
+                      "reference_video_output_price_1080p": 0.00003358,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": 0.0000511,
+                      "reference_video_output_price_480p": 0.00003066,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "seedance官方token计费模型",
+            "description": "seedance官方token计费模型，完全支持火山按照token计费模式，返回火山链接，只支持720p",
+            "platforms": [
+              {
+                "platform": "newtoken-sd",
+                "groups": [
+                  {
+                    "id": 37,
+                    "name": "seedance-官方token版",
+                    "platform": "newtoken-sd",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "doubao-seedance-2-0-260128",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000299,
+                      "output_price": 0.000029,
+                      "reference_video_output_price": 0.0000182,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "doubao-seedance-2-0-fast-260128",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.00002405,
+                      "output_price": 0.00002405,
+                      "reference_video_output_price": 0.0000143,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "doubao-seedance-2-5-260628",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000455,
+                      "output_price": 0.0000454,
+                      "reference_video_output_price": 0.0000273,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "video-企业",
+            "description": "500并发，sd2.0 720p。支持参考素材（图片≤9、不支持视频参考、音频≤3）和素材库上传。参考素材须为您有权使用的内容；禁止深度伪造与冒充他人，本渠道不会绕过内容审核。建议先小量测试。",
+            "platforms": [
+              {
+                "platform": "newtoken-sd",
+                "groups": [
+                  {
+                    "id": 16,
+                    "name": "video-企业版",
+                    "platform": "newtoken-sd",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": true,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "seedance-2.5",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 1.2,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "video-2.0-fast",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.55,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "video-2.0-pro",
+                    "platform": "newtoken-sd",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.65,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "官转wan3.0视频",
+            "description": "官转wan3.0视频，wan3.0-video：480P $0.25/s · 720P $0.3/s · 1080P $0.35/s；wan3.0-video-prime：480P $0.26/s · 720P $0.31/s · 1080P $0.36/s，返阿里官链",
+            "platforms": [
+              {
+                "platform": "wan3",
+                "groups": [
+                  {
+                    "id": 58,
+                    "name": "wan3.0视频",
+                    "platform": "wan3",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "wan3.0-video",
+                    "platform": "wan3",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.3,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "480p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.25
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.3
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1080p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.35
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "wan3.0-video-prime",
+                    "platform": "wan3",
+                    "pricing": {
+                      "billing_mode": "per_second",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.31,
+                      "intervals": [
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "480p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.26
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "720p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.31
+                        },
+                        {
+                          "min_tokens": 0,
+                          "max_tokens": null,
+                          "tier_label": "1080p",
+                          "input_price": null,
+                          "output_price": null,
+                          "cache_write_price": null,
+                          "cache_read_price": null,
+                          "per_request_price": 0.36
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "海外sd2.0-fast/mini",
+            "description": "BytePlus 海外火山 Ark Seedance 视频模型；已开白，支持nsfw，支持全参数，官方url透传，素材库。支持全分辨率。",
+            "platforms": [
+              {
+                "platform": "4stoken",
+                "groups": [
+                  {
+                    "id": 60,
+                    "name": "海外sd-fast/mini",
+                    "platform": "4stoken",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "dreamina-seedance-2-0-fast",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000222,
+                      "output_price": 0.0000222,
+                      "reference_video_output_price": 0.0000132,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": 0.0000222,
+                      "reference_video_output_price_480p": 0.0000132,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "dreamina-seedance-2-0-mini",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.0000115,
+                      "output_price": 0.0000115,
+                      "reference_video_output_price": 0.000007,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": 0.0000115,
+                      "reference_video_output_price_480p": 0.000007,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "海外sd2.0/2.5",
+            "description": "BytePlus 海外火山 Ark Seedance 视频模型；支持全参数，官方url透传，素材库。支持全分辨率，全系列7.3折",
+            "platforms": [
+              {
+                "platform": "4stoken",
+                "groups": [
+                  {
+                    "id": 56,
+                    "name": "海外sd2.0/2.5-7.3折",
+                    "platform": "4stoken",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": null,
+                    "image_price_2k": null,
+                    "image_price_4k": null
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "doubao-seedance-2-0-260128",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.00003417,
+                      "output_price": 0.00003417,
+                      "reference_video_output_price": 0.00002099,
+                      "output_price_1080p": 0.00003759,
+                      "reference_video_output_price_1080p": 0.00002295,
+                      "output_price_4k": 0.00001953,
+                      "reference_video_output_price_4k": 0.00001172,
+                      "output_price_480p": 0.00003417,
+                      "reference_video_output_price_480p": 0.00002099,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  },
+                  {
+                    "name": "doubao-seedance-2-5-260628",
+                    "platform": "4stoken",
+                    "pricing": {
+                      "billing_mode": "token",
+                      "input_price": 0.00005224,
+                      "output_price": 0.00005224,
+                      "reference_video_output_price": 0.00003124,
+                      "output_price_1080p": 0.00005712,
+                      "reference_video_output_price_1080p": 0.00003417,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": 0.00005224,
+                      "reference_video_output_price_480p": 0.00003124,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": null,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

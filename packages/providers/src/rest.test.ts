@@ -53,6 +53,42 @@ const asyncConfig: RestConnectorConfig = {
 };
 
 describe("GenericRestAdapter", () => {
+  it("decodes configured fractions and task-level percentages throughout submission, cloud recovery and polling", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ job: { id: "paid", state: "ACCEPTED", progress: 0.42 }, progress: 12 }))
+      .mockResolvedValueOnce(jsonResponse({ job: { state: "ACCEPTED" }, data: { progress: " 1 % " } }))
+      .mockResolvedValueOnce(jsonResponse({ job: { state: "ACCEPTED" }, task: { progress: "100%" } }))
+      .mockResolvedValueOnce(jsonResponse({ job: { state: "ACCEPTED" }, metadata: { progress: 73 } }));
+    const adapter = new GenericRestAdapter(new StaticConnectionResolver([{
+      id: "rest", provider: "rest", apiKey: "fixture", baseUrl: "https://provider.test",
+    }]), { config: asyncConfig, fetch: fetcher });
+    const request = { connectionId: "rest", operation: "image.generate" as const, prompt: "fixture", idempotencyKey: "once" };
+    const submitted = await adapter.submit(request);
+    expect(submitted).toMatchObject({ providerTaskId: "paid", status: "running", progress: 0.42 });
+    const recovered = await adapter.restoreCloudTask(request, { __superCanvasCloudPoll: "paid", remote: { progress: "53.4％" } });
+    expect(recovered).toMatchObject({ providerTaskId: "paid", status: "running", progress: 0.534 });
+    const first = await adapter.poll(recovered);
+    expect(first).toMatchObject({ status: "running", progress: 0.01 });
+    const full = await adapter.poll(first);
+    expect(full).toMatchObject({ status: "running", progress: 1 });
+    expect(await adapter.poll(full)).not.toHaveProperty("progress");
+    expect(fetcher.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "GET", "GET", "GET"]);
+  });
+  it("leaves invalid or absent reports unknown, including old connectors with no explicit progress path", async () => {
+    const config = structuredClone(asyncConfig);
+    delete config.poll!.response!.progressPath;
+    const adapter = new GenericRestAdapter(new StaticConnectionResolver([{
+      id: "rest", provider: "rest", apiKey: "fixture", baseUrl: "https://provider.test",
+    }]), { config, fetch: vi.fn() });
+    const restore = (progress: unknown) => adapter.restoreCloudTask({
+      connectionId: "rest", operation: "image.generate", prompt: "fixture", idempotencyKey: "once",
+    }, { job: { id: "paid", state: "ACCEPTED" }, progress });
+    for (const invalid of [undefined, null, "", "  ", "%", "1/2", true, false, [40], {}, NaN, Infinity, -1, 101, "101%"]) {
+      expect(await restore(invalid)).not.toHaveProperty("progress");
+    }
+    expect(await restore("0%")).toMatchObject({ progress: 0 });
+    expect(await restore(46)).toMatchObject({ progress: 0.46 });
+  });
   it("keeps the image submit request ID across free polling without replacing its native task ID",async()=>{
     const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({job:{id:"native-task",state:"ACCEPTED"},request_id:"req-body-submit"},
       {headers:{"x-request-id":"req-header-submit"}})).mockResolvedValueOnce(Response.json({job:{state:"COMPLETE"}},
@@ -1533,7 +1569,7 @@ describe("GenericRestAdapter", () => {
       },
     ]);
     const adapter = new GenericRestAdapter(resolver, { config });
-    const body = JSON.stringify({ job: { id: "job-9", state: "COMPLETE" } });
+    const body = JSON.stringify({ job: { id: "job-9", state: "COMPLETE", progress: "100%" } });
     const digest = createHmac("sha256", "webhook-secret")
       .update(body)
       .digest("hex");
@@ -1550,6 +1586,7 @@ describe("GenericRestAdapter", () => {
     ).resolves.toMatchObject({
       providerTaskId: "job-9",
       status: "succeeded",
+      progress: 1,
     });
     const invalid = new Request("https://canvas.test/webhook", {
       method: "POST",

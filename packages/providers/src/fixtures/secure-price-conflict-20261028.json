@@ -1,0 +1,115 @@
+{
+  "checkedAt": "2026-10-28T06:13:04.319Z",
+  "siteUrl": "https://token.secure-skill.com",
+  "reads": [
+    {
+      "url": "https://token.secure-skill.com/api/v1/groups/available",
+      "sampledAt": "2026-10-28T06:13:04.245Z",
+      "httpStatus": 200,
+      "fullSourceSha256": "1e23af6767ece60b68201c0bcb3044054f22dac52ec065d0baa03f7fac06d659",
+      "payload": {
+        "code": 0,
+        "message": "success",
+        "data": [
+          {
+            "id": 4,
+            "name": "adobe-image2-mid",
+            "description": "adobe渠道gpt-image-2，中等图片质量号池，1k,2k,4k同价，0.1元一张",
+            "platform": "openai",
+            "rate_multiplier": 1,
+            "is_exclusive": false,
+            "status": "active",
+            "subscription_type": "standard",
+            "daily_limit_usd": 0,
+            "weekly_limit_usd": 0,
+            "monthly_limit_usd": 0,
+            "allow_image_generation": true,
+            "image_rate_independent": false,
+            "image_rate_multiplier": 1,
+            "image_price_1k": 0.07,
+            "image_price_2k": 0.07,
+            "image_price_4k": 0.07,
+            "video_billing_mode": "per_second",
+            "video_price": null,
+            "video_price_720p": null,
+            "video_price_1080p": null,
+            "video_price_4k": null,
+            "grok_video_rate_independent": false,
+            "grok_video_rate_multiplier": 1,
+            "grok_video_price_480p": null,
+            "grok_video_price_720p": null,
+            "grok_video_price_1080p": null,
+            "web_search_price_per_call": null,
+            "claude_code_only": false,
+            "fallback_group_id": null,
+            "fallback_group_id_on_invalid_request": null,
+            "allow_messages_dispatch": false,
+            "require_oauth_only": false,
+            "require_privacy_set": false,
+            "rpm_limit": 0,
+            "created_at": "2026-07-06T10:42:56.352219+08:00",
+            "updated_at": "2026-10-25T10:51:05.571748+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://token.secure-skill.com/api/v1/pricing/channels",
+      "sampledAt": "2026-10-28T06:13:04.319Z",
+      "httpStatus": 200,
+      "fullSourceSha256": "81a0abad29e338722c541c031637a4ca4105ecb75a616ca0df0e97cd2396fcc4",
+      "payload": {
+        "code": 0,
+        "message": "success",
+        "data": [
+          {
+            "name": "Adobe GPT-Image-2 中等质量图片",
+            "description": "画质与成本均衡，适合日常创作、商品图、社媒配图和通用视觉生成。支持 1K、2K、4K 图片档位。",
+            "platforms": [
+              {
+                "platform": "openai",
+                "groups": [
+                  {
+                    "id": 4,
+                    "name": "adobe-image2-mid",
+                    "platform": "openai",
+                    "subscription_type": "standard",
+                    "rate_multiplier": 1,
+                    "is_exclusive": false,
+                    "image_price_1k": 0.07,
+                    "image_price_2k": 0.07,
+                    "image_price_4k": 0.07
+                  }
+                ],
+                "supported_models": [
+                  {
+                    "name": "gpt-image-2",
+                    "platform": "openai",
+                    "pricing": {
+                      "billing_mode": "image",
+                      "input_price": null,
+                      "output_price": null,
+                      "reference_video_output_price": null,
+                      "output_price_1080p": null,
+                      "reference_video_output_price_1080p": null,
+                      "output_price_4k": null,
+                      "reference_video_output_price_4k": null,
+                      "output_price_480p": null,
+                      "reference_video_output_price_480p": null,
+                      "cache_write_price": null,
+                      "cache_read_price": null,
+                      "image_output_price": null,
+                      "image_input_price": null,
+                      "per_request_price": 0.1,
+                      "intervals": []
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

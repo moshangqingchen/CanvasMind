@@ -35,8 +35,6 @@ function run(args, env = {}) {
 run([
   "--filter",
   "@super-canvas/runtime...",
-  "--filter",
-  "@super-canvas/director...",
   "build",
 ]);
 run(["--filter", "@super-canvas/desktop-ui", "build"], {

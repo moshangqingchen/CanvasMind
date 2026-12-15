@@ -1,0 +1,5668 @@
+{
+  "sampledAt": "2026-11-11T10:45:54.617Z",
+  "sourceVersion": "0.2.139",
+  "sourceDatabaseSha256": "9dc42909c2cb8a698e9cdadee8c590cd162edb2910fbc4e74963acf5d472da18",
+  "credentialsOmitted": true,
+  "connection": {
+    "id": "911445ee-5f35-4a97-8077-9ebdda1208f4",
+    "name": "MikotoPro · 生图（1k） · 画布",
+    "provider": "rest",
+    "config": {
+      "baseUrl": "https://api.mikoto.vip",
+      "preset": "mikoto-pro",
+      "supplierKey": "mikoto",
+      "usage": "canvas",
+      "customGroup": false,
+      "accountKeyGroupId": "5",
+      "accountKeyGroup": "生图（1k）",
+      "modelGroup": "生图（1k）",
+      "supplierId": "supplier-85a8c80adddefe307e2fc6fa",
+      "supplierSourceId": "5ae01778-c682-4a45-bfbc-a326e812d66d",
+      "defaultModel": "gpt-image-2",
+      "scannedModelIds": [
+        "gpt-image-2",
+        "gpt-image-2.5",
+        "gpt-image-2.5-flare",
+        "gpt-image-2.5-sunburst",
+        "gpt-image-2.6",
+        "gpt-image-2.6-flare",
+        "gpt-image-2.6-sunburst"
+      ],
+      "modelScanStatus": "live",
+      "modelScanComplete": true,
+      "modelScanCheckedAt": "2026-11-11T10:34:12.423Z",
+      "modelScanLastSuccessAt": "2026-11-11T10:34:12.423Z",
+      "modelCatalogModels": [
+        {
+          "id": "gpt-image-2",
+          "name": "GPT Image 2（1K · $0.02/张）",
+          "description": "MikotoPro 生图（1k）分组；提供 1K 比例请求预设，实际像素由渠道调整。",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "isDefault": true,
+          "metadata": {
+            "modality": "image",
+            "tested4KHighAt": "2026-08-13",
+            "pricingCapturedAt": "2026-08-13",
+            "priceLabel": "$0.02/张",
+            "priceSource": "supplier-catalog",
+            "priceStatus": "published",
+            "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+            "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5",
+            "catalogUnavailablePriceOperations": [],
+            "catalogPriceEvidence": {
+              "schemaVersion": 1,
+              "status": "published",
+              "entries": [
+                {
+                  "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                  "modelId": "gpt-image-2",
+                  "conditionKey": "tariff",
+                  "status": "published",
+                  "checkedAt": "2026-11-02T12:12:21.069Z",
+                  "label": "$0.02/张",
+                  "unpublishedCycles": 0,
+                  "lastDispatchSeq": 1642,
+                  "history": [],
+                  "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                  "conflict": false,
+                  "scopePriority": 1
+                }
+              ]
+            },
+            "catalogNativeContract": {
+              "schemaVersion": 1,
+              "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+              "adapter": "mikoto-rest",
+              "checkedAt": "2026-11-02T12:13:19.316Z"
+            },
+            "canvasRunnable": true,
+            "catalogMembershipVerified": true,
+            "catalogContractPolicy": 1,
+            "catalogContractStatus": "native",
+            "imageUserQualityPresets": "2026-10-11",
+            "imageUserQualityPresetSource": "user-request",
+            "imageApplicationQualityDefault": "high",
+            "imageUserQualitySourceParameter": {
+              "key": "quality",
+              "label": "画质",
+              "control": "select",
+              "valueType": "string",
+              "default": "high",
+              "options": [
+                {
+                  "label": "自动",
+                  "value": "auto"
+                },
+                {
+                  "label": "高",
+                  "value": "high"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size",
+            "mikotoImageContract": true,
+            "imageNativeParameterContract": true,
+            "imageResolutionTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageResolutionTierParameter": "size_tier",
+            "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+            "imageOpenSizePreferences": true,
+            "imageSizeSourceKind": "user-request",
+            "imageReferenceTransport": "multipart-original-file",
+            "imageObservedOutputDimensions": {
+              "width": 1672,
+              "height": 941,
+              "requestedWidth": 3840,
+              "requestedHeight": 2160,
+              "checkedAt": "2026-10-14"
+            },
+            "mikotoAsyncCountContract": "2026-10-28",
+            "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+          },
+          "pricing": {
+            "kind": "per-image",
+            "currency": "USD",
+            "billingUnit": "image",
+            "unitAmount": 0.02,
+            "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+            "checkedAt": "2026-11-02T12:12:21.069Z",
+            "confidence": "exact",
+            "evidence": {
+              "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "status": "published",
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+            }
+          },
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "step": 1,
+              "options": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+            },
+            {
+              "key": "size_tier",
+              "label": "分辨率档位",
+              "control": "select",
+              "valueType": "string",
+              "default": "4K",
+              "options": [
+                {
+                  "label": "1K",
+                  "value": "1K"
+                },
+                {
+                  "label": "2K",
+                  "value": "2K"
+                },
+                {
+                  "label": "4K",
+                  "value": "4K"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "high",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 high；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "default": 1,
+              "min": 1,
+              "step": 1,
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+            }
+          ],
+          "limits": {
+            "supportedMimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          }
+        },
+        {
+          "id": "gpt-image-2.5",
+          "name": "gpt-image-2.5",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "step": 1,
+              "options": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "按用户要求补齐分辨率与比例尺寸预设；请求按所选宽高发送，实际输出以原图为准。"
+            },
+            {
+              "key": "size_tier",
+              "label": "分辨率档位",
+              "control": "select",
+              "valueType": "string",
+              "default": "4K",
+              "options": [
+                {
+                  "label": "1K",
+                  "value": "1K"
+                },
+                {
+                  "label": "2K",
+                  "value": "2K"
+                },
+                {
+                  "label": "4K",
+                  "value": "4K"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "max",
+              "options": [
+                {
+                  "value": "auto",
+                  "label": "自动（auto）"
+                },
+                {
+                  "value": "low",
+                  "label": "低（low）"
+                },
+                {
+                  "value": "medium",
+                  "label": "中（medium）"
+                },
+                {
+                  "value": "high",
+                  "label": "高（high）"
+                },
+                {
+                  "value": "xhigh",
+                  "label": "超高（xhigh）"
+                },
+                {
+                  "value": "max",
+                  "label": "最高（max）"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "按用户要求提供质量选项；Image 2.5 最高使用 max，Image 2.0 最高使用 high。实际画质以供应商返回为准。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "default": 1,
+              "min": 1,
+              "step": 1,
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+            }
+          ],
+          "limits": {
+            "supportedMimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "isDefault": false,
+          "description": "当前 Key 扫描到的模型，使用当前分组的调用协议。",
+          "metadata": {
+            "modality": "image",
+            "tested4KHighAt": "2026-08-13",
+            "catalogNativeContract": {
+              "schemaVersion": 1,
+              "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+              "adapter": "mikoto-rest",
+              "checkedAt": "2026-11-02T12:13:19.316Z"
+            },
+            "canvasRunnable": true,
+            "catalogMembershipVerified": true,
+            "catalogContractPolicy": 1,
+            "catalogContractStatus": "native",
+            "imageUserQualityPresets": "2026-10-11",
+            "imageUserQualityPresetSource": "user-request",
+            "imageApplicationQualityDefault": "max",
+            "imageUserQualitySourceParameter": {
+              "key": "quality",
+              "label": "画质",
+              "control": "select",
+              "valueType": "string",
+              "default": "high",
+              "options": [
+                {
+                  "label": "自动",
+                  "value": "auto"
+                },
+                {
+                  "label": "高",
+                  "value": "high"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size",
+            "mikotoImageContract": true,
+            "imageNativeParameterContract": true,
+            "imageResolutionTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageResolutionTierParameter": "size_tier",
+            "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+            "imageOpenSizePreferences": true,
+            "imageSizeSourceKind": "user-request",
+            "imageReferenceTransport": "multipart-original-file",
+            "imageObservedOutputDimensions": {
+              "width": 1672,
+              "height": 941,
+              "requestedWidth": 3840,
+              "requestedHeight": 2160,
+              "checkedAt": "2026-10-14"
+            },
+            "mikotoAsyncCountContract": "2026-10-28",
+            "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html",
+            "modelFactsSource": "model-api",
+            "inputKindsSource": "inferred",
+            "outputKindsSource": "inferred",
+            "operationsSource": "inferred",
+            "catalogGroup": "默认群组",
+            "protocolSourceModel": "gpt-image-2",
+            "imageUserSizePresets": "2026-10-11",
+            "imageUserSizeSourceOptions": [
+              {
+                "label": "自动（提示词比例优先，其次参考图）",
+                "value": "auto"
+              },
+              {
+                "label": "1K · 1:1 · 1024 × 1024",
+                "value": "1024x1024"
+              },
+              {
+                "label": "1K · 16:9 · 1360 × 768",
+                "value": "1360x768"
+              },
+              {
+                "label": "1K · 9:16 · 768 × 1360",
+                "value": "768x1360"
+              },
+              {
+                "label": "1K · 4:3 · 1184 × 880",
+                "value": "1184x880"
+              },
+              {
+                "label": "1K · 3:4 · 880 × 1184",
+                "value": "880x1184"
+              },
+              {
+                "label": "1K · 3:2 · 1248 × 832",
+                "value": "1248x832"
+              },
+              {
+                "label": "1K · 2:3 · 832 × 1248",
+                "value": "832x1248"
+              },
+              {
+                "label": "1K · 5:4 · 1136 × 912",
+                "value": "1136x912"
+              },
+              {
+                "label": "1K · 4:5 · 912 × 1136",
+                "value": "912x1136"
+              },
+              {
+                "label": "1K · 21:9 · 1552 × 672",
+                "value": "1552x672"
+              },
+              {
+                "label": "1K · 9:21 · 672 × 1552",
+                "value": "672x1552"
+              },
+              {
+                "label": "2K · 1:1 · 2048 × 2048",
+                "value": "2048x2048"
+              },
+              {
+                "label": "2K · 16:9 · 2720 × 1536",
+                "value": "2720x1536"
+              },
+              {
+                "label": "2K · 9:16 · 1536 × 2720",
+                "value": "1536x2720"
+              },
+              {
+                "label": "2K · 4:3 · 2352 × 1776",
+                "value": "2352x1776"
+              },
+              {
+                "label": "2K · 3:4 · 1776 × 2352",
+                "value": "1776x2352"
+              },
+              {
+                "label": "2K · 3:2 · 2496 × 1680",
+                "value": "2496x1680"
+              },
+              {
+                "label": "2K · 2:3 · 1680 × 2496",
+                "value": "1680x2496"
+              },
+              {
+                "label": "2K · 5:4 · 2288 × 1824",
+                "value": "2288x1824"
+              },
+              {
+                "label": "2K · 4:5 · 1824 × 2288",
+                "value": "1824x2288"
+              },
+              {
+                "label": "2K · 21:9 · 3120 × 1344",
+                "value": "3120x1344"
+              },
+              {
+                "label": "2K · 9:21 · 1344 × 3120",
+                "value": "1344x3120"
+              },
+              {
+                "value": "2880x2880",
+                "label": "4K · 1:1 · 2880 × 2880"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K · 16:9 · 3840 × 2160"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K · 9:16 · 2160 × 3840"
+              },
+              {
+                "value": "3312x2480",
+                "label": "4K · 4:3 · 3312 × 2480"
+              },
+              {
+                "value": "2480x3312",
+                "label": "4K · 3:4 · 2480 × 3312"
+              },
+              {
+                "value": "3520x2336",
+                "label": "4K · 3:2 · 3520 × 2336"
+              },
+              {
+                "value": "2336x3520",
+                "label": "4K · 2:3 · 2336 × 3520"
+              },
+              {
+                "label": "4K · 5:4 · 3216 × 2576",
+                "value": "3216x2576"
+              },
+              {
+                "label": "4K · 4:5 · 2576 × 3216",
+                "value": "2576x3216"
+              },
+              {
+                "value": "3840x1648",
+                "label": "4K · 21:9 · 3840 × 1648"
+              },
+              {
+                "value": "1648x3840",
+                "label": "4K · 9:21 · 1648 × 3840"
+              }
+            ],
+            "imageUserSizeSourceDescription": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。",
+            "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+            "supplierGroupResolutionLabel": "说明支持 1K",
+            "imageResolutionOrigins": {},
+            "supplierGroupInfoSource": "key-groups",
+            "supplierGroupInfoStale": false,
+            "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLabel": "1K 0.02 · 2K 0.02 · 4K 0.02（分组后台额度/张）",
+            "priceSource": "supplier-group",
+            "priceStatus": "available",
+            "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5"
+          },
+          "pricing": {
+            "kind": "tiered",
+            "currency": "credits",
+            "checkedAt": "2026-11-11T10:34:09.786Z",
+            "sourceUrl": "https://api.mikoto.vip",
+            "confidence": "exact",
+            "tiers": [
+              {
+                "id": "1K",
+                "label": "1K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "1K",
+                "price": 0.02
+              },
+              {
+                "id": "2K",
+                "label": "2K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "2K",
+                "price": 0.02
+              },
+              {
+                "id": "4K",
+                "label": "4K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "4K",
+                "price": 0.02
+              }
+            ]
+          }
+        },
+        {
+          "id": "gpt-image-2.5-flare",
+          "name": "gpt-image-2.5-flare",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "step": 1,
+              "options": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+            },
+            {
+              "key": "size_tier",
+              "label": "分辨率档位",
+              "control": "select",
+              "valueType": "string",
+              "default": "4K",
+              "options": [
+                {
+                  "label": "1K",
+                  "value": "1K"
+                },
+                {
+                  "label": "2K",
+                  "value": "2K"
+                },
+                {
+                  "label": "4K",
+                  "value": "4K"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "max",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                },
+                {
+                  "label": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "label": "max",
+                  "value": "max"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "default": 1,
+              "min": 1,
+              "step": 1,
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+            }
+          ],
+          "limits": {
+            "supportedMimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "metadata": {
+            "modality": "image",
+            "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+            "imageReferenceContractCaseId": "H091",
+            "imageReferenceContractSource": "output/imagegen/透明参考复测-20261014/结果.json#H091",
+            "imageReferenceContractGroupId": "5",
+            "mikotoImageContract": true,
+            "imageNativeParameterContract": true,
+            "imageResolutionTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageResolutionTierParameter": "size_tier",
+            "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+            "imageOpenSizePreferences": true,
+            "imageSizeSourceKind": "user-request",
+            "imageReferenceTransport": "multipart-original-file",
+            "imageObservedOutputDimensions": {
+              "width": 1672,
+              "height": 941,
+              "requestedWidth": 3840,
+              "requestedHeight": 2160,
+              "checkedAt": "2026-10-14"
+            },
+            "pricingCapturedAt": "2026-08-13",
+            "priceLabel": "$0.02/张",
+            "priceSource": "supplier-catalog",
+            "priceStatus": "published",
+            "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+            "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5",
+            "catalogUnavailablePriceOperations": [],
+            "catalogPriceEvidence": {
+              "schemaVersion": 1,
+              "status": "published",
+              "entries": [
+                {
+                  "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                  "modelId": "gpt-image-2.5-flare",
+                  "conditionKey": "tariff",
+                  "status": "published",
+                  "checkedAt": "2026-11-02T12:12:21.069Z",
+                  "label": "$0.02/张",
+                  "unpublishedCycles": 0,
+                  "lastDispatchSeq": 1642,
+                  "history": [],
+                  "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                  "conflict": false,
+                  "scopePriority": 1
+                }
+              ]
+            },
+            "catalogNativeContract": {
+              "schemaVersion": 1,
+              "identity": "b02491ea317e59d744fe14fe83b28fb0cb269df8c71f4e37e4f7c0763d662d1c",
+              "adapter": "mikoto-rest",
+              "checkedAt": "2026-11-02T12:13:19.316Z"
+            },
+            "canvasRunnable": true,
+            "catalogMembershipVerified": true,
+            "catalogContractPolicy": 1,
+            "catalogContractStatus": "native",
+            "imageUserQualityPresets": "2026-10-11",
+            "imageUserQualityPresetSource": "user-request",
+            "imageApplicationQualityDefault": "max",
+            "imageUserQualitySourceParameter": {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "max",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                },
+                {
+                  "label": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "label": "max",
+                  "value": "max"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size",
+            "mikotoAsyncCountContract": "2026-10-28",
+            "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+          },
+          "pricing": {
+            "kind": "per-image",
+            "currency": "USD",
+            "billingUnit": "image",
+            "unitAmount": 0.02,
+            "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+            "checkedAt": "2026-11-02T12:12:21.069Z",
+            "confidence": "exact",
+            "evidence": {
+              "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "status": "published",
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+            }
+          }
+        },
+        {
+          "id": "gpt-image-2.5-sunburst",
+          "name": "gpt-image-2.5-sunburst",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "step": 1,
+              "options": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+            },
+            {
+              "key": "size_tier",
+              "label": "分辨率档位",
+              "control": "select",
+              "valueType": "string",
+              "default": "4K",
+              "options": [
+                {
+                  "label": "1K",
+                  "value": "1K"
+                },
+                {
+                  "label": "2K",
+                  "value": "2K"
+                },
+                {
+                  "label": "4K",
+                  "value": "4K"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "max",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                },
+                {
+                  "label": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "label": "max",
+                  "value": "max"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "default": 1,
+              "min": 1,
+              "step": 1,
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+            }
+          ],
+          "limits": {
+            "supportedMimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "metadata": {
+            "modality": "image",
+            "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+            "imageReferenceContractCaseId": "H092",
+            "imageReferenceContractSource": "output/imagegen/透明参考复测-20261014/结果.json#H092",
+            "imageReferenceContractGroupId": "5",
+            "mikotoImageContract": true,
+            "imageNativeParameterContract": true,
+            "imageResolutionTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageResolutionTierParameter": "size_tier",
+            "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+            "imageOpenSizePreferences": true,
+            "imageSizeSourceKind": "user-request",
+            "imageReferenceTransport": "multipart-original-file",
+            "imageObservedOutputDimensions": {
+              "width": 1672,
+              "height": 941,
+              "requestedWidth": 3840,
+              "requestedHeight": 2160,
+              "checkedAt": "2026-10-14"
+            },
+            "pricingCapturedAt": "2026-08-13",
+            "priceLabel": "$0.02/张",
+            "priceSource": "supplier-catalog",
+            "priceStatus": "published",
+            "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+            "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5",
+            "catalogUnavailablePriceOperations": [],
+            "catalogPriceEvidence": {
+              "schemaVersion": 1,
+              "status": "published",
+              "entries": [
+                {
+                  "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                  "modelId": "gpt-image-2.5-sunburst",
+                  "conditionKey": "tariff",
+                  "status": "published",
+                  "checkedAt": "2026-11-02T12:12:21.069Z",
+                  "label": "$0.02/张",
+                  "unpublishedCycles": 0,
+                  "lastDispatchSeq": 1642,
+                  "history": [],
+                  "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                  "conflict": false,
+                  "scopePriority": 1
+                }
+              ]
+            },
+            "catalogNativeContract": {
+              "schemaVersion": 1,
+              "identity": "8a30194c1ead4bbe796779cf8735cc4f99afc3e5175be977f62b8ea2d9a13c5a",
+              "adapter": "mikoto-rest",
+              "checkedAt": "2026-11-02T12:13:19.316Z"
+            },
+            "canvasRunnable": true,
+            "catalogMembershipVerified": true,
+            "catalogContractPolicy": 1,
+            "catalogContractStatus": "native",
+            "imageUserQualityPresets": "2026-10-11",
+            "imageUserQualityPresetSource": "user-request",
+            "imageApplicationQualityDefault": "max",
+            "imageUserQualitySourceParameter": {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "max",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                },
+                {
+                  "label": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "label": "max",
+                  "value": "max"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size",
+            "mikotoAsyncCountContract": "2026-10-28",
+            "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+          },
+          "pricing": {
+            "kind": "per-image",
+            "currency": "USD",
+            "billingUnit": "image",
+            "unitAmount": 0.02,
+            "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+            "checkedAt": "2026-11-02T12:12:21.069Z",
+            "confidence": "exact",
+            "evidence": {
+              "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "status": "published",
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+            }
+          }
+        },
+        {
+          "id": "gpt-image-2.6",
+          "name": "gpt-image-2.6",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "step": 1,
+              "options": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "按用户要求补齐分辨率与比例尺寸预设；请求按所选宽高发送，实际输出以原图为准。"
+            },
+            {
+              "key": "size_tier",
+              "label": "分辨率档位",
+              "control": "select",
+              "valueType": "string",
+              "default": "4K",
+              "options": [
+                {
+                  "label": "1K",
+                  "value": "1K"
+                },
+                {
+                  "label": "2K",
+                  "value": "2K"
+                },
+                {
+                  "label": "4K",
+                  "value": "4K"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "select",
+              "valueType": "string",
+              "default": "high",
+              "options": [
+                {
+                  "label": "auto",
+                  "value": "auto"
+                },
+                {
+                  "label": "low",
+                  "value": "low"
+                },
+                {
+                  "label": "medium",
+                  "value": "medium"
+                },
+                {
+                  "label": "high",
+                  "value": "high"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "同分组完整型号参考请求已接受 high；其他选项为用户应用预设，未逐项收费验证。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "default": 1,
+              "min": 1,
+              "step": 1,
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ],
+              "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+            }
+          ],
+          "limits": {
+            "supportedMimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "isDefault": false,
+          "description": "当前 Key 扫描到的模型，使用当前分组的调用协议。",
+          "metadata": {
+            "modality": "image",
+            "tested4KHighAt": "2026-08-13",
+            "catalogNativeContract": {
+              "schemaVersion": 1,
+              "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+              "adapter": "mikoto-rest",
+              "checkedAt": "2026-11-02T12:13:19.316Z"
+            },
+            "canvasRunnable": true,
+            "catalogMembershipVerified": true,
+            "catalogContractPolicy": 1,
+            "catalogContractStatus": "native",
+            "imageUserQualityPresets": "2026-10-11",
+            "imageUserQualityPresetSource": "user-request",
+            "imageApplicationQualityDefault": "high",
+            "imageUserQualitySourceParameter": {
+              "key": "quality",
+              "label": "画质",
+              "control": "select",
+              "valueType": "string",
+              "default": "high",
+              "options": [
+                {
+                  "label": "自动",
+                  "value": "auto"
+                },
+                {
+                  "label": "高",
+                  "value": "high"
+                }
+              ],
+              "operations": [
+                "image.generate",
+                "image.edit"
+              ]
+            },
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size",
+            "mikotoImageContract": true,
+            "imageNativeParameterContract": true,
+            "imageResolutionTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageResolutionTierParameter": "size_tier",
+            "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+            "imageOpenSizePreferences": true,
+            "imageSizeSourceKind": "user-request",
+            "imageReferenceTransport": "multipart-original-file",
+            "imageObservedOutputDimensions": {
+              "width": 1672,
+              "height": 941,
+              "requestedWidth": 3840,
+              "requestedHeight": 2160,
+              "checkedAt": "2026-10-14"
+            },
+            "mikotoAsyncCountContract": "2026-10-28",
+            "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html",
+            "modelFactsSource": "model-api",
+            "inputKindsSource": "inferred",
+            "outputKindsSource": "inferred",
+            "operationsSource": "inferred",
+            "catalogGroup": "默认群组",
+            "protocolSourceModel": "gpt-image-2",
+            "imageUserSizePresets": "2026-10-11",
+            "imageUserSizeSourceOptions": [
+              {
+                "label": "自动（提示词比例优先，其次参考图）",
+                "value": "auto"
+              },
+              {
+                "label": "1K · 1:1 · 1024 × 1024",
+                "value": "1024x1024"
+              },
+              {
+                "label": "1K · 16:9 · 1360 × 768",
+                "value": "1360x768"
+              },
+              {
+                "label": "1K · 9:16 · 768 × 1360",
+                "value": "768x1360"
+              },
+              {
+                "label": "1K · 4:3 · 1184 × 880",
+                "value": "1184x880"
+              },
+              {
+                "label": "1K · 3:4 · 880 × 1184",
+                "value": "880x1184"
+              },
+              {
+                "label": "1K · 3:2 · 1248 × 832",
+                "value": "1248x832"
+              },
+              {
+                "label": "1K · 2:3 · 832 × 1248",
+                "value": "832x1248"
+              },
+              {
+                "label": "1K · 5:4 · 1136 × 912",
+                "value": "1136x912"
+              },
+              {
+                "label": "1K · 4:5 · 912 × 1136",
+                "value": "912x1136"
+              },
+              {
+                "label": "1K · 21:9 · 1552 × 672",
+                "value": "1552x672"
+              },
+              {
+                "label": "1K · 9:21 · 672 × 1552",
+                "value": "672x1552"
+              },
+              {
+                "label": "2K · 1:1 · 2048 × 2048",
+                "value": "2048x2048"
+              },
+              {
+                "label": "2K · 16:9 · 2720 × 1536",
+                "value": "2720x1536"
+              },
+              {
+                "label": "2K · 9:16 · 1536 × 2720",
+                "value": "1536x2720"
+              },
+              {
+                "label": "2K · 4:3 · 2352 × 1776",
+                "value": "2352x1776"
+              },
+              {
+                "label": "2K · 3:4 · 1776 × 2352",
+                "value": "1776x2352"
+              },
+              {
+                "label": "2K · 3:2 · 2496 × 1680",
+                "value": "2496x1680"
+              },
+              {
+                "label": "2K · 2:3 · 1680 × 2496",
+                "value": "1680x2496"
+              },
+              {
+                "label": "2K · 5:4 · 2288 × 1824",
+                "value": "2288x1824"
+              },
+              {
+                "label": "2K · 4:5 · 1824 × 2288",
+                "value": "1824x2288"
+              },
+              {
+                "label": "2K · 21:9 · 3120 × 1344",
+                "value": "3120x1344"
+              },
+              {
+                "label": "2K · 9:21 · 1344 × 3120",
+                "value": "1344x3120"
+              },
+              {
+                "value": "2880x2880",
+                "label": "4K · 1:1 · 2880 × 2880"
+              },
+              {
+                "value": "3840x2160",
+                "label": "4K · 16:9 · 3840 × 2160"
+              },
+              {
+                "value": "2160x3840",
+                "label": "4K · 9:16 · 2160 × 3840"
+              },
+              {
+                "value": "3312x2480",
+                "label": "4K · 4:3 · 3312 × 2480"
+              },
+              {
+                "value": "2480x3312",
+                "label": "4K · 3:4 · 2480 × 3312"
+              },
+              {
+                "value": "3520x2336",
+                "label": "4K · 3:2 · 3520 × 2336"
+              },
+              {
+                "value": "2336x3520",
+                "label": "4K · 2:3 · 2336 × 3520"
+              },
+              {
+                "label": "4K · 5:4 · 3216 × 2576",
+                "value": "3216x2576"
+              },
+              {
+                "label": "4K · 4:5 · 2576 × 3216",
+                "value": "2576x3216"
+              },
+              {
+                "value": "3840x1648",
+                "label": "4K · 21:9 · 3840 × 1648"
+              },
+              {
+                "value": "1648x3840",
+                "label": "4K · 9:21 · 1648 × 3840"
+              }
+            ],
+            "imageUserSizeSourceDescription": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。",
+            "supplierChannelDescription": "按次计费，只能1k，一张0.02",
+            "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+            "supplierGroupResolutionLabel": "说明支持 1K",
+            "imageResolutionOrigins": {},
+            "supplierGroupInfoSource": "key-groups",
+            "supplierGroupInfoStale": false,
+            "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLabel": "$0.02/张",
+            "priceSource": "supplier-catalog",
+            "priceStatus": "available",
+            "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5"
+          },
+          "pricing": {
+            "kind": "per-image",
+            "currency": "USD",
+            "billingUnit": "image",
+            "unitAmount": 0.02,
+            "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+            "checkedAt": "2026-11-11T10:34:09.786Z",
+            "confidence": "exact"
+          }
+        },
+        {
+          "id": "gpt-image-2.6-flare",
+          "name": "gpt-image-2.6-flare",
+          "description": "由当前供应商 API 实时返回的模型。",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "isDefault": false,
+          "metadata": {
+            "modelFactsSource": "model-api",
+            "inputKindsSource": "inferred",
+            "outputKindsSource": "inferred",
+            "operationsSource": "inferred",
+            "canvasRunnable": false,
+            "catalogGroup": "默认群组",
+            "canvasUnavailableReason": "当前分组没有匹配的调用协议，请选择对应的图片或视频分组",
+            "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+            "supplierGroupResolutionLabel": "说明支持 1K",
+            "imageResolutionOrigins": {},
+            "supplierGroupInfoSource": "key-groups",
+            "supplierGroupInfoStale": false,
+            "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLabel": "1K 0.02 · 2K 0.02 · 4K 0.02（分组后台额度/张）",
+            "priceSource": "supplier-group",
+            "priceStatus": "available",
+            "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5",
+            "protocol": "openai-images",
+            "modality": "image",
+            "catalogCapability": "image",
+            "imageNativeParameterContract": true,
+            "imageNativeResolutionParameter": "size",
+            "imageResolutionTierParameter": "size_tier",
+            "imageOpenSizePreferences": true,
+            "imageSizeOptionsCompleteEnum": false,
+            "imageParameterContract": "mikoto-image26-open-20261111",
+            "imageTierSource": "application-user-preference",
+            "imageQualitySource": "exact-model-open-field",
+            "imageCountFieldSource": "https://api.mikoto.vip/image-api-guide.html",
+            "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+            "contractCheckedAt": "2026-11-11",
+            "generationVerified": false,
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size"
+          },
+          "pricing": {
+            "kind": "tiered",
+            "currency": "credits",
+            "checkedAt": "2026-11-11T10:34:09.786Z",
+            "sourceUrl": "https://api.mikoto.vip",
+            "confidence": "exact",
+            "tiers": [
+              {
+                "id": "1K",
+                "label": "1K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "1K",
+                "price": 0.02
+              },
+              {
+                "id": "2K",
+                "label": "2K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "2K",
+                "price": 0.02
+              },
+              {
+                "id": "4K",
+                "label": "4K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "4K",
+                "price": 0.02
+              }
+            ]
+          },
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "options": [
+                {
+                  "value": "auto",
+                  "label": "自动（省略 size）"
+                }
+              ],
+              "description": "使用现有 Images size 发送 W/H。2.6 未公布逐比例像素、范围或步长；档位像素为用户指定应用预设。"
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "text",
+              "valueType": "string",
+              "allowCustomValue": true,
+              "description": "当前完整2.6型号未公布质量枚举、最高值或默认值；留空不发送，已有输入原样保留，不套用2.0或2.5质量表。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "min": 1,
+              "step": 1,
+              "default": 1,
+              "description": "应用初选1张；通用异步文档沿用当前同步型号数量规则，未公布此2.6型号上限。"
+            },
+            {
+              "key": "response_format",
+              "label": "结果返回方式",
+              "control": "select",
+              "valueType": "string",
+              "default": "url",
+              "options": [
+                {
+                  "value": "url",
+                  "label": "URL"
+                },
+                {
+                  "value": "b64_json",
+                  "label": "Base64"
+                }
+              ]
+            }
+          ],
+          "limits": {}
+        },
+        {
+          "id": "gpt-image-2.6-sunburst",
+          "name": "gpt-image-2.6-sunburst",
+          "description": "由当前供应商 API 实时返回的模型。",
+          "operations": [
+            "image.generate",
+            "image.edit"
+          ],
+          "inputKinds": [
+            "text",
+            "image",
+            "image[]"
+          ],
+          "outputKinds": [
+            "image"
+          ],
+          "isDefault": false,
+          "metadata": {
+            "modelFactsSource": "model-api",
+            "inputKindsSource": "inferred",
+            "outputKindsSource": "inferred",
+            "operationsSource": "inferred",
+            "canvasRunnable": false,
+            "catalogGroup": "默认群组",
+            "canvasUnavailableReason": "当前分组没有匹配的调用协议，请选择对应的图片或视频分组",
+            "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+            "supplierGroupResolutionLabel": "说明支持 1K",
+            "imageResolutionOrigins": {},
+            "supplierGroupInfoSource": "key-groups",
+            "supplierGroupInfoStale": false,
+            "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLabel": "1K 0.02 · 2K 0.02 · 4K 0.02（分组后台额度/张）",
+            "priceSource": "supplier-group",
+            "priceStatus": "available",
+            "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+            "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+            "supplierPriceGroup": "生图（1k）",
+            "supplierPriceGroupId": "5",
+            "protocol": "openai-images",
+            "modality": "image",
+            "catalogCapability": "image",
+            "imageNativeParameterContract": true,
+            "imageNativeResolutionParameter": "size",
+            "imageResolutionTierParameter": "size_tier",
+            "imageOpenSizePreferences": true,
+            "imageSizeOptionsCompleteEnum": false,
+            "imageParameterContract": "mikoto-image26-open-20261111",
+            "imageTierSource": "application-user-preference",
+            "imageQualitySource": "exact-model-open-field",
+            "imageCountFieldSource": "https://api.mikoto.vip/image-api-guide.html",
+            "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+            "contractCheckedAt": "2026-11-11",
+            "generationVerified": false,
+            "imageUserSizePresetSource": "user-request",
+            "imageUserSizePresetTiers": [
+              "1K",
+              "2K",
+              "4K"
+            ],
+            "imageUserSizePresetParameter": "size"
+          },
+          "pricing": {
+            "kind": "tiered",
+            "currency": "credits",
+            "checkedAt": "2026-11-11T10:34:09.786Z",
+            "sourceUrl": "https://api.mikoto.vip",
+            "confidence": "exact",
+            "tiers": [
+              {
+                "id": "1K",
+                "label": "1K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "1K",
+                "price": 0.02
+              },
+              {
+                "id": "2K",
+                "label": "2K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "2K",
+                "price": 0.02
+              },
+              {
+                "id": "4K",
+                "label": "4K · 后台额度/张",
+                "dimension": "resolution",
+                "value": "4K",
+                "price": 0.02
+              }
+            ]
+          },
+          "parameters": [
+            {
+              "key": "size",
+              "label": "输出尺寸",
+              "control": "dimensions",
+              "valueType": "string",
+              "default": "auto",
+              "allowCustomValue": true,
+              "options": [
+                {
+                  "value": "auto",
+                  "label": "自动（省略 size）"
+                }
+              ],
+              "description": "使用现有 Images size 发送 W/H。2.6 未公布逐比例像素、范围或步长；档位像素为用户指定应用预设。"
+            },
+            {
+              "key": "quality",
+              "label": "质量",
+              "control": "text",
+              "valueType": "string",
+              "allowCustomValue": true,
+              "description": "当前完整2.6型号未公布质量枚举、最高值或默认值；留空不发送，已有输入原样保留，不套用2.0或2.5质量表。"
+            },
+            {
+              "key": "n",
+              "label": "图片数量",
+              "control": "number",
+              "valueType": "integer",
+              "min": 1,
+              "step": 1,
+              "default": 1,
+              "description": "应用初选1张；通用异步文档沿用当前同步型号数量规则，未公布此2.6型号上限。"
+            },
+            {
+              "key": "response_format",
+              "label": "结果返回方式",
+              "control": "select",
+              "valueType": "string",
+              "default": "url",
+              "options": [
+                {
+                  "value": "url",
+                  "label": "URL"
+                },
+                {
+                  "value": "b64_json",
+                  "label": "Base64"
+                }
+              ]
+            }
+          ],
+          "limits": {}
+        }
+      ],
+      "connector": {
+        "auth": {
+          "type": "bearer"
+        },
+        "allowedHosts": [
+          "api.mikoto.vip"
+        ],
+        "assetsRequirePublicUrls": true,
+        "restrictModels": true,
+        "pollIntervalMs": 4000,
+        "submit": {
+          "path": "/v1/images/generations/async",
+          "method": "POST",
+          "bodyMode": "json",
+          "template": {
+            "n": 1,
+            "response_format": "url"
+          },
+          "mappings": [
+            {
+              "target": "/model",
+              "source": {
+                "kind": "request",
+                "path": "$.model"
+              }
+            },
+            {
+              "target": "/prompt",
+              "source": {
+                "kind": "request",
+                "path": "$.prompt"
+              }
+            },
+            {
+              "target": "/n",
+              "source": {
+                "kind": "request",
+                "path": "$.parameters.n"
+              },
+              "omitIfUndefined": true
+            },
+            {
+              "target": "/size",
+              "source": {
+                "kind": "request",
+                "path": "$.parameters.size"
+              },
+              "omitIfUndefined": true
+            },
+            {
+              "target": "/quality",
+              "source": {
+                "kind": "request",
+                "path": "$.parameters.quality"
+              },
+              "omitIfUndefined": true
+            },
+            {
+              "target": "/aspect_ratio",
+              "source": {
+                "kind": "request",
+                "path": "$.parameters.aspect_ratio"
+              },
+              "omitIfUndefined": true
+            }
+          ],
+          "response": {
+            "taskIdPath": "$.task_id",
+            "taskIdFallbackPaths": [
+              "$.id"
+            ],
+            "statusPath": "$.status",
+            "errorPath": "$.error.message"
+          }
+        },
+        "poll": {
+          "path": "/v1/images/tasks/{taskId}",
+          "method": "GET",
+          "bodyMode": "none",
+          "response": {
+            "statusPath": "$.status",
+            "errorPath": "$.error.message",
+            "progressPath": "$.progress"
+          }
+        },
+        "output": {
+          "path": "$.result.data",
+          "fallbackPaths": [
+            "$.image_url"
+          ],
+          "kind": "image",
+          "urlPath": "url",
+          "base64Path": "b64_json",
+          "defaultMimeType": "image/png"
+        },
+        "statusMap": {
+          "queued": "queued",
+          "pending": "queued",
+          "running": "running",
+          "processing": "running",
+          "success": "succeeded",
+          "completed": "succeeded",
+          "failed": "failed",
+          "error": "failed",
+          "cancelled": "cancelled",
+          "canceled": "cancelled",
+          "expired": "failed"
+        },
+        "models": [
+          {
+            "id": "gpt-image-2",
+            "name": "GPT Image 2（1K · $0.02/张）",
+            "description": "MikotoPro 生图（1k）分组；提供 1K 比例请求预设，实际像素由渠道调整。",
+            "operations": [
+              "image.generate",
+              "image.edit"
+            ],
+            "inputKinds": [
+              "text",
+              "image",
+              "image[]"
+            ],
+            "outputKinds": [
+              "image"
+            ],
+            "isDefault": true,
+            "metadata": {
+              "modality": "image",
+              "tested4KHighAt": "2026-08-13",
+              "pricingCapturedAt": "2026-08-13",
+              "priceLabel": "$0.02/张",
+              "priceSource": "supplier-catalog",
+              "priceStatus": "published",
+              "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+              "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+              "supplierPriceGroup": "生图（1k）",
+              "supplierPriceGroupId": "5",
+              "catalogUnavailablePriceOperations": [],
+              "catalogPriceEvidence": {
+                "schemaVersion": 1,
+                "status": "published",
+                "entries": [
+                  {
+                    "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                    "modelId": "gpt-image-2",
+                    "conditionKey": "tariff",
+                    "status": "published",
+                    "checkedAt": "2026-11-02T12:12:21.069Z",
+                    "label": "$0.02/张",
+                    "unpublishedCycles": 0,
+                    "lastDispatchSeq": 1642,
+                    "history": [],
+                    "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                    "conflict": false,
+                    "scopePriority": 1
+                  }
+                ]
+              },
+              "catalogNativeContract": {
+                "schemaVersion": 1,
+                "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+                "adapter": "mikoto-rest",
+                "checkedAt": "2026-11-02T12:13:19.316Z"
+              },
+              "canvasRunnable": true,
+              "catalogMembershipVerified": true,
+              "catalogContractPolicy": 1,
+              "catalogContractStatus": "native",
+              "imageUserQualityPresets": "2026-10-11",
+              "imageUserQualityPresetSource": "user-request",
+              "imageApplicationQualityDefault": "high",
+              "imageUserQualitySourceParameter": {
+                "key": "quality",
+                "label": "画质",
+                "control": "select",
+                "valueType": "string",
+                "default": "high",
+                "options": [
+                  {
+                    "label": "自动",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "高",
+                    "value": "high"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              "imageUserSizePresetSource": "user-request",
+              "imageUserSizePresetTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageUserSizePresetParameter": "size",
+              "mikotoImageContract": true,
+              "imageNativeParameterContract": true,
+              "imageResolutionTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageResolutionTierParameter": "size_tier",
+              "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+              "imageOpenSizePreferences": true,
+              "imageSizeSourceKind": "user-request",
+              "imageReferenceTransport": "multipart-original-file",
+              "imageObservedOutputDimensions": {
+                "width": 1672,
+                "height": 941,
+                "requestedWidth": 3840,
+                "requestedHeight": 2160,
+                "checkedAt": "2026-10-14"
+              },
+              "mikotoAsyncCountContract": "2026-10-28",
+              "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+            },
+            "pricing": {
+              "kind": "per-image",
+              "currency": "USD",
+              "billingUnit": "image",
+              "unitAmount": 0.02,
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "confidence": "exact",
+              "evidence": {
+                "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                "checkedAt": "2026-11-02T12:12:21.069Z",
+                "status": "published",
+                "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+              }
+            },
+            "parameters": [
+              {
+                "key": "size",
+                "label": "输出尺寸",
+                "control": "dimensions",
+                "valueType": "string",
+                "default": "auto",
+                "allowCustomValue": true,
+                "step": 1,
+                "options": [
+                  {
+                    "label": "自动（提示词比例优先，其次参考图）",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "1K · 1:1 · 1024 × 1024",
+                    "value": "1024x1024"
+                  },
+                  {
+                    "label": "1K · 16:9 · 1360 × 768",
+                    "value": "1360x768"
+                  },
+                  {
+                    "label": "1K · 9:16 · 768 × 1360",
+                    "value": "768x1360"
+                  },
+                  {
+                    "label": "1K · 4:3 · 1184 × 880",
+                    "value": "1184x880"
+                  },
+                  {
+                    "label": "1K · 3:4 · 880 × 1184",
+                    "value": "880x1184"
+                  },
+                  {
+                    "label": "1K · 3:2 · 1248 × 832",
+                    "value": "1248x832"
+                  },
+                  {
+                    "label": "1K · 2:3 · 832 × 1248",
+                    "value": "832x1248"
+                  },
+                  {
+                    "label": "1K · 5:4 · 1136 × 912",
+                    "value": "1136x912"
+                  },
+                  {
+                    "label": "1K · 4:5 · 912 × 1136",
+                    "value": "912x1136"
+                  },
+                  {
+                    "label": "1K · 21:9 · 1552 × 672",
+                    "value": "1552x672"
+                  },
+                  {
+                    "label": "1K · 9:21 · 672 × 1552",
+                    "value": "672x1552"
+                  },
+                  {
+                    "label": "2K · 1:1 · 2048 × 2048",
+                    "value": "2048x2048"
+                  },
+                  {
+                    "label": "2K · 16:9 · 2720 × 1536",
+                    "value": "2720x1536"
+                  },
+                  {
+                    "label": "2K · 9:16 · 1536 × 2720",
+                    "value": "1536x2720"
+                  },
+                  {
+                    "label": "2K · 4:3 · 2352 × 1776",
+                    "value": "2352x1776"
+                  },
+                  {
+                    "label": "2K · 3:4 · 1776 × 2352",
+                    "value": "1776x2352"
+                  },
+                  {
+                    "label": "2K · 3:2 · 2496 × 1680",
+                    "value": "2496x1680"
+                  },
+                  {
+                    "label": "2K · 2:3 · 1680 × 2496",
+                    "value": "1680x2496"
+                  },
+                  {
+                    "label": "2K · 5:4 · 2288 × 1824",
+                    "value": "2288x1824"
+                  },
+                  {
+                    "label": "2K · 4:5 · 1824 × 2288",
+                    "value": "1824x2288"
+                  },
+                  {
+                    "label": "2K · 21:9 · 3120 × 1344",
+                    "value": "3120x1344"
+                  },
+                  {
+                    "label": "2K · 9:21 · 1344 × 3120",
+                    "value": "1344x3120"
+                  },
+                  {
+                    "value": "2880x2880",
+                    "label": "4K · 1:1 · 2880 × 2880"
+                  },
+                  {
+                    "value": "3840x2160",
+                    "label": "4K · 16:9 · 3840 × 2160"
+                  },
+                  {
+                    "value": "2160x3840",
+                    "label": "4K · 9:16 · 2160 × 3840"
+                  },
+                  {
+                    "value": "3312x2480",
+                    "label": "4K · 4:3 · 3312 × 2480"
+                  },
+                  {
+                    "value": "2480x3312",
+                    "label": "4K · 3:4 · 2480 × 3312"
+                  },
+                  {
+                    "value": "3520x2336",
+                    "label": "4K · 3:2 · 3520 × 2336"
+                  },
+                  {
+                    "value": "2336x3520",
+                    "label": "4K · 2:3 · 2336 × 3520"
+                  },
+                  {
+                    "label": "4K · 5:4 · 3216 × 2576",
+                    "value": "3216x2576"
+                  },
+                  {
+                    "label": "4K · 4:5 · 2576 × 3216",
+                    "value": "2576x3216"
+                  },
+                  {
+                    "value": "3840x1648",
+                    "label": "4K · 21:9 · 3840 × 1648"
+                  },
+                  {
+                    "value": "1648x3840",
+                    "label": "4K · 9:21 · 1648 × 3840"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+              },
+              {
+                "key": "size_tier",
+                "label": "分辨率档位",
+                "control": "select",
+                "valueType": "string",
+                "default": "4K",
+                "options": [
+                  {
+                    "label": "1K",
+                    "value": "1K"
+                  },
+                  {
+                    "label": "2K",
+                    "value": "2K"
+                  },
+                  {
+                    "label": "4K",
+                    "value": "4K"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "high",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 high；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              {
+                "key": "n",
+                "label": "图片数量",
+                "control": "number",
+                "valueType": "integer",
+                "default": 1,
+                "min": 1,
+                "step": 1,
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+              }
+            ],
+            "limits": {
+              "supportedMimeTypes": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            }
+          },
+          {
+            "id": "gpt-image-2.5",
+            "name": "gpt-image-2.5",
+            "operations": [
+              "image.generate",
+              "image.edit"
+            ],
+            "inputKinds": [
+              "text",
+              "image",
+              "image[]"
+            ],
+            "outputKinds": [
+              "image"
+            ],
+            "parameters": [
+              {
+                "key": "size",
+                "label": "输出尺寸",
+                "control": "dimensions",
+                "valueType": "string",
+                "default": "auto",
+                "allowCustomValue": true,
+                "step": 1,
+                "options": [
+                  {
+                    "label": "自动（提示词比例优先，其次参考图）",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "1K · 1:1 · 1024 × 1024",
+                    "value": "1024x1024"
+                  },
+                  {
+                    "label": "1K · 16:9 · 1360 × 768",
+                    "value": "1360x768"
+                  },
+                  {
+                    "label": "1K · 9:16 · 768 × 1360",
+                    "value": "768x1360"
+                  },
+                  {
+                    "label": "1K · 4:3 · 1184 × 880",
+                    "value": "1184x880"
+                  },
+                  {
+                    "label": "1K · 3:4 · 880 × 1184",
+                    "value": "880x1184"
+                  },
+                  {
+                    "label": "1K · 3:2 · 1248 × 832",
+                    "value": "1248x832"
+                  },
+                  {
+                    "label": "1K · 2:3 · 832 × 1248",
+                    "value": "832x1248"
+                  },
+                  {
+                    "label": "1K · 5:4 · 1136 × 912",
+                    "value": "1136x912"
+                  },
+                  {
+                    "label": "1K · 4:5 · 912 × 1136",
+                    "value": "912x1136"
+                  },
+                  {
+                    "label": "1K · 21:9 · 1552 × 672",
+                    "value": "1552x672"
+                  },
+                  {
+                    "label": "1K · 9:21 · 672 × 1552",
+                    "value": "672x1552"
+                  },
+                  {
+                    "label": "2K · 1:1 · 2048 × 2048",
+                    "value": "2048x2048"
+                  },
+                  {
+                    "label": "2K · 16:9 · 2720 × 1536",
+                    "value": "2720x1536"
+                  },
+                  {
+                    "label": "2K · 9:16 · 1536 × 2720",
+                    "value": "1536x2720"
+                  },
+                  {
+                    "label": "2K · 4:3 · 2352 × 1776",
+                    "value": "2352x1776"
+                  },
+                  {
+                    "label": "2K · 3:4 · 1776 × 2352",
+                    "value": "1776x2352"
+                  },
+                  {
+                    "label": "2K · 3:2 · 2496 × 1680",
+                    "value": "2496x1680"
+                  },
+                  {
+                    "label": "2K · 2:3 · 1680 × 2496",
+                    "value": "1680x2496"
+                  },
+                  {
+                    "label": "2K · 5:4 · 2288 × 1824",
+                    "value": "2288x1824"
+                  },
+                  {
+                    "label": "2K · 4:5 · 1824 × 2288",
+                    "value": "1824x2288"
+                  },
+                  {
+                    "label": "2K · 21:9 · 3120 × 1344",
+                    "value": "3120x1344"
+                  },
+                  {
+                    "label": "2K · 9:21 · 1344 × 3120",
+                    "value": "1344x3120"
+                  },
+                  {
+                    "value": "2880x2880",
+                    "label": "4K · 1:1 · 2880 × 2880"
+                  },
+                  {
+                    "value": "3840x2160",
+                    "label": "4K · 16:9 · 3840 × 2160"
+                  },
+                  {
+                    "value": "2160x3840",
+                    "label": "4K · 9:16 · 2160 × 3840"
+                  },
+                  {
+                    "value": "3312x2480",
+                    "label": "4K · 4:3 · 3312 × 2480"
+                  },
+                  {
+                    "value": "2480x3312",
+                    "label": "4K · 3:4 · 2480 × 3312"
+                  },
+                  {
+                    "value": "3520x2336",
+                    "label": "4K · 3:2 · 3520 × 2336"
+                  },
+                  {
+                    "value": "2336x3520",
+                    "label": "4K · 2:3 · 2336 × 3520"
+                  },
+                  {
+                    "label": "4K · 5:4 · 3216 × 2576",
+                    "value": "3216x2576"
+                  },
+                  {
+                    "label": "4K · 4:5 · 2576 × 3216",
+                    "value": "2576x3216"
+                  },
+                  {
+                    "value": "3840x1648",
+                    "label": "4K · 21:9 · 3840 × 1648"
+                  },
+                  {
+                    "value": "1648x3840",
+                    "label": "4K · 9:21 · 1648 × 3840"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "按用户要求补齐分辨率与比例尺寸预设；请求按所选宽高发送，实际输出以原图为准。"
+              },
+              {
+                "key": "size_tier",
+                "label": "分辨率档位",
+                "control": "select",
+                "valueType": "string",
+                "default": "4K",
+                "options": [
+                  {
+                    "label": "1K",
+                    "value": "1K"
+                  },
+                  {
+                    "label": "2K",
+                    "value": "2K"
+                  },
+                  {
+                    "label": "4K",
+                    "value": "4K"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "max",
+                "options": [
+                  {
+                    "value": "auto",
+                    "label": "自动（auto）"
+                  },
+                  {
+                    "value": "low",
+                    "label": "低（low）"
+                  },
+                  {
+                    "value": "medium",
+                    "label": "中（medium）"
+                  },
+                  {
+                    "value": "high",
+                    "label": "高（high）"
+                  },
+                  {
+                    "value": "xhigh",
+                    "label": "超高（xhigh）"
+                  },
+                  {
+                    "value": "max",
+                    "label": "最高（max）"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "按用户要求提供质量选项；Image 2.5 最高使用 max，Image 2.0 最高使用 high。实际画质以供应商返回为准。"
+              },
+              {
+                "key": "n",
+                "label": "图片数量",
+                "control": "number",
+                "valueType": "integer",
+                "default": 1,
+                "min": 1,
+                "step": 1,
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+              }
+            ],
+            "limits": {
+              "supportedMimeTypes": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "isDefault": false,
+            "description": "当前 Key 扫描到的模型，使用当前分组的调用协议。",
+            "metadata": {
+              "modality": "image",
+              "tested4KHighAt": "2026-08-13",
+              "catalogNativeContract": {
+                "schemaVersion": 1,
+                "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+                "adapter": "mikoto-rest",
+                "checkedAt": "2026-11-02T12:13:19.316Z"
+              },
+              "canvasRunnable": true,
+              "catalogMembershipVerified": true,
+              "catalogContractPolicy": 1,
+              "catalogContractStatus": "native",
+              "imageUserQualityPresets": "2026-10-11",
+              "imageUserQualityPresetSource": "user-request",
+              "imageApplicationQualityDefault": "max",
+              "imageUserQualitySourceParameter": {
+                "key": "quality",
+                "label": "画质",
+                "control": "select",
+                "valueType": "string",
+                "default": "high",
+                "options": [
+                  {
+                    "label": "自动",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "高",
+                    "value": "high"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              "imageUserSizePresetSource": "user-request",
+              "imageUserSizePresetTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageUserSizePresetParameter": "size",
+              "mikotoImageContract": true,
+              "imageNativeParameterContract": true,
+              "imageResolutionTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageResolutionTierParameter": "size_tier",
+              "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+              "imageOpenSizePreferences": true,
+              "imageSizeSourceKind": "user-request",
+              "imageReferenceTransport": "multipart-original-file",
+              "imageObservedOutputDimensions": {
+                "width": 1672,
+                "height": 941,
+                "requestedWidth": 3840,
+                "requestedHeight": 2160,
+                "checkedAt": "2026-10-14"
+              },
+              "mikotoAsyncCountContract": "2026-10-28",
+              "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html",
+              "modelFactsSource": "model-api",
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "inferred",
+              "operationsSource": "inferred",
+              "catalogGroup": "默认群组",
+              "protocolSourceModel": "gpt-image-2",
+              "imageUserSizePresets": "2026-10-11",
+              "imageUserSizeSourceOptions": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "imageUserSizeSourceDescription": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。",
+              "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+              "supplierGroupResolutionLabel": "说明支持 1K",
+              "imageResolutionOrigins": {},
+              "supplierGroupInfoSource": "key-groups",
+              "supplierGroupInfoStale": false,
+              "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+              "priceLabel": "1K 0.02 · 2K 0.02 · 4K 0.02（分组后台额度/张）",
+              "priceSource": "supplier-group",
+              "priceStatus": "available",
+              "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+              "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+              "supplierPriceGroup": "生图（1k）",
+              "supplierPriceGroupId": "5"
+            },
+            "pricing": {
+              "kind": "tiered",
+              "currency": "credits",
+              "checkedAt": "2026-11-11T10:34:09.786Z",
+              "sourceUrl": "https://api.mikoto.vip",
+              "confidence": "exact",
+              "tiers": [
+                {
+                  "id": "1K",
+                  "label": "1K · 后台额度/张",
+                  "dimension": "resolution",
+                  "value": "1K",
+                  "price": 0.02
+                },
+                {
+                  "id": "2K",
+                  "label": "2K · 后台额度/张",
+                  "dimension": "resolution",
+                  "value": "2K",
+                  "price": 0.02
+                },
+                {
+                  "id": "4K",
+                  "label": "4K · 后台额度/张",
+                  "dimension": "resolution",
+                  "value": "4K",
+                  "price": 0.02
+                }
+              ]
+            }
+          },
+          {
+            "id": "gpt-image-2.5-flare",
+            "name": "gpt-image-2.5-flare",
+            "operations": [
+              "image.generate",
+              "image.edit"
+            ],
+            "inputKinds": [
+              "text",
+              "image",
+              "image[]"
+            ],
+            "outputKinds": [
+              "image"
+            ],
+            "parameters": [
+              {
+                "key": "size",
+                "label": "输出尺寸",
+                "control": "dimensions",
+                "valueType": "string",
+                "default": "auto",
+                "allowCustomValue": true,
+                "step": 1,
+                "options": [
+                  {
+                    "label": "自动（提示词比例优先，其次参考图）",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "1K · 1:1 · 1024 × 1024",
+                    "value": "1024x1024"
+                  },
+                  {
+                    "label": "1K · 16:9 · 1360 × 768",
+                    "value": "1360x768"
+                  },
+                  {
+                    "label": "1K · 9:16 · 768 × 1360",
+                    "value": "768x1360"
+                  },
+                  {
+                    "label": "1K · 4:3 · 1184 × 880",
+                    "value": "1184x880"
+                  },
+                  {
+                    "label": "1K · 3:4 · 880 × 1184",
+                    "value": "880x1184"
+                  },
+                  {
+                    "label": "1K · 3:2 · 1248 × 832",
+                    "value": "1248x832"
+                  },
+                  {
+                    "label": "1K · 2:3 · 832 × 1248",
+                    "value": "832x1248"
+                  },
+                  {
+                    "label": "1K · 5:4 · 1136 × 912",
+                    "value": "1136x912"
+                  },
+                  {
+                    "label": "1K · 4:5 · 912 × 1136",
+                    "value": "912x1136"
+                  },
+                  {
+                    "label": "1K · 21:9 · 1552 × 672",
+                    "value": "1552x672"
+                  },
+                  {
+                    "label": "1K · 9:21 · 672 × 1552",
+                    "value": "672x1552"
+                  },
+                  {
+                    "label": "2K · 1:1 · 2048 × 2048",
+                    "value": "2048x2048"
+                  },
+                  {
+                    "label": "2K · 16:9 · 2720 × 1536",
+                    "value": "2720x1536"
+                  },
+                  {
+                    "label": "2K · 9:16 · 1536 × 2720",
+                    "value": "1536x2720"
+                  },
+                  {
+                    "label": "2K · 4:3 · 2352 × 1776",
+                    "value": "2352x1776"
+                  },
+                  {
+                    "label": "2K · 3:4 · 1776 × 2352",
+                    "value": "1776x2352"
+                  },
+                  {
+                    "label": "2K · 3:2 · 2496 × 1680",
+                    "value": "2496x1680"
+                  },
+                  {
+                    "label": "2K · 2:3 · 1680 × 2496",
+                    "value": "1680x2496"
+                  },
+                  {
+                    "label": "2K · 5:4 · 2288 × 1824",
+                    "value": "2288x1824"
+                  },
+                  {
+                    "label": "2K · 4:5 · 1824 × 2288",
+                    "value": "1824x2288"
+                  },
+                  {
+                    "label": "2K · 21:9 · 3120 × 1344",
+                    "value": "3120x1344"
+                  },
+                  {
+                    "label": "2K · 9:21 · 1344 × 3120",
+                    "value": "1344x3120"
+                  },
+                  {
+                    "value": "2880x2880",
+                    "label": "4K · 1:1 · 2880 × 2880"
+                  },
+                  {
+                    "value": "3840x2160",
+                    "label": "4K · 16:9 · 3840 × 2160"
+                  },
+                  {
+                    "value": "2160x3840",
+                    "label": "4K · 9:16 · 2160 × 3840"
+                  },
+                  {
+                    "value": "3312x2480",
+                    "label": "4K · 4:3 · 3312 × 2480"
+                  },
+                  {
+                    "value": "2480x3312",
+                    "label": "4K · 3:4 · 2480 × 3312"
+                  },
+                  {
+                    "value": "3520x2336",
+                    "label": "4K · 3:2 · 3520 × 2336"
+                  },
+                  {
+                    "value": "2336x3520",
+                    "label": "4K · 2:3 · 2336 × 3520"
+                  },
+                  {
+                    "label": "4K · 5:4 · 3216 × 2576",
+                    "value": "3216x2576"
+                  },
+                  {
+                    "label": "4K · 4:5 · 2576 × 3216",
+                    "value": "2576x3216"
+                  },
+                  {
+                    "value": "3840x1648",
+                    "label": "4K · 21:9 · 3840 × 1648"
+                  },
+                  {
+                    "value": "1648x3840",
+                    "label": "4K · 9:21 · 1648 × 3840"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+              },
+              {
+                "key": "size_tier",
+                "label": "分辨率档位",
+                "control": "select",
+                "valueType": "string",
+                "default": "4K",
+                "options": [
+                  {
+                    "label": "1K",
+                    "value": "1K"
+                  },
+                  {
+                    "label": "2K",
+                    "value": "2K"
+                  },
+                  {
+                    "label": "4K",
+                    "value": "4K"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "max",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  },
+                  {
+                    "label": "xhigh",
+                    "value": "xhigh"
+                  },
+                  {
+                    "label": "max",
+                    "value": "max"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              {
+                "key": "n",
+                "label": "图片数量",
+                "control": "number",
+                "valueType": "integer",
+                "default": 1,
+                "min": 1,
+                "step": 1,
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+              }
+            ],
+            "limits": {
+              "supportedMimeTypes": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "metadata": {
+              "modality": "image",
+              "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+              "imageReferenceContractCaseId": "H091",
+              "imageReferenceContractSource": "output/imagegen/透明参考复测-20261014/结果.json#H091",
+              "imageReferenceContractGroupId": "5",
+              "mikotoImageContract": true,
+              "imageNativeParameterContract": true,
+              "imageResolutionTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageResolutionTierParameter": "size_tier",
+              "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+              "imageOpenSizePreferences": true,
+              "imageSizeSourceKind": "user-request",
+              "imageReferenceTransport": "multipart-original-file",
+              "imageObservedOutputDimensions": {
+                "width": 1672,
+                "height": 941,
+                "requestedWidth": 3840,
+                "requestedHeight": 2160,
+                "checkedAt": "2026-10-14"
+              },
+              "pricingCapturedAt": "2026-08-13",
+              "priceLabel": "$0.02/张",
+              "priceSource": "supplier-catalog",
+              "priceStatus": "published",
+              "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+              "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+              "supplierPriceGroup": "生图（1k）",
+              "supplierPriceGroupId": "5",
+              "catalogUnavailablePriceOperations": [],
+              "catalogPriceEvidence": {
+                "schemaVersion": 1,
+                "status": "published",
+                "entries": [
+                  {
+                    "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                    "modelId": "gpt-image-2.5-flare",
+                    "conditionKey": "tariff",
+                    "status": "published",
+                    "checkedAt": "2026-11-02T12:12:21.069Z",
+                    "label": "$0.02/张",
+                    "unpublishedCycles": 0,
+                    "lastDispatchSeq": 1642,
+                    "history": [],
+                    "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                    "conflict": false,
+                    "scopePriority": 1
+                  }
+                ]
+              },
+              "catalogNativeContract": {
+                "schemaVersion": 1,
+                "identity": "b02491ea317e59d744fe14fe83b28fb0cb269df8c71f4e37e4f7c0763d662d1c",
+                "adapter": "mikoto-rest",
+                "checkedAt": "2026-11-02T12:13:19.316Z"
+              },
+              "canvasRunnable": true,
+              "catalogMembershipVerified": true,
+              "catalogContractPolicy": 1,
+              "catalogContractStatus": "native",
+              "imageUserQualityPresets": "2026-10-11",
+              "imageUserQualityPresetSource": "user-request",
+              "imageApplicationQualityDefault": "max",
+              "imageUserQualitySourceParameter": {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "max",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  },
+                  {
+                    "label": "xhigh",
+                    "value": "xhigh"
+                  },
+                  {
+                    "label": "max",
+                    "value": "max"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              "imageUserSizePresetSource": "user-request",
+              "imageUserSizePresetTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageUserSizePresetParameter": "size",
+              "mikotoAsyncCountContract": "2026-10-28",
+              "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+            },
+            "pricing": {
+              "kind": "per-image",
+              "currency": "USD",
+              "billingUnit": "image",
+              "unitAmount": 0.02,
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "confidence": "exact",
+              "evidence": {
+                "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                "checkedAt": "2026-11-02T12:12:21.069Z",
+                "status": "published",
+                "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+              }
+            }
+          },
+          {
+            "id": "gpt-image-2.5-sunburst",
+            "name": "gpt-image-2.5-sunburst",
+            "operations": [
+              "image.generate",
+              "image.edit"
+            ],
+            "inputKinds": [
+              "text",
+              "image",
+              "image[]"
+            ],
+            "outputKinds": [
+              "image"
+            ],
+            "parameters": [
+              {
+                "key": "size",
+                "label": "输出尺寸",
+                "control": "dimensions",
+                "valueType": "string",
+                "default": "auto",
+                "allowCustomValue": true,
+                "step": 1,
+                "options": [
+                  {
+                    "label": "自动（提示词比例优先，其次参考图）",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "1K · 1:1 · 1024 × 1024",
+                    "value": "1024x1024"
+                  },
+                  {
+                    "label": "1K · 16:9 · 1360 × 768",
+                    "value": "1360x768"
+                  },
+                  {
+                    "label": "1K · 9:16 · 768 × 1360",
+                    "value": "768x1360"
+                  },
+                  {
+                    "label": "1K · 4:3 · 1184 × 880",
+                    "value": "1184x880"
+                  },
+                  {
+                    "label": "1K · 3:4 · 880 × 1184",
+                    "value": "880x1184"
+                  },
+                  {
+                    "label": "1K · 3:2 · 1248 × 832",
+                    "value": "1248x832"
+                  },
+                  {
+                    "label": "1K · 2:3 · 832 × 1248",
+                    "value": "832x1248"
+                  },
+                  {
+                    "label": "1K · 5:4 · 1136 × 912",
+                    "value": "1136x912"
+                  },
+                  {
+                    "label": "1K · 4:5 · 912 × 1136",
+                    "value": "912x1136"
+                  },
+                  {
+                    "label": "1K · 21:9 · 1552 × 672",
+                    "value": "1552x672"
+                  },
+                  {
+                    "label": "1K · 9:21 · 672 × 1552",
+                    "value": "672x1552"
+                  },
+                  {
+                    "label": "2K · 1:1 · 2048 × 2048",
+                    "value": "2048x2048"
+                  },
+                  {
+                    "label": "2K · 16:9 · 2720 × 1536",
+                    "value": "2720x1536"
+                  },
+                  {
+                    "label": "2K · 9:16 · 1536 × 2720",
+                    "value": "1536x2720"
+                  },
+                  {
+                    "label": "2K · 4:3 · 2352 × 1776",
+                    "value": "2352x1776"
+                  },
+                  {
+                    "label": "2K · 3:4 · 1776 × 2352",
+                    "value": "1776x2352"
+                  },
+                  {
+                    "label": "2K · 3:2 · 2496 × 1680",
+                    "value": "2496x1680"
+                  },
+                  {
+                    "label": "2K · 2:3 · 1680 × 2496",
+                    "value": "1680x2496"
+                  },
+                  {
+                    "label": "2K · 5:4 · 2288 × 1824",
+                    "value": "2288x1824"
+                  },
+                  {
+                    "label": "2K · 4:5 · 1824 × 2288",
+                    "value": "1824x2288"
+                  },
+                  {
+                    "label": "2K · 21:9 · 3120 × 1344",
+                    "value": "3120x1344"
+                  },
+                  {
+                    "label": "2K · 9:21 · 1344 × 3120",
+                    "value": "1344x3120"
+                  },
+                  {
+                    "value": "2880x2880",
+                    "label": "4K · 1:1 · 2880 × 2880"
+                  },
+                  {
+                    "value": "3840x2160",
+                    "label": "4K · 16:9 · 3840 × 2160"
+                  },
+                  {
+                    "value": "2160x3840",
+                    "label": "4K · 9:16 · 2160 × 3840"
+                  },
+                  {
+                    "value": "3312x2480",
+                    "label": "4K · 4:3 · 3312 × 2480"
+                  },
+                  {
+                    "value": "2480x3312",
+                    "label": "4K · 3:4 · 2480 × 3312"
+                  },
+                  {
+                    "value": "3520x2336",
+                    "label": "4K · 3:2 · 3520 × 2336"
+                  },
+                  {
+                    "value": "2336x3520",
+                    "label": "4K · 2:3 · 2336 × 3520"
+                  },
+                  {
+                    "label": "4K · 5:4 · 3216 × 2576",
+                    "value": "3216x2576"
+                  },
+                  {
+                    "label": "4K · 4:5 · 2576 × 3216",
+                    "value": "2576x3216"
+                  },
+                  {
+                    "value": "3840x1648",
+                    "label": "4K · 21:9 · 3840 × 1648"
+                  },
+                  {
+                    "value": "1648x3840",
+                    "label": "4K · 9:21 · 1648 × 3840"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。"
+              },
+              {
+                "key": "size_tier",
+                "label": "分辨率档位",
+                "control": "select",
+                "valueType": "string",
+                "default": "4K",
+                "options": [
+                  {
+                    "label": "1K",
+                    "value": "1K"
+                  },
+                  {
+                    "label": "2K",
+                    "value": "2K"
+                  },
+                  {
+                    "label": "4K",
+                    "value": "4K"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "max",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  },
+                  {
+                    "label": "xhigh",
+                    "value": "xhigh"
+                  },
+                  {
+                    "label": "max",
+                    "value": "max"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              {
+                "key": "n",
+                "label": "图片数量",
+                "control": "number",
+                "valueType": "integer",
+                "default": 1,
+                "min": 1,
+                "step": 1,
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+              }
+            ],
+            "limits": {
+              "supportedMimeTypes": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "metadata": {
+              "modality": "image",
+              "documentationUrl": "https://api.mikoto.vip/image-api-guide.html",
+              "imageReferenceContractCaseId": "H092",
+              "imageReferenceContractSource": "output/imagegen/透明参考复测-20261014/结果.json#H092",
+              "imageReferenceContractGroupId": "5",
+              "mikotoImageContract": true,
+              "imageNativeParameterContract": true,
+              "imageResolutionTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageResolutionTierParameter": "size_tier",
+              "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+              "imageOpenSizePreferences": true,
+              "imageSizeSourceKind": "user-request",
+              "imageReferenceTransport": "multipart-original-file",
+              "imageObservedOutputDimensions": {
+                "width": 1672,
+                "height": 941,
+                "requestedWidth": 3840,
+                "requestedHeight": 2160,
+                "checkedAt": "2026-10-14"
+              },
+              "pricingCapturedAt": "2026-08-13",
+              "priceLabel": "$0.02/张",
+              "priceSource": "supplier-catalog",
+              "priceStatus": "published",
+              "priceCheckedAt": "2026-11-02T12:12:21.069Z",
+              "priceLastAttemptAt": "2026-11-02T12:21:23.031Z",
+              "supplierPriceGroup": "生图（1k）",
+              "supplierPriceGroupId": "5",
+              "catalogUnavailablePriceOperations": [],
+              "catalogPriceEvidence": {
+                "schemaVersion": 1,
+                "status": "published",
+                "entries": [
+                  {
+                    "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                    "modelId": "gpt-image-2.5-sunburst",
+                    "conditionKey": "tariff",
+                    "status": "published",
+                    "checkedAt": "2026-11-02T12:12:21.069Z",
+                    "label": "$0.02/张",
+                    "unpublishedCycles": 0,
+                    "lastDispatchSeq": 1642,
+                    "history": [],
+                    "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+                    "conflict": false,
+                    "scopePriority": 1
+                  }
+                ]
+              },
+              "catalogNativeContract": {
+                "schemaVersion": 1,
+                "identity": "8a30194c1ead4bbe796779cf8735cc4f99afc3e5175be977f62b8ea2d9a13c5a",
+                "adapter": "mikoto-rest",
+                "checkedAt": "2026-11-02T12:13:19.316Z"
+              },
+              "canvasRunnable": true,
+              "catalogMembershipVerified": true,
+              "catalogContractPolicy": 1,
+              "catalogContractStatus": "native",
+              "imageUserQualityPresets": "2026-10-11",
+              "imageUserQualityPresetSource": "user-request",
+              "imageApplicationQualityDefault": "max",
+              "imageUserQualitySourceParameter": {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "max",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  },
+                  {
+                    "label": "xhigh",
+                    "value": "xhigh"
+                  },
+                  {
+                    "label": "max",
+                    "value": "max"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 max；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              "imageUserSizePresetSource": "user-request",
+              "imageUserSizePresetTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageUserSizePresetParameter": "size",
+              "mikotoAsyncCountContract": "2026-10-28",
+              "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html"
+            },
+            "pricing": {
+              "kind": "per-image",
+              "currency": "USD",
+              "billingUnit": "image",
+              "unitAmount": 0.02,
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+              "checkedAt": "2026-11-02T12:12:21.069Z",
+              "confidence": "exact",
+              "evidence": {
+                "sourceKey": "19fa917c826c5a5777c08b1f916ebde3ba93865f2a6be4ae98663c64bfacc83d",
+                "checkedAt": "2026-11-02T12:12:21.069Z",
+                "status": "published",
+                "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available"
+              }
+            }
+          },
+          {
+            "id": "gpt-image-2.6",
+            "name": "gpt-image-2.6",
+            "operations": [
+              "image.generate",
+              "image.edit"
+            ],
+            "inputKinds": [
+              "text",
+              "image",
+              "image[]"
+            ],
+            "outputKinds": [
+              "image"
+            ],
+            "parameters": [
+              {
+                "key": "size",
+                "label": "输出尺寸",
+                "control": "dimensions",
+                "valueType": "string",
+                "default": "auto",
+                "allowCustomValue": true,
+                "step": 1,
+                "options": [
+                  {
+                    "label": "自动（提示词比例优先，其次参考图）",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "1K · 1:1 · 1024 × 1024",
+                    "value": "1024x1024"
+                  },
+                  {
+                    "label": "1K · 16:9 · 1360 × 768",
+                    "value": "1360x768"
+                  },
+                  {
+                    "label": "1K · 9:16 · 768 × 1360",
+                    "value": "768x1360"
+                  },
+                  {
+                    "label": "1K · 4:3 · 1184 × 880",
+                    "value": "1184x880"
+                  },
+                  {
+                    "label": "1K · 3:4 · 880 × 1184",
+                    "value": "880x1184"
+                  },
+                  {
+                    "label": "1K · 3:2 · 1248 × 832",
+                    "value": "1248x832"
+                  },
+                  {
+                    "label": "1K · 2:3 · 832 × 1248",
+                    "value": "832x1248"
+                  },
+                  {
+                    "label": "1K · 5:4 · 1136 × 912",
+                    "value": "1136x912"
+                  },
+                  {
+                    "label": "1K · 4:5 · 912 × 1136",
+                    "value": "912x1136"
+                  },
+                  {
+                    "label": "1K · 21:9 · 1552 × 672",
+                    "value": "1552x672"
+                  },
+                  {
+                    "label": "1K · 9:21 · 672 × 1552",
+                    "value": "672x1552"
+                  },
+                  {
+                    "label": "2K · 1:1 · 2048 × 2048",
+                    "value": "2048x2048"
+                  },
+                  {
+                    "label": "2K · 16:9 · 2720 × 1536",
+                    "value": "2720x1536"
+                  },
+                  {
+                    "label": "2K · 9:16 · 1536 × 2720",
+                    "value": "1536x2720"
+                  },
+                  {
+                    "label": "2K · 4:3 · 2352 × 1776",
+                    "value": "2352x1776"
+                  },
+                  {
+                    "label": "2K · 3:4 · 1776 × 2352",
+                    "value": "1776x2352"
+                  },
+                  {
+                    "label": "2K · 3:2 · 2496 × 1680",
+                    "value": "2496x1680"
+                  },
+                  {
+                    "label": "2K · 2:3 · 1680 × 2496",
+                    "value": "1680x2496"
+                  },
+                  {
+                    "label": "2K · 5:4 · 2288 × 1824",
+                    "value": "2288x1824"
+                  },
+                  {
+                    "label": "2K · 4:5 · 1824 × 2288",
+                    "value": "1824x2288"
+                  },
+                  {
+                    "label": "2K · 21:9 · 3120 × 1344",
+                    "value": "3120x1344"
+                  },
+                  {
+                    "label": "2K · 9:21 · 1344 × 3120",
+                    "value": "1344x3120"
+                  },
+                  {
+                    "value": "2880x2880",
+                    "label": "4K · 1:1 · 2880 × 2880"
+                  },
+                  {
+                    "value": "3840x2160",
+                    "label": "4K · 16:9 · 3840 × 2160"
+                  },
+                  {
+                    "value": "2160x3840",
+                    "label": "4K · 9:16 · 2160 × 3840"
+                  },
+                  {
+                    "value": "3312x2480",
+                    "label": "4K · 4:3 · 3312 × 2480"
+                  },
+                  {
+                    "value": "2480x3312",
+                    "label": "4K · 3:4 · 2480 × 3312"
+                  },
+                  {
+                    "value": "3520x2336",
+                    "label": "4K · 3:2 · 3520 × 2336"
+                  },
+                  {
+                    "value": "2336x3520",
+                    "label": "4K · 2:3 · 2336 × 3520"
+                  },
+                  {
+                    "label": "4K · 5:4 · 3216 × 2576",
+                    "value": "3216x2576"
+                  },
+                  {
+                    "label": "4K · 4:5 · 2576 × 3216",
+                    "value": "2576x3216"
+                  },
+                  {
+                    "value": "3840x1648",
+                    "label": "4K · 21:9 · 3840 × 1648"
+                  },
+                  {
+                    "value": "1648x3840",
+                    "label": "4K · 9:21 · 1648 × 3840"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "按用户要求补齐分辨率与比例尺寸预设；请求按所选宽高发送，实际输出以原图为准。"
+              },
+              {
+                "key": "size_tier",
+                "label": "分辨率档位",
+                "control": "select",
+                "valueType": "string",
+                "default": "4K",
+                "options": [
+                  {
+                    "label": "1K",
+                    "value": "1K"
+                  },
+                  {
+                    "label": "2K",
+                    "value": "2K"
+                  },
+                  {
+                    "label": "4K",
+                    "value": "4K"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              {
+                "key": "quality",
+                "label": "质量",
+                "control": "select",
+                "valueType": "string",
+                "default": "high",
+                "options": [
+                  {
+                    "label": "auto",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "low",
+                    "value": "low"
+                  },
+                  {
+                    "label": "medium",
+                    "value": "medium"
+                  },
+                  {
+                    "label": "high",
+                    "value": "high"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "同分组完整型号参考请求已接受 high；其他选项为用户应用预设，未逐项收费验证。"
+              },
+              {
+                "key": "n",
+                "label": "图片数量",
+                "control": "number",
+                "valueType": "integer",
+                "default": 1,
+                "min": 1,
+                "step": 1,
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ],
+                "description": "异步沿用当前完整型号同步接口的数量限制；未公布统一上限，多张输出尚未收费验证。"
+              }
+            ],
+            "limits": {
+              "supportedMimeTypes": [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+              ]
+            },
+            "isDefault": false,
+            "description": "当前 Key 扫描到的模型，使用当前分组的调用协议。",
+            "metadata": {
+              "modality": "image",
+              "tested4KHighAt": "2026-08-13",
+              "catalogNativeContract": {
+                "schemaVersion": 1,
+                "identity": "962bdfdd542bcd9fdbd7ca788c27909760331aacfae5b306ad5283291278f987",
+                "adapter": "mikoto-rest",
+                "checkedAt": "2026-11-02T12:13:19.316Z"
+              },
+              "canvasRunnable": true,
+              "catalogMembershipVerified": true,
+              "catalogContractPolicy": 1,
+              "catalogContractStatus": "native",
+              "imageUserQualityPresets": "2026-10-11",
+              "imageUserQualityPresetSource": "user-request",
+              "imageApplicationQualityDefault": "high",
+              "imageUserQualitySourceParameter": {
+                "key": "quality",
+                "label": "画质",
+                "control": "select",
+                "valueType": "string",
+                "default": "high",
+                "options": [
+                  {
+                    "label": "自动",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "高",
+                    "value": "high"
+                  }
+                ],
+                "operations": [
+                  "image.generate",
+                  "image.edit"
+                ]
+              },
+              "imageUserSizePresetSource": "user-request",
+              "imageUserSizePresetTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageUserSizePresetParameter": "size",
+              "mikotoImageContract": true,
+              "imageNativeParameterContract": true,
+              "imageResolutionTiers": [
+                "1K",
+                "2K",
+                "4K"
+              ],
+              "imageResolutionTierParameter": "size_tier",
+              "imageResolutionTierSource": "user-presets+same-group-accepted-4K-input",
+              "imageOpenSizePreferences": true,
+              "imageSizeSourceKind": "user-request",
+              "imageReferenceTransport": "multipart-original-file",
+              "imageObservedOutputDimensions": {
+                "width": 1672,
+                "height": 941,
+                "requestedWidth": 3840,
+                "requestedHeight": 2160,
+                "checkedAt": "2026-10-14"
+              },
+              "mikotoAsyncCountContract": "2026-10-28",
+              "mikotoAsyncCountSource": "https://api.mikoto.vip/image-api-guide.html",
+              "modelFactsSource": "model-api",
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "inferred",
+              "operationsSource": "inferred",
+              "catalogGroup": "默认群组",
+              "protocolSourceModel": "gpt-image-2",
+              "imageUserSizePresets": "2026-10-11",
+              "imageUserSizeSourceOptions": [
+                {
+                  "label": "自动（提示词比例优先，其次参考图）",
+                  "value": "auto"
+                },
+                {
+                  "label": "1K · 1:1 · 1024 × 1024",
+                  "value": "1024x1024"
+                },
+                {
+                  "label": "1K · 16:9 · 1360 × 768",
+                  "value": "1360x768"
+                },
+                {
+                  "label": "1K · 9:16 · 768 × 1360",
+                  "value": "768x1360"
+                },
+                {
+                  "label": "1K · 4:3 · 1184 × 880",
+                  "value": "1184x880"
+                },
+                {
+                  "label": "1K · 3:4 · 880 × 1184",
+                  "value": "880x1184"
+                },
+                {
+                  "label": "1K · 3:2 · 1248 × 832",
+                  "value": "1248x832"
+                },
+                {
+                  "label": "1K · 2:3 · 832 × 1248",
+                  "value": "832x1248"
+                },
+                {
+                  "label": "1K · 5:4 · 1136 × 912",
+                  "value": "1136x912"
+                },
+                {
+                  "label": "1K · 4:5 · 912 × 1136",
+                  "value": "912x1136"
+                },
+                {
+                  "label": "1K · 21:9 · 1552 × 672",
+                  "value": "1552x672"
+                },
+                {
+                  "label": "1K · 9:21 · 672 × 1552",
+                  "value": "672x1552"
+                },
+                {
+                  "label": "2K · 1:1 · 2048 × 2048",
+                  "value": "2048x2048"
+                },
+                {
+                  "label": "2K · 16:9 · 2720 × 1536",
+                  "value": "2720x1536"
+                },
+                {
+                  "label": "2K · 9:16 · 1536 × 2720",
+                  "value": "1536x2720"
+                },
+                {
+                  "label": "2K · 4:3 · 2352 × 1776",
+                  "value": "2352x1776"
+                },
+                {
+                  "label": "2K · 3:4 · 1776 × 2352",
+                  "value": "1776x2352"
+                },
+                {
+                  "label": "2K · 3:2 · 2496 × 1680",
+                  "value": "2496x1680"
+                },
+                {
+                  "label": "2K · 2:3 · 1680 × 2496",
+                  "value": "1680x2496"
+                },
+                {
+                  "label": "2K · 5:4 · 2288 × 1824",
+                  "value": "2288x1824"
+                },
+                {
+                  "label": "2K · 4:5 · 1824 × 2288",
+                  "value": "1824x2288"
+                },
+                {
+                  "label": "2K · 21:9 · 3120 × 1344",
+                  "value": "3120x1344"
+                },
+                {
+                  "label": "2K · 9:21 · 1344 × 3120",
+                  "value": "1344x3120"
+                },
+                {
+                  "value": "2880x2880",
+                  "label": "4K · 1:1 · 2880 × 2880"
+                },
+                {
+                  "value": "3840x2160",
+                  "label": "4K · 16:9 · 3840 × 2160"
+                },
+                {
+                  "value": "2160x3840",
+                  "label": "4K · 9:16 · 2160 × 3840"
+                },
+                {
+                  "value": "3312x2480",
+                  "label": "4K · 4:3 · 3312 × 2480"
+                },
+                {
+                  "value": "2480x3312",
+                  "label": "4K · 3:4 · 2480 × 3312"
+                },
+                {
+                  "value": "3520x2336",
+                  "label": "4K · 3:2 · 3520 × 2336"
+                },
+                {
+                  "value": "2336x3520",
+                  "label": "4K · 2:3 · 2336 × 3520"
+                },
+                {
+                  "label": "4K · 5:4 · 3216 × 2576",
+                  "value": "3216x2576"
+                },
+                {
+                  "label": "4K · 4:5 · 2576 × 3216",
+                  "value": "2576x3216"
+                },
+                {
+                  "value": "3840x1648",
+                  "label": "4K · 21:9 · 3840 × 1648"
+                },
+                {
+                  "value": "1648x3840",
+                  "label": "4K · 9:21 · 1648 × 3840"
+                }
+              ],
+              "imageUserSizeSourceDescription": "当前稳定分组5已接受 3840×2160 参考图请求，1K/2K/4K 为应用预设；原图实测为1672×941，不把输入档位当作输出像素保证。",
+              "supplierChannelDescription": "按次计费，只能1k，一张0.02",
+              "supplierGroupDescription": "1k 0.02\n量大同行稳定有量0.01",
+              "supplierGroupResolutionLabel": "说明支持 1K",
+              "imageResolutionOrigins": {},
+              "supplierGroupInfoSource": "key-groups",
+              "supplierGroupInfoStale": false,
+              "supplierGroupCheckedAt": "2026-11-11T10:34:09.786Z",
+              "priceLabel": "$0.02/张",
+              "priceSource": "supplier-catalog",
+              "priceStatus": "available",
+              "priceCheckedAt": "2026-11-11T10:34:09.786Z",
+              "priceLastAttemptAt": "2026-11-11T10:34:09.786Z",
+              "supplierPriceGroup": "生图（1k）",
+              "supplierPriceGroupId": "5"
+            },
+            "pricing": {
+              "kind": "per-image",
+              "currency": "USD",
+              "billingUnit": "image",
+              "unitAmount": 0.02,
+              "sourceUrl": "https://api.mikoto.vip/api/v1/channels/available",
+              "checkedAt": "2026-11-11T10:34:09.786Z",
+              "confidence": "exact"
+            }
+          }
+        ],
+        "modelOverrides": {
+          "gpt-image-2": {
+            "submit": {
+              "path": "/v1/images/generations/async",
+              "method": "POST",
+              "bodyMode": "json",
+              "template": {
+                "n": 1,
+                "response_format": "url"
+              },
+              "mappings": [
+                {
+                  "target": "/model",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.model"
+                  }
+                },
+                {
+                  "target": "/prompt",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.prompt"
+                  }
+                },
+                {
+                  "target": "/n",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.n"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/size",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.size"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/quality",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.quality"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/aspect_ratio",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.aspect_ratio"
+                  },
+                  "omitIfUndefined": true
+                }
+              ],
+              "response": {
+                "taskIdPath": "$.task_id",
+                "taskIdFallbackPaths": [
+                  "$.id"
+                ],
+                "statusPath": "$.status",
+                "errorPath": "$.error.message"
+              }
+            },
+            "poll": {
+              "path": "/v1/images/tasks/{taskId}",
+              "method": "GET",
+              "bodyMode": "none",
+              "response": {
+                "statusPath": "$.status",
+                "errorPath": "$.error.message",
+                "progressPath": "$.progress"
+              }
+            },
+            "auth": {
+              "type": "bearer"
+            },
+            "output": {
+              "path": "$.result.data",
+              "fallbackPaths": [
+                "$.image_url"
+              ],
+              "kind": "image",
+              "urlPath": "url",
+              "base64Path": "b64_json",
+              "defaultMimeType": "image/png"
+            },
+            "statusMap": {
+              "queued": "queued",
+              "pending": "queued",
+              "running": "running",
+              "processing": "running",
+              "success": "succeeded",
+              "completed": "succeeded",
+              "failed": "failed",
+              "error": "failed",
+              "cancelled": "cancelled",
+              "canceled": "cancelled",
+              "expired": "failed"
+            },
+            "pollIntervalMs": 4000,
+            "operationOverrides": {
+              "image.generate": {
+                "submit": {
+                  "path": "/v1/images/generations/async",
+                  "method": "POST",
+                  "bodyMode": "json",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              },
+              "image.edit": {
+                "submit": {
+                  "path": "/v1/images/edits/async",
+                  "method": "POST",
+                  "bodyMode": "multipart",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/image",
+                      "source": {
+                        "kind": "assets",
+                        "assetKind": "image"
+                      },
+                      "omitIfEmpty": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              }
+            }
+          },
+          "gpt-image-2.5-flare": {
+            "submit": {
+              "path": "/v1/images/generations/async",
+              "method": "POST",
+              "bodyMode": "json",
+              "template": {
+                "n": 1,
+                "response_format": "url"
+              },
+              "mappings": [
+                {
+                  "target": "/model",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.model"
+                  }
+                },
+                {
+                  "target": "/prompt",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.prompt"
+                  }
+                },
+                {
+                  "target": "/n",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.n"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/size",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.size"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/quality",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.quality"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/aspect_ratio",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.aspect_ratio"
+                  },
+                  "omitIfUndefined": true
+                }
+              ],
+              "response": {
+                "taskIdPath": "$.task_id",
+                "taskIdFallbackPaths": [
+                  "$.id"
+                ],
+                "statusPath": "$.status",
+                "errorPath": "$.error.message"
+              }
+            },
+            "poll": {
+              "path": "/v1/images/tasks/{taskId}",
+              "method": "GET",
+              "bodyMode": "none",
+              "response": {
+                "statusPath": "$.status",
+                "errorPath": "$.error.message",
+                "progressPath": "$.progress"
+              }
+            },
+            "auth": {
+              "type": "bearer"
+            },
+            "output": {
+              "path": "$.result.data",
+              "fallbackPaths": [
+                "$.image_url"
+              ],
+              "kind": "image",
+              "urlPath": "url",
+              "base64Path": "b64_json",
+              "defaultMimeType": "image/png"
+            },
+            "statusMap": {
+              "queued": "queued",
+              "pending": "queued",
+              "running": "running",
+              "processing": "running",
+              "success": "succeeded",
+              "completed": "succeeded",
+              "failed": "failed",
+              "error": "failed",
+              "cancelled": "cancelled",
+              "canceled": "cancelled",
+              "expired": "failed"
+            },
+            "pollIntervalMs": 4000,
+            "operationOverrides": {
+              "image.generate": {
+                "submit": {
+                  "path": "/v1/images/generations/async",
+                  "method": "POST",
+                  "bodyMode": "json",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              },
+              "image.edit": {
+                "submit": {
+                  "path": "/v1/images/edits/async",
+                  "method": "POST",
+                  "bodyMode": "multipart",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/image",
+                      "source": {
+                        "kind": "assets",
+                        "assetKind": "image"
+                      },
+                      "omitIfEmpty": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              }
+            }
+          },
+          "gpt-image-2.5-sunburst": {
+            "submit": {
+              "path": "/v1/images/generations/async",
+              "method": "POST",
+              "bodyMode": "json",
+              "template": {
+                "n": 1,
+                "response_format": "url"
+              },
+              "mappings": [
+                {
+                  "target": "/model",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.model"
+                  }
+                },
+                {
+                  "target": "/prompt",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.prompt"
+                  }
+                },
+                {
+                  "target": "/n",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.n"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/size",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.size"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/quality",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.quality"
+                  },
+                  "omitIfUndefined": true
+                },
+                {
+                  "target": "/aspect_ratio",
+                  "source": {
+                    "kind": "request",
+                    "path": "$.parameters.aspect_ratio"
+                  },
+                  "omitIfUndefined": true
+                }
+              ],
+              "response": {
+                "taskIdPath": "$.task_id",
+                "taskIdFallbackPaths": [
+                  "$.id"
+                ],
+                "statusPath": "$.status",
+                "errorPath": "$.error.message"
+              }
+            },
+            "poll": {
+              "path": "/v1/images/tasks/{taskId}",
+              "method": "GET",
+              "bodyMode": "none",
+              "response": {
+                "statusPath": "$.status",
+                "errorPath": "$.error.message",
+                "progressPath": "$.progress"
+              }
+            },
+            "auth": {
+              "type": "bearer"
+            },
+            "output": {
+              "path": "$.result.data",
+              "fallbackPaths": [
+                "$.image_url"
+              ],
+              "kind": "image",
+              "urlPath": "url",
+              "base64Path": "b64_json",
+              "defaultMimeType": "image/png"
+            },
+            "statusMap": {
+              "queued": "queued",
+              "pending": "queued",
+              "running": "running",
+              "processing": "running",
+              "success": "succeeded",
+              "completed": "succeeded",
+              "failed": "failed",
+              "error": "failed",
+              "cancelled": "cancelled",
+              "canceled": "cancelled",
+              "expired": "failed"
+            },
+            "pollIntervalMs": 4000,
+            "operationOverrides": {
+              "image.generate": {
+                "submit": {
+                  "path": "/v1/images/generations/async",
+                  "method": "POST",
+                  "bodyMode": "json",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              },
+              "image.edit": {
+                "submit": {
+                  "path": "/v1/images/edits/async",
+                  "method": "POST",
+                  "bodyMode": "multipart",
+                  "template": {
+                    "n": 1,
+                    "response_format": "url"
+                  },
+                  "mappings": [
+                    {
+                      "target": "/model",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.model"
+                      }
+                    },
+                    {
+                      "target": "/prompt",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.prompt"
+                      }
+                    },
+                    {
+                      "target": "/n",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.n"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/size",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.size"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/quality",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.quality"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/aspect_ratio",
+                      "source": {
+                        "kind": "request",
+                        "path": "$.parameters.aspect_ratio"
+                      },
+                      "omitIfUndefined": true
+                    },
+                    {
+                      "target": "/image",
+                      "source": {
+                        "kind": "assets",
+                        "assetKind": "image"
+                      },
+                      "omitIfEmpty": true
+                    }
+                  ],
+                  "response": {
+                    "taskIdPath": "$.task_id",
+                    "taskIdFallbackPaths": [
+                      "$.id"
+                    ],
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message"
+                  }
+                },
+                "poll": {
+                  "path": "/v1/images/tasks/{taskId}",
+                  "method": "GET",
+                  "bodyMode": "none",
+                  "response": {
+                    "statusPath": "$.status",
+                    "errorPath": "$.error.message",
+                    "progressPath": "$.progress"
+                  }
+                },
+                "auth": {
+                  "type": "bearer"
+                },
+                "output": {
+                  "path": "$.result.data",
+                  "fallbackPaths": [
+                    "$.image_url"
+                  ],
+                  "kind": "image",
+                  "urlPath": "url",
+                  "base64Path": "b64_json",
+                  "defaultMimeType": "image/png"
+                },
+                "statusMap": {
+                  "queued": "queued",
+                  "pending": "queued",
+                  "running": "running",
+                  "processing": "running",
+                  "success": "succeeded",
+                  "completed": "succeeded",
+                  "failed": "failed",
+                  "error": "failed",
+                  "cancelled": "cancelled",
+                  "canceled": "cancelled",
+                  "expired": "failed"
+                },
+                "pollIntervalMs": 4000
+              }
+            }
+          }
+        }
+      },
+      "autoModelInterfaces": {}
+    }
+  },
+  "supplier": {
+    "id": "supplier-85a8c80adddefe307e2fc6fa",
+    "name": "MikotoPro",
+    "supplierKey": "mikoto",
+    "siteUrl": "https://api.mikoto.vip",
+    "apiUrl": "https://api.mikoto.vip",
+    "kind": "auto",
+    "catalog": {
+      "groups": []
+    },
+    "state": {
+      "version": 1,
+      "revision": 276,
+      "sourceId": "5ae01778-c682-4a45-bfbc-a326e812d66d",
+      "visibility": "visible",
+      "fingerprint": "isolated-real139-fixture",
+      "history": []
+    }
+  }
+}

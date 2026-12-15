@@ -18,7 +18,8 @@ function fixture(supplier: "jiasu" | "cangyuan" | "hosting", delivered: () => Re
       return delivered();
     }
     if (init?.method === "PUT") return new Response(null, { status: 204 });
-    if (url.endsWith("/media/uploads")) return Response.json({ success: true, data: { items: [{ url: "https://cdn.test/original.png", put: { url: "https://storage.test/put", method: "PUT" } }] } });
+    if (url.endsWith("/complete")) return Response.json({ success: true, data: { url: "https://cdn.test/original.png" } });
+    if (url.endsWith("/media/uploads")) return Response.json({ success: true, data: { items: [{ upload_id: "fixture_upload", url: "https://cdn.test/original.png", put: { url: "https://storage.test/put", method: "PUT" } }] } });
     if (url.endsWith("/images/uploads")) return Response.json({ upload_url: "https://storage.test/put", url: "https://cdn.test/original.png", expires_in: 900, headers: {} });
     if (url.includes("litterbox.catbox.moe")) return new Response("https://litter.catbox.moe/original.png");
     paidPosts++;

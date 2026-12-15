@@ -21,16 +21,27 @@ function fixture(saved: string | null = null, systemDark = false) {
 }
 
 describe("isolated theme external store", () => {
-  it("defaults to system and follows live system changes without React snapshot changes", () => {
-    const f = fixture(null, false);
+  it("preserves explicit system and follows live system changes without React snapshot changes", () => {
+    const f = fixture("system", false);
     const changed = vi.fn();
     const stop = f.store.subscribe(changed);
     expect(f.store.getSnapshot()).toBe("system");
-    expect(f.store.getServerSnapshot()).toBe("system");
+    expect(f.store.getServerSnapshot()).toBe("dark");
     expect(f.apply).toHaveBeenLastCalledWith("light", "system");
     f.system(true);
     expect(f.apply).toHaveBeenLastCalledWith("dark", "system");
     expect(changed).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("defaults a never-set preference to dark without persisting or following OS changes", () => {
+    const f = fixture(null, false);
+    const stop = f.store.subscribe(vi.fn());
+    expect(f.store.getSnapshot()).toBe("dark");
+    expect(f.apply).toHaveBeenLastCalledWith("dark", "dark");
+    f.system(true); f.system(false);
+    expect(f.apply).toHaveBeenCalledTimes(1);
+    expect(f.write).not.toHaveBeenCalled();
     stop();
   });
 
@@ -59,8 +70,8 @@ describe("isolated theme external store", () => {
     expect(f.store.getSnapshot()).toBe("light");
     expect(f.apply).toHaveBeenLastCalledWith("light", "light");
     f.storage(null);
-    expect(f.store.getSnapshot()).toBe("system");
-    expect(f.apply).toHaveBeenLastCalledWith("dark", "system");
+    expect(f.store.getSnapshot()).toBe("dark");
+    expect(f.apply).toHaveBeenLastCalledWith("dark", "dark");
     f.storage("broken");
     expect(changed).toHaveBeenCalledTimes(2);
     expect(f.write).not.toHaveBeenCalled();

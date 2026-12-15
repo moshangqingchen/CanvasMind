@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trackCanvasSave, waitForCanvasSaves } from "./canvas-save-barrier";
+import { afterCurrentCanvasSaves, trackCanvasSave, waitForCanvasSaves } from "./canvas-save-barrier";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -9,6 +9,17 @@ function deferred<T>() {
 }
 
 describe("canvas save barrier", () => {
+  it("serializes navigation behind content acknowledgements without waiting for itself", async () => {
+    const order: string[] = [], content = deferred<void>();
+    trackCanvasSave("nav", content.promise.then(() => { order.push("content"); }));
+    const first = afterCurrentCanvasSaves("nav", async () => { order.push("view 1"); });
+    const last = afterCurrentCanvasSaves("nav", async () => { order.push("view 2"); });
+    expect(order).toEqual([]);
+    content.resolve();
+    await waitForCanvasSaves("nav");
+    expect(order).toEqual(["content", "view 1", "view 2"]);
+    await Promise.all([first, last]);
+  });
   it("returns the original task and waits only for its own canvas", async () => {
     const task = deferred<number>();
     expect(trackCanvasSave("canvas-a", task.promise)).toBe(task.promise);

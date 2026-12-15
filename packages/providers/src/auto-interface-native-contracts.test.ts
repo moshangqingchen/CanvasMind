@@ -78,13 +78,13 @@ describe("documented native Cangyuan and Chuangxiang video contracts", () => {
       { f: cangyuan, input: cangyuan.input({ first_image_url: image.url }) },
       { f: cangyuan, input: cangyuan.input({ first_image_url: image.url, last_image_url: image.url }, [video]) },
       { f: cangyuan, input: cangyuan.input({ face_mode: true, reference_image_urls: ["asset://ready_image"] }) },
-      { f: chuangxiang, input: chuangxiang.input({ duration: 10 }) },
-      { f: chuangxiang, input: chuangxiang.input({ duration: 30, resolution: "720p" }) },
-      { f: chuangxiang, input: chuangxiang.input({ duration: 30 }, [video]) },
+      { f: chuangxiang, input: chuangxiang.input({ duration: 31 }) },
+      { f: chuangxiang, input: chuangxiang.input({ duration: 30, resolution: "1080p" }) },
+      { f: chuangxiang, input: chuangxiang.input({ duration: 30 }, Array.from({ length: 11 }, () => video)) },
       { f: chuangxiang, input: chuangxiang.input({ duration: 30, n: 2 }) },
     ];
     for (const { f, input } of cases) {
-      expect((await f.adapter.validate(input)).valid).toBe(false);
+      expect((await f.adapter.validate(input)).valid, `${f.connection.baseUrl} ${JSON.stringify(input.parameters)}`).toBe(false);
       await expect(f.adapter.submit(input)).rejects.toThrow();
       expect(f.fetcher).not.toHaveBeenCalled();
       expect(f.fallback.submit).not.toHaveBeenCalled();

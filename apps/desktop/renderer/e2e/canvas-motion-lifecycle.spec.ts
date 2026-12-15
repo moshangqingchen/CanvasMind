@@ -31,13 +31,13 @@ async function openCanvas(page: Page, request: APIRequestContext) {
 }
 
 for (const preference of ["system", "application"] as const) {
-  test(`${preference} 减少动态效果仍在拖动时降级阴影，结束后恢复`, async ({ page, request }, testInfo) => {
+  test(`${preference} 减少动态效果保留无阴影外观与手势状态回收`, async ({ page, request }, testInfo) => {
     if (preference === "system") await page.emulateMedia({ reducedMotion: "reduce" });
     else await page.addInitScript(() => localStorage.setItem("super-canvas:gentle-motion", "off"));
     const { card, wrap, assertNoRuns } = await openCanvas(page, request);
     await expect(page.getByRole("button", { name: "画布动效", exact: true })).toHaveAttribute("aria-pressed", "false");
     const before = await card.evaluate(element => getComputedStyle(element).boxShadow);
-    expect(before).not.toBe("none");
+    expect(before).toBe("none");
     const header = await card.locator(".node-head").boundingBox();
     expect(header).not.toBeNull();
     await page.mouse.move(header!.x + header!.width - 60, header!.y + header!.height / 2);
@@ -47,9 +47,9 @@ for (const preference of ["system", "application"] as const) {
     await page.mouse.move(header!.x + header!.width - 20, header!.y + header!.height / 2 + 30, { steps: 4 });
     await page.mouse.up();
     await expect(wrap).not.toHaveClass(/is-interacting/);
-    await expect.poll(() => card.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe("none");
-    await expect(page.locator(".canvas-toolbar")).toHaveCSS("backdrop-filter", /^blur\((?:12|22)px\) saturate\(1\.6\)$/u);
-    await expect(page.locator(".react-flow__controls")).toHaveCSS("backdrop-filter", /^blur\((?:12|22)px\) saturate\(1\.6\)$/u);
+    await expect(card).toHaveCSS("box-shadow", "none");
+    await expect(page.locator(".canvas-toolbar")).toHaveCSS("backdrop-filter", "none");
+    await expect(page.locator(".react-flow__controls")).toHaveCSS("backdrop-filter", "none");
     await page.getByRole("button", { name: "API 设置", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "供应商与模型设置", exact: true });
     // Neural settings deliberately replace the 600ms translated entrance with
@@ -90,10 +90,8 @@ test("窗口失焦和指针取消清理交互状态，返回后可继续下一�
     await page.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" })));
     await expect(wrap).not.toHaveClass(/is-interacting/);
   }
-  // Decoration now has an event-driven surface. Cancelled gestures must leave
-  // it asleep, with no stale trail or spotlight, before the next interaction.
-  await expect(page.getByTestId("canvas-ambient-effects")).toHaveAttribute("data-frame-active", "false");
-  await expect(page.getByTestId("canvas-ambient-effects")).toHaveAttribute("data-pointer", "false");
+  // The new shell has no decorative canvas; gesture cleanup remains required.
+  await expect(page.getByTestId("canvas-ambient-effects")).toHaveCount(0);
   assertNoRuns();
 });
 

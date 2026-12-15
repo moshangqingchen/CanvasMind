@@ -11,6 +11,31 @@ const connection = (id: string, group: string): ProviderConnectionRecord => ({ i
     baseUrl: supplier.apiUrl, accountKeyGroupId: group }, createdAt: supplier.createdAt, updatedAt: supplier.updatedAt });
 
 describe("catalog read-plan sharing and scope", () => {
+  it.each([
+    ["https://ai.cangyuansuanli.cn", "https://ai.cangyuansuanli.cn/v1/models"],
+    ["https://ai.cangyuansuanli.cn/", "https://ai.cangyuansuanli.cn/v1/models"],
+    ["https://ai.cangyuansuanli.cn/v1/", "https://ai.cangyuansuanli.cn/v1/models"],
+    ["https://ai.cangyuansuanli.cn/custom", "https://ai.cangyuansuanli.cn/custom/models"],
+    ["https://ai.cangyuansuanli.cn:8443", "https://ai.cangyuansuanli.cn:8443/models"],
+    ["https://ai.cangyuansuanli.cn.example", "https://ai.cangyuansuanli.cn.example/models"],
+    ["https://vapi.chuangxiangai.asia", "https://vapi.chuangxiangai.asia/models"],
+  ])("reads the exact Key directory for %s without replacing the saved group identity", (baseUrl, sourceUrl) => {
+    const saved = connection("fixture-key", "43");
+    const plan = catalogSourcePlan({ ...saved, config: { ...saved.config, baseUrl } });
+    expect(plan.filter(spec => spec.entryId === "key-models")).toMatchObject([{ sourceUrl, role: "key-membership",
+      requiredForMembership: true, authScope: { kind: "connection-key", principalRef: "fixture-key" },
+      applyScope: { connectionIds: ["fixture-key"], groupIdentity: "site-id:43" } }]);
+  });
+  it("keeps Hang media and account sources but never plans its retired chat-price board", () => {
+    const siteUrl = "https://api.hangzhale.com";
+    const target = { ...supplier, siteUrl, apiUrl: `${siteUrl}/v1` };
+    const original = connection("hang", "74");
+    const plan = catalogSourcePlan({ ...original, config: { ...original.config, baseUrl: target.apiUrl } }, target);
+    expect(plan.map(spec => spec.entryId)).toEqual(expect.arrayContaining([
+      "supplier:plaza:anonymous", "supplier:sub2api-groups:site-account", "supplier:pricing-channels:site-account", "supplier:available-channels:site-account",
+    ]));
+    expect(plan.some(spec => spec.entryId === "supplement:hang-pricing" || new URL(spec.sourceUrl).hostname === "price.hangzhale.com")).toBe(false);
+  });
   it("adds only the exact official anonymous Cyber Afei health read, independent of membership", () => {
     const original = connection("afei", "image");
     const row = { ...original, config: { ...original.config, baseUrl: "https://api.3365api.cn/v1" } };

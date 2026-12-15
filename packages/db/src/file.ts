@@ -4,6 +4,8 @@ import { basename, dirname, join } from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { OwnedJsonMemo } from "./owned-json-memo.js";
+import { FrozenRunConnections } from "./frozen-run-connections.js";
+import { restoreCanvasViewports } from "./canvas-viewport.js";
 import {
   VerificationEvidenceStore, VERIFICATION_EVIDENCE_SETTING,
   readVerificationEvidenceSnapshot, verificationEvidenceSummary,
@@ -17,11 +19,8 @@ import type {
   AssetRecord,
   CanvasRecord,
   CanvasRevisionRecord,
-  DirectorMessageRecord,
-  DirectorProfileRecord,
-  DirectorProposalRecord,
-  DirectorProposalUpdateOptions,
-  DirectorSessionRecord,
+  CanvasViewportUpdate,
+  InitialNodeRun,
   NodeRunRecord,
   NodeRunUpdateOptions,
   ProviderConnectionRecord,
@@ -61,8 +60,24 @@ export function isRunRecoveryExpired(run: WorkflowRunRecord): boolean {
   return run.revisionGraph[RUN_RECOVERY_EXPIRED_KEY] === true;
 }
 
-function compactTerminalRun(run: WorkflowRunRecord): WorkflowRunRecord {
+/** Thread history uses each run's own small input graph. Never keep the
+ * frozen connection (including credentials and catalog) after recovery ends. */
+function compactCreativeRun(run: WorkflowRunRecord, expired = false): WorkflowRunRecord {
+  const graph = run.revisionGraph;
+  if (!Array.isArray(graph.nodes)) return run;
+  let changed = expired && !isRunRecoveryExpired(run);
+  const nodes = graph.nodes.map(node => {
+    if (!node?.data || !Object.hasOwn(node.data, "__runtimeConnection")) return node;
+    changed = true;
+    const { __runtimeConnection: _connection, ...data } = node.data;
+    return { ...node, data };
+  });
+  return changed ? { ...run, revisionGraph: { ...graph, nodes, ...(expired ? { [RUN_RECOVERY_EXPIRED_KEY]: true } : {}) } } : run;
+}
+
+function compactTerminalRun(run: WorkflowRunRecord, creative: boolean): WorkflowRunRecord {
   if (run.status !== "succeeded" && run.status !== "cancelled") return run;
+  if (creative) return compactCreativeRun(run);
   const nodes = run.revisionGraph.nodes;
   if (Array.isArray(nodes) && nodes.length === 0 && !isRunRecoveryExpired(run))
     return run;
@@ -93,7 +108,7 @@ function compactNodeRun(
   return { ...nodeRun, inputJson: input };
 }
 
-function compactRuns(runs: WorkflowRunRecord[]): {
+function compactRuns(runs: WorkflowRunRecord[], threads: ReadonlySet<string>): {
   runs: WorkflowRunRecord[];
   expiredRunIds: Set<string>;
 } {
@@ -113,13 +128,15 @@ function compactRuns(runs: WorkflowRunRecord[]): {
 
   const expiredRunIds = new Set<string>();
   const compacted = runs.map((run) => {
-    const terminal = compactTerminalRun(run);
+    const creative = threads.has(run.canvasId);
+    const terminal = compactTerminalRun(run, creative);
     if (terminal !== run) return terminal;
     if (
       (run.status === "failed" || run.status === "needs_attention") &&
       !retainedRunIds.has(run.id)
     ) {
       expiredRunIds.add(run.id);
+      if (creative) return compactCreativeRun(run, true);
       if (isRunRecoveryExpired(run)) return run;
       return {
         ...run,
@@ -155,7 +172,8 @@ function compactSnapshot(snapshot: MemoryRepositorySnapshot | undefined): {
 } {
   if (!snapshot) return { snapshot, changed: false };
   const revisions = compactRevisions(snapshot.revisions);
-  const compactedRuns = compactRuns(snapshot.runs);
+  const threads = new Set(snapshot.canvases.filter(canvas => canvas.creativeThread).map(canvas => canvas.id));
+  const compactedRuns = compactRuns(snapshot.runs, threads);
   const runs = compactedRuns.runs;
   const nodeRuns = snapshot.nodeRuns.map((nodeRun) =>
     compactNodeRun(nodeRun, compactedRuns.expiredRunIds),
@@ -248,7 +266,7 @@ function readSnapshot(path: string): {
       webhookKeys?: unknown;
     };
     if (
-      (parsed.version !== 1 && parsed.version !== 2) ||
+      (parsed.version !== 1 && parsed.version !== 2 && parsed.version !== 3) ||
       !Array.isArray(parsed.canvases) ||
       !Array.isArray(parsed.revisions) ||
       !Array.isArray(parsed.assets) ||
@@ -260,7 +278,7 @@ function readSnapshot(path: string): {
       throw new Error(`Unsupported local database format: ${path}`);
     }
     if (
-      parsed.version === 2 &&
+      parsed.version !== 1 &&
       (!Array.isArray(parsed.directorProfiles) ||
         !Array.isArray(parsed.directorSessions) ||
         !Array.isArray(parsed.directorMessages) ||
@@ -284,6 +302,7 @@ export interface FileRepositoryOptions {
 }
 
 export class FileRepository extends MemoryRepository {
+  private viewportWrites: Promise<void> = Promise.resolve();
   private catalogGate: Promise<void> | null = null;
   private activeMutations = 0;
   private readonly mutationScope = new AsyncLocalStorage<boolean>();
@@ -301,6 +320,7 @@ export class FileRepository extends MemoryRepository {
   private readonly path: string;
   private readonly replaceFile: typeof rename;
   private readonly ownedJson = new OwnedJsonMemo(256, 8 * 1024 * 1024);
+  private readonly frozenRunConnections = new FrozenRunConnections();
   private readonly catalogSidecars: CatalogSidecarStore;
   private readonly evidenceStore: VerificationEvidenceStore;
   private readonly externalEvidence: boolean;
@@ -316,32 +336,34 @@ export class FileRepository extends MemoryRepository {
   constructor(path: string, replaceFile: typeof rename = rename, options: FileRepositoryOptions = {}) {
     const storedFile = readSnapshot(path);
     const stored = storedFile?.snapshot;
-    const sidecars = new CatalogSidecarStore(path, stored?.version === 2 ? stored.applicationSettings : undefined);
+    const sidecars = new CatalogSidecarStore(path, stored && stored.version !== 1 ? stored.applicationSettings : undefined);
     const evidenceStore = new VerificationEvidenceStore(verificationEvidenceDirectory(path));
     const evidenceReferences = readVerificationEvidenceSnapshot(sidecars.settings[VERIFICATION_EVIDENCE_SETTING]);
     if (options.verificationEvidence === "inline" && evidenceReferences)
       throw new Error("Cannot downgrade an external verification evidence snapshot");
-    if (stored?.version === 2)
+    if (stored && stored.version !== 1)
       evidenceStore.validateRecords(stored.supplierVerifications ?? [], evidenceReferences);
     // Storage references never leak into portable in-memory snapshots or DTOs.
     delete sidecars.settings[VERIFICATION_EVIDENCE_SETTING];
     const compacted = compactSnapshot(
       stored ? { ...migrateMemoryRepositorySnapshot(stored), applicationSettings: sidecars.settings } : undefined,
     );
+    if (compacted.snapshot) restoreCanvasViewports(`${path}.viewports.json`, compacted.snapshot.canvases);
     super(compacted.snapshot);
     this.path = path;
     this.catalogSidecars = sidecars;
     this.evidenceStore = evidenceStore;
     this.externalEvidence = options.verificationEvidence !== "inline";
     this.replaceFile = replaceFile;
-    this.needsSnapshotWrite = compacted.changed || stored?.version === 1;
+    this.needsSnapshotWrite = !stored || compacted.changed || stored.version === 1;
     const loadedSnapshot = this.exportSnapshotView();
     for (const row of loadedSnapshot.supplierVerifications ?? []) {
       const reference = evidenceReferences && Object.hasOwn(evidenceReferences.entries, row.id)
         ? evidenceReferences.entries[row.id] : undefined;
       if (reference) this.evidenceCache.set(row, { reference, summary: row as StoredVerificationSummary });
     }
-    this.needsSnapshotWrite ||= this.externalEvidence && Boolean(loadedSnapshot.supplierVerifications?.length) && !evidenceReferences;
+    this.needsSnapshotWrite ||= this.externalEvidence && (loadedSnapshot.supplierVerifications ?? [])
+      .some(row => !evidenceReferences || !Object.hasOwn(evidenceReferences.entries, row.id));
     sidecars.adoptReferences(loadedSnapshot.applicationSettings ?? {});
     this.needsSnapshotWrite ||= sidecars.hasUnmigrated(loadedSnapshot.applicationSettings ?? {});
     for (const [field, originalJson] of storedFile?.directorFieldJson ?? []) {
@@ -355,9 +377,7 @@ export class FileRepository extends MemoryRepository {
     // part of their original mutation, avoiding nested-save deadlocks.
     for (const name of ["flush", "saveSupplierVerification", "ensureDefaultCanvas", "saveCanvas", "deleteCanvas", "saveAsset",
       "updateImageDesignReview", "deleteAsset", "deleteAssets", "deleteUnreferencedAssets", "saveConnection", "saveSupplier", "commitSupplier", "deleteConnection",
-      "saveDirectorProfile", "deleteDirectorProfile", "createDirectorSession", "updateDirectorSession", "deleteDirectorSession",
-      "createDirectorMessage", "updateDirectorMessage", "deleteDirectorMessage", "createDirectorProposal", "updateDirectorProposal",
-      "deleteDirectorProposal", "createRun", "updateRun", "transitionRunStatus", "createNodeRun", "updateNodeRun", "saveWebhookEvent"]) {
+      "updateRun", "transitionRunStatus", "createNodeRun", "updateNodeRun", "saveWebhookEvent"]) {
       const original = Reflect.get(this, name) as (...args: unknown[]) => Promise<unknown>;
       Object.defineProperty(this, name, { configurable: true, writable: true,
         value: (...args: unknown[]) => this.withMutation(() => original.apply(this, args)) });
@@ -373,6 +393,8 @@ export class FileRepository extends MemoryRepository {
     catch (error) { done(); return Promise.reject(error); }
   }
 
+  /** Serialized snapshot commit, shared by catalog transactions and new run batches.
+   * Do not enter this gate from a withMutation() wrapper, which it must drain. */
   private catalogTransaction(candidate: (current: MemoryRepositorySnapshot) => MemoryRepositorySnapshot, publish: () => Promise<void>, stateOnlyKey?: string): Promise<void> {
     const previous = this.catalogGate;
     let release!: () => void;
@@ -385,7 +407,9 @@ export class FileRepository extends MemoryRepository {
       await this.catalogSidecars.recover((path, contents) => this.replaceDurableFile(path, contents));
       // Reuse untouched records while saves are gated. A catalog check need not
       // clone the user's canvases, media or conversation history into memory.
-      const next = candidate(this.exportSnapshotView());
+      const current = this.exportSnapshotView();
+      const next = candidate(current);
+      if (next === current) return;
       if (stateOnlyKey && !this.catalogSidecars.hasUnmigrated(next.applicationSettings ?? {}) &&
         await this.catalogSidecars.writeState(stateOnlyKey, next.applicationSettings?.[stateOnlyKey],
           (path, contents) => this.replaceDurableFile(path, contents), publish)) {
@@ -402,9 +426,15 @@ export class FileRepository extends MemoryRepository {
   }
 
   private *serializeSnapshot(snapshot: MemoryRepositorySnapshot): Generator<string> {
+    const runs = snapshot.runs.map(this.frozenRunConnections.forSnapshot());
+    // Legacy readers must refuse a file containing indirections. Otherwise a
+    // paid recovery could silently use a different current connection. Revert
+    // to v2 automatically when the last duplicate is no longer recoverable.
+    const compact = runs.some((row, i) => row !== snapshot.runs[i]);
+    const disk = compact ? { ...snapshot, version: 3, runs } : snapshot;
     yield "{";
     let first = true;
-    for (const [key, value] of Object.entries(snapshot)) {
+    for (const [key, value] of Object.entries(disk)) {
       const preserved = this.preservedDirectorFields.get(key);
       const serialized = !Array.isArray(value) || preserved ? JSON.stringify(value) : undefined;
       if (!Array.isArray(value) && serialized === undefined) continue;
@@ -422,7 +452,7 @@ export class FileRepository extends MemoryRepository {
         if (index) yield ",";
         const row = value[index];
         yield key === "connections"
-          ? this.ownedJson.stringify(`connection:${row.id}`, row) ?? "null"
+          ? this.ownedJson.stringify(`connection:${(row as ProviderConnectionRecord).id}`, row) ?? "null"
           : JSON.stringify(row) ?? "null";
       }
       yield "]";
@@ -697,7 +727,15 @@ export class FileRepository extends MemoryRepository {
 
   /** Explicit durability barrier used before a desktop process exits. */
   async flush(): Promise<void> {
-    await this.persist();
+    await this.viewportWrites;
+    if (this.writeLoop) await this.writeLoop;
+    if (this.needsSnapshotWrite) await this.persist();
+    else {
+      // A catalog commit can reach the main atomic rename before sidecar
+      // finalization fails. Finish that durable transaction even when the
+      // business snapshot is clean, without replacing the whole database.
+      await this.catalogSidecars.recover((path, contents) => this.replaceDurableFile(path, contents));
+    }
   }
 
   override async saveSupplierVerification(input: Parameters<MemoryRepository["saveSupplierVerification"]>[0], expectedRevision: number) {
@@ -713,6 +751,22 @@ export class FileRepository extends MemoryRepository {
     const result = await super.ensureDefaultCanvas();
     if (existing.length === 0 || this.needsSnapshotWrite) await this.persist();
     return result;
+  }
+
+  override saveCanvasViewport(input: CanvasViewportUpdate): Promise<boolean> {
+    const request = { ...input, viewport: { ...input.viewport } };
+    const task = this.viewportWrites.then(async () => {
+      const owner = this.viewportOwner(request);
+      if (!owner) return false;
+      if (this.isOlderView(owner, request)) return true;
+      await this.replaceDurableFile(`${this.path}.viewports.json`, JSON.stringify(this.viewportRows(request)));
+      // Content saves are independent and may have finished during the write.
+      // Recheck CAS and project incarnation before publishing the navigation.
+      if (this.viewportOwner(request)?.createdAt !== owner.createdAt) return false;
+      return super.saveCanvasViewport(request);
+    });
+    this.viewportWrites = task.then(() => undefined, () => undefined);
+    return task;
   }
 
   override async saveCanvas(
@@ -861,100 +915,24 @@ export class FileRepository extends MemoryRepository {
     await this.persist();
   }
 
-  override async saveDirectorProfile(
-    input: Omit<DirectorProfileRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProfileRecord> {
-    const result = await super.saveDirectorProfile(input);
-    await this.persist();
-    return result;
-  }
-
-  override async deleteDirectorProfile(id: string): Promise<void> {
-    await super.deleteDirectorProfile(id);
-    await this.persist();
-  }
-
-  override async createDirectorSession(
-    input: Omit<DirectorSessionRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorSessionRecord> {
-    const result = await super.createDirectorSession(input);
-    await this.persist();
-    return result;
-  }
-
-  override async updateDirectorSession(
-    id: string,
-    patch: Partial<
-      Pick<DirectorSessionRecord, "title" | "metadata" | "profileId">
-    >,
-    options?: { expectedTurnId: string | null },
-  ): Promise<DirectorSessionRecord | null> {
-    const result = await super.updateDirectorSession(id, patch, options);
-    if (result) await this.persist();
-    return result;
-  }
-
-  override async deleteDirectorSession(id: string): Promise<void> {
-    await super.deleteDirectorSession(id);
-    await this.persist();
-  }
-
-  override async createDirectorMessage(
-    input: Omit<DirectorMessageRecord, "createdAt">,
-  ): Promise<DirectorMessageRecord> {
-    const result = await super.createDirectorMessage(input);
-    await this.persist();
-    return result;
-  }
-
-  override async updateDirectorMessage(
-    id: string,
-    patch: Partial<Pick<DirectorMessageRecord, "content" | "metadata">>,
-  ): Promise<DirectorMessageRecord | null> {
-    const result = await super.updateDirectorMessage(id, patch);
-    if (result) await this.persist();
-    return result;
-  }
-
-  override async deleteDirectorMessage(id: string): Promise<void> {
-    await super.deleteDirectorMessage(id);
-    await this.persist();
-  }
-
-  override async createDirectorProposal(
-    input: Omit<DirectorProposalRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProposalRecord> {
-    const result = await super.createDirectorProposal(input);
-    await this.persist();
-    return result;
-  }
-
-  override async updateDirectorProposal(
-    id: string,
-    patch: Partial<
-      Omit<
-        DirectorProposalRecord,
-        "id" | "sessionId" | "canvasId" | "createdAt" | "updatedAt"
-      >
-    >,
-    options: DirectorProposalUpdateOptions = {},
-  ): Promise<DirectorProposalRecord | null> {
-    const result = await super.updateDirectorProposal(id, patch, options);
-    if (result) await this.persist();
-    return result;
-  }
-
-  override async deleteDirectorProposal(id: string): Promise<void> {
-    await super.deleteDirectorProposal(id);
-    await this.persist();
-  }
-
   override async createRun(
     input: Omit<WorkflowRunRecord, "createdAt" | "updatedAt">,
+    initialNodes?: readonly InitialNodeRun[],
   ): Promise<WorkflowRunRecord> {
-    const result = await super.createRun(input);
-    await this.persist();
-    return result;
+    // Keep the original single-record method for imports and older callers.
+    if (!initialNodes) return this.withMutation(async () => {
+      const result = await super.createRun(input);
+      await this.persist();
+      return result;
+    });
+    const owned = structuredClone({ input, initialNodes });
+    let batch!: ReturnType<FileRepository["prepareRunCreation"]>;
+    await this.catalogTransaction(snapshot => {
+      batch = this.prepareRunCreation(owned.input, owned.initialNodes);
+      if (batch.existing) return snapshot;
+      return { ...snapshot, runs: [...snapshot.runs, batch.run], nodeRuns: [...snapshot.nodeRuns, ...batch.nodes] };
+    }, async () => { this.publishRunCreation(batch); });
+    return structuredClone(batch.run);
   }
 
   override async updateRun(

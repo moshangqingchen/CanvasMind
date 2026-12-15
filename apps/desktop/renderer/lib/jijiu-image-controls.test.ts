@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseSupplierCatalog, type ModelDescriptor, type SupplierCatalogDiscovery } from "@super-canvas/providers";
 import { applyJijiuImageCapabilities, jijiuGptImageParameters, jijiuGptImageRequestIssues } from "@super-canvas/providers/jijiu-image-contract";
 import { validateModelParameters } from "@super-canvas/providers/cli-contracts";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { modelEstimatedCost, modelPriceSummary } from "./model-display";
 import { normalizedParametersForModel, parametersWithDefaults, setParameterValue } from "./model-parameters";
 import { applySupplierCatalogPrices } from "./supplier-model-pricing";

@@ -10,21 +10,16 @@ async function fixture(page: Page, origin: string) {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
-    const w = window as ImportHistoryWindow;
-    w.__importHistorySuccesses = [];
-    document.addEventListener("DOMContentLoaded", () => {
-      // Keep only bounded strings, never toast DOM, responses or graph objects.
-      const observer = new MutationObserver(() => {
-        for (const element of document.querySelectorAll(".toast-success")) {
-          const text = element.textContent ?? "";
-          if (!w.__importHistorySuccesses.includes(text)) w.__importHistorySuccesses.push(text);
-        }
-        w.__importHistorySuccesses.splice(0, Math.max(0, w.__importHistorySuccesses.length - 20));
-      });
-      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-      window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
-    }, { once: true });
+    const messages: string[] = [];
+    (window as ImportHistoryWindow).__importHistorySuccesses = messages;
+    // Observe the visible feedback in this fixture; the production page does
+    // not expose test globals, and a toast may expire before async assertions.
+    new MutationObserver(() => {
+      for (const element of document.querySelectorAll(".toast")) {
+        const text = element.textContent ?? "";
+        if (text && !messages.includes(text)) messages.push(text);
+      }
+    }).observe(document, { childList: true, characterData: true, subtree: true });
   });
   const id = "pending-import-history-isolated", now = "2026-10-15T00:00:00.000Z";
   const canvas: { id: string; title: string; revision: number; graph: CanvasDocument } = {
@@ -69,24 +64,27 @@ async function fixture(page: Page, origin: string) {
       counts.uploadFinished++;
       return;
     }
-    if (path === "/api/assets") return route.fulfill({ json: assets });
+    if (path === "/api/assets") {
+      const ids = url.searchParams.get("ids")?.split(",");
+      const items = ids ? assets.filter(item => ids.includes(item.id)) : assets;
+      return route.fulfill({ json: url.searchParams.get("paged") === "1"
+        ? { items, total: items.length, nextCursor: null } : items });
+    }
     if (path === `/api/assets/${asset.id}`) return route.fulfill({ json: { ...asset, actualDimensions: { width: 1, height: 1 } } });
     if (path.startsWith(`/api/assets/${asset.id}/`)) return route.fulfill({ contentType: "image/png", body: png });
     if (path === `/api/projects/${id}/archive`) { counts.archive++; return route.fulfill({ json: { archivedAssetIds: [asset.id] } }); }
     if (path === "/api/suppliers/catalog-upgrade") return route.fulfill({ json: idleCatalogCheckFixture() });
-    if (path === "/api/runs" && method !== "GET" || path === "/api/agent/turn") {
+    if (path === "/api/runs" && method !== "GET") {
       counts.paid++; return route.abort("blockedbyclient");
     }
     if (method !== "GET" && method !== "HEAD") { counts.unexpectedMutations++; return route.abort("blockedbyclient"); }
-    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/agent/models", "/api/agent/sessions"].includes(path))
+    if (["/api/providers", "/api/suppliers", "/api/runs"].includes(path))
       return route.fulfill({ json: [] });
     if (path.endsWith("/chat")) return route.fulfill({ json: { messages: [] } });
     return route.fulfill({ json: { groups: [], items: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${id}`);
   await expect(page.locator('.react-flow__node[data-id="existing-prompt"]')).toBeVisible();
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
   const actions = page.locator('[data-canvas-island="actions"]');
   const pending = page.locator('.react-flow__node[data-id^="pending-import-"]');
   return {

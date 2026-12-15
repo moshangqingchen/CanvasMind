@@ -14,6 +14,21 @@ vi.mock("./chentu-catalog", async (importOriginal) => ({
 const masterKey = "chentu-key-persistence-test";
 let current: ProviderConnectionRecord;
 const savedKey = () => current.encryptedSecret;
+
+it.each(["", "  ", undefined, " user-removed-model "].flatMap(defaultModel => ["ad-gemini-3-pro-image-preview", "gpt-image-2", "seedance-2.0-720p"].map(id => ({ defaultModel, id }))))(
+  "refreshes $id without making or normalizing the saved selection $defaultModel", async ({ defaultModel, id }) => {
+    if (defaultModel === undefined) delete current.config.defaultModel;
+    else current.config.defaultModel = defaultModel;
+    const hadDefault = Object.hasOwn(current.config, "defaultModel"), secret = savedKey();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await scanChentuConnection(current.id, { fetch: vi.fn(async () => Response.json({ data: [{ id }] })) });
+      expect(result.canvasModels).toHaveLength(1);
+      expect(current.config.defaultModel).toBe(defaultModel);
+      expect(Object.hasOwn(current.config, "defaultModel")).toBe(hadDefault);
+      expect(savedKey()).toBe(secret);
+    }
+  },
+);
 beforeEach(() => {
   vi.stubEnv("MASTER_KEY", masterKey);
   current = {

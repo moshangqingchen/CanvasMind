@@ -2,6 +2,9 @@ import type { ModelDescriptor, ResolvedProviderConnection, ValidationIssue } fro
 import { userImageQualityValues } from "./user-image-quality-presets.js";
 import { applyUserImageSizePresets } from "./image-size-presets.js";
 import { normalizeTk1688ImageSizeContract } from "./tk1688-image-size-contract.js";
+export { isTk1688SelfopImageModel } from "./tk1688-selfop-contract.js";
+export { isTk1688GrokImageModel, isTk1688GrokImageConnection, tk1688GrokImageModel,
+  tk1688GrokImageTransport, tk1688GrokImageRequestIssues } from "./tk1688-grok-image-contract.js";
 
 const currentImageModel = (model: ModelDescriptor): ModelDescriptor => applyUserImageSizePresets(normalizeTk1688ImageSizeContract(model));
 

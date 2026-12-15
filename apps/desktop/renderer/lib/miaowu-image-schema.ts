@@ -1,4 +1,5 @@
 import type { ModelDescriptor, ModelParameterDescriptor, StructuredModelPricing } from "@super-canvas/providers";
+import { isMiaowuSchemaSource } from "./miaowu-video-schema";
 
 export interface MiaowuImageSchemaContract {
   modes: ("text-to-image" | "image-to-image")[];
@@ -9,6 +10,7 @@ export interface MiaowuImageSchemaContract {
   /** Display amounts already include the supplier's exchange rate and group ratio. */
   pricingDisplay?: {
     currency: "CNY" | "USD";
+    usdExchangeRate?: number;
     groups: Record<string, { rules: { resolution: string; price: number }[] }>;
   };
 }
@@ -21,12 +23,12 @@ export interface MiaowuImageSchemaReceipt {
   httpStatus?: number;
   error?: string;
   normalizedSchemaSha256?: string;
+  schemaEndpointFailure?: { sourceUrl: string; checkedAt: string; httpStatus?: number; error?: string };
   contract?: MiaowuImageSchemaContract;
   stale?: boolean;
   lastSuccessfulCheckedAt?: string;
 }
 
-const origin = "https://api.miaowuai.store";
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const positive = (value: unknown): number | undefined => typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
@@ -56,7 +58,8 @@ function displayPricing(payload: Record<string, unknown>, resolutions: string[])
     // Do not turn a partial display tariff into a price for the unquoted sizes.
     if (!invalid && resolutions.every(resolution => rules.some(rule => rule.resolution === resolution))) prices[group] = { rules };
   }
-  return Object.keys(prices).length ? { currency: display!.currency as "CNY" | "USD", groups: prices } : undefined;
+  return Object.keys(prices).length ? { currency: display!.currency as "CNY" | "USD", groups: prices,
+    ...(typeof display?.usd_exchange_rate === "number" && Number.isFinite(display.usd_exchange_rate) && display.usd_exchange_rate > 0 ? { usdExchangeRate: display.usd_exchange_rate } : {}) } : undefined;
 }
 
 /** Exact-model schema data drives the documented /v1/images compatibility API. */
@@ -75,8 +78,10 @@ export function parseMiaowuImageSchema(id: string, payload: unknown): MiaowuImag
   // mode is absent, prompt is required, and optional image_urls are references.
   // The supplier guide permits omitting mode for a single route; /v1/images
   // selects text/reference generation without sending an invented mode field.
-  const automaticMode = ["midjourney-mj-v8.2", "midjourney-niji-v7", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"].includes(id) && mode === undefined &&
-    !Object.hasOwn(fields, "mode") && Array.isArray(params?.required) && !params.required.includes("mode");
+  const automaticMode = ["midjourney-mj-v8.2", "midjourney-niji-v7", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
+    "gpt-image-2.6-flare-xhigh", "gpt-image-2.6-sunburst-xhigh", "GPT Image 2.6 Flare", "GPT Image 2.6 Sunburst", "Midjourney", "seedream-5-0-pro", "seedream_5.5", "GPT-image-2",
+    "Image-nano-banana-2", "Image-nano-banana-pro", "Image-nano-banana", "nano-banana-3"].includes(id) && mode === undefined &&
+    !Object.hasOwn(fields, "mode") && Array.isArray(params?.required) && params.required.length === 1 && params.required[0] === "prompt";
   const modes = automaticMode ? ["text-to-image", "image-to-image"] : enumStrings(mode?.enum);
   const resolutions = enumStrings(size?.enum), ratios = enumStrings(ratio?.enum);
   if (!automaticMode && mode?.type !== "string" || prompt?.type !== "string" || size?.type !== "string" || ratio?.type !== "string" ||
@@ -103,11 +108,12 @@ export function parseMiaowuImageSchema(id: string, payload: unknown): MiaowuImag
 /** The caller already resolved same-Key/source/group inventory; schema cannot grant access. */
 export function applyMiaowuImageSchema(model: ModelDescriptor, receipt: MiaowuImageSchemaReceipt | undefined): ModelDescriptor {
   if (!receipt || receipt.id !== model.id || !model.outputKinds?.includes("image") ||
-      receipt.sourceUrl !== `${origin}/v1/dream/model_schema?model=${encodeURIComponent(model.id)}`) return model;
+      !isMiaowuSchemaSource(model.id, receipt.sourceUrl)) return model;
   if (model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
       /401|403|权限|未开通|拒绝|下架|停用|unauthorized|forbidden/iu.test(String(model.metadata?.canvasUnavailableReason ?? ""))) return model;
   const evidence = { imageSchemaStatus: receipt.status, imageSchemaCheckedAt: receipt.checkedAt, imageSchemaSourceUrl: receipt.sourceUrl,
     imageSchemaError: receipt.error ?? null, imageSchemaStale: receipt.stale === true,
+    ...(receipt.schemaEndpointFailure ? { imageSchemaEndpointFailure: receipt.schemaEndpointFailure } : {}),
     ...(receipt.lastSuccessfulCheckedAt ? { imageSchemaLastSuccessfulCheckedAt: receipt.lastSuccessfulCheckedAt } : {}),
     ...(receipt.normalizedSchemaSha256 ? { imageSchemaNormalizedSha256: receipt.normalizedSchemaSha256 } : {}) };
   if (!receipt.contract || receipt.status !== "live" && !(receipt.stale && ["failed", "unsupported"].includes(receipt.status))) {
@@ -140,6 +146,9 @@ export function applyMiaowuImageSchema(model: ModelDescriptor, receipt: MiaowuIm
   let pricing: StructuredModelPricing | undefined = model.pricing;
   let name = model.name;
   if (display && c.pricingDisplay) {
+    delete metadata.miaowuCatalogPricingGroupRatioMissing;
+    delete metadata.miaowuCatalogPricingIncomplete;
+    metadata.officialCatalogPriceGroupVerified = true;
     const amount = Math.max(...display.rules.map(row => row.price));
     const currency = c.pricingDisplay.currency;
     pricing = { kind: "per-request", currency, billingUnit: "request", unitAmount: amount,
@@ -152,7 +161,8 @@ export function applyMiaowuImageSchema(model: ModelDescriptor, receipt: MiaowuIm
     metadata.billingLabel = "按次计费";
     metadata.pricingCheckedAt = pricing.checkedAt;
     metadata.pricingSource = "dream.image_schema.pricing_display";
-    const baseName = name.replace(/（(?:价格以平台为准|[¥$][\d.]+(?:–[\d.]+)?\/次)）$/u, "");
+    if (c.pricingDisplay.usdExchangeRate) metadata.miaowuSchemaUsdExchangeRate = c.pricingDisplay.usdExchangeRate;
+    const baseName = name.replace(/（(?:—|价格以平台为准|[¥$][\d.]+(?:–[\d.]+)?\/次)）$/u, "");
     name = `${baseName}（${metadata.priceLabel}）`;
   }
   return { ...model, name, operations, inputKinds: ["text", ...(c.maxInputImages ? ["image" as const, "image[]" as const] : [])], outputKinds: ["image"],

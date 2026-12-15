@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { MemoryRepository } from "@super-canvas/db";
 import type { ModelDescriptor, NormalizedRequest } from "@super-canvas/providers";
 
-const mocks = vi.hoisted(() => ({ repository: undefined as unknown as MemoryRepository,
+const mocks = vi.hoisted(() => ({ repository: undefined as unknown as MemoryRepository, projectGenericEndpoint: false,
   transport: vi.fn(), documents: vi.fn(), unexpectedNetwork: vi.fn(), lookup: vi.fn(async () => [{ address: "203.0.113.10", family: 4 }]) }));
 vi.mock("node:dns/promises", () => ({ lookup: mocks.lookup }));
 vi.mock("@super-canvas/db", async original => ({ ...await original<typeof import("@super-canvas/db")>(), getRepository: () => mocks.repository }));
@@ -16,7 +16,8 @@ vi.mock("../../../lib/supplier-interface-documents", () => ({ readSupplierInterf
 // media parser and protocol binder. Other suppliers' price discovery is outside
 // that boundary; the actual Miaowu parser has already produced these quotes.
 vi.mock("../../../lib/supplier-model-pricing", async original => ({ ...await original<typeof import("../../../lib/supplier-model-pricing")>(),
-  enrichSupplierModelPrices: async (_connection: unknown, models: readonly ModelDescriptor[]) => [...models] }));
+  enrichSupplierModelPrices: async (_connection: unknown, models: readonly ModelDescriptor[]) => models.map(model => mocks.projectGenericEndpoint
+    ? { ...model, metadata: { ...model.metadata, endpointTypes: ["openai"], supplierCatalogEndpointTypes: ["openai"] } } : model) }));
 import { createDefaultProviderRegistry, encryptSecret, StaticConnectionResolver } from "@super-canvas/providers";
 import { readProviderModelInventory } from "../../../lib/provider-model-inventory";
 import { MIAOWU_BASE_URL, MIAOWU_PRESET_ID, MIAOWU_CONNECTOR, MIAOWU_CHAT_VIDEO_OVERRIDE } from "../../../lib/miaowu-presets";
@@ -37,6 +38,7 @@ beforeEach(async () => {
   mocks.repository = new MemoryRepository();
   dreamStatus = 200;
   genericStatus = 200;
+  mocks.projectGenericEndpoint = false;
   delete (globalThis as Record<string, unknown>).__superCanvasMiaowuCatalog;
   mocks.documents.mockReset().mockResolvedValue([]);
   mocks.unexpectedNetwork.mockReset().mockRejectedValue(new Error("Unexpected real network"));
@@ -69,6 +71,61 @@ afterEach(() => {
 });
 
 describe("Miaowu authenticated union through the shared inventory entry", () => {
+  it("keeps the canvas media view identical through fresh, saved and readonly reads without granting unclassified Key IDs media permissions", async () => {
+    const pricedIds = ["niji7", "mjv8.2", "future-opaque-model"];
+    const unknownIds = [...pricedIds, "future-key-only-model"];
+    const knownId = "dreamina-seedance-2.0-fast";
+    const before = (await mocks.repository.getConnection(connectionId))!;
+    const config = { ...before.config }; delete config.supplierSourceId;
+    mocks.repository = new MemoryRepository();
+    await mocks.repository.saveConnection({ ...before, config });
+    mocks.transport.mockImplementation(async (url: string | URL | Request) => {
+      const pathname = new URL(String(url)).pathname;
+      if (pathname === "/api/pricing") return Response.json({ group_ratio: { default: 1 }, data: pricedIds.map(model_name => ({
+        model_name, quota_type: 1, model_price: 0.028571428571428574, enable_groups: ["default"], supported_endpoint_types: ["openai"],
+      })) });
+      if (pathname === "/v1/models") return Response.json({ data: [...unknownIds, knownId].map(id => ({ id })) });
+      if (pathname === "/v1/dream/model_list") return Response.json({ data: [] });
+      throw new Error(`Unapproved endpoint ${pathname}`);
+    });
+    const freshResponse = await readInventory();
+    expect(freshResponse.status).toBe(200);
+    const fresh: ModelDescriptor[] = await freshResponse.json();
+    expect(fresh.map(model => model.id)).toEqual([knownId]);
+    expect(fresh.find(model => model.id === knownId)?.outputKinds).toEqual(["video"]);
+    for (const id of unknownIds) expect(fresh.find(model => model.id === id)).toBeUndefined();
+    const saved = (await mocks.repository.getConnection(connectionId))!;
+    const savedModels = saved.config.modelCatalogModels as unknown as ModelDescriptor[];
+    expect(savedModels.map(model => model.id).sort()).toEqual([knownId, ...unknownIds].sort());
+    expect(savedModels.find(model => model.id === knownId)).toEqual(fresh[0]);
+    for (const id of unknownIds) expect(savedModels.find(model => model.id === id)).toMatchObject({ operations: [], metadata: { canvasRunnable: false } });
+    expect([...(saved.config.scannedModelIds as string[])].sort()).toEqual([knownId, ...unknownIds].sort());
+    // Saved supplier pricing contributes its generic endpoint only on this read,
+    // reproducing the installed fresh -> readonly capability escalation trigger.
+    mocks.projectGenericEndpoint = true;
+    const scanCalls = mocks.transport.mock.calls.length;
+    const projection = (models: ModelDescriptor[]) => models.map(({ id, operations, inputKinds, outputKinds, limits, parameters, pricing, metadata }) =>
+      ({ id, operations, inputKinds, outputKinds, limits, parameters, pricing, priceLabel: metadata?.priceLabel }));
+    for (let pass = 0; pass < 2; pass++) {
+      const response = await readInventory("cached=1&readonly=1");
+      expect(response.status).toBe(200);
+      expect(projection(await response.json())).toEqual(projection(fresh));
+    }
+    expect(await mocks.repository.getConnection(connectionId)).toEqual(saved);
+    expect(mocks.transport).toHaveBeenCalledTimes(scanCalls);
+    const paid = vi.fn<typeof fetch>();
+    const registry = createDefaultProviderRegistry(new StaticConnectionResolver([{ id: connectionId, provider: "rest",
+      baseUrl: MIAOWU_BASE_URL, apiKey: key, settings: saved.config }]), { fetch: paid });
+    const adapter = await registry.forConnection(connectionId);
+    for (const id of unknownIds) {
+      const request: NormalizedRequest = { idempotencyKey: `reject-${id}`, connectionId, model: id, operation: "video.image-to-video", prompt: "test",
+        assets: [{ id: "reference", kind: "image", mimeType: "image/png", url: "https://media.example/source.png" }] };
+      expect((await adapter.validate(request)).valid).toBe(false);
+      await expect(adapter.submit(request)).rejects.toThrow();
+    }
+    expect(paid).not.toHaveBeenCalled();
+  });
+
   it("persists a freshly scanned native route without reviving the previous automatic Chat override", async () => {
     const previous = (await mocks.repository.getConnection(connectionId))!;
     const connector = structuredClone(MIAOWU_CONNECTOR);
@@ -147,8 +204,11 @@ describe("Miaowu authenticated union through the shared inventory entry", () => 
     const adapter = await registry.forConnection(connectionId);
     for (const id of chatIds) {
       const input: NormalizedRequest = { connectionId, model: id, operation: "video.generate", prompt: "Ocean", idempotencyKey: `scanned-${id}`,
-        parameters: { duration: 8, resolution: "4K" }, assets: id === "video-editing"
+        parameters: {}, assets: id === "video-editing"
           ? [{ id: "source", kind: "video", mimeType: "video/mp4", url: "https://media.example/source.mp4" }] : [] };
+      const unsupported = { ...input, parameters: { duration: 8, resolution: "4K" } };
+      expect((await adapter.validate(unsupported)).valid).toBe(false);
+      await expect(adapter.submit(unsupported)).rejects.toThrow();
       expect((await adapter.validate(input)).valid).toBe(true);
       const task = await adapter.submit(input);
       expect(await adapter.extractOutputs(task.result)).toEqual([{ kind: "video", url: `https://media.example/${id}.mp4` }]);

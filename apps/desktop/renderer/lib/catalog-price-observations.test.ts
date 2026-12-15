@@ -29,6 +29,19 @@ const tiered = (tiers: StructuredModelPricing["tiers"], day = 0): StructuredMode
   checkedAt: at(day), confidence: "exact" });
 
 describe("catalog price observations", () => {
+  it("does not transfer an immutable historical text quote to its current same-ID image", () => {
+    const text = { ...model(price(9)), operations: [], outputKinds: ["text"],
+      metadata: { outputKindsSource: "declared", priceSource: "manual", priceLabel: "old text-only tariff" } };
+    const image: ModelDescriptor = { ...model(price(.2)), outputKinds: ["image"] };
+    const conn = { ...connection([]), config: { ...connection([]).config, modelScanStatus: "live", scannedModelIds: [image.id],
+      modelCatalogModels: [text] as never, modelScopeCurrentModels: [image] as never } };
+    const before = JSON.stringify(conn);
+    const result = reduceCatalogPrices(undefined, { connection: conn, models: [image], observations: [observation(1, [model(price(.3, 1))])],
+      identityEpoch: "epoch", mode: "daily", observedAt: at(1) });
+    expect(result.models[0]?.pricing?.unitAmount).toBe(.3);
+    expect(result.models[0]?.metadata?.priceSource).toBe("supplier-catalog");
+    expect(JSON.stringify(conn)).toBe(before);
+  });
   it("publishes a newly discovered model's exact price without a previous cache", () => {
     const result = reduce(connection([model()]), [observation(0, [model(price(.2))])]);
     expect(result.models[0]?.pricing?.unitAmount).toBe(.2);

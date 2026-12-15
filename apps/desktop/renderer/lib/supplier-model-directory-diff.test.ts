@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import type { ProviderConnectionView } from "./client-api";
 import type { SupplierCatalogModel, SupplierRecord } from "./client-suppliers";
 import { modelCanvasUnavailableReason } from "./graph-ui";
-import { filterPickerModels } from "./model-picker";
+import { modelInventoryIdentity, projectModelPicker, savedKeyModelInventory } from "../features/models/model-projection";
 import { modelPriceSummary } from "./model-display";
 import { catalogPickerDirectory, supplierCatalogDisplayPrice, supplierModelDirectoryDiff } from "./supplier-model-directory-diff";
 
@@ -16,7 +16,22 @@ const supplier = (models: SupplierCatalogModel[]): SupplierRecord => ({ id: "sup
 const keyModels: ModelDescriptor[] = Array.from({ length: 15 }, (_, i) => ({ id: `video-${i}`, name: `视频${i}`, operations: ["video.generate"], outputKinds: ["video"], metadata: { canvasRunnable: true } }));
 const publicModels = [...Array.from({ length: 10 }, (_, i) => catalogModel(`video-${i}`)), ...Array.from({ length: 8 }, (_, i) => catalogModel(`official-video-${i}`))];
 
+function projectDirectory(publicRows: ModelDescriptor[], members: ModelDescriptor[] = [], nodeType = "video-generation") {
+  const observed = { ...connection, config: { ...connection.config, modelScanStatus: "live", modelScanCheckedAt: "2026-11-14T12:00:00Z",
+    scannedModelIds: members.map(model => model.id), modelCatalogModels: members } };
+  return projectModelPicker({ connectionIdentity: modelInventoryIdentity(observed), inventory: savedKeyModelInventory(observed),
+    models: members, publicModels: publicRows, nodeType, hasImageInput: false });
+}
+
 describe("public media directory differences", () => {
+  it("preserves the saved public parameter sheet without adding the model to the Key", () => {
+    const parameters: ModelDescriptor["parameters"] = [{ key: "duration", label: "时长", control: "number", valueType: "number", min: 4, max: 30 }];
+    const source = supplier([{ ...catalogModel("magi-2"), parameters }]);
+    const item = catalogPickerDirectory(connection, [source], [], "video-generation", true)!.models[0]!;
+    expect(item.parameters).toEqual(parameters);
+    expect(item.operations).toEqual([]);
+    expect(item.metadata?.canvasRunnable).toBe(false);
+  });
   it("displays Secure Muse's official contract and price while keeping public-only rows outside Key options", () => {
     const groups = parseSupplierPricingChannels({ data: [{ name: "muse", platforms: [{ platform: "muse",
       groups: [{ id: 57, name: "muse-video", rate_multiplier: 1 }], supported_models: [{ name: "muse-video",
@@ -61,7 +76,7 @@ describe("public media directory differences", () => {
     expect(modelPriceSummary(directory.models.find(model => model.id === "jimeng-seedance-2.5"), { resolution: "480p" })).toBe("0.625 CNY / 秒");
     expect(directory.models.every(model => model.metadata?.canvasRunnable === false && !model.operations.length)).toBe(true);
     expect(catalogPickerDirectory(connection, [source], [], "image-generation", true)?.catalogCount).toBe(7);
-    expect(filterPickerModels(directory.models, "", "all", "runnable", [])).toEqual([]);
+    expect(projectDirectory(directory.models).available).toEqual([]);
   });
   it("reports public 18, Key 15, intersection 10 and eight public-only rows without changing Key models", () => {
     const before = structuredClone(keyModels);
@@ -70,10 +85,55 @@ describe("public media directory differences", () => {
     expect(result.models).toHaveLength(8);
     expect(result.models.every(model => !model.operations.length && model.metadata?.publicCatalogOnly && modelCanvasUnavailableReason(model) === "官网已列出 · 当前 Key 未返回")).toBe(true);
     expect(result.models[0]?.metadata?.priceLabel).toBe("¥0.62/秒");
-    expect(filterPickerModels([...keyModels, ...result.models], "", "all", "runnable", [])).toEqual(keyModels);
+    const projected = projectDirectory(result.models, keyModels);
+    expect(projected.available.map(row => row.model)).toEqual(keyModels);
+    expect(projected.all).toHaveLength(23);
+    expect(projected.all.filter(row => !row.keyMember).every(row => Boolean(row.disabledReason))).toBe(true);
     expect(keyModels).toEqual(before);
     const authenticated = [...keyModels, ...result.models.map(model => ({ ...model, operations: ["video.generate" as const] }))];
     expect(catalogPickerDirectory(connection, [supplier(publicModels)], authenticated, "video-generation", true)).toMatchObject({ keyCount: 23, sharedCount: 18, catalogOnlyIds: [], models: [] });
+  });
+
+  it("counts only visible media on both sides without turning weak signals into operations or rewriting raw records", () => {
+    // This legacy row has a media-like ID/category, but its retained raw output
+    // declaration establishes text-only output before the old kind filter runs.
+    const textMetadata = { modelOutputEvidence: { version: 1, field: "output_modalities", basis: "raw-field", values: ["text"], complete: true },
+      priceLabel: "原文本报价", preserved: { z: 1, a: 2 } };
+    const rows: SupplierCatalogModel[] = [
+      { id: "gpt-image-2-text-only", capability: "image", metadata: textMetadata },
+      { id: "opaque-hidden", capability: "other", priceLabel: "原未知报价" },
+      { id: "opaque-shared", capability: "image", outputKinds: ["image"] },
+      { id: "gpt-image-2-preview", capability: "image", priceLabel: "¥0.21/张" },
+      { id: "opaque-catalog", capability: "image", outputKinds: ["image"], priceLabel: "¥0.31/张" },
+      catalogModel("video-other-kind"), { id: "lyria-3-pro", capability: "music", outputKinds: ["audio"] },
+    ];
+    const members: ModelDescriptor[] = [
+      { id: "gpt-image-2-text-only", name: "原文本型号", operations: [], metadata: textMetadata },
+      { id: "opaque-hidden", name: "原未知型号", operations: [], metadata: { priceLabel: "原未知报价" } },
+      { id: "opaque-shared", name: "共同图片", operations: ["image.generate"], outputKinds: ["image"] },
+      { id: "gpt-image-2-preview", name: "名称媒体信号", operations: [], metadata: { canvasRunnable: false, canvasUnavailableReason: "原接口拒绝事实" } },
+      { id: "opaque-key", name: "Key 图片", operations: ["image.generate"], outputKinds: ["image"] },
+      // A display signal does not replace the existing per-kind decision.
+      { id: "opaque-inferred", name: "推断操作", operations: ["image.generate"], metadata: { operationsSource: "inferred" } },
+      { id: "video-other-kind", name: "视频", operations: ["video.generate"], outputKinds: ["video"] },
+      { id: "lyria-3-pro", name: "音乐", operations: ["music.generate"], outputKinds: ["audio"] },
+    ];
+    const source = supplier(rows), bound = { ...connection, config: { ...connection.config,
+      scannedModelIds: members.map(model => model.id), modelCatalogModels: members } };
+    const snapshot = JSON.stringify({ source, bound, members });
+    const directory = catalogPickerDirectory(bound, [source], members, "image-generation", true)!;
+    expect(directory).toMatchObject({ catalogCount: 3, keyCount: 3, sharedCount: 2,
+      catalogOnlyIds: ["opaque-catalog"], keyOnlyIds: ["opaque-key"] });
+    expect(directory.models).toHaveLength(1);
+    expect(directory.models[0]).toMatchObject({ id: "opaque-catalog", operations: [], metadata: {
+      priceLabel: "¥0.31/张", publicCatalogOnly: true, canvasRunnable: false,
+    } });
+    expect(members[3]).toMatchObject({ operations: [], metadata: { canvasRunnable: false, canvasUnavailableReason: "原接口拒绝事实" } });
+    expect(projectDirectory(directory.models, [], "image-generation").available).toEqual([]);
+    expect(catalogPickerDirectory(bound, [source], members, "music-generation", true))
+      .toMatchObject({ catalogCount: 1, keyCount: 1, sharedCount: 1, catalogOnlyIds: [], keyOnlyIds: [] });
+    expect(JSON.stringify({ source, bound, members })).toBe(snapshot);
+    expect(bound.config.scannedModelIds).toHaveLength(8);
   });
 
   it("matches exact full IDs once, retaining Key-only models and excluding same-name aliases from the intersection", () => {
@@ -134,7 +194,8 @@ describe("public media directory differences", () => {
     const result = catalogPickerDirectory(connection, [source], [], "video-generation", false, true)!;
     expect(result).toMatchObject({ keyConfirmed: false, catalogStale: true });
     expect(modelCanvasUnavailableReason(result.models[0]!)).toBe("官网已列出 · Key 目录待确认");
-    expect(filterPickerModels(result.models, "", "all", "verified", [])).toEqual([]);
+    expect(result.models[0]?.metadata?.imageCapabilitiesVerifiedAt).toBeUndefined();
+    expect(projectDirectory(result.models).available).toEqual([]);
     const old = supplier([{ ...catalogModel("video"), metadata: { supplierCatalogModelStale: true, supplierCatalogPriceCheckedAt: "2026-10-07T18:00:00Z",
       secureSkillCatalogPricing: { kind: "per-second", currency: "CNY", billingUnit: "second", unitAmount: .62, checkedAt: "2026-10-07T18:00:00Z", sourceUrl: "https://supplier.invalid/pricing", confidence: "exact" } } }]);
     old.catalog.groups[0]!.details = { stale: true } as NonNullable<typeof old.catalog.groups[number]["details"]>;
@@ -161,7 +222,7 @@ describe("public media directory differences", () => {
     expect(displayed.pricing).toEqual(pricing);
     expect(displayed.metadata).toMatchObject({ canvasRunnable: false, publicCatalogOnly: true, priceStatus: "partial", priceCheckedAt: checkedAt });
     expect(modelPriceSummary(displayed, { resolution: "2K" })).toBe("上次 0.02 USD / 张");
-    expect(filterPickerModels(directory.models, "", "all", "runnable", [])).toEqual([]);
+    expect(projectDirectory(directory.models, [], "image-generation").available).toEqual([]);
     expect(catalogPickerDirectory(connection, [source], [], "video-generation", true)?.models).toEqual([]);
     expect(catalogPickerDirectory(connection, [source], [], "music-generation", true)?.models).toEqual([]);
     source.catalog.groups[0]!.models[0]!.priceLabel = "价格存在冲突，待确认";

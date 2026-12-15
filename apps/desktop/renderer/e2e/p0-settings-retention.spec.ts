@@ -5,11 +5,9 @@ import { join } from "node:path";
 import { installMemoryRoutes, restoreMemorySelection, setScenarioView, type createMemoryFixture } from "./helpers/p0-memory-fixture";
 import { launchMemoryTarget } from "./helpers/p0-memory-launcher";
 import { installMediaDiagnostics, MemorySampler, minimumAvailableBytes, observeNetwork, takeHeapSnapshot } from "./helpers/p0-memory-metrics";
-import { createAgentModelsMemoryResponder, readAgentModelsMemoryBytes } from "./helpers/p0-memory-agent-models";
 import { loadMemoryCatalogFixture } from "./helpers/p0-memory-catalog-fixture";
 import { reclaimFixtureDriverMemory } from "./helpers/p0-memory-driver";
 import { memoryCatalogManifestDigest, prepareMemoryFixtureInChild } from "./helpers/p0-memory-preparation";
-import { installEdgeGlowMode, readEdgeGlowMode } from "./helpers/p0-edge-effects";
 
 // Replaces the former Settings-only case; separate from formal long soaks.
 const enabled = process.env.P0_SETTINGS_RETENTION === "1";
@@ -137,8 +135,7 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
   if (!/p0-settings-retention-global-setup\.ts$/.test(testInfo.config.globalSetup ?? "")) throw new Error("Use the independent retention config");
   if (process.env.PLAYWRIGHT_BASE_URL || !process.env.P0_MEMORY_RUNTIME_DIR || process.env.P0_MEMORY_EXPECTED_BUILD_ID !== comparisonBuildId ||
       process.env.P0_MEMORY_FIXTURE !== "real" || process.env.P0_MEMORY_CATALOG !== "real-sanitized" || process.env.P0_MEMORY_BROWSER !== "electron" ||
-      process.env.P0_MEMORY_SURFACE !== "native-windowed" || process.env.P0_MEMORY_PRELOAD !== "mock" || process.env.P0_MEMORY_SELECTION !== "original" ||
-      readAgentModelsMemoryBytes() !== 512 * 1024) throw new Error("Requires owned S5, real/fullsafe, native Electron/mock preload, original selection, 512 KiB Agent");
+      process.env.P0_MEMORY_SURFACE !== "native-windowed" || process.env.P0_MEMORY_PRELOAD !== "mock" || process.env.P0_MEMORY_SELECTION !== "original") throw new Error("Requires owned S5, real/fullsafe, native Electron/mock preload, original selection");
   if (![undefined, "0", "1"].includes(process.env.P0_SETTINGS_RETENTION_SNAPSHOTS)) throw new Error("Invalid snapshot opt-in");
   const snapshotsEnabled = process.env.P0_SETTINGS_RETENTION_SNAPSHOTS === "1";
   const root = process.env.P0_MEMORY_OUTPUT_DIR;
@@ -153,7 +150,6 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
   const catalog = await loadMemoryCatalogFixture(output);
   if (!catalog?.settingsTarget || memoryCatalogManifestDigest(catalog.manifest) !== preparation.catalogManifestSha256) throw new Error("Prepared/renderer fullsafe catalog mismatch");
   const fixture = preparation.fixture;
-  const agentModels = createAgentModelsMemoryResponder(512 * 1024, fixture.provider.id, output);
   await request.dispose();
   const driverPreparation = await reclaimFixtureDriverMemory(output);
   const target = await launchMemoryTarget(baseURL, output);
@@ -196,9 +192,9 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
     if (round === 10 || round === 30) console.log(`P0 cycles ${scene} ${round}: JS ${(postGc.jsHeap.usedBytes / 1024 ** 2).toFixed(2)} MiB, private ${(postGc.renderer.privateBytes / 1024 ** 2).toFixed(2)} MiB`);
   };
   try {
-    routes = await installMemoryRoutes(target.page, baseURL, fixture, agentModels, catalog);
+    routes = await installMemoryRoutes(target.page, baseURL, fixture, catalog);
     await installMediaDiagnostics(target.page); await installJsonCounts(target.page);
-    await installEdgeGlowMode(target.page, readEdgeGlowMode()); await sampler.initialize(); await gate("before-navigation");
+    await sampler.initialize(); await gate("before-navigation");
     await target.page.goto(new URL(scene === "home" ? "/" : `/canvas/${fixture.canvas.id}`, baseURL).href);
     if (scene === "home") await expect(target.page.getByRole("textbox", { name: "搜索画布", exact: true })).toBeVisible();
     else { await expect(target.page.locator(".react-flow__node").first()).toBeAttached(); await restoreMemorySelection(target.page, fixture); await setScenarioView(target.page, "canvas-idle", fixture); }
@@ -208,7 +204,7 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
       groups: "One continuous document/profile: checkpoint A after 10 cycles, checkpoint B after 30; shared warm state, not independent samples or twenty-minute evidence",
       maximumSceneMs: 300_000, cycles: 30, perRoundGc: true, snapshotsEnabled,
       target: target.metadata, driverPreparation, preparation: preparation.evidence, fixture: fixture.evidence,
-      catalog: catalog.manifest, agentModelPayload: agentModels.manifest,
+      catalog: catalog.manifest,
       operation: scene === "home" ? "Home search/view controls, existing fixture card Link to Canvas, existing Back button to Home; same document/timeOrigin, Home/Aura unmount/remount, no per-round Settings" : scene === "settings-open" ? "One largest-group warm-up before baseline; direct existing-button DOM activation, await real panel/input readiness, genuine supplier search/clear, DOM close and full unmount; still reads full providers/suppliers; separate scalar step timings" : "Task Center open, search/status filter reset, close; Fake polling keeps background SSE/read timers",
       instrumentation: "Scalar counters and weak Request keys only. Raw/post-GC JS/private/DOM and PID/start time per round; >=6 GiB before/after each cycle/sample. No forced clock or thirty-second wait. Default no snapshots; explicit second diagnostic may take two heaps at 10/30 after clear growth.",
     }, null, 2));
@@ -254,7 +250,7 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
     if (routes?.blockedExternal || serverExternalAttempts || electronExternalAttempts) sampler.invalidReasons.add("external-network-attempt");
     if (routes?.blockedSubmissions) sampler.invalidReasons.add("unexpected-submission-attempt");
     try {
-      await agentModels.flush(); await catalog.flush();
+      await catalog.flush();
       const at = (round: number) => boundaries.find(boundary => boundary.round === round)?.postGc;
       const first = at(0), ten = at(10), thirty = at(30);
       const delta = (a: typeof first, b: typeof first) => a && b ? { jsBytes: b.jsHeap.usedBytes - a.jsHeap.usedBytes, privateBytes: b.renderer.privateBytes - a.renderer.privateBytes, domNodes: b.dom.nodes - a.dom.nodes } : null;
@@ -265,8 +261,7 @@ for (const scene of scenes) test(`P0 cycles ${scene}: 10/30 checkpoints, diagnos
         runtimeBuildId: comparisonBuildId, cyclesCompleted: boundaries.filter(boundary => boundary.round > 0).length,
         groupDefinition: "Same continuous page: first 10 and first 30 cycles, shared warm state; not independent profiles",
         deltas: { baselineTo10: delta(first, ten), tenTo30: delta(ten, thirty), baselineTo30: delta(first, thirty) },
-        pageErrors, errors, routes, serverExternalAttempts, electronExternalAttempts, successfulExternalConnections: 0,
-        agentModelResponses: agentModels.snapshot(), catalogResponses: catalog.snapshot(), boundaries, samples: sampler.rows, snapshots,
+        pageErrors, errors, routes, serverExternalAttempts, electronExternalAttempts, successfulExternalConnections: 0, catalogResponses: catalog.snapshot(), boundaries, samples: sampler.rows, snapshots,
         interpretation: "Repeated closed-state GC curve only; not automatic plateau/no-leak evidence. Default no snapshots. Guards enforce isolated loopback only, not system-wide packet capture.",
         cleanupEvidence: ["browser-teardown.json", "../server-teardown.json"],
       }, null, 2));

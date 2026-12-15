@@ -9,7 +9,6 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 async function fixture(page: Page, request: APIRequestContext) {
   await page.setViewportSize({ width: 1800, height: 1050 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   let paid = 0, external = 0;
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -18,7 +17,7 @@ async function fixture(page: Page, request: APIRequestContext) {
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (["http:", "https:"].includes(url.protocol) && !["localhost", "127.0.0.1"].includes(url.hostname)) { external++; return route.abort(); }
-    if (/\/api\/(?:runs|agent\/turn)(?:\?|\/|$)/u.test(url.pathname) && !["GET", "HEAD"].includes(route.request().method())) { paid++; return route.abort(); }
+    if (/\/api\/(?:runs)(?:\?|\/|$)/u.test(url.pathname) && !["GET", "HEAD"].includes(route.request().method())) { paid++; return route.abort(); }
     if (url.pathname === "/api/providers" && route.request().method() === "GET") return route.fulfill({ json: [{ id: "fake-default", name: "隔离本地连接", provider: "fake", apiKeySet: false, apiKey: "",
       config: { usage: "canvas", defaultModel: "fake-image-v1", modelCatalogModels: models, modelScanStatus: "live", modelScanComplete: true, connector: { auth: { type: "none" }, models } } }] });
     if (url.pathname === "/api/providers/fake-default/models") return route.fulfill({ json: models, headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } });
@@ -45,8 +44,6 @@ async function fixture(page: Page, request: APIRequestContext) {
   const { id } = await response.json();
   await page.goto(`/canvas/${id}`);
   await expect(page.locator(".react-flow__node")).toHaveCount(7);
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await page.waitForTimeout(900);
   for (let index = 1; index <= 6; index++) await page.locator(`.react-flow__node[data-id="source-${index}"] .node-head`).click({ modifiers: index > 1 ? ["Control"] : [] });

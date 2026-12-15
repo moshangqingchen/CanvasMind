@@ -1,5 +1,7 @@
+import { chentuH3Parameters, chentuH3Issues, normalizeChentuH3 } from "./chentu-h3-presets.js";
+import { CHENTU_MEDIA_GUIDE, CHENTU_UNMAPPED_FLASH, CHENTU_UNMAPPED_REASON, chentuDecemberVideoContracts } from "./chentu-december-video.js";
 import { isJijiuApiUrl, isJijiuVideoModel, isJijiuWanVideoModel, jijiuVideoModelIds, jijiuVideoModel, jijiuVideoTransport, normalizeJijiuVideoParameters, jijiuVideoRequestIssues, jijiuVideoGroupMismatch, JIJIU_VIDEO_DOCS } from "./jijiu-video-contract.js";
-export { jijiuVideoBillingSeconds } from "./jijiu-video-contract.js";
+export { jijiuVideoBillingSeconds, jijiuVideoPricingParameters } from "./jijiu-video-contract.js";
 import type { ModelDescriptor, ModelParameterDescriptor, NormalizedRequest, ProviderAssetInput, ValidationIssue } from "./contracts.js";
 import type { RestModelConnectorOverride } from "./rest.js";
 import { modelSupportsGenerationMedia } from "./model-media.js";
@@ -10,9 +12,14 @@ import { SECURE_WAN_VIDEO_CONTRACT } from "./secure-wan-video-contract.js";
 import { SECURE_KLING_MODEL_ID, isSecureKlingScope, secureKlingVideoModel, normalizeSecureKlingVideoParameters, secureKlingVideoTransport, secureKlingVideoRequestIssues } from "./secure-kling-video-contract.js";
 import { SECURE_BYTEPLUS_MODEL_IDS, SECURE_BYTEPLUS_VIDEO_CONTRACT, isSecureByteplusVideoScope, secureByteplusVideoTransport } from "./secure-byteplus-video-contract.js";
 import { isCyberafeiSeedance25PriceSizeContract, cyberafeiSeedance25SizePreferenceIssues, cyberafeiSeedance25OwnPriceTiers } from "./cyberafei-seedance25-video-contract.js";
+import { MIKOTO_H3_VIDEO_IDS, MIKOTO_H3_VIDEO_CONTRACT, isMikotoH3VideoScope, mikotoH3VideoModel, mikotoH3VideoTransport, normalizeMikotoH3VideoParameters, mikotoH3VideoRequestIssues } from "./mikoto-video-contract.js";
+import { isTk1688ApiUrl } from "./tk1688-model-policy.js";
+import { TK1688_VIDEO_DOCS, TK1688_VIDEO_MODEL_IDS, isTk1688VideoModel, tk1688VideoModel, normalizeTk1688VideoParameters, tk1688VideoRequestIssues, tk1688VideoTransport } from "./tk1688-video-contract.js";
+import { isMiaowuLegacyVideoBaseConnector } from "./miaowu-video-contract-pending.js";
+import { mikotoSeedanceContract, mikotoSeedanceIds, mikotoSeedanceIssues, mikotoSeedancePrice, mikotoSeedanceTransport } from "./mikoto-seedance-video.js";
 
 /** Exact supplier contracts re-read from public official documents on 2026-10-07. */
-export type RemainingVideoSupplier = "chentu" | "frimodel" | "weai" | "secure" | "cyberafei" | "miaowu" | "mikoto" | "hangzhale" | "jiasu" | "jijiu";
+export type RemainingVideoSupplier = "chentu" | "frimodel" | "weai" | "secure" | "cyberafei" | "miaowu" | "mikoto" | "hangzhale" | "jiasu" | "jijiu" | "tk1688";
 export interface RemainingVideoContext {
   baseUrl?: unknown;
   manualProtocol?: unknown;
@@ -21,15 +28,21 @@ export interface RemainingVideoContext {
   groupDescription?: string | undefined;
   model?: ModelDescriptor | undefined;
   assets?: readonly ProviderAssetInput[] | undefined;
+  /** Fresh/saved inventory of this exact Key; a group alone grants no model permission. */
+  currentKeyModelIds?: readonly string[] | undefined;
 }
-interface VideoContract {
+export interface VideoContract {
+  chentuH3Presets?: boolean;
+  structuredReferences?: boolean;
+  visualWithAudio?: boolean;
+  durationByResolution?: Readonly<Record<string, { min?: number; max?: number }>>;
   durations?: readonly number[]; min?: number | undefined; max?: number | undefined;
   durationFallback?: SeedanceDurationFallback;
   resolutions: readonly string[]; ratios: readonly string[];
   images?: number | undefined; videos?: number | undefined; audios?: number;
   imageField?: string | undefined; videoField?: string | undefined; audioField?: string | undefined;
   secondsField?: "duration" | "seconds"; ratioField?: "ratio" | "aspect_ratio";
-  frames?: "array-pair" | "string-pair" | "ordered-images" | "native-pair" | "doubao-content" | "wan-first" | undefined;
+  frames?: "array-pair" | "string-pair" | "ordered-images" | "native-pair" | "doubao-content" | "wan-first" | "chentu-url-pair" | undefined;
   outputAudio?: "audio" | "generate_audio";
   requiresImage?: boolean; requiresVideo?: boolean;
   videoSeconds?: number; audioSeconds?: number;
@@ -40,6 +53,8 @@ interface VideoContract {
   omitDuration?: boolean; omitResolution?: boolean; omitRatio?: boolean;
   allowFrameMediaMix?: boolean;
   maxAssets?: number;
+  maxPromptCharacters?: number;
+  maxVideoAndAudioInputs?: number;
   extraParameters?: readonly ModelParameterDescriptor[];
   extraWireFields?: readonly string[];
   submitPath?: string; pollPath?: string; contentPath?: string;
@@ -60,7 +75,7 @@ interface VideoContract {
   sourceVideoChat?: boolean;
   /** Published limits whose exact wire fields are not yet available. */
   declaredReferenceLimits?: { images?: number; videos?: number; audios?: number };
-  missingReferenceFields?: readonly ("video" | "audio")[];
+  missingReferenceFields?: readonly ("image" | "video" | "audio")[];
   resultRetentionSeconds?: number;
   docs: string; note?: string; checkedAt?: string;
 }
@@ -71,7 +86,7 @@ const openAiVideoSizeMappings: Readonly<Record<string, Readonly<Record<string, s
   "1080p": { "16:9": "1920x1080", "9:16": "1080x1920" },
 };
 const chentuDocs = "https://tu.988236.xyz/docs/";
-const contracts: Record<RemainingVideoSupplier, Record<string, VideoContract>> = { chentu: {}, frimodel: {}, weai: {}, secure: {}, cyberafei: {}, miaowu: {}, mikoto: {}, hangzhale: {}, jiasu: {}, jijiu: {} };
+const contracts: Record<RemainingVideoSupplier, Record<string, VideoContract>> = { chentu: {}, frimodel: {}, weai: {}, secure: {}, cyberafei: {}, miaowu: {}, mikoto: {}, hangzhale: {}, jiasu: {}, jijiu: {}, tk1688: {} };
 const put = (s: RemainingVideoSupplier, ids: readonly string[], c: VideoContract) => { for (const id of ids) contracts[s][id] = { ...c }; };
 const chentuBase: VideoContract = { min: 4, max: 15, resolutions: ["720p"], ratios: triple, images: 9, videos: 3, audios: 3,
   imageField: "reference_images", videoField: "reference_videos", audioField: "reference_audios", secondsField: "duration", docs: chentuDocs };
@@ -130,6 +145,26 @@ const chentuDirectory: VideoContract = { min: 1, resolutions: [], ratios: [], vi
   imageField: "images", secondsField: "duration", ratioField: "ratio", directoryContract: true, durationOptional: true, openResolution: true,
   docs: "https://tu.988236.xyz/docs/api-media.zh-CN.md", billingUnit: "request",
   note: "使用当前 Key 返回的完整型号与供应商通用视频接口。参考视频和音频字段尚未公开，当前接入提示词与图片；未限定参数由供应商校验，未进行收费生成验证。" };
+// The 2026-10-29 plaza publishes these exact IDs with token billing variants.
+// Reuse only the first-party directory/wire contract, never its per-call price.
+// Capability queries for all current Keys returned 404; contractFor applies the
+// user's explicitly authorized Seedance family duration bounds, not other IDs'.
+const chentuTokenDirectory = { ...chentuDirectory };
+delete chentuTokenDirectory.billingUnit;
+put("chentu", ["wan-3.0-video"], { ...chentuTokenDirectory, checkedAt: "2026-11-11", resolutions: ["480P", "720P", "1080P"], openResolution: true });
+// These complete IDs were already in the November 11 source. November 14
+// fixes an application classification omission; it is not a provider launch.
+put("chentu", ["wan-3.0-per-second"], { ...chentuTokenDirectory, billingUnit: "second", checkedAt: "2026-11-14",
+  resolutions: ["720P"], openResolution: true });
+put("chentu", ["wan-3.0-video-prime"], { ...chentuTokenDirectory, billingUnit: "second", checkedAt: "2026-11-14",
+  resolutions: ["480P", "720P", "1080P"], openResolution: true });
+put("chentu", ["wan3.0-vedio-deal"], { ...chentuDirectory, checkedAt: "2026-11-11" });
+put("chentu", ["wan3.0-video-prime-1080"], { ...chentuTokenDirectory, billingUnit: "second", checkedAt: "2026-11-11" });
+put("chentu", ["doubao-seedance-2-0-mini-260615", "doubao-seedance-2-0-260128",
+  "doubao-seedance-2-5-260628", "doubao-seedance-2-0-fast-260128"], {
+  ...chentuTokenDirectory, checkedAt: "2026-10-29T08:00:22.584Z",
+  note: "当前完整型号按 Token 计价，保留官网对应分组与计价表达式；不折算为固定每次或每秒价格。通用视频接口已公开 images、duration、ratio 和 resolution；参考音视频字段与完整参数范围未公布，不借用其他渠道。时长按用户指定 Seedance 家族兜底，未进行收费生成验证。",
+});
 put("chentu", ["grok-imagine-video-1.5（按次）"], { ...chentuDirectory, min: 3, max: 15, images: 7, checkedAt: "2026-10-14T23:27:28.591Z" });
 put("chentu", ["grok-video1.5-fast"], { ...chentuDirectory, images: 7 });
 put("chentu", ["grok--video1.0"], chentuDirectory);
@@ -182,6 +217,11 @@ const directoryChatVideo: VideoContract = { resolutions: [], ratios: [], imageFi
 // have no Dream schema. Use their declared Chat transport, not Dream /videos.
 put("miaowu", ["dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini", "seedance-2.0-fast-deal", "seedance-2.5-deal"],
   { ...directoryChatVideo, docs: "https://api.miaowuai.store/v1/models" });
+const miaowuDefaultChatVideoIds = ["seedance-2.0-mini-deal", "sora-2", "wan3.0-video"] as const;
+// Current default-Key entries explicitly retain supported_endpoint_types=[openai].
+// They have no current Dream schema: keep each full ID on its declared Chat
+// contract, without borrowing another model's duration, size or Dream route.
+put("miaowu", miaowuDefaultChatVideoIds, { ...directoryChatVideo, docs: "https://api.miaowuai.store/v1/models", checkedAt: "2026-11-11" });
 put("miaowu", ["video-editing"], { ...directoryChatVideo, videos: undefined, videoField: "video_urls", requiresVideo: true, httpsOnly: true,
   videoReferenceEncoding: "prompt-urls", docs: "https://api.miaowuai.store/v1/models",
   note: "当前目录声明 OpenAI Chat 接口。视频链接随提示词提交，专属编辑参数由供应商决定；必须提供公网 HTTPS 源视频，结果必须包含实际视频。未宣称原生裁剪或其他专属模式，未进行收费生成验证。" });
@@ -231,6 +271,13 @@ for (const [suffix, res] of [["", "720p"], ["-1080p", "1080p"], ["-4k", "4K"]] a
 const secureDocs = "https://token.secure-skill.com/docs";
 const secureBase: VideoContract = { min: 1, resolutions: ["720p"], ratios: triple, secondsField: "duration", docs: secureDocs,
   imageField: "images", videoField: "videos", audioField: "audios", outputPaths: ["$.video_url", "$.url", "$.output[0].url", "$.data.video_url", "$.data.url"] };
+put("secure", ["magi-2", "magi-2-times"], {
+  ...secureBase, directoryContract: true, min: 4, max: 30, defaultDuration: 5, resolutions: ["1080p"],
+  ratios: ["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"], ratioField: "ratio",
+  images: 10, videos: 5, audios: 5, imageField: "image_urls", videoField: "video_urls", audioField: "audio_urls",
+  httpsOnly: true, docs: secureDocs + "#magi-2-video", checkedAt: "2026-12-06",
+  note: "分组说明为 4–30 秒，接口手册为 5–30 秒。4 秒按分组声明提供，尚未实测。首尾帧另需分组权限。",
+});
 put("secure", SECURE_BYTEPLUS_MODEL_IDS, SECURE_BYTEPLUS_VIDEO_CONTRACT);
 put("secure", ["seedance2.0"], { ...secureBase, billingUnit: "request", note: "SD 2.0 按条计费；具体素材数量以当前分组说明为准。" });
 put("secure", ["seedance-2.5"], { ...secureBase, min: 4, max: 30, secondsField: "seconds", images: 30, videos: 10, audios: 10, maxAssets: 50,
@@ -277,6 +324,12 @@ put("secure", ["veo3.1"], { ...flowBase, resolutions: ["720p", "1080p", "4k"], e
 put("secure", ["omni", "omni_video_edit"], { ...flowBase, durations: [4, 6, 8, 10, 20, 30, 40], omitDuration: false, videos: 1, imageField: "images", videoField: "video_url", resolutions: ["360p", "720p", "1080p"],
   frames: undefined, extraParameters: [], extraWireFields: ["messages", "video_url", "generationConfig"], videoSeconds: 30,
   note: "Flow Omni 生成支持 4/6/8/10 秒；20/30/40 秒会自动续写。传源视频时输出时长跟随源视频，最长 30 秒，不发送 duration。" });
+const { durations: _flowFixedDurations, ...omni12Base } = flowBase;
+put("secure", ["omni-1.2-flash"], { ...omni12Base, min: 3, max: 15, defaultDuration: 8, omitDuration: false,
+  defaultRatio: "16:9", defaultResolution: "720p", images: 7, videos: 1, imageField: "images", videoField: "video_url",
+  resolutions: ["360p", "720p", "1080p"], frames: undefined, extraParameters: [],
+  extraWireFields: ["messages", "video_url", "generationConfig"], videoSeconds: 30, billingUnit: "second", directoryContract: true, checkedAt: "2026-11-11",
+  note: "Omni 1.2 独立型号：文/图生3–15整数秒，默认8；参考图最多7张。参考视频编辑最长30秒，不可指定时长，按源视频实际秒数计费。无20/30/40秒续写，未进行收费生成验证。" });
 for (const id of ["veo_3_1_t2v_fast", "veo_3_1_t2v_lite"]) put("secure", [id], { ...flowBase, images: 0, frames: undefined, ratios: ["16:9"], extraParameters: [] });
 for (const family of ["t2v", "r2v"]) for (const suffix of ["", "_portrait", "_landscape", "_8s", "_portrait_8s", "_1080p", "_portrait_1080p", "_landscape_1080p", "_4k", "_portrait_4k", "_landscape_4k"]) {
   if (family === "t2v" && suffix === "_portrait_8s") continue;
@@ -328,6 +381,10 @@ function directoryContractFor(supplier: RemainingVideoSupplier, id: string, cont
   if (!["cyberafei", "miaowu"].includes(supplier) || model?.id !== id || !modelSupportsGenerationMedia(model, "video") ||
       model.metadata?.source === "manual" || model.metadata?.protocolEvidence === "paid-test" || ["pricing.video_api", "dream.video_schema"].includes(String(model.metadata?.parameterSource))) return undefined;
   const metadata = model.metadata ?? {};
+  // The legacy Miaowu price parser stamped video onto every row without a
+  // media schema. Its own inferred descriptor is not supplier capability evidence.
+  if (supplier === "miaowu" && ["pricing.model-detail", "key-model-scan"].includes(String(metadata.parameterSource)) &&
+      metadata.outputKindsSource !== "declared" && metadata.operationsSource !== "declared") return undefined;
   const endpoints = [metadata.endpointTypes, metadata.supported_endpoint_types].flatMap(value => Array.isArray(value) ? value : typeof value === "string" ? [value] : []).filter((value): value is string => typeof value === "string");
   if (endpoints.includes("openai-video")) {
     if (supplier === "cyberafei") return afeiOpenAiVideo;
@@ -342,13 +399,31 @@ function directoryContractFor(supplier: RemainingVideoSupplier, id: string, cont
 }
 
 function supplierContractFor(supplier: RemainingVideoSupplier, id: string, context: RemainingVideoContext = {}): VideoContract | undefined {
+  if (supplier === "mikoto" && mikotoSeedanceIds.includes(id)) return mikotoSeedanceContract(id, context);
+  if (supplier === "miaowu" && (miaowuDefaultChatVideoIds as readonly string[]).includes(id)) {
+    if ((context.group ?? context.model?.metadata?.marketplaceGroup) !== "default" || context.manualProtocol === true) return undefined;
+    try {
+      const url = new URL(String(context.baseUrl ?? ""));
+      if (url.origin !== "https://api.miaowuai.store" || url.username || url.password || url.search || url.hash || !/^(?:\/v1)?\/?$/u.test(url.pathname)) return undefined;
+    } catch { return undefined; }
+  }
+  if (supplier === "tk1688") return isTk1688VideoModel(id) && context.manualProtocol !== true && !["manual", "paid-test"].includes(String(context.model?.metadata?.source)) && context.model?.metadata?.protocolEvidence !== "paid-test"
+    ? { resolutions: [], ratios: [], directoryContract: true, multipartReference: true, docs: TK1688_VIDEO_DOCS } : undefined;
+  if (supplier === "mikoto" && (MIKOTO_H3_VIDEO_IDS as readonly string[]).includes(id)) return isMikotoH3VideoScope(id, context) &&
+    Array.isArray(context.currentKeyModelIds) && context.currentKeyModelIds.includes(id) ? MIKOTO_H3_VIDEO_CONTRACT : undefined;
   if (supplier === "secure" && id === SECURE_KLING_MODEL_ID) return !["manual", "paid-test"].includes(String(context.model?.metadata?.source)) && context.model?.metadata?.protocolEvidence !== "paid-test" && isSecureKlingScope(id, context) ? { resolutions: ["720p", "1080p"], ratios: [], directoryContract: true, docs: SECURE_MUSE_DOCS } : undefined;
   if (supplier === "secure" && (SECURE_BYTEPLUS_MODEL_IDS as readonly string[]).includes(id) && !isSecureByteplusVideoScope(id, context)) return undefined;
-  if (supplier === "secure" && id === SECURE_MUSE_MODEL_ID) return isSecureMuseVideoModel(id, context.group ?? String(context.model?.metadata?.modelGroup ?? ""))
+  if (supplier === "secure" && id === SECURE_MUSE_MODEL_ID) return isSecureMuseVideoModel(id, context.officialGroupId == null
+    ? context.group ?? String(context.model?.metadata?.modelGroup ?? "") : String(context.officialGroupId) === "57" ? "muse-video" : "")
     ? { resolutions: ["720p"], ratios: portrait, directoryContract: true, docs: SECURE_MUSE_DOCS } : undefined;
   if (supplier === "jijiu") return isJijiuVideoModel(id, context.model) ? { resolutions: [], ratios: [], directoryContract: true, docs: JIJIU_VIDEO_DOCS } : undefined;
   if (supplier === "jiasu") return isJiasuVideoModel(id, context.model) ? { resolutions: [], ratios: [], directoryContract: true, docs: JIASU_VIDEO_DOCS } : undefined;
   if (supplier === "miaowu" && (["manual", "paid-test"].includes(String(context.model?.metadata?.source)) || context.model?.metadata?.protocolEvidence === "paid-test" || ["pricing.video_api", "dream.video_schema"].includes(String(context.model?.metadata?.parameterSource)))) return undefined;
+  if (supplier === "chentu" && Object.hasOwn(chentuDecemberVideoContracts, id)) {
+    const group = context.group ?? context.model?.metadata?.marketplaceGroup;
+    if (context.manualProtocol === true || ["manual", "paid-test"].includes(String(context.model?.metadata?.source)) || context.model?.metadata?.protocolEvidence === "paid-test") return undefined;
+    if (group === "视频模型") return chentuDecemberVideoContracts[id];
+  }
   const c = contracts[supplier][id] ?? directoryContractFor(supplier, id, context); if (!c) return undefined;
   if (c.directoryContract && (["manual", "paid-test"].includes(String(context.model?.metadata?.source)) || context.model?.metadata?.protocolEvidence === "paid-test")) return undefined;
   if (c.sourceVideoChat && context.assets?.some(asset => asset.kind === "video")) return { ...directoryChatVideo, sourceVideoChat: true,
@@ -361,8 +436,19 @@ function supplierContractFor(supplier: RemainingVideoSupplier, id: string, conte
     return { ...c, applicationPriceTiers: own.tiers, applicationPriceTierSource: own.source };
   }
   if (supplier !== "secure") return c;
+  if (id === "magi-2" || id === "magi-2-times") {
+    if (context.manualProtocol === true || ["manual", "paid-test"].includes(String(context.model?.metadata?.source))) return undefined;
+    const identity = context.officialGroupId == null
+      ? (["magi-2分组", "magi-2模型"].includes(group) ? "74" : group === "magi-2官转8折" ? "75" : undefined)
+      : String(context.officialGroupId);
+    if (identity !== "74" && !(identity === "75" && id === "magi-2")) return undefined;
+    return { ...c, billingUnit: id === "magi-2-times" ? "request" : "second" };
+  }
   const description = context.groupDescription ?? String(context.model?.metadata?.groupDescription ?? context.model?.metadata?.supplierGroupDescription ?? "");
-  if (c.flow && !/flow/iu.test(`${group} ${description}`)) return undefined;
+  if (c.flow && String(context.officialGroupId) !== "14" && !/flow|veo\s*&\s*omni/iu.test(`${group} ${description}`)) return undefined;
+  if (["omni", "omni-1.2-flash"].includes(id) && context.officialGroupId != null && String(context.officialGroupId) !== "14") return undefined;
+  if (id === "omni-1.2-flash" && context.assets?.some(asset => asset.kind === "video"))
+    return { ...c, omitDuration: true, durationOptional: true, requiresVideo: true };
   if (id === "omni_video_edit") return { ...c, requiresVideo: true };
   if ((id === "seedance-2.5" || id === "seedance2.0") && /vivid/iu.test(`${group} ${description}`)) return { ...c,
     durations: [15], min: undefined, max: undefined, omitRatio: true, images: 9, videos: 3, audios: 3, secondsField: "duration",
@@ -375,6 +461,8 @@ function supplierContractFor(supplier: RemainingVideoSupplier, id: string, conte
     return { ...c, defaultResolution: /(?:^|[\s_-])xs(?:$|[\s_-])/iu.test(group) ? "480p" : "720p" };
   }
   if (id.startsWith("doubao-seedance-") && !id.includes("fast")) {
+    if (id === "doubao-seedance-2-5-260628" && String(context.officialGroupId) === "71" && context.baseUrl &&
+        remainingVideoSupplier(String(context.baseUrl)) === "secure") return { ...c, resolutions: ["480p", "720p", "1080p"] };
     const confirmed = context.model?.metadata?.videoSupportedResolutions;
     return { ...c, resolutions: Array.isArray(confirmed) ? c.resolutions.concat(confirmed.filter((r): r is string => typeof r === "string" && ["480p", "4K"].includes(r))) : c.resolutions };
   }
@@ -396,19 +484,66 @@ function contractFor(supplier: RemainingVideoSupplier, id: string, context: Rema
 }
 
 export function remainingVideoSupplier(baseUrl: unknown): RemainingVideoSupplier | undefined {
+  if (typeof baseUrl === "string" && isTk1688ApiUrl(baseUrl)) return "tk1688";
   if (isJijiuApiUrl(baseUrl)) return "jijiu";
   if (isJiasuApiUrl(baseUrl)) return "jiasu";
   try { const host = new URL(String(baseUrl)).hostname.toLowerCase();
     return host === "tu.988236.xyz" ? "chentu" : ["api.frimodel.com", "platform.frimodel.com"].includes(host) ? "frimodel" : host === "video.we-token.cc" ? "weai" : host === "token.secure-skill.com" ? "secure" : host === "api.3365api.cn" ? "cyberafei" : host === "api.miaowuai.store" ? "miaowu" : host === "api.mikoto.vip" ? "mikoto" : host === "api.hangzhale.com" ? "hangzhale" : undefined;
   } catch { return undefined; }
 }
-export const remainingVideoModelIds = (supplier: RemainingVideoSupplier): string[] => supplier === "jijiu" ? jijiuVideoModelIds() : supplier === "jiasu" ? jiasuVideoModelIds() : supplier === "secure" ? [...Object.keys(contracts[supplier]), SECURE_MUSE_MODEL_ID, SECURE_KLING_MODEL_ID] : Object.keys(contracts[supplier]);
+export const remainingVideoModelIds = (supplier: RemainingVideoSupplier): string[] => supplier === "tk1688" ? [...TK1688_VIDEO_MODEL_IDS, ...TK1688_VIDEO_MODEL_IDS.map(id => `${id}@s56c673`)] : supplier === "jijiu" ? jijiuVideoModelIds() : supplier === "jiasu" ? jiasuVideoModelIds() : supplier === "secure" ? [...Object.keys(contracts[supplier]), SECURE_MUSE_MODEL_ID, SECURE_KLING_MODEL_ID] : supplier === "mikoto" ? [...Object.keys(contracts[supplier]), ...MIKOTO_H3_VIDEO_IDS, ...mikotoSeedanceIds] : Object.keys(contracts[supplier]);
 export const isRemainingVideoModel = (supplier: RemainingVideoSupplier | undefined, id: string | undefined, context?: RemainingVideoContext): boolean => Boolean(supplier && id && contractFor(supplier, id, context));
+/** An intentionally empty, exact supplier Chat contract is not missing schema. */
+export function isExplicitEmptyChatVideoContract(model: (Pick<ModelDescriptor, "parameters" | "metadata"> & { id?: unknown }) | null | undefined): boolean {
+  const metadata = model?.metadata;
+  if (typeof model?.id !== "string" || !Array.isArray(model.parameters) || model.parameters.length !== 0 ||
+      metadata?.protocol !== "openai-chat" || metadata.parameterSource !== "supplier-documented-contract" ||
+      metadata.protocolEvidence !== "supplier-documentation" || ["manual", "paid-test"].includes(String(metadata.source)) || metadata.emptyChatVideoCustomMapping === true) return false;
+  if (metadata.supplier === "miaowu") return contracts.miaowu[model.id]?.chatVideo === true &&
+    metadata.documentationUrl === "https://api.miaowuai.store/v1/models" &&
+    [metadata.marketplaceGroup, metadata.modelGroup, metadata.catalogGroup].every(group => group === undefined || group === "default");
+  if (metadata.supplier !== "cyberafei" || metadata.documentationUrl !== "https://api.3365api.cn/api/pricing") return false;
+  return ["grok-imagine-video", "grok-imagine-video-1.5", "kling-3.0"].includes(model.id) && metadata.modelGroup === "图片视频模型综合分组" ||
+    model.id === "seedance-2.0:i2v" && metadata.modelGroup === "特价seedance2.0";
+}
+export function isMiaowuExplicitChatVideoContract(model: Parameters<typeof isExplicitEmptyChatVideoContract>[0]): boolean {
+  return model?.metadata?.supplier === "miaowu" && isExplicitEmptyChatVideoContract(model);
+}
+/** Preserve an actual saved parameter mapping instead of replacing it with Chat. */
+export function hasExplicitChatVideoParameterMapping(config: Readonly<Record<string, unknown>>, model: Parameters<typeof isExplicitEmptyChatVideoContract>[0], operation?: string): boolean {
+  if (!model || !isExplicitEmptyChatVideoContract({ ...model, metadata: { ...model.metadata, emptyChatVideoCustomMapping: undefined } })) return false;
+  if (config.manualProtocol === true) return true;
+  const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const connector = object(config.connector), override = object(object(connector.modelOverrides)[String(model.id)]);
+  const operationOverride = operation ? object(object(connector.operationOverrides)[operation]) : {};
+  const perModelOperation = operation ? object(object(override.operationOverrides)[operation]) : {};
+  // This unchanged old built-in Dream template is the automatic route being
+  // replaced, not an independently configured mapping for the Chat alias.
+  if (model.metadata?.supplier === "miaowu" && !perModelOperation.submit && !operationOverride.submit && !override.submit &&
+      isMiaowuLegacyVideoBaseConnector(connector as unknown as import("./rest.js").RestConnectorConfig)) return false;
+  const submit = object(perModelOperation.submit ?? operationOverride.submit ?? override.submit ?? connector.submit);
+  const readsParameters = (value: unknown) => typeof value === "string" && /^\$\.parameters(?:\.|\[|$)/u.test(value);
+  return Array.isArray(submit.mappings) && submit.mappings.some(mapping => {
+    const source = object(object(mapping).source);
+    return source.kind === "request" && readsParameters(source.path) || source.kind === "videoDimensions" &&
+      [source.resolutionPath, source.aspectRatioPath].some(readsParameters);
+  });
+}
+export function emptyChatVideoParameterIssues(model: Parameters<typeof isExplicitEmptyChatVideoContract>[0],
+  parameters: Readonly<Record<string, unknown>>): ValidationIssue[] {
+  if (!isExplicitEmptyChatVideoContract(model)) return [];
+  return Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null && value !== "").map(([key]) => ({
+    path: `parameters.${key}`, code: "invalid_parameter",
+    message: `已保留原参数 ${key}；当前型号的Chat合同按提示词和适用的参考素材构造请求，没有此独立字段的映射。请清除此旧值后提交；本次尚未提交生成。`,
+  }));
+}
+export const miaowuChatParameterIssues = (model: Parameters<typeof isExplicitEmptyChatVideoContract>[0], parameters: Readonly<Record<string, unknown>>): ValidationIssue[] =>
+  isMiaowuExplicitChatVideoContract(model) ? emptyChatVideoParameterIssues(model, parameters) : [];
 export const remainingVideoRequiresPublicUrls = (supplier: RemainingVideoSupplier, id: string, context?: RemainingVideoContext): boolean => {
   if (supplier === "jijiu" && isJijiuWanVideoModel(id)) return false;
   if (supplier === "secure" && id === SECURE_MUSE_MODEL_ID) return false;
   const c = contractFor(supplier, id, context);
-  return !c?.multipartFrames && !c?.multipartReference;
+  return !c?.multipartFrames && !c?.multipartReference && !c?.chentuH3Presets;
 };
 /** Repair only old missing-contract flags backed by this Key's current inventory. */
 export function restoreRemainingVideoModel(supplier: RemainingVideoSupplier | undefined, id: string, current: ModelDescriptor | undefined,
@@ -443,11 +578,14 @@ function defaultDuration(c: VideoContract): number | undefined {
   return !c.durationOptional && hasDurationRange(c) ? Math.min(c.max!, Math.max(c.min!, 5)) : undefined;
 }
 export function remainingVideoModel(supplier: RemainingVideoSupplier, id: string, current?: ModelDescriptor, context?: RemainingVideoContext): ModelDescriptor | undefined {
-  if (supplier === "secure" && id === SECURE_KLING_MODEL_ID) return contractFor(supplier, id, context) ? secureKlingVideoModel(current ?? context?.model) : undefined;
+  if (supplier === "tk1688") return contractFor(supplier, id, { model: current, ...context }) ? tk1688VideoModel(id, current ?? context?.model) : undefined;
+  if (supplier === "mikoto" && (MIKOTO_H3_VIDEO_IDS as readonly string[]).includes(id)) return contractFor(supplier, id, { model: current, ...context }) ? mikotoH3VideoModel(id, current ?? context?.model) : undefined;
+  if (supplier === "secure" && id === SECURE_KLING_MODEL_ID) return contractFor(supplier, id, context) ? secureKlingVideoModel(current ?? context?.model, context) : undefined;
   if (supplier === "secure" && id === SECURE_MUSE_MODEL_ID) return contractFor(supplier, id, { model: current, ...context }) ? secureMuseVideoModel(current ?? context?.model, context?.officialGroupId) : undefined;
   if (supplier === "jijiu") return jijiuVideoModel(id, current ?? context?.model, context?.group);
   if (supplier === "jiasu") return jiasuVideoModel(id, current ?? context?.model, context?.group);
   const c = contractFor(supplier, id, { model: current, ...context }); if (!c) return undefined;
+  const seedancePrice = supplier === "mikoto" && mikotoSeedanceIds.includes(id) ? mikotoSeedancePrice(id, current) : undefined;
   const byteplus = supplier === "secure" && isSecureByteplusVideoScope(id, context ?? {});
   const metadata = { ...current?.metadata };
   delete metadata.referenceVideoPricingUnpublished;
@@ -480,6 +618,9 @@ export function remainingVideoModel(supplier: RemainingVideoSupplier, id: string
   }
   const initialDuration = defaultDuration(c);
   const parameters: ModelParameterDescriptor[] = [{ key: "duration", label: "视频时长", control: c.durations ? "select" : "number", valueType: "integer", required: !c.durationOptional,
+    ...(c.durationByResolution ? { constraints: Object.entries(c.durationByResolution).map(([value, range]) => ({
+      when: [{ parameter: "resolution", values: [value] }], ...range,
+    })) } : {}),
     ...(!durationRangeConfirmed && c.directoryContract && c.durationOptional ? { allowCustomValue: true } : {}),
     ...(initialDuration !== undefined ? { default: initialDuration } : {}), ...(c.durations ? { options: c.durations.map(value => ({ label: `${value} 秒`, value })) } : { min: c.min ?? 1, ...(c.max ? { max: c.max } : {}), step: 1 }),
     ...(c.durationFallback ? { description: seedanceDurationFallbackDescription(c.durationFallback) } : c.note ? { description: c.note } : {}) },
@@ -495,26 +636,34 @@ export function remainingVideoModel(supplier: RemainingVideoSupplier, id: string
     : c.openResolution ? [{ key: "resolution", label: "输出分辨率", control: "text" as const, valueType: "string" as const, allowCustomValue: true, description: "分辨率字符串按输入发送；留空使用供应商默认值。目录范围：—。" }] : c.resolutions.length ? [{ key: "resolution", label: "输出分辨率", control: "select" as const, valueType: "string" as const, default: c.defaultResolution ?? (c.resolutions.includes("720p") ? "720p" : c.resolutions[0]!), required: supplier !== "weai", options: c.resolutions.map(value => ({ label: value, value })),
       ...(supplier === "weai" || c.omitResolution ? { description: "输出档位由完整模型名固定；不会额外发送 resolution。" } : {}) }] : []),
     ...(c.outputAudio ? [{ key: "generate_audio", label: "生成声音", control: "toggle" as const, valueType: "boolean" as const, default: true }] : []), ...(c.extraParameters ?? [])];
-  return { ...current, id, name: current?.name ?? id, operations: c.requiresImage ? ["video.image-to-video"] : c.requiresVideo ? ["video.generate"] : ["video.generate", "video.image-to-video"],
-    inputKinds: ["text", ...(c.images || c.imageField || c.frames ? ["image" as const, "image[]" as const] : []), ...(c.videoField && c.videos !== 0 ? ["video" as const, "video[]" as const] : []), ...(c.audioField && c.audios !== 0 && !(supplier === "secure" && id.startsWith("grok-")) ? ["audio" as const, "audio[]" as const] : [])], outputKinds: ["video"], parameters: c.chatVideo ? [] : byteplus ? parameters.map(parameter => parameter.key === "resolution" ? { ...parameter, required: true,
+  return { ...current, ...(seedancePrice ? { pricing: seedancePrice } : {}), id, name: current?.name ?? id, operations: c.requiresImage ? ["video.image-to-video"] : c.requiresVideo ? ["video.generate"] : ["video.generate", "video.image-to-video"],
+    inputKinds: ["text", ...(c.images || c.imageField || c.frames ? ["image" as const, "image[]" as const] : []), ...(c.videoField && c.videos !== 0 ? ["video" as const, "video[]" as const] : []), ...(c.audioField && c.audios !== 0 && !(supplier === "secure" && id.startsWith("grok-")) ? ["audio" as const, "audio[]" as const] : [])], outputKinds: ["video"], parameters: c.chentuH3Presets ? chentuH3Parameters : c.chatVideo ? [] : byteplus ? parameters.map(parameter => parameter.key === "resolution" ? { ...parameter, required: true,
       description: "按当前完整型号和分组原样提交 resolution；480p/720p有本组Token报价，未公布的档位报价留空，不填造固定像素。" } : parameter) : parameters,
-    limits: { ...(c.chatVideo || byteplus ? {} : current?.limits), ...(c.images === undefined ? {} : { maxInputImages: Math.max(c.images, c.frames ? 2 : 0) }), ...(c.videos === undefined ? {} : { maxInputVideos: c.videos }),
+    limits: { ...(c.chatVideo || byteplus || supplier === "chentu" && c.docs === CHENTU_MEDIA_GUIDE ? {} : current?.limits), ...(c.images === undefined ? {} : { maxInputImages: Math.max(c.images, c.frames ? 2 : 0) }), ...(c.videos === undefined ? {} : { maxInputVideos: c.videos }),
       ...(c.audios === undefined ? {} : { maxInputAudios: supplier === "secure" && id.startsWith("grok-") ? 0 : c.audios }), ...(c.maxAssets ? { maxInputAssets: c.maxAssets } : {}), ...(c.requiresImage ? { requiresInputImage: true } : {}), ...(c.requiresVideo ? { requiresInputVideo: true } : {}),
+      ...(c.maxPromptCharacters ? { maxPromptCharacters: c.maxPromptCharacters } : {}),
+      ...(c.videoMaxSeconds ? { maxInputVideoDurationSeconds: c.videoMaxSeconds } : {}),
       ...(c.videoSeconds ? { maxTotalInputVideoDurationSeconds: c.videoSeconds } : {}), ...(c.audioSeconds ? { maxInputAudioDurationSeconds: c.audioSeconds } : {}) },
-    metadata: { ...metadata, ...seedanceDurationFallbackMetadata(c.durationFallback), supplier, modality: "video", catalogCapability: "video", operationsSource: "declared", outputKindsSource: "declared", protocol: c.chatVideo ? "openai-chat" : "openai-videos", documentationUrl: c.docs, videoContractCheckedAt: c.checkedAt ?? (c.directoryContract ? "2026-10-09" : "2026-10-07"), remoteMediaUrlsOnly: !c.multipartFrames && !c.multipartReference,
+    metadata: { ...metadata, ...seedanceDurationFallbackMetadata(c.durationFallback), supplier, modality: "video", catalogCapability: "video", operationsSource: "declared", outputKindsSource: "declared", protocol: c.chatVideo ? "openai-chat" : "openai-videos", documentationUrl: c.docs, videoContractCheckedAt: c.checkedAt ?? (c.directoryContract ? "2026-10-09" : "2026-10-07"), remoteMediaUrlsOnly: !c.multipartFrames && !c.multipartReference && !c.chentuH3Presets,
       ...(c.directoryContract ? { endpointPath: c.chatVideo ? "/v1/chat/completions" : c.submitPath ?? "/v1/videos", endpointMethod: "POST" } : {}),
       ...(c.directoryContract ? { parameterSource: "supplier-documented-contract", parameterControlsUnavailable: false, protocolEvidence: "supplier-documentation", generationVerified: false, miaowuVideoContractPending: false } : {}),
       ...(c.videoReferenceEncoding ? { videoReferenceEncoding: c.videoReferenceEncoding } : {}),
       ...(c.sourceVideoChat ? { videoEditEndpointPath: "/v1/chat/completions", videoReferenceEncoding: "prompt-urls", videoCoreEditOnly: true, sourceVideoPriceMode: "edit",
         videoEffectiveMode: c.chatVideo ? "edit" : "generate" } : {}),
       videoReferenceImageLimit: c.images, videoReferenceVideoLimit: c.videos, videoReferenceAudioLimit: c.audios,
+      ...(supplier === "secure" && id === "magi-2" && (String(context?.officialGroupId) === "75" || context?.officialGroupId == null && context?.group === "magi-2官转8折")
+        ? { referenceVideoPricingUnpublished: true, referenceVideoPricingSourceUrl: "https://token.secure-skill.com/api/v1/pricing/channels",
+          priceContractWarning: "参考视频另行计费，分组未列参考视频费率。" } : {}),
       ...(supplier === "secure" && String(context?.officialGroupId) === "58" && ["wan3.0-video", "wan3.0-video-prime"].includes(id)
         ? { referenceVideoPricingUnpublished: true, referenceVideoPricingSourceUrl: "https://token.secure-skill.com/api/v1/groups/available", referenceVideoPricingUpdatedAt: "2026-10-22T10:57:06.049575+08:00" } : {}),
       ...(c.declaredReferenceLimits ? { supplierDeclaredReferenceLimits: c.declaredReferenceLimits } : {}),
+      ...(c.maxVideoAndAudioInputs ? { maxVideoAndAudioInputs: c.maxVideoAndAudioInputs } : {}),
+      ...(supplier === "chentu" && c.docs === CHENTU_MEDIA_GUIDE ? { marketplaceGroup: "视频模型", marketplaceSourceUrl: "https://tu.988236.xyz/api/pricing" } : {}),
       ...(c.missingReferenceFields ? { missingReferenceWireFields: [...c.missingReferenceFields], referenceContractSourceUrl: "https://tu.988236.xyz/api/pricing" } : {}),
       ...(c.resultRetentionSeconds ? { resultRetention: { seconds: c.resultRetentionSeconds, sourceUrl: "https://tu.988236.xyz/api/pricing", checkedAt: c.checkedAt, startsAt: "generation-completed", certainty: "supplier-declared" } } : {}),
       supportsFirstLastFrames: Boolean(c.frames), videoSupportsFirstLastFrames: Boolean(c.frames), allowFrameMediaMix: Boolean(c.allowFrameMediaMix), videoSupportedResolutions: [...c.resolutions],
       ...(c.billingUnit ? { billingUnit: c.billingUnit, billingLabel: c.billingUnit === "second" ? "按秒计费" : "按次计费" } : {}),
+      ...(supplier === "secure" && id === "omni-1.2-flash" ? { secureOmni12Contract: true, secureOmni12ModelId: id, videoEditDurationFromSource: true } : {}),
       videoParameterAliases: { ...(!c.omitDuration ? { duration: ["seconds"] } : {}), ...(!c.omitRatio ? { aspect_ratio: ["ratio"] } : {}) },
       videoDurationValues: c.durations ? [...c.durations] : undefined, videoMinDuration: c.min, videoMaxDuration: c.max, videoContractNote: c.note } };
 }
@@ -532,11 +681,14 @@ export function isRemainingVideoPublicHttpsUrl(value: unknown): value is string 
 const imageRoles = (assets: readonly ProviderAssetInput[], role: "firstFrame" | "lastFrame") => assets.filter(a => a.kind === "image" && a.role === role).map(a => a.url);
 /** Produces only documented wire fields and keeps the user's asset order. */
 export function normalizeRemainingVideoParameters(supplier: RemainingVideoSupplier, request: NormalizedRequest, context?: RemainingVideoContext): Record<string, unknown> {
+  if (supplier === "tk1688" && contractFor(supplier, request.model ?? "", context)) return normalizeTk1688VideoParameters(request);
+  if (supplier === "mikoto" && (MIKOTO_H3_VIDEO_IDS as readonly string[]).includes(request.model ?? "") && contractFor(supplier, request.model!, context)) return normalizeMikotoH3VideoParameters(request);
   if (supplier === "secure" && request.model === SECURE_KLING_MODEL_ID && contractFor(supplier, request.model, context)) return normalizeSecureKlingVideoParameters(request);
   if (supplier === "secure" && request.model === SECURE_MUSE_MODEL_ID && contractFor(supplier, request.model, context)) return normalizeSecureMuseVideoParameters(request);
   if (supplier === "jijiu") return normalizeJijiuVideoParameters(request);
   if (supplier === "jiasu") return normalizeJiasuVideoParameters(request, context?.model, context?.group);
   const c = contractFor(supplier, request.model ?? "", { ...context, assets: request.assets }); if (!c) return { ...request.parameters };
+  if (c.chentuH3Presets) return normalizeChentuH3(request);
   if (c.chatVideo) return {};
   const original = request.parameters ?? {}, assets = request.assets ?? [], p: Record<string, unknown> = {};
   if (!c.omitDuration) {
@@ -559,6 +711,19 @@ export function normalizeRemainingVideoParameters(supplier: RemainingVideoSuppli
     else p[field] = values;
   }
   const first = original.start_frame ?? original.first_frame ?? imageRoles(assets, "firstFrame")[0], last = original.end_frame ?? original.last_frame ?? imageRoles(assets, "lastFrame")[0];
+  if (c.structuredReferences) {
+    const native = array(original.references);
+    const sources = assets.map(asset => ({ type: asset.kind, role: "reference", source: asset.url }));
+    const explicit = (["image", "video", "audio"] as const).flatMap((kind, index) =>
+      array(original[[c.imageField!, c.videoField!, c.audioField!][index]!]).map(source => ({ type: kind, role: "reference", source })));
+    if (native.length || sources.length || explicit.length) p.references = [...native, ...explicit, ...sources];
+    delete p[c.imageField!]; delete p[c.videoField!]; delete p[c.audioField!];
+  }
+  if (c.frames === "chentu-url-pair") {
+    const input = original.input_reference ?? first;
+    if (input !== undefined) p.input_reference = input;
+    if (last !== undefined) p.last_frame = last;
+  }
   if (c.frames === "array-pair") { if (first !== undefined) p.start_frame = array(first); if (last !== undefined) p.end_frame = array(last); }
   if (c.frames === "string-pair") { if (first !== undefined) p.start_frame = first; if (last !== undefined) p.end_frame = last; }
   if (c.frames === "ordered-images" && !c.flow && (first !== undefined || last !== undefined)) p[c.imageField!] = [first, last].filter(x => x !== undefined);
@@ -600,7 +765,17 @@ export function normalizeRemainingVideoParameters(supplier: RemainingVideoSuppli
     if (first !== undefined || last !== undefined) p.mode = "image";
     if (p.mode === "auto") delete p.mode;
     delete p.images;
-    if (request.model === "omni" || request.model === "omni_video_edit") {
+    if (request.model === "omni" || request.model === "omni_video_edit" || request.model === "omni-1.2-flash") {
+      if (request.model === "omni-1.2-flash") {
+        const config = original.generationConfig && typeof original.generationConfig === "object" ? original.generationConfig as Record<string, unknown> : {};
+        const video = config.videoConfig && typeof config.videoConfig === "object" ? config.videoConfig as Record<string, unknown> : {};
+        const numeric = (value: unknown) => typeof value === "string" && /^\d+s?$/u.test(value) ? Number(value.replace(/s$/u, "")) : value;
+        const ratio = original.aspect_ratio ?? original.aspectRatio ?? original.ratio ?? video.aspectRatio ?? p.aspect_ratio;
+        p.aspect_ratio = ({ portrait: "9:16", landscape: "16:9", "16/9": "16:9", "9/16": "9:16" } as Record<string, string>)[String(ratio)] ?? ratio;
+        const resolution = original.resolution ?? video.resolution ?? original.size ?? p.resolution;
+        p.resolution = ({ "360": "360p", "720": "720p", "1080": "1080p", "640x360": "360p", "360x640": "360p", "1280x720": "720p", "720x1280": "720p", "1920x1080": "1080p", "1080x1920": "1080p" } as Record<string, string>)[String(resolution)] ?? resolution;
+        if (!p.video_url) p.duration = numeric(original.duration ?? original.seconds ?? video.duration ?? p.duration);
+      }
       if (p.video_url) delete p.duration;
       p.generationConfig = { videoConfig: { aspectRatio: p.aspect_ratio, resolution: p.resolution, ...(p.duration === undefined ? {} : { duration: p.duration }) } };
     }
@@ -620,6 +795,9 @@ export function normalizeRemainingVideoParameters(supplier: RemainingVideoSuppli
   return p;
 }
 export function remainingVideoTransport(supplier: RemainingVideoSupplier, id: string, context?: RemainingVideoContext): RestModelConnectorOverride | undefined {
+  if (supplier === "mikoto" && mikotoSeedanceIds.includes(id)) return contractFor(supplier, id, context) ? mikotoSeedanceTransport() : undefined;
+  if (supplier === "tk1688") return contractFor(supplier, id, context) ? tk1688VideoTransport(id) : undefined;
+  if (supplier === "mikoto" && (MIKOTO_H3_VIDEO_IDS as readonly string[]).includes(id)) return contractFor(supplier, id, context) ? mikotoH3VideoTransport(id) : undefined;
   if (supplier === "secure" && id === SECURE_KLING_MODEL_ID) return contractFor(supplier, id, context) ? secureKlingVideoTransport() : undefined;
   if (supplier === "secure" && isSecureByteplusVideoScope(id, context ?? {})) return secureByteplusVideoTransport();
   if (supplier === "secure" && id === SECURE_MUSE_MODEL_ID) return contractFor(supplier, id, context) ? secureMuseVideoTransport() : undefined;
@@ -654,14 +832,15 @@ export function remainingVideoTransport(supplier: RemainingVideoSupplier, id: st
       statusMap: { queued: "queued", pending: "queued", in_progress: "running", running: "running", completed: "succeeded", success: "succeeded", succeeded: "succeeded", failed: "failed", cancelled: "cancelled" },
       output: { path: c.outputPaths![0]!, fallbackPaths: [...c.outputPaths!.slice(1)], kind: "video", defaultMimeType: "video/mp4", contentFallback: { path: "/v1/videos/{taskId}/content" } } };
   }
-  const fields = [...new Set([...(c.omitDuration ? [] : [c.secondsField ?? "duration"]), ...(c.omitRatio ? [] : [c.ratioField ?? "aspect_ratio"]), ...(supplier === "weai" || c.omitResolution ? [] : ["resolution"]), ...(c.flow ? [] : [c.imageField]), c.videoField, c.audioField,
-    ...(c.frames === "native-pair" ? ["first_frame", "last_frame"] : c.frames === "doubao-content" ? ["content"] : c.frames === "wan-first" ? ["media"] : c.frames ? ["start_frame", "end_frame"] : []), ...(c.outputAudio ? [c.outputAudio] : []), ...(supplier === "frimodel" && id.startsWith("grok-") ? ["image", "images", "mode"] : []),
+  const fields = c.chentuH3Presets ? ["preset", "seconds", "size", "sampler_steps", "input_reference"] : [...new Set([...(c.omitDuration ? [] : [c.secondsField ?? "duration"]), ...(c.omitRatio ? [] : [c.ratioField ?? "aspect_ratio"]), ...(supplier === "weai" || c.omitResolution ? [] : ["resolution"]), ...(c.flow ? [] : [c.imageField]), c.videoField, c.audioField,
+    ...(c.structuredReferences ? ["references"] : []), ...(c.frames === "chentu-url-pair" ? ["input_reference", "last_frame"] : c.frames === "native-pair" ? ["first_frame", "last_frame"] : c.frames === "doubao-content" ? ["content"] : c.frames === "wan-first" ? ["media"] : c.frames ? ["start_frame", "end_frame"] : []), ...(c.outputAudio ? [c.outputAudio] : []), ...(supplier === "frimodel" && id.startsWith("grok-") ? ["image", "images", "mode"] : []),
     ...(supplier === "weai" && id.startsWith("omni-flash-components") ? ["image"] : []), ...(c.extraParameters ?? []).map(parameter => parameter.key).filter(key => key !== "reference_voice_ids"), ...(c.extraWireFields ?? []),
     ...(id.startsWith("sp-kling-") ? ["image_url"] : []), ...(id === "gemini-omni-flash" ? ["style_references", "element_references"] : [])].filter((s): s is string => Boolean(s)))]
-    .filter(field => !(c.flow && ["omni", "omni_video_edit"].includes(id) && ["duration", "aspect_ratio", "resolution"].includes(field)));
+    .filter(field => !(c.flow && ["omni", "omni_video_edit", "omni-1.2-flash"].includes(id) && ["duration", "aspect_ratio", "resolution"].includes(field)));
   const response = { taskIdPath: "$.task_id", taskIdFallbackPaths: ["$.id", "$.request_id", "$.data.task_id", "$.data.id"], statusPath: "$.status", statusFallbackPaths: ["$.data.status"], errorPath: "$.error.message", progressPath: "$.progress" };
   const paths = c.outputPaths ?? (supplier === "chentu" ? ["$.download_url", "$.data.download_url", "$.metadata.url"] : ["$.video_url", "$.url", "$.metadata.url", "$.data.video_url"]);
-  return { submit: { path: c.submitPath ?? "/v1/videos", method: "POST", bodyMode: "json", idempotent: false,
+  const uploadH3Files = c.chentuH3Presets && Boolean(context?.assets?.length);
+  return { submit: { path: c.submitPath ?? "/v1/videos", method: "POST", bodyMode: uploadH3Files ? "multipart" : "json", ...(uploadH3Files ? { forceAssetFileUploads: true } : {}), idempotent: false,
     mappings: [{ target: "/model", source: { kind: "request", path: "$.model" } }, ...(c.flow ? [] : [{ target: "/prompt", source: { kind: "request" as const, path: "$.prompt" } }]),
       ...fields.map(field => ({ target: `/${field}`, source: { kind: "request" as const, path: `$.parameters.${field}` }, omitIfUndefined: true, omitIfEmpty: true }))], response },
     poll: { path: c.pollPath ?? "/v1/videos/{taskId}", method: "GET", bodyMode: "none", response }, pollIntervalMs: c.pollPath === "/v1/video/generations/{taskId}" ? 15_000 : supplier === "frimodel" ? 5_000 : 4_000,
@@ -670,12 +849,21 @@ export function remainingVideoTransport(supplier: RemainingVideoSupplier, id: st
       ...(c.flow || c.pollPath === "/v1/videos/tasks/{taskId}" ? {} : { contentFallback: { path: c.contentPath ?? "/v1/videos/{taskId}/content" } }) } };
 }
 export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, request: NormalizedRequest, context?: RemainingVideoContext): ValidationIssue[] {
-  if (supplier === "secure" && request.model === SECURE_KLING_MODEL_ID && contractFor(supplier, request.model, context)) return secureKlingVideoRequestIssues(request);
+  if (supplier === "chentu" && request.model === CHENTU_UNMAPPED_FLASH && context?.group === "视频模型")
+    return [{ path: "model", message: CHENTU_UNMAPPED_REASON, code: "unsupported_model" }];
+  if (supplier === "tk1688" && contractFor(supplier, request.model ?? "", context)) return tk1688VideoRequestIssues(request);
+  if (supplier === "mikoto" && (MIKOTO_H3_VIDEO_IDS as readonly string[]).includes(request.model ?? "") && contractFor(supplier, request.model!, context)) return mikotoH3VideoRequestIssues(request);
+  if (supplier === "secure" && request.model === SECURE_KLING_MODEL_ID && contractFor(supplier, request.model, context)) return secureKlingVideoRequestIssues(request, context);
   if (supplier === "secure" && request.model === SECURE_MUSE_MODEL_ID && contractFor(supplier, request.model, context)) return secureMuseVideoRequestIssues(request, context?.officialGroupId);
   if (supplier === "jijiu") return jijiuVideoRequestIssues(request, context?.model, context?.group);
   if (supplier === "jiasu") return jiasuVideoRequestIssues(request, context?.model, context?.group);
   const c = contractFor(supplier, request.model ?? "", { ...context, assets: request.assets }); if (!c) return [];
+  if (c.chentuH3Presets) return chentuH3Issues(request);
   const p = normalizeRemainingVideoParameters(supplier, request, context), issues: ValidationIssue[] = [], add = (path: string, message: string) => issues.push({ path, code: "invalid_parameter", message });
+  if (c.maxPromptCharacters && Array.from(request.prompt ?? "").length > c.maxPromptCharacters)
+    add("prompt", `此型号提示词最多 ${c.maxPromptCharacters} 个字符。`);
+  if (supplier === "mikoto" && mikotoSeedanceIds.includes(request.model ?? "")) issues.push(...mikotoSeedanceIssues(request));
+  if (c.chatVideo && context?.manualProtocol !== true) issues.push(...emptyChatVideoParameterIssues(context?.model, request.parameters ?? {}));
   if (supplier === "secure" && isSecureByteplusVideoScope(request.model ?? "", context ?? {}) &&
       (typeof p.resolution !== "string" || !p.resolution.trim()))
     add("parameters.resolution", "当前分组60官方映射合同要求明确 resolution；请填写该完整型号的分辨率，原值保留。");
@@ -686,7 +874,8 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
   if (supplier === "secure" && ["wan3.0", "wan3.0-prime"].includes(request.model ?? "") &&
       String(context?.officialGroupId) === "58")
     add("model", "当前分组接口文档明确要求使用 wan3.0-video 或 wan3.0-video-prime；请改选对应完整型号，原选择已保留。");
-  const seconds = c.omitDuration ? request.parameters?.duration ?? c.durations?.[0] : p[c.secondsField ?? "duration"];
+  const sourceOmni12 = supplier === "secure" && request.model === "omni-1.2-flash" && Boolean(p.video_url);
+  const seconds = sourceOmni12 ? undefined : c.omitDuration ? request.parameters?.duration ?? c.durations?.[0] : p[c.secondsField ?? "duration"];
   if (!c.chatVideo && !c.omitDuration && !hasDurationRange(c) && !(c.directoryContract && c.durationOptional)) {
     if (seconds !== undefined && seconds !== c.defaultDuration)
       add("parameters.duration", "当前供应商未确认此型号的时长范围，不能提交自定义时长；请使用已公布的供应商默认值或补全此分组的时长合同。");
@@ -697,7 +886,10 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
   const ratio = p[c.ratioField ?? "aspect_ratio"];
   if (!c.omitRatio && !c.freeRatio && c.ratios.length && !c.ratios.includes(String(ratio))) add("parameters.aspect_ratio", `此型号比例仅支持 ${c.ratios.join(" / ")}。`);
   if (c.freeRatio && !/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/u.test(String(ratio))) add("parameters.aspect_ratio", "画面比例必须为正数宽高比，例如 16:9。");
-  const resolution = request.parameters?.resolution ?? p.resolution;
+  const resolution = supplier === "secure" && request.model === "omni-1.2-flash" ? p.resolution : request.parameters?.resolution ?? p.resolution;
+  const range = typeof resolution === "string" ? c.durationByResolution?.[resolution] : undefined;
+  if (range?.min !== undefined && typeof seconds === "number" && seconds < range.min) add("parameters.duration", `此分辨率的时长下限为 ${range.min} 秒。`);
+  if (range?.max !== undefined && typeof seconds === "number" && seconds > range.max) add("parameters.duration", `此分辨率的时长上限为 ${range.max} 秒。`);
   if (c.openResolution && resolution !== undefined && (typeof resolution !== "string" || !resolution.trim() || resolution.length > 128 || /[\u0000-\u001f\u007f]/u.test(resolution)))
     add("parameters.resolution", "输出分辨率必须是非空字符串。");
   const size = request.parameters?.size;
@@ -712,13 +904,15 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
     if (!mapped) add("parameters.resolution", "此接口使用 size 像素字段；请清除无法换算的档位，并按供应商规则填写 size，不能静默替换尺寸。");
     else if (size !== undefined && size !== mapped) add("parameters.size", "size 与尺寸换算档位、比例不一致；请修改为一致值，或清除换算档位后使用自定义 size。");
   }
-  if (resolution !== undefined && c.resolutions.length && !c.resolutions.includes(String(resolution))) add("parameters.resolution", `此型号分辨率仅支持 ${c.resolutions.join(" / ")}。`);
-  if (request.parameters?.duration !== undefined && request.parameters.seconds !== undefined && request.parameters.duration !== request.parameters.seconds) add("parameters.duration", "duration 与 seconds 不能冲突。");
-  if (!c.omitRatio && request.parameters?.aspect_ratio !== undefined && request.parameters.ratio !== undefined && request.parameters.aspect_ratio !== request.parameters.ratio) add("parameters.aspect_ratio", "aspect_ratio 与 ratio 不能冲突。");
+  if (!c.openResolution && resolution !== undefined && c.resolutions.length && !c.resolutions.includes(String(resolution))) add("parameters.resolution", `此型号分辨率仅支持 ${c.resolutions.join(" / ")}。`);
+  const omni12Aliases = supplier === "secure" && request.model === "omni-1.2-flash";
+  if (!omni12Aliases && request.parameters?.duration !== undefined && request.parameters.seconds !== undefined && request.parameters.duration !== request.parameters.seconds) add("parameters.duration", "duration 与 seconds 不能冲突。");
+  if (!omni12Aliases && !c.omitRatio && request.parameters?.aspect_ratio !== undefined && request.parameters.ratio !== undefined && request.parameters.aspect_ratio !== request.parameters.ratio) add("parameters.aspect_ratio", "aspect_ratio 与 ratio 不能冲突。");
   const assets = request.assets ?? [], counts = { image: 0, video: 0, audio: 0 };
   const content = array(request.parameters?.content).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"));
   for (const [kind, limit, field] of [["image", c.images, c.imageField], ["video", c.videos, c.videoField], ["audio", c.audios, c.audioField]] as const) {
     const native = field ? array(request.parameters?.[field]) : [], list = assets.filter(a => a.kind === kind && (!a.role || a.role === "reference")); counts[kind] = native.length + list.length;
+    if (c.structuredReferences) counts[kind] += array(request.parameters?.references).filter(value => value && typeof value === "object" && (value as { type?: unknown }).type === kind).length;
     // Grok's single image string is a separate accepted input field.
     if (supplier === "frimodel" && kind === "image" && request.model === "grok-imagine-video") counts.image += array(request.parameters?.image).length;
     if (supplier === "secure" && request.model?.startsWith("wan3.")) counts[kind] = native.filter(item => item && typeof item === "object" && (item as { type?: unknown }).type === (kind === "audio" ? "audio" : `reference_${kind}`)).length + list.length;
@@ -726,10 +920,21 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
     if (supplier === "weai" && kind === "image") counts.image += array(request.parameters?.image).length;
     if (supplier === "chentu" && kind === "image" && request.model?.startsWith("sp-kling-")) counts.image += array(request.parameters?.image_url).length;
     if (c.frames === "doubao-content") counts[kind] += content.filter(item => item.type === `${kind}_url` && !["first_frame", "last_frame"].includes(String(item.role))).length;
-    if ((kind === "video" || kind === "audio") && c.missingReferenceFields?.includes(kind) && counts[kind])
-      add("assets", `此完整型号的${kind === "video" ? "视频" : "音频"}参考实际请求字段尚未公布；本次素材保留，请补齐同组接口说明后提交。`);
+    if (c.missingReferenceFields?.includes(kind) && (counts[kind] || array(request.parameters?.[`reference_${kind}s`]).length))
+      add("assets", `此完整型号的${kind === "image" ? "图片" : kind === "video" ? "视频" : "音频"}参考实际请求字段尚未公布；本次素材保留，请补齐同组接口说明后提交。`);
     else if (limit !== undefined && counts[kind] > limit) add("assets", limit ? `此型号最多接受 ${limit} 个${kind === "image" ? "参考图" : kind === "video" ? "参考视频" : "参考音频"}。` : `此型号不支持${kind === "image" ? "普通参考图" : kind === "video" ? "参考视频" : "参考音频"}。`);
   }
+  if (c.maxVideoAndAudioInputs && counts.video + counts.audio > c.maxVideoAndAudioInputs)
+    add("assets", `参考视频和音频合计最多 ${c.maxVideoAndAudioInputs} 个。`);
+  if (c.missingReferenceFields && ["references", "files", "input_reference", "reference_image_urls", "reference_video_urls", "reference_audio_urls"]
+    .some(key => array(request.parameters?.[key]).length))
+    add("assets", "此完整型号尚未公布参考素材字段，请保留原素材，待供应商补齐说明后提交。");
+  if (c.structuredReferences && request.parameters?.references !== undefined) {
+    const native = request.parameters.references;
+    if (!Array.isArray(native) || native.some(value => !value || !["image", "video", "audio"].includes(value.type) || value.role !== "reference" || !isRemainingVideoPublicHttpsUrl(value.source)))
+      add("parameters.references", "本线路的普通素材需要 type、role=reference 和 HTTPS 原文件 source。");
+  }
+  if (c.visualWithAudio && counts.audio && !counts.image && !counts.video) add("assets", "使用参考音频时需同时提供参考图片或视频。");
   if (c.requiresImage && !counts.image && !(c.flow && assets.some(asset => asset.kind === "image"))) add("assets", "此型号必须提供参考图片。");
   if (c.requiresVideo && !counts.video) add("assets", "此型号必须提供源视频。");
   if (c.sourceVideoChat && request.parameters?.mode === "edit" && !assets.some(asset => asset.kind === "video")) add("assets", "编辑操作必须连接源视频；只有图片时请使用生成操作。");
@@ -742,12 +947,13 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
     if (request.parameters?.video_urls !== undefined) add("parameters.video_urls", "请连接源视频素材；此 Chat 接口不会发送原生 video_urls 参数。");
   }
   const first = imageRoles(assets, "firstFrame"), last = imageRoles(assets, "lastFrame"),
-    firstCount = first.length + array(request.parameters?.start_frame ?? request.parameters?.first_frame).length + content.filter(item => item.role === "first_frame").length,
+    firstCount = first.length + array(request.parameters?.start_frame ?? request.parameters?.first_frame ?? (c.frames === "chentu-url-pair" ? request.parameters?.input_reference : undefined)).length + content.filter(item => item.role === "first_frame").length,
     lastCount = last.length + array(request.parameters?.end_frame ?? request.parameters?.last_frame).length + content.filter(item => item.role === "last_frame").length,
     hasFirst = firstCount > 0, hasLast = lastCount > 0;
   if (firstCount > 1 || lastCount > 1) add("assets", "首帧和尾帧分别最多一张。");
   if ((hasFirst || hasLast) && !c.frames) add("assets", "此型号没有已确认的首尾帧合同，请使用普通参考图。");
   if (hasLast && !hasFirst && c.frames !== "doubao-content") add("assets", "尾帧必须与首帧一起提供。");
+  if (c.frames === "chentu-url-pair" && (hasFirst || hasLast) && (counts.video || counts.audio)) add("assets", "首尾帧不能与普通参考素材混用。");
   if ((hasFirst || hasLast) && counts.image) add("assets", "首尾帧与普通参考图不能混用。");
   if (c.frames === "wan-first" && hasLast) add("assets", "Wan3 标准协议不支持尾帧；请使用首帧或普通参考素材。");
   if (c.frames === "wan-first") {
@@ -779,6 +985,29 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
     const imageCount = assets.filter(asset => asset.kind === "image").length;
     if (c.images !== undefined && imageCount > c.images) add("assets", `此 Flow 型号最多接受 ${c.images} 张图片。`);
     if (c.requiresImage && !imageCount) add("assets", "此 Flow 型号必须提供图片。");
+    if (request.model === "omni-1.2-flash") {
+      const original = request.parameters ?? {};
+      const nested = original.generationConfig && typeof original.generationConfig === "object" ? (original.generationConfig as Record<string, unknown>).videoConfig : undefined;
+      const videoConfig = nested && typeof nested === "object" ? nested as Record<string, unknown> : {};
+      const video = assets.find(asset => asset.kind === "video");
+      const numeric = (value: unknown) => typeof value === "string" && /^\d+s?$/u.test(value) ? Number(value.replace(/s$/u, "")) : value;
+      const ratioValue = (value: unknown) => ({ portrait: "9:16", landscape: "16:9", "16/9": "16:9", "9/16": "9:16" } as Record<string, string>)[String(value)] ?? value;
+      const resolutionValue = (value: unknown) => ({ "360": "360p", "720": "720p", "1080": "1080p", "640x360": "360p", "360x640": "360p", "1280x720": "720p", "720x1280": "720p", "1920x1080": "1080p", "1080x1920": "1080p" } as Record<string, string>)[String(value)] ?? value;
+      for (const [path, values] of [["duration", [original.duration, original.seconds, videoConfig.duration].filter(value => value !== undefined).map(numeric)],
+        ["aspect_ratio", [original.aspect_ratio, original.aspectRatio, original.ratio, videoConfig.aspectRatio].filter(value => value !== undefined).map(ratioValue)],
+        ["resolution", [original.resolution, original.size, videoConfig.resolution].filter(value => value !== undefined).map(resolutionValue)]] as const)
+        if (new Set(values).size > 1) add(`parameters.${path}`, "Omni 1.2参数别名冲突；原值保留，请明确一个值。");
+      if (p.video_url && [original.duration, original.seconds, videoConfig.duration].some(value => value !== undefined && value !== "auto" && value !== ""))
+        add("parameters.duration", "Omni 1.2 视频编辑的时长跟随源视频，不能指定秒数；原值已保留。");
+      if (video && (typeof video.durationSeconds !== "number" || !Number.isFinite(video.durationSeconds) || video.durationSeconds <= 0))
+        add("assets", "Omni 1.2 视频编辑需要读取源视频实际时长后才能按秒报价与提交。");
+      if (p.video_url && !video) add("assets", "Omni 1.2请连接源视频素材以核对实际时长与30秒限制；原链接保留。");
+      if (p.video_url && (typeof p.video_url !== "string" || !/^https?:\/\//iu.test(p.video_url)))
+        add("parameters.video_url", "Omni 1.2 源视频必须为公网HTTP(S)原文件链接。");
+      if (original.stream !== undefined && original.stream !== false) add("parameters.stream", "Flow 视频不支持stream=true。");
+      for (const key of ["quality", "mode"]) if (original[key] !== undefined && original[key] !== "auto")
+        add(`parameters.${key}`, "Omni 1.2没有此VEO参数；已保存原值保留，请修改后提交。");
+    }
     const quality = request.model === "veo_lite" ? "lite" : request.model === "veo_quan" ? "quality" : request.parameters?.quality ?? "fast";
     const mode = p.mode ?? (imageCount === 0 ? "text" : imageCount === 1 || hasFirst || hasLast ? "image" : "reference");
     if (["veo_fast", "veo_lite", "veo_quan", "veo3.1"].includes(request.model ?? "")) {
@@ -795,7 +1024,7 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
   if (c.httpsOnly) {
     const urls = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.flatMap(urls) : value && typeof value === "object"
       ? Object.entries(value).flatMap(([key, child]) => ["url", "image_url", "video_url", "audio_url"].includes(key) ? urls(child) : []) : [];
-    const nativeUrls = [...new Set([c.imageField, c.videoField, c.audioField, "start_frame", "end_frame", "first_frame", "last_frame"].filter((key): key is string => Boolean(key)))].flatMap(field => urls(request.parameters?.[field]));
+    const nativeUrls = [...new Set([c.imageField, c.videoField, c.audioField, ...(c.frames === "chentu-url-pair" ? ["input_reference"] : []), "start_frame", "end_frame", "first_frame", "last_frame"].filter((key): key is string => Boolean(key)))].flatMap(field => urls(request.parameters?.[field]));
     if ([...nativeUrls, ...assets.flatMap(asset => asset.url ? [asset.url] : [])].some(url => !/^https:\/\//iu.test(url))) add("assets", "此型号的参考素材必须使用公网 HTTPS 地址。");
   }
   if (supplier === "chentu" && request.model === "kling-o3" && counts.video && resolution === "2160p") add("parameters.resolution", "Kling O3 视频参考模式只能选择 720p 或 1080p。");
@@ -810,4 +1039,27 @@ export function remainingVideoRequestIssues(supplier: RemainingVideoSupplier, re
   if (supplier === "frimodel" && request.model === "grok-imagine-video" && counts.image > 1 && typeof seconds === "number" && seconds > 10) add("parameters.duration", "FriModel Grok 多参考图模式最长 10 秒。");
   if (request.operation === "video.image-to-video" && !counts.image && !hasFirst) add("assets", "图生视频需要提供参考图或首帧。");
   return issues;
+}
+
+/** Quote-only facts from the original video; never serialize these as duration.
+ * Callers must retain this exact supplier/model/document identity. */
+export function secureOmni12BillingSeconds(model: Pick<ModelDescriptor, "id" | "metadata">,
+  parameters: Readonly<Record<string, unknown>>): number | undefined {
+  if (model.id !== "omni-1.2-flash" || model.metadata?.supplier !== "secure" || model.metadata.documentationUrl !== secureDocs) return undefined;
+  const config = parameters.generationConfig;
+  const nested = config && typeof config === "object" && !Array.isArray(config) ? (config as Record<string, unknown>).videoConfig : undefined;
+  const nestedDuration = nested && typeof nested === "object" && !Array.isArray(nested) ? (nested as Record<string, unknown>).duration : undefined;
+  const editing = parameters.has_reference_video === true || typeof parameters.video_url === "string" && parameters.video_url.length > 0;
+  if (editing) {
+    if (parameters.has_reference_video === false || [parameters.duration, parameters.seconds, nestedDuration].some(value => value !== undefined && value !== "auto" && value !== "")) return undefined;
+    const seconds = parameters.reference_video_seconds;
+    if (parameters.reference_video_count !== undefined && parameters.reference_video_count !== 1) return undefined;
+    return typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0 && seconds <= 30 ? seconds : undefined;
+  }
+  if (parameters.has_reference_video !== false && (parameters.reference_video_seconds !== undefined || parameters.reference_video_count !== undefined)) return undefined;
+  const numeric = (value: unknown) => typeof value === "string" && /^\d+s?$/u.test(value) ? Number(value.replace(/s$/u, "")) : value;
+  const values = [parameters.duration, parameters.seconds, nestedDuration].filter(value => value !== undefined).map(numeric);
+  if (new Set(values).size > 1) return undefined;
+  const seconds = values[0] ?? 8;
+  return typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds >= 3 && seconds <= 15 ? seconds : undefined;
 }

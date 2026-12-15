@@ -1,4 +1,6 @@
 import type { LocalizedRunError } from "./error-localization";
+import { hasCompletedProviderResult, type ResultRecoveryEvidence } from "./result-recovery";
+import { safeErrorDisplay } from "./safe-error-display";
 
 type FeedbackKind = "references" | "moderation" | "quota" | "balance" | "authentication" | "timeout" | "busy" | "capacity" | "network" | "parameters" | "storage" | "supplier" | "unknown";
 
@@ -40,7 +42,7 @@ function classifyText(text: string): FeedbackKind | undefined {
 }
 
 /** Presentation only: retains raw evidence and never changes retry or billing decisions. */
-export function resultFailureFeedback(error?: LocalizedRunError | null, rawError?: unknown, acceptedTaskId?: string) {
+export function resultFailureFeedback(error?: LocalizedRunError | null, rawError?: unknown, acceptedTaskId?: string, evidence: ResultRecoveryEvidence & { resultRecovered?: boolean } = {}) {
   const original = rawError && typeof rawError === "object" ? rawError as Record<string, unknown> : undefined;
   const originalText = typeof rawError === "string" ? rawError : undefined;
   const originalMessage = typeof original?.message === "string" ? original.message : originalText;
@@ -52,6 +54,14 @@ export function resultFailureFeedback(error?: LocalizedRunError | null, rawError
     return { kind: "references" as const, raw, ...messages.references,
       ...(code === "MATERIAL_PREPARATION_FAILED" ? { cause: "素材准备失败，尚未提交生成。",
         action: "本次未产生生成费用。请检查素材与当前渠道，重试时程序会先重新准备并校验素材。" } : {}) };
+  if (hasCompletedProviderResult({ ...evidence, errorCode: code })) {
+    if (evidence.resultRecovered) return { kind: "archive" as const, raw,
+      cause: "生成已完成，结果已取回并保存。", action: "以下保留此前下载或保存失败的记录。" };
+    const network = error?.failureCategory === "network" || error?.failureCategory === "local_network";
+    return { kind: "archive" as const, raw,
+      cause: network ? "生成已完成，但下载结果时网络连接中断。" : "生成已完成，但结果下载或本地保存失败。",
+      action: "取回已有结果只会下载原结果，不会重新提交生成。" };
+  }
   // Supplier evidence must not compete with a translated label such as
   // “余额不足” attached to an insufficient_quota response by older localization.
   const translatedFallback = providerMessage ? "" : [original?.type, error?.type, error?.message].filter(value => typeof value === "string").join(" ");
@@ -62,5 +72,23 @@ export function resultFailureFeedback(error?: LocalizedRunError | null, rawError
   const categoryKind = ({ content_policy: "moderation", insufficient_balance: "balance", authentication: "authentication", rate_limit: "busy", supplier_capacity: "capacity", network: "network", local_network: "network", invalid_request: "parameters", local_storage: "storage", supplier_error: "supplier", unknown: "unknown" } as const)[error?.failureCategory ?? "unknown"];
   const kind: FeedbackKind = error?.failureCategory === "supplier_capacity" || original?.failureCategory === "supplier_capacity" ? "capacity"
     : classifyText(code ?? "") ?? classifyText(providerMessage ?? originalMessage ?? "") ?? classifyText(translatedFallback) ?? statusKind ?? categoryKind;
-  return { kind, raw, ...(kind === "unknown" ? { cause: raw, action: "查看完整错误详情，并核对原任务状态。" } : messages[kind]) };
+  return { kind, raw, ...(kind === "unknown" ? { cause: safeErrorDisplay(raw), action: "请核对原任务状态。" } : messages[kind]) };
+}
+
+/** Recorded phase only; this label does not establish whether a request was charged. */
+export function resultFailureStage(error?: LocalizedRunError | null, rawError?: unknown, acceptedTaskId?: string, evidence: ResultRecoveryEvidence = {}): string {
+  const raw = rawError && typeof rawError === "object" && !Array.isArray(rawError) ? rawError as Record<string, unknown> : undefined;
+  if (isUnsubmittedReferenceFailure(raw ?? error, acceptedTaskId)) return "素材准备 · 尚未提交生成";
+  const code = typeof raw?.code === "string" ? raw.code : error?.code;
+  if (hasCompletedProviderResult({ ...evidence, errorCode: code })) return "结果下载与保存";
+  const phase = typeof raw?.phase === "string" ? raw.phase : error?.phase;
+  switch (phase) {
+    case "connect": return "连接检查";
+    case "prepare": return "素材准备";
+    case "submit": return "提交请求";
+    case "poll": return "查询任务";
+    case "cancel": return "取消任务";
+    case "archive": return "结果下载与保存";
+    default: return "未确认";
+  }
 }

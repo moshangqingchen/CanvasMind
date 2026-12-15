@@ -11,6 +11,7 @@ import {
 import { readRecoveredArtifact } from "./recovered-artifacts.js";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
+const MAX_STREAM_DURATION_MS = 30 * 60_000;
 const DEFAULT_MAX_BYTES = 256 * 1024 * 1024;
 const DEFAULT_MAX_REDIRECTS = 3;
 
@@ -430,7 +431,7 @@ export async function downloadRemoteArtifact(
   value: string,
   options: RemoteDownloadOptions = {},
 ): Promise<RemoteDownloadResult> {
-  return consumeRemoteArtifact(
+  return consumeRemoteArtifactWithPolicy(
     value,
     async (source, contentType) => {
       const chunks: Uint8Array[] = [];
@@ -450,6 +451,7 @@ export async function downloadRemoteArtifact(
       };
     },
     options,
+    true,
   );
 }
 
@@ -462,12 +464,23 @@ export async function consumeRemoteArtifact<T>(
   ) => Promise<T>,
   options: RemoteDownloadOptions = {},
 ): Promise<T> {
-  const timeoutMs =
-    options.timeoutMs ??
-    positiveInteger(
-      process.env.ARTIFACT_DOWNLOAD_TIMEOUT_MS,
-      DEFAULT_TIMEOUT_MS,
-    );
+  return consumeRemoteArtifactWithPolicy(value, consume, options, false);
+}
+
+async function consumeRemoteArtifactWithPolicy<T>(
+  value: string,
+  consume: (
+    chunks: AsyncIterable<Uint8Array>,
+    contentType?: string,
+  ) => Promise<T>,
+  options: RemoteDownloadOptions,
+  canRestartBufferedDownload: boolean,
+): Promise<T> {
+  // An explicit limit (and every buffered download) keeps its absolute
+  // deadline. Slow original videos may exceed a minute while still advancing.
+  const configuredTimeoutMs = positiveInteger(process.env.ARTIFACT_DOWNLOAD_TIMEOUT_MS, 0);
+  const timeoutMs = options.timeoutMs ?? (configuredTimeoutMs || DEFAULT_TIMEOUT_MS);
+  const watchProgress = !canRestartBufferedDownload && options.timeoutMs === undefined && !configuredTimeoutMs;
   const maxBytes = options.maxBytes ?? artifactDownloadMaxBytes();
   const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   const resolve =
@@ -511,9 +524,10 @@ export async function consumeRemoteArtifact<T>(
   let current = parseRemoteUrl(value);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const streamLimit = watchProgress ? setTimeout(() => controller.abort(), MAX_STREAM_DURATION_MS) : undefined;
 
   try {
-    for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
+    redirects: for (let redirect = 0; redirect <= maxRedirects; redirect += 1) {
       const resolved = await abortable(
         resolvePublicAddress(
           current,
@@ -536,64 +550,86 @@ export async function consumeRemoteArtifact<T>(
           singleChunk(recovered.bytes),
           recovered.contentType,
         );
-      const response = await abortable(
-        transport(current, resolved, controller.signal, maxBytes),
-        controller.signal,
-      );
-      try {
-        if (response.status >= 300 && response.status < 400) {
-          if (!response.location) {
-            throw new Error("Provider output redirect is missing a location");
+      while (true) {
+        if (controller.signal.aborted)
+          throw new Error("Provider output download timed out");
+        const response = await abortable(
+          transport(current, resolved, controller.signal, maxBytes),
+          controller.signal,
+        );
+        try {
+          if (response.status >= 300 && response.status < 400) {
+            if (!response.location) {
+              throw new Error("Provider output redirect is missing a location");
+            }
+            if (redirect === maxRedirects) {
+              throw new Error("Provider output redirected too many times");
+            }
+            const next = parseRemoteUrl(
+              new URL(response.location, current).href,
+            );
+            if (current.protocol === "https:" && next.protocol !== "https:") {
+              throw new Error(
+                "Provider output redirect must not downgrade HTTPS",
+              );
+            }
+            if (
+              next.origin !== current.origin &&
+              (current.protocol !== "https:" || next.protocol !== "https:")
+            ) {
+              throw new Error(
+                "Provider output cross-origin redirects must use HTTPS",
+              );
+            }
+            current = next;
+            continue redirects;
           }
-          if (redirect === maxRedirects) {
-            throw new Error("Provider output redirected too many times");
-          }
-          const next = parseRemoteUrl(new URL(response.location, current).href);
-          if (current.protocol === "https:" && next.protocol !== "https:") {
+          if (response.status < 200 || response.status >= 300) {
             throw new Error(
-              "Provider output redirect must not downgrade HTTPS",
+              `Provider output download failed with HTTP ${response.status}`,
             );
           }
-          if (
-            next.origin !== current.origin &&
-            (current.protocol !== "https:" || next.protocol !== "https:")
-          ) {
-            throw new Error(
-              "Provider output cross-origin redirects must use HTTPS",
-            );
-          }
-          current = next;
-          continue;
-        }
-        if (response.status < 200 || response.status >= 300) {
-          throw new Error(
-            `Provider output download failed with HTTP ${response.status}`,
-          );
-        }
-        const bounded = (async function* () {
-          let size = 0;
-          for await (const chunk of response.chunks) {
+          const bounded = (async function* () {
+            let size = 0;
+            for await (const chunk of response.chunks) {
+              if (controller.signal.aborted)
+                throw new Error("Provider output download timed out");
+              size += chunk.byteLength;
+              if (size > maxBytes)
+                throw new Error(`Provider output exceeds ${maxBytes} bytes`);
+              // DNS, redirects, retries, headers and empty chunks do not count.
+              if (watchProgress && chunk.byteLength) timeout.refresh();
+              yield chunk;
+            }
             if (controller.signal.aborted)
               throw new Error("Provider output download timed out");
-            size += chunk.byteLength;
-            if (size > maxBytes)
-              throw new Error(`Provider output exceeds ${maxBytes} bytes`);
-            yield chunk;
+          })();
+          try {
+            return await consume(bounded, response.contentType);
+          } finally {
+            await bounded.return(undefined);
           }
-          if (controller.signal.aborted)
-            throw new Error("Provider output download timed out");
-        })();
-        try {
-          return await consume(bounded, response.contentType);
+        } catch (error) {
+          if (
+            !canRestartBufferedDownload ||
+            !useConfiguredProxy ||
+            controller.signal.aborted ||
+            !isProxyConnectionError(error)
+          )
+            throw error;
+          // A buffered caller has not published any bytes. Discard its partial
+          // buffer and retry this exact file through the validated system route
+          // once, within the original deadline. Streaming consumers may already
+          // have written bytes, so their requests never enter this branch.
+          useConfiguredProxy = false;
         } finally {
-          await bounded.return(undefined);
+          await response.close();
         }
-      } finally {
-        await response.close();
       }
     }
     throw new Error("Provider output redirected too many times");
   } finally {
     clearTimeout(timeout);
+    clearTimeout(streamLimit);
   }
 }

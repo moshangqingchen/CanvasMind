@@ -18,19 +18,24 @@ import type { ModelDescriptor, RestConnectorConfig, RestModelConnectorOverride }
 import { remainingVideoModelIds, remainingVideoTransport } from "@super-canvas/providers/remaining-video-contracts";
 import {
   MIAOWU_BASE_URL,
+  MIAOWU_CONNECTOR,
   MIAOWU_PRESET_ID,
   miaowuConnectionConfig,
 } from "./miaowu-presets";
 import {
   loadMiaowuCatalog,
+  MIAOWU_CATALOG_SOURCE,
   miaowuConnectorForModels,
   miaowuDefaultModel,
   miaowuModelsForGroup,
-  miaowuUnparameterizedVideoDescriptor,
+  miaowuDirectoryDescriptor,
   type MiaowuCatalogSnapshot,
 } from "./miaowu-catalog";
-import { applyMiaowuVideoSchema, parseMiaowuVideoSchema, type MiaowuVideoSchemaReceipt } from "./miaowu-video-schema";
+import { applyMiaowuVideoSchema, isMiaowuSchemaSource, parseMiaowuVideoSchema, type MiaowuVideoSchemaReceipt } from "./miaowu-video-schema";
 import { applyMiaowuImageSchema, parseMiaowuImageSchema, type MiaowuImageSchemaReceipt } from "./miaowu-image-schema";
+import { miaowuCurrentChatReplacesLegacySchema, miaowuLegacySchemaToCurrentChat, retainMiaowuLegacyDreamChatPrice } from "./miaowu-current-chat-contract";
+import { catalogModelNeedsEnrichment, connectionModelScopeIdentity, preserveExcludedModelRows, preserveHiddenModelRows } from "./model-product-scope";
+import { currentInventoryModels, modelScopeCurrentFields } from "./model-scope-current-inventory";
 
 export type MiaowuModelScanStatus =
   "live" | "empty" | "unauthorized" | "unconfigured" | "failed";
@@ -45,6 +50,8 @@ export interface MiaowuKeyScan {
   upstreamErrorCode?: string;
   complete?: boolean;
   openaiModelIds?: string[];
+  /** Exact current /v1/models endpoint declarations; never inferred from IDs. */
+  openaiModelEndpointTypes?: Record<string, string[]>;
   mediaDirectory?: MiaowuMediaDirectory;
   videoSchemas?: Record<string, MiaowuVideoSchemaReceipt>;
   imageSchemas?: Record<string, MiaowuImageSchemaReceipt>;
@@ -68,6 +75,9 @@ function officialMiaowuBase(base: string): boolean {
   } catch { return false; }
 }
 
+// Only this scan may use the authenticated inline schemas. Do not persist raw
+// schemas in the inventory or allow another Key/group's directory to supply them.
+const inlineMediaSchemas = new WeakMap<MiaowuMediaDirectory, Map<string, unknown>>();
 async function scanMiaowuMediaDirectory(apiKey: string, fetchImpl: typeof fetch): Promise<MiaowuMediaDirectory> {
   const sourceUrl = `${MIAOWU_BASE_URL}/v1/dream/model_list`;
   const result: MiaowuMediaDirectory = { status: "failed", sourceUrl, checkedAt: new Date().toISOString(), models: [] };
@@ -85,14 +95,19 @@ async function scanMiaowuMediaDirectory(apiKey: string, fetchImpl: typeof fetch)
     const payload = await readBoundedModelJson(response) as { data?: unknown } | null;
     if (!payload || !Array.isArray(payload.data)) throw new Error("Invalid media inventory");
     const byId = new Map<string, "image" | "video">();
+    const inline = new Map<string, unknown>();
     for (const item of payload.data) {
       if (!item || typeof item !== "object") continue;
       const record = item as Record<string, unknown>;
       const id = typeof record.id === "string" ? record.id.trim() : "";
-      if (id && (record.type === "image" || record.type === "video")) byId.set(id, record.type);
+      if (id && (record.type === "image" || record.type === "video")) {
+        byId.set(id, record.type);
+        if (record.request_schema) inline.set(id, record);
+      }
     }
     if (payload.data.length && !byId.size) throw new Error("Missing declared media types");
     result.models = [...byId].map(([id, kind]) => ({ id, kind }));
+    inlineMediaSchemas.set(result, inline);
     result.status = result.models.length ? "live" : "empty";
     result.checkedAt = new Date().toISOString();
     return result;
@@ -141,6 +156,19 @@ async function scanMiaowuSchemas<T>(apiKey: string, directory: MiaowuMediaDirect
         }
       } catch (error) { receipt.error = error instanceof Error && /schema/u.test(error.message) ? error.message : `喵呜 ${id} 免费参数 schema 网络失败或无法解析，保留同一身份已有参数`; }
       receipt.checkedAt = new Date().toISOString();
+      // A complete same-response schema is authoritative even if the separate
+      // read has a network/5xx failure. Never override a model's 401/403/404 or
+      // an incompatible successful response with this fallback.
+      const inline = inlineMediaSchemas.get(directory)?.get(id);
+      if (inline && receipt.status === "failed" && (receipt.httpStatus === undefined || receipt.httpStatus >= 500)) {
+        try {
+          const contract = parse(id, inline);
+          receipts[id] = { id, sourceUrl: directory.sourceUrl, checkedAt: directory.checkedAt, status: "live", httpStatus: 200, contract,
+            normalizedSchemaSha256: createHash("sha256").update(JSON.stringify(inline)).digest("hex"),
+            schemaEndpointFailure: { sourceUrl, checkedAt: receipt.checkedAt, ...(receipt.httpStatus === undefined ? {} : { httpStatus: receipt.httpStatus }), ...(receipt.error ? { error: receipt.error } : {}) } };
+          continue;
+        } catch { /* Keep the failed receipt; an unparsed schema grants nothing. */ }
+      }
       receipts[id] = receipt;
     }
   }));
@@ -164,7 +192,7 @@ function schemasForConnection(scan: MiaowuKeyScan, connection: ProviderConnectio
   const visible = new Set(scan.mediaDirectory?.models.filter(model => model.kind === "video").map(model => model.id) ?? []);
   for (const id of visible) {
     const old = previous?.[id], fresh = current[id];
-    if (!old?.contract || old.id !== id || old.sourceUrl !== `${MIAOWU_BASE_URL}/v1/dream/model_schema?model=${encodeURIComponent(id)}` || fresh?.status === "live" || fresh?.status === "unauthorized") continue;
+    if (!old?.contract || old.id !== id || !isMiaowuSchemaSource(id, old.sourceUrl) || fresh?.status === "live" || fresh?.status === "unauthorized") continue;
     current[id] = { ...(fresh ?? { id, sourceUrl: old.sourceUrl, checkedAt: scan.checkedAt, status: "failed" as const, error: "本轮媒体目录未取得新 schema，保留同一身份的上次参数" }),
       contract: old.contract, normalizedSchemaSha256: old.normalizedSchemaSha256, stale: true, lastSuccessfulCheckedAt: old.lastSuccessfulCheckedAt ?? old.checkedAt };
   }
@@ -175,7 +203,7 @@ function imageSchemasForConnection(scan: MiaowuKeyScan, connection: ProviderConn
   const visible = new Set(scan.mediaDirectory?.models.filter(model => model.kind === "image").map(model => model.id) ?? []);
   for (const id of visible) {
     const old = previous?.[id], fresh = current[id];
-    if (!old?.contract || old.id !== id || old.sourceUrl !== `${MIAOWU_BASE_URL}/v1/dream/model_schema?model=${encodeURIComponent(id)}` || fresh?.status === "live" || fresh?.status === "unauthorized") continue;
+    if (!old?.contract || old.id !== id || !isMiaowuSchemaSource(id, old.sourceUrl) || fresh?.status === "live" || fresh?.status === "unauthorized") continue;
     current[id] = { ...(fresh ?? { id, sourceUrl: old.sourceUrl, checkedAt: scan.checkedAt, status: "failed" as const, error: "本轮媒体目录未取得新 schema，保留同一身份的上次参数" }),
       contract: old.contract, normalizedSchemaSha256: old.normalizedSchemaSha256, stale: true, lastSuccessfulCheckedAt: old.lastSuccessfulCheckedAt ?? old.checkedAt };
   }
@@ -196,48 +224,92 @@ function preserveFailedMediaDirectory(scan: MiaowuKeyScan, connection: ProviderC
     mediaDirectory: { ...current, models, stale: true, lastSuccessfulCheckedAt: previous.lastSuccessfulCheckedAt ?? previous.checkedAt } };
 }
 
-function modelsFromScannedDirectories(catalogModels: ModelDescriptor[], scan: MiaowuKeyScan, group: string | undefined): ModelDescriptor[] {
+function modelsFromScannedDirectories(catalogModels: ModelDescriptor[], scan: MiaowuKeyScan, group: string | undefined, connection: ProviderConnectionRecord): ModelDescriptor[] {
   const scannedSet = new Set(scan.modelIds);
   const groupCatalogIds = new Set(catalogModels.map(model => model.id));
   const openaiIds = new Set(scan.openaiModelIds ?? scan.modelIds);
   const mediaModels = new Map(scan.mediaDirectory?.models.map(model => [model.id, model.kind]) ?? []);
   const models = [...catalogModels.filter(model => scannedSet.has(model.id)), ...scan.modelIds.filter(id => !groupCatalogIds.has(id)).map(id => {
-    const descriptor = miaowuUnparameterizedVideoDescriptor(id, { group, parameterSource: "key-model-scan" });
+    const descriptor = miaowuDirectoryDescriptor(id, { group, parameterSource: "key-model-scan" });
     const model = { ...descriptor, metadata: { ...descriptor.metadata, canvasRunnable: false,
       canvasUnavailableReason: "当前分组列出此型号，但尚未提供其参数与调用合同" } };
     const mediaKind = mediaModels.get(id);
     return mediaKind ? { ...model, description: `喵呜${mediaKind === "image" ? "图片" : "视频"}型号；当前分组的参数与调用合同待确认。`,
-      operations: mediaKind === "image" ? ["image.generate"] as const : model.operations,
+      operations: mediaKind === "image" ? ["image.generate"] as const : ["video.generate", "video.image-to-video"] as const,
       outputKinds: [mediaKind], metadata: { ...model.metadata, modality: mediaKind, outputKindsSource: "declared",
         catalogCapability: mediaKind, canvasRunnable: false,
         canvasUnavailableReason: "媒体目录列出此型号，但当前分组尚未提供其参数合同" } } : model;
   })];
-  return models.map(model => applyMiaowuImageSchema(applyMiaowuVideoSchema({ ...model, metadata: { ...model.metadata,
-    modelDirectorySources: [...(openaiIds.has(model.id) ? ["openai-key-models"] : []), ...(mediaModels.has(model.id) ? ["authenticated-dream-media-directory"] : [])],
-    ...(mediaModels.has(model.id) ? { mediaDirectoryStatus: scan.mediaDirectory!.status,
-      mediaDirectoryCheckedAt: scan.mediaDirectory!.checkedAt, mediaDirectoryStale: scan.mediaDirectory!.stale === true } : {}),
-  } }, scan.videoSchemas?.[model.id]), scan.imageSchemas?.[model.id]));
+  return models.map(model => {
+    const observed = { ...model, metadata: { ...model.metadata,
+      modelDirectorySources: [...(openaiIds.has(model.id) ? ["openai-key-models"] : []), ...(mediaModels.has(model.id) ? ["authenticated-dream-media-directory"] : [])],
+      ...(mediaModels.has(model.id) ? { miaowuDirectoryOnly: false, mediaDirectoryStatus: scan.mediaDirectory!.status,
+        mediaDirectoryCheckedAt: scan.mediaDirectory!.checkedAt, mediaDirectoryStale: scan.mediaDirectory!.stale === true } : {}),
+    } };
+    return catalogModelNeedsEnrichment(observed, connectionModelScopeIdentity(connection, model.id))
+      ? applyMiaowuImageSchema(applyMiaowuVideoSchema(observed, scan.videoSchemas?.[model.id]), scan.imageSchemas?.[model.id])
+      : observed;
+  });
+}
+
+/** Catalog projection materializes this native route at model/operation levels.
+ * Those copies are automatic, but any changed transport field remains protected. */
+function isAutomaticMiaowuNativeRoute(connector: RestConnectorConfig | undefined, id: string): boolean {
+  if (!connector) return false;
+  const fields = ["auth", "submit", "poll", "output", "statusMap", "pollIntervalMs"] as const;
+  if (fields.some(field => !isDeepStrictEqual(connector[field], MIAOWU_CONNECTOR[field]))) return false;
+  if (Object.entries(connector.operationOverrides ?? {}).some(([operation, value]) => operation.startsWith("video.") && Object.keys(value ?? {}).length)) return false;
+  const automaticOverride = (override: RestModelConnectorOverride): boolean =>
+    Object.entries(override).every(([field, value]) => value === undefined || field === "operationOverrides" ||
+      fields.includes(field as typeof fields[number]) && isDeepStrictEqual(value, MIAOWU_CONNECTOR[field as typeof fields[number]]));
+  const override = connector.modelOverrides?.[id];
+  return !override || automaticOverride(override) && Object.entries(override.operationOverrides ?? {}).every(([operation, value]) =>
+    operation.startsWith("video.") && automaticOverride(value));
 }
 
 /** Refresh automatic contracts without discarding a saved exact alias contract. */
-function refreshedMiaowuConnector(connection: ProviderConnectionRecord, models: readonly ModelDescriptor[]): RestConnectorConfig {
+function refreshedMiaowuConnector(connection: ProviderConnectionRecord, models: readonly ModelDescriptor[], scan?: MiaowuKeyScan): RestConnectorConfig {
+  const active = models.filter(model => catalogModelNeedsEnrichment(model, connectionModelScopeIdentity(connection, model.id)));
   const aliases = new Set(remainingVideoModelIds("miaowu"));
   const previous = connection.config.connector as unknown as RestConnectorConfig | undefined;
   const previousModels = Array.isArray(connection.config.modelCatalogModels)
     ? connection.config.modelCatalogModels as unknown as ModelDescriptor[] : previous?.models ?? [];
   const protectedModels = new Map<string, ModelDescriptor>();
-  for (const model of models) {
+  const transitioned = new Map<string, ModelDescriptor>();
+  for (const model of active) {
     const saved = previousModels.find(row => row && row.id === model.id && Array.isArray(row.operations));
     const explicit = connection.config.manualProtocol === true || saved?.metadata?.source === "manual" ||
       saved?.metadata?.source === "paid-test" || saved?.metadata?.protocolEvidence === "paid-test";
     if (!aliases.has(model.id) && !explicit) continue;
     if (!saved || saved.metadata?.marketplaceGroup && saved.metadata.marketplaceGroup !== model.metadata?.marketplaceGroup) continue;
+    const binding = (connection.config.autoModelInterfaces as Record<string, unknown> | undefined)?.[model.id];
+    const customRoute = previous?.modelOverrides?.[model.id];
+    const automatic = isAutomaticMiaowuNativeRoute(previous, model.id) || isMiaowuLegacyChatVideoOverride(customRoute) ||
+      isDeepStrictEqual(customRoute, remainingVideoTransport("miaowu", model.id, { model: saved, baseUrl: connection.config.baseUrl, group: "default" }));
+    if (!binding && automatic && !["dream.video_schema", "pricing.video_api"].includes(String(model.metadata?.parameterSource)) &&
+        miaowuCurrentChatReplacesLegacySchema(connection, saved, { live: scan?.status === "live", modelIds: scan?.openaiModelIds ?? [],
+          endpointTypes: scan?.openaiModelEndpointTypes?.[model.id], liveDream: scan?.videoSchemas?.[model.id]?.status === "live" })) {
+      const current = miaowuLegacySchemaToCurrentChat(saved);
+      const metadata = { ...model.metadata, ...current.metadata };
+      if (model.pricing?.sourceUrl === MIAOWU_CATALOG_SOURCE) {
+        metadata.priceStatus = model.metadata?.priceStatus ?? "published";
+        metadata.priceLabel = model.metadata?.priceLabel;
+        metadata.priceSource = model.metadata?.priceSource ?? "supplier-catalog";
+        metadata.pricingSource = model.metadata?.pricingSource ?? "api/pricing";
+        metadata.pricingCheckedAt = model.pricing.checkedAt;
+      }
+      transitioned.set(model.id, retainMiaowuLegacyDreamChatPrice({ ...current, ...(model.pricing ? { pricing: model.pricing } : {}), metadata }));
+      continue;
+    }
     const denied = saved.metadata?.canvasRunnable === false && /401|403|权限|未开通|拒绝|下架|停用|unauthorized|forbidden/iu.test(String(saved.metadata.canvasUnavailableReason ?? ""));
     // An unchanged automatic Chat fallback must not freeze a newer exact native
     // schema. Keep manual/paid routes, user bindings and operation overrides.
     const freshNative = model.metadata?.parameterSource === "dream.video_schema" && model.metadata.videoSchemaStatus === "live";
     const savedBindings = connection.config.autoModelInterfaces as Record<string, unknown> | undefined;
     const operationOverrides = [previous?.operationOverrides, previous?.modelOverrides?.[model.id]?.operationOverrides];
+    if (freshNative && !denied && !explicit && !savedBindings?.[model.id] &&
+        ["dream.video_schema", "pricing.video_api"].includes(String(saved.metadata?.parameterSource)) &&
+        isAutomaticMiaowuNativeRoute(previous, model.id)) continue;
     if (freshNative && !denied && !explicit &&
         !savedBindings?.[model.id] && !operationOverrides.some(overrides => Object.entries(overrides ?? {}).some(([operation, value]) => operation.startsWith("video.") && Object.keys(value ?? {}).length)) &&
         (isMiaowuLegacyChatVideoOverride(previous?.modelOverrides?.[model.id]) ||
@@ -247,8 +319,10 @@ function refreshedMiaowuConnector(connection: ProviderConnectionRecord, models: 
       protectedModels.set(model.id, { ...structuredClone(saved), metadata: { ...model.metadata, ...saved.metadata,
         modelDirectorySources: model.metadata?.modelDirectorySources } });
   }
-  const connector = miaowuConnectorForModels(models.map(model => protectedModels.get(model.id) ?? model));
-  connector.models = connector.models?.map(model => protectedModels.get(model.id) ?? model);
+  const connector = miaowuConnectorForModels(active.map(model => protectedModels.get(model.id) ?? transitioned.get(model.id) ?? model));
+  const enriched = new Map(connector.models?.map(model => [model.id, protectedModels.get(model.id) ?? model]));
+  connector.models = preserveHiddenModelRows(currentInventoryModels(connection),
+    models.map(model => enriched.get(model.id) ?? model), id => connectionModelScopeIdentity(connection, id));
   const overrides = { ...connector.modelOverrides };
   for (const [id, model] of protectedModels) {
     const saved = previous?.modelOverrides?.[id];
@@ -265,6 +339,16 @@ function refreshedMiaowuConnector(connection: ProviderConnectionRecord, models: 
   }
   connector.modelOverrides = overrides;
   return connector;
+}
+
+function miaowuStoredCatalog(connection: ProviderConnectionRecord, models: readonly ModelDescriptor[], memberIds: readonly string[]): JsonObject {
+  const previous = Array.isArray(connection.config.modelCatalogModels)
+    ? connection.config.modelCatalogModels as unknown as ModelDescriptor[] : [];
+  return {
+    modelCatalogModels: preserveExcludedModelRows(previous, models,
+      connectionModelScopeIdentity(connection, "")) as unknown as JsonObject[],
+    ...modelScopeCurrentFields(connection, models, memberIds),
+  };
 }
 
 export interface MiaowuConnectionScan extends MiaowuKeyScan {
@@ -369,6 +453,10 @@ export async function scanMiaowuKeyModels(
       checkedAt,
       modelIds,
       openaiModelIds: [...modelIds],
+      openaiModelEndpointTypes: Object.fromEntries(payload.data.flatMap(item => {
+        if (!item || typeof item !== "object" || !("id" in item) || typeof item.id !== "string" || !("supported_endpoint_types" in item) || !Array.isArray(item.supported_endpoint_types)) return [];
+        return [[item.id.trim(), item.supported_endpoint_types.filter((value: unknown): value is string => typeof value === "string")]];
+      })),
     };
     if (!officialMiaowuBase(base)) return { ...baseScan, complete: true };
     const mediaDirectory = await scanMiaowuMediaDirectory(apiKey, fetchImpl);
@@ -461,7 +549,7 @@ export async function scanMiaowuConnection(
   const configuredGroup = accountModelGroup(connection);
   const catalogModels = miaowuModelsForGroup(catalog, configuredGroup);
   const pricedIds = new Set(catalog.models.map((model) => model.id));
-  const callable = modelsFromScannedDirectories(catalogModels, scan, configuredGroup);
+  const callable = modelsFromScannedDirectories(catalogModels, scan, configuredGroup, connection);
   const latest = await repository.getConnection(id);
   if (
     !latest ||
@@ -476,7 +564,7 @@ export async function scanMiaowuConnection(
     typeof latest.config.defaultModel === "string" && latest.config.defaultModel.trim()
       ? latest.config.defaultModel
       : undefined;
-  const connector = refreshedMiaowuConnector(latest, callable);
+  const connector = refreshedMiaowuConnector(latest, callable, scan);
   const connectedModels = connector.models ?? [];
   const defaultModel = configuredDefault ?? miaowuDefaultModel(connectedModels);
   const config: JsonObject = {
@@ -487,7 +575,7 @@ export async function scanMiaowuConnection(
       connectedModels,
     ) as unknown as JsonObject),
     connector: connector as unknown as JsonObject,
-    modelCatalogModels: connectedModels as unknown as JsonObject[],
+    ...miaowuStoredCatalog(latest, connectedModels, scan.modelIds),
     defaultModel,
     catalogSource: catalog.source,
     catalogCheckedAt: catalog.checkedAt,
@@ -510,6 +598,9 @@ export async function scanMiaowuConnection(
       .map((model) => model.id),
     unknownModels: scan.modelIds.filter((modelId) => !pricedIds.has(modelId)),
   };
+  // Inventory refresh may change capabilities, never the user's selected model.
+  if (Object.hasOwn(latest.config, "defaultModel")) config.defaultModel = latest.config.defaultModel!;
+  else delete config.defaultModel;
   clearEmptyScanConfirmation(config);
   if (JSON.stringify(latest.config) === JSON.stringify(config))
     return { ...baseResult, connection: latest };
@@ -565,7 +656,7 @@ async function syncMiaowuConnectionFromCatalog(
         ? modelsFromScannedDirectories(catalogModels, { status: "live", checkedAt: String(connection.config.modelScanCheckedAt ?? ""), modelIds: scannedModelIds,
             ...(Array.isArray(connection.config.miaowuOpenaiModelIds) ? { openaiModelIds: configuredModelIds(connection.config.miaowuOpenaiModelIds) } : {}),
             ...(connection.config.miaowuMediaDirectory ? { mediaDirectory: connection.config.miaowuMediaDirectory as unknown as MiaowuMediaDirectory } : {}),
-            videoSchemas: cachedSchemasForConnection(connection), imageSchemas: cachedImageSchemasForConnection(connection) }, groupId)
+            videoSchemas: cachedSchemasForConnection(connection), imageSchemas: cachedImageSchemasForConnection(connection) }, groupId, connection)
         : catalogModels;
   if (models.length === 0 && !authoritativeScan) return connection;
   const configuredDefault =
@@ -583,7 +674,7 @@ async function syncMiaowuConnectionFromCatalog(
       connectedModels,
     ) as unknown as JsonObject),
     connector: connector as unknown as JsonObject,
-    modelCatalogModels: connectedModels as unknown as JsonObject[],
+    ...miaowuStoredCatalog(connection, connectedModels, scannedModelIds),
     defaultModel,
     catalogSource: catalog.source,
     catalogCheckedAt: catalog.checkedAt,
@@ -599,6 +690,8 @@ async function syncMiaowuConnectionFromCatalog(
         }
       : {}),
   };
+  if (Object.hasOwn(connection.config, "defaultModel")) config.defaultModel = connection.config.defaultModel!;
+  else delete config.defaultModel;
   if (
     connection.provider === "rest" &&
     JSON.stringify(connection.config) === JSON.stringify(config)
@@ -619,7 +712,7 @@ async function syncMiaowuConnectionFromCatalog(
 /**
  * Refresh saved preset-managed connections without replacing their API keys.
  * Loads the live 喵呜 pricing catalog (60s cache, snapshot fallback) and keeps
- * the connector's model list and default model in sync with it.
+ * the connector's model list in sync while retaining the user's selection.
  */
 export async function syncMiaowuConnection(id: string) {
   const repository = getRepository();

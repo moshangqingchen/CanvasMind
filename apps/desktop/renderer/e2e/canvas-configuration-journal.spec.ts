@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "./helpers/canvas-offline-test";
 import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
+import { readNodeConfigurationJournal } from "./helpers/node-configuration-journal";
 
-const journalKey = "super-canvas:node-configuration-journal:v1";
 const models = [
   { id: "journal-image-a", name: "日志模型甲", operations: ["image.generate"], isDefault: true },
   { id: "journal-image-b", name: "日志模型乙", operations: ["image.generate"] },
@@ -72,10 +72,7 @@ async function openFixture(page: Page, request: APIRequestContext) {
 }
 
 async function pendingConfigurations(page: Page, canvasId: string) {
-  return page.evaluate(({ key, id }) => {
-    const entries = JSON.parse(localStorage.getItem(key) ?? "[]") as { canvasId: string; token: string; data: { model: string } }[];
-    return entries.filter((entry) => entry.canvasId === id);
-  }, { key: journalKey, id: canvasId });
+  return readNodeConfigurationJournal(page, canvasId);
 }
 
 for (const redo of [false, true]) {

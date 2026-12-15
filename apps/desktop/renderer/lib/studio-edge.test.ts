@@ -1,20 +1,15 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Position, type EdgeProps } from "@xyflow/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { StudioEdge } from "../components/studio-edge";
-import { EDGE_FEATHER_ID, EDGE_TERMINAL_ID } from "./canvas-edge-palette";
-
-vi.mock("../components/canvas-edge-label-portal", () => ({
-  CanvasEdgeLabelPortal: ({ children }: { children: React.ReactNode }) => children,
-}));
 
 function markup(extra: Partial<EdgeProps> = {}) {
   const props: EdgeProps = {
     id: "a-b", source: "a", target: "b", sourceX: 100, sourceY: 200, targetX: 700, targetY: 380,
     sourcePosition: Position.Right, targetPosition: Position.Left, ...extra,
   };
-  return renderToStaticMarkup(React.createElement(StudioEdge, props));
+  return renderToStaticMarkup(React.createElement("svg", null, React.createElement(StudioEdge, props)));
 }
 
 describe("studio connection light", () => {
@@ -25,10 +20,9 @@ describe("studio connection light", () => {
     expect(html).not.toContain("--edge-port");
   });
 
-  it("adds the shared light only for an explicit completed-result transfer", () => {
+  it("retains transfer state on the static hit surface without per-edge animated DOM", () => {
     const html = markup({ data: { studio: { kind: "image", running: true, transferring: true } } });
-    expect(html).toContain("studio-edge-motion is-flowing is-running");
-    // Work feedback adds a bounded light, keeping the base edge neutral.
+    expect(html).toContain("is-running is-flowing");
     expect(html).toContain("var(--edge-idle, #62656d)");
     expect(html).not.toContain("<linearGradient");
     expect(markup({ data: { studio: { transferring: true, failed: true } } })).not.toContain("studio-edge-motion");
@@ -44,18 +38,17 @@ describe("studio connection light", () => {
     expect(html).toContain(`gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${targetX - 100}" y2="${targetY - 200}"`);
     expect(html).toContain('stop-color="var(--edge-focus-start, #1684dd)"');
     expect(html).toContain('stop-color="var(--edge-focus-end, #55dff3)"');
-    expect(html).toContain("offset-path:path(&quot;M0,0");
+    expect(html).toContain('class="react-flow__edge-interaction"');
+    expect(html).not.toContain("offset-path");
   });
 
-  it("uses two feather ellipses and small endpoint glows with no filters, masks or dashed strokes", () => {
+  it("keeps selection geometry and accessible hit width with no per-edge light layer", () => {
     const html = markup({ data: { studio: { related: true, kind: "image" } } });
-    expect(html.match(/<ellipse\b/gu)).toHaveLength(2);
-    expect(html.match(/class="studio-edge-terminal"/gu)).toHaveLength(2);
-    expect(html).toContain(`fill="url(#${EDGE_FEATHER_ID})"`);
-    expect(html).toContain(`fill="url(#${EDGE_TERMINAL_ID})"`);
+    expect(html).toContain("is-focused");
+    expect(html).toContain('stroke-width="24"');
+    expect(html).toContain("var(--liuguang-edge-paint, var(--edge-paint))");
     expect(html).not.toMatch(/<(?:filter|mask)\b|stroke-dasharray|studio-edge-dash/u);
-    // The light is portaled separately from the main static SVG group.
-    expect(html).toContain('</g><div class="studio-edge-motion');
+    expect(html).not.toMatch(/<ellipse|<circle|studio-edge-motion/u);
   });
 
   it.each([{ failed: true }, { preview: true }])("keeps selected %j connections free of moving light", state => {

@@ -12,6 +12,7 @@ import type {
   ResolvedProviderConnection, ValidationIssue, ValidationResult,
 } from "./contracts.js";
 import { assertValidResult, getProviderTaskId } from "./contracts.js";
+import { normalizeTaskProgress } from "./task-progress.js";
 import { imageEditingConnection, imageEditingRequestIssues, imageReferenceAssets } from "./image-editing-capabilities.js";
 import {
   configFingerprint, parseCliConnectorConfig, parseCliModelCatalog, validateModelParameters,
@@ -275,7 +276,9 @@ export class CliProviderAdapter implements ProviderAdapter {
       cli: { connectionId: manifest.connectionId, jobKey: manifest.jobKey, submittedAt: manifest.submittedAt, configFingerprint: manifest.configFingerprint, supportsCancel: manifest.supportsCancel },
       remote: manifest.remote,
     };
+    const progress = normalizeTaskProgress(manifest.remote.progress, "percent");
     return { id: manifest.taskId, providerTaskId: manifest.taskId, status, result,
+      ...(progress === undefined ? {} : { progress }),
       ...(config ? { pollAfterMs: config.pollIntervalMs } : {}),
       ...(typeof manifest.remote.error === "string" ? { error: redactCliDiagnostic(manifest.remote.error, config) } : {}),
     };
@@ -399,7 +402,7 @@ export class CliProviderAdapter implements ProviderAdapter {
       ...(typeof response.taskId === "string" ? { taskId: response.taskId } : {}),
       status: response.status ?? "queued",
       ...(typeof response.error === "string" ? { error: redactCliDiagnostic(response.error, config) } : {}),
-      ...(typeof response.progress === "number" && Number.isFinite(response.progress) ? { progress: Math.max(0, Math.min(100, response.progress)) } : {}),
+      ...(normalizeTaskProgress(response.progress, "percent") === undefined ? {} : { progress: response.progress }),
       ...(Array.isArray(response.outputs) ? { outputs: response.outputs.map(output => {
         if (!record(output)) throw new CliBridgeError("CLI_PROTOCOL", "CLI 输出描述无效");
         return Object.fromEntries(["kind", "url", "path", "mimeType", "filename"].filter(key => typeof output[key] === "string").map(key => [key, output[key]]));
@@ -428,7 +431,7 @@ export class CliProviderAdapter implements ProviderAdapter {
     if (response.taskId !== undefined && response.taskId !== manifest.taskId) throw new CliActionRequiredError("CLI 查询返回了不同任务 ID", manifest.taskId);
     manifest.remote = response;
     await this.save(manifest);
-    return { ...this.task(manifest, config), ...(typeof response.progress === "number" && Number.isFinite(response.progress) ? { progress: Math.max(0, Math.min(100, response.progress)) } : {}) };
+    return this.task(manifest, config);
   }
 
   public async cancel(task: ProviderTask): Promise<void> {

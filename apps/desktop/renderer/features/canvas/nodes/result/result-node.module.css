@@ -1,0 +1,45 @@
+.body {
+  min-width: 0;
+  min-height: 0;
+  border-radius: inherit;
+  background: var(--surface-1);
+  color: var(--text-1);
+}
+
+.body :global(.generated-result-state.pending) {
+  background: var(--surface-1);
+  color: var(--text-2);
+}
+
+.body :global(.generated-result-spinner) { color: var(--accent); }
+
+.body .receiving {
+  overflow-y: auto;
+  justify-content: safe center;
+}
+.body .reading {
+  width: 100%;
+  max-width: 100%;
+  justify-items: center;
+  --response-align: center;
+}
+
+.body .secondaryRetry {
+  align-self: flex-start;
+  min-height: 28px;
+  margin-top: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.body .secondaryRetry:hover { background: var(--surface-2); }
+.body .secondaryRetry:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.previewTrigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}

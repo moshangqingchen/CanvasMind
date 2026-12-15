@@ -72,13 +72,16 @@ describe("saving a supplier Key automatically starts onboarding", () => {
     expect((await save({ id: connection.id, config: { ...connection.config, defaultModel: "image-2", referenceImageHosting: "litterbox-24h" } })).status).toBe(200);
     expect(mocks.schedule).not.toHaveBeenCalled();
   });
-  it("does not schedule if storage fails, and includes agent-only connections after saving", async () => {
+  it("does not schedule if storage fails", async () => {
     mocks.save.mockRejectedValueOnce(new Error("disk full"));
     expect((await save({ apiKey: "test-key" })).status).toBe(500);
     expect(mocks.schedule).not.toHaveBeenCalled();
-    expect((await save({ apiKey: "test-key", config: { ...connection.config, usage: "agent" } })).status).toBe(201);
-    expect(mocks.schedule).toHaveBeenCalledExactlyOnceWith("supplier");
-    expect(mocks.save.mock.calls[1]![0].config.supplierVerificationRequestId).toEqual(expect.any(String));
+    expect(mocks.save).toHaveBeenCalledOnce();
+  });
+  it.each([undefined, connection.id])("rejects agent usage for connection %s without saving or scheduling", async id => {
+    expect((await save({ ...(id ? { id } : {}), apiKey: "test-key", config: { ...connection.config, usage: "agent" } })).status).toBe(422);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.schedule).not.toHaveBeenCalled();
   });
   it("keeps server-created interface routes for ordinary saves, rejects injected routes and clears them with a changed Key", async () => {
     const routes = { "new-image": { sourceUrl: "https://example.com/openapi.json", connector: { submit: { path: "/draw" } } } };

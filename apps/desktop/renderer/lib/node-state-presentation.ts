@@ -1,12 +1,16 @@
 import type { AssetView } from "../components/types";
 import type { NodeRunStatus } from "@super-canvas/core";
+import { hasCompletedProviderResult, type ResultRecoveryEvidence } from "./result-recovery";
 
-export type NodeVisualStatus = "idle" | "queued" | "running" | "succeeded" | "failed";
-export function nodeVisualStatus(status?: string): NodeVisualStatus {
+export type NodeVisualStatus = "idle" | "queued" | "running" | "succeeded" | "awaiting_result" | "needs_attention" | "failed";
+export function nodeVisualStatus(status?: string, evidence: ResultRecoveryEvidence & { hasArchivedResult?: boolean } = {}): NodeVisualStatus {
+  if (["failed", "needs_attention", "cancelled"].includes(status ?? "") && hasCompletedProviderResult(evidence))
+    return evidence.hasArchivedResult ? "succeeded" : "awaiting_result";
   if (status === "queued" || status === "blocked") return "queued";
   if (["submitting", "running", "polling", "downloading", "archiving", "cancel_requested"].includes(status ?? "")) return "running";
   if (status === "succeeded") return "succeeded";
-  if (status === "failed" || status === "needs_attention") return "failed";
+  if (status === "needs_attention") return "needs_attention";
+  if (status === "failed") return "failed";
   return "idle";
 }
 

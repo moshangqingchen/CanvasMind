@@ -1,5 +1,12 @@
 const savesByCanvas = new Map<string, Set<Promise<unknown>>>();
 
+/** Capture just the writes already in flight. Waiting on future work here
+ * would wait for this very patch, and deadlock the project-switch barrier. */
+export function afterCurrentCanvasSaves(canvasId: string, patch: () => Promise<void>): Promise<void> {
+  const before = savesByCanvas.get(canvasId);
+  return trackCanvasSave(canvasId, before?.size ? Promise.allSettled([...before]).then(patch) : patch());
+}
+
 /** Track the complete save (including its draft acknowledgement) without changing its result. */
 export function trackCanvasSave<T>(canvasId: string, promise: Promise<T>): Promise<T> {
   const saves = savesByCanvas.get(canvasId) ?? new Set<Promise<unknown>>();

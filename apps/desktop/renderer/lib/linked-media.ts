@@ -56,58 +56,85 @@ export function removeDirectLinkedAssetEdges(
   );
 }
 
-function upstreamAssetIdsForNode(
-  targetId: string,
-  nodes: readonly CanvasNode[],
-  edges: readonly CanvasEdge[],
-): Set<string> {
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const incoming = new Map<string, CanvasEdge[]>();
-  for (const edge of edges) {
-    const targetEdges = incoming.get(edge.target);
-    if (targetEdges) targetEdges.push(edge);
-    else incoming.set(edge.target, [edge]);
-  }
-
-  const upstream = new Set<string>();
-  const queue = [targetId];
-  while (queue.length > 0) {
-    const target = queue.shift();
-    if (!target) continue;
-    for (const edge of incoming.get(target) ?? []) {
-      if (upstream.has(edge.source)) continue;
-      upstream.add(edge.source);
-      queue.push(edge.source);
-    }
-  }
-
-  const assetIds = new Set<string>();
-  for (const nodeId of upstream) {
-    const source = nodeById.get(nodeId);
-    if (!source) continue;
-    for (const assetId of nodeAssetIds(source)) assetIds.add(assetId);
-  }
-  return assetIds;
+function promptParts(node: CanvasNode): { key: "parts" | "prompt"; parts: readonly unknown[] } | undefined {
+  if (Array.isArray(node.data.parts)) return { key: "parts", parts: node.data.parts };
+  if (Array.isArray(node.data.prompt)) return { key: "prompt", parts: node.data.prompt };
+  return undefined;
 }
 
-/** Drop prompt mentions whose assets are no longer reachable upstream. */
+function mentionedAssetId(part: unknown): string | undefined {
+  if (!part || typeof part !== "object" || !("type" in part) || part.type !== "asset" || !("assetId" in part)) return;
+  return typeof part.assetId === "string" ? part.assetId : undefined;
+}
+
+function upstreamAssetIndex(
+  nodes: readonly CanvasNode[],
+  edges: readonly CanvasEdge[],
+  assetsByNode: ReadonlyMap<string, readonly string[]>,
+): (targetId: string) => ReadonlySet<string> {
+  const nodeIds = new Set(nodes.map(node => node.id));
+  const incoming = new Map<string, string[]>();
+  for (const edge of edges) {
+    if (!nodeIds.has(edge.source) || !nodeIds.has(edge.target)) continue;
+    const sources = incoming.get(edge.target) ?? [];
+    sources.push(edge.source);
+    incoming.set(edge.target, sources);
+  }
+  const cache = new Map<string, ReadonlySet<string>>();
+  return targetId => {
+    const cached = cache.get(targetId);
+    if (cached) return cached;
+    const visited = new Set([targetId]);
+    const queue = [targetId];
+    const assetIds = new Set<string>();
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      for (const sourceId of incoming.get(queue[cursor]!) ?? []) {
+        if (visited.has(sourceId)) continue;
+        visited.add(sourceId);
+        queue.push(sourceId);
+        for (const assetId of assetsByNode.get(sourceId) ?? []) assetIds.add(assetId);
+      }
+    }
+    cache.set(targetId, assetIds);
+    return assetIds;
+  };
+}
+
+/** Remove only mentions whose upstream source was lost by this graph edit. */
 export function removeUnavailableAssetMentions(
   nodes: readonly CanvasNode[],
   edges: readonly CanvasEdge[],
+  previous: { nodes: readonly CanvasNode[]; edges: readonly CanvasEdge[] },
 ): CanvasNode[] {
+  const mentions = (node: CanvasNode) => (promptParts(node)?.parts ?? []).flatMap(part => {
+    const id = mentionedAssetId(part);
+    return id ? [id] : [];
+  });
+  const before = upstreamAssetIndex(previous.nodes, previous.edges, new Map(previous.nodes.map(node => [
+    node.id, [...nodeAssetIds(node), ...mentions(node)],
+  ])));
+  // A standalone prompt reference is itself a valid material source. Linked
+  // mentions only inherit their source: keeping them as roots would preserve
+  // stale references farther down a prompt chain after its material is removed.
+  const origins = new Map(nodes.map(node => [node.id, [
+    ...nodeAssetIds(node), ...mentions(node).filter(id => !before(node.id).has(id)),
+  ]]));
+  const after = upstreamAssetIndex(nodes, edges, origins);
   return nodes.map((node) => {
-    const parts = node.data.parts;
-    if (!parts?.some((part) => part.type === "asset")) return node;
-    const availableAssetIds = upstreamAssetIdsForNode(node.id, nodes, edges);
-    const nextParts = parts.filter(
-      (part) => part.type !== "asset" || availableAssetIds.has(part.assetId),
-    );
+    const prompt = promptParts(node);
+    if (!prompt || !prompt.parts.some(part => mentionedAssetId(part))) return node;
+    const { key, parts } = prompt;
+    const previousAssetIds = before(node.id), availableAssetIds = after(node.id);
+    const nextParts = parts.filter(part => {
+      const assetId = mentionedAssetId(part);
+      return !assetId || !previousAssetIds.has(assetId) || availableAssetIds.has(assetId);
+    });
     if (nextParts.length === parts.length) return node;
     return {
       ...node,
       data: {
         ...node.data,
-        parts:
+        [key]:
           nextParts.length > 0
             ? nextParts
             : [{ type: "text" as const, text: "" }],

@@ -50,16 +50,30 @@ describe("supplier video duration controls", () => {
     expect(videoDurationControl("video-generation", { ...duration, min: 30, max: 30, default: 30 }, 30)).toEqual({ kind: "select", options: [{ value: 30, label: "30 秒" }] });
   });
 
-  it("keeps typed duration inputs editable when API examples do not enumerate the full range", () => {
+  it("keeps explicitly open numeric inputs editable without inventing a range or discarding saved inputs", () => {
     const example: ModelParameterDescriptor = { key: "duration", label: "视频时长", control: "number", valueType: "integer", min: 1, step: 1,
       allowCustomValue: true, options: [{ value: 5, label: "5 秒（API 示例）" }] };
     const metadata = { durationRangeUnverified: true };
     const context = videoDurationControlContext({ metadata });
     for (const value of [5, 38, undefined]) expect(videoDurationControl("video-generation", example, value, true, false, context)).toBeUndefined();
+    expect(videoDurationControl("video-generation", { ...example, control: "select" }, 38, true, false, context)).toBeUndefined();
+    expect(videoDurationControl("video-generation", { ...example, key: "seconds", valueType: "number", min: undefined, max: 40 }, 1.5, true)).toBeUndefined();
+    expect(videoDurationControl("video-generation", { ...example, allowCustomValue: false }, 38, true)).toMatchObject({ kind: "unavailable" });
+    expect(videoDurationControl("video-generation", { ...example, valueType: undefined }, 38, true)).toMatchObject({ kind: "unavailable" });
+    expect(videoDurationControl("video-generation", { ...example, valueType: "string" }, 38, true)).toMatchObject({ kind: "unavailable" });
     expect(coerceParameterInput(example, "38")).toBe(38);
     expect(coerceParameterInput(example, "")).toBeUndefined();
     expect(normalizedParametersForModel("video-generation", "rest", { parameters: [example], metadata }, { duration: 38 })).toEqual({ duration: 38 });
     expect(normalizedParametersForModel("video-generation", "rest", { parameters: [example], metadata }, {})).toEqual({});
+  });
+
+  it("keeps confirmed bounds as a slider even when the protocol accepts custom values", () => {
+    const bounded = { ...duration, allowCustomValue: true, options: [{ value: 5, label: "5 秒（API 示例）" }] };
+    expect(videoDurationControl("video-generation", bounded, 10)).toEqual({ kind: "range", value: 10, min: 4, max: 30, step: 1 });
+    expect(videoDurationControl("video-generation", { ...bounded, control: "select" }, 35)).toMatchObject({ kind: "range", invalidValue: "35", min: 4, max: 30 });
+    expect(videoDurationControl("video-generation", bounded, 10, true)).toMatchObject({ kind: "unavailable" });
+    expect(videoDurationControl("video-generation", bounded, 10, true, true)).toMatchObject({ kind: "range", max: 30 });
+    expect(videoDurationControl("video-generation", { ...bounded, options: [{ value: -1, label: "自动" }] }, -1)).toMatchObject({ kind: "unavailable" });
   });
 
   it("does not disguise unknown bounds, hints, automatic sentinels or invalid saved values", () => {
@@ -108,12 +122,13 @@ describe("supplier video duration controls", () => {
     expect(normalizedParametersForModel("video-generation", "rest", model, { duration: 35 })).toMatchObject({ duration: 35 });
   });
 
-  it("retains explicitly configured manual controls without broadening supplier unknown contracts", () => {
+  it("requires bounds for manual and paid-test sliders while retaining their saved values", () => {
     for (const metadata of [{ source: "manual" }, { protocolEvidence: "paid-test" }]) {
       const model = { parameters: [{ ...duration, max: undefined }], metadata };
       const context = videoDurationControlContext(model);
-      expect(videoDurationControl("video-generation", model.parameters[0]!, 38, false, false, context)).toBeUndefined();
+      expect(videoDurationControl("video-generation", model.parameters[0]!, 38, false, false, context)).toMatchObject({ kind: "unavailable" });
       expect(normalizedParametersForModel("video-generation", "rest", model, {})).toHaveProperty("duration", 5);
+      expect(normalizedParametersForModel("video-generation", "rest", model, { duration: 38 })).toHaveProperty("duration", 38);
       const marked = { ...model, metadata: { ...metadata, durationRangeUnverified: true } };
       expect(videoDurationControl("video-generation", model.parameters[0]!, 38, true, false, videoDurationControlContext(marked))).toMatchObject({ kind: "unavailable" });
       expect(videoDurationControl("video-generation", duration, 5, false, false, context)).toMatchObject({ kind: "range" });

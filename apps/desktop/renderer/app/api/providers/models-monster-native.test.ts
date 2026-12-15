@@ -8,6 +8,7 @@ vi.mock("../../../lib/server", () => ({ get repository() { return mocks.reposito
 vi.mock("../../../lib/supplier-model-pricing", () => ({ enrichSupplierModelPrices: async (_connection: unknown, models: ModelDescriptor[]) => models }));
 vi.mock("../../../lib/supplier-verification", () => ({ enrichVerifiedSupplierModels: async (_id: string, models: ModelDescriptor[]) => models }));
 vi.mock("../../../lib/supplier-document", () => ({ readSupplierDocument: async () => undefined }));
+vi.mock("../../../lib/supplier-interface-documents", () => ({ readSupplierInterfaceDocuments: async () => [] }));
 vi.mock("@super-canvas/providers", async original => ({ ...(await original<typeof import("@super-canvas/providers")>()), providerFetch: mocks.fetch }));
 
 import { encryptSecret } from "@super-canvas/providers";
@@ -40,17 +41,16 @@ async function fixture() {
 
 describe("Monster C1 current native inventory", () => {
   it.each([
-    { origin: "https://api.eaheng.com", groupId: "11", group: "C1-Gemini（香蕉生图）", supplierKey: undefined, preset: undefined },
-    { origin: "https://api.mikoto.vip", groupId: "28", group: "gemini生图", supplierKey: "mikoto", preset: "mikoto-pro" },
-  ])("preserves a legacy agent consumer while saving its same-Key native union: $origin", async ({ origin, groupId, group, supplierKey, preset }) => {
-    const supplier = await createSupplierRecord({ name: "Native agent", siteUrl: origin, apiUrl: `${origin}/v1`, supplierKey });
-    const prior = await mocks.repository.saveConnection({ id: "c1", name: "Original agent", provider: "rest",
-      encryptedSecret: encryptSecret("agent-native-key", "monster-native-test-master"), config: {
+    { origin: "https://api.eaheng.com", groupId: "11", group: "C1-Gemini（香蕉生图）", supplierKey: undefined },
+    { origin: "https://api.mikoto.vip", groupId: "28", group: "gemini生图", supplierKey: "mikoto" },
+  ])("preserves a media connection identity while saving its same-Key native union: $origin", async ({ origin, groupId, group, supplierKey }) => {
+    const supplier = await createSupplierRecord({ name: "Native media", siteUrl: origin, apiUrl: `${origin}/v1`, supplierKey });
+    const prior = await mocks.repository.saveConnection({ id: "c1", name: "Original media", provider: "openai",
+      encryptedSecret: encryptSecret("media-native-key", "monster-native-test-master"), config: {
         supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, supplierKey: supplier.supplierKey,
         baseUrl: supplier.apiUrl, modelGroup: group, accountKeyGroup: group, accountKeyGroupId: groupId,
-        usage: "agent", customGroup: false, protocol: "responses", directorProtocol: "responses",
-        ...(preset ? { preset } : {}),
-        defaultModel: "gpt-6-astra", allowedModels: ["gpt-6-astra"], modelNames: { "gpt-6-astra": "Agent label" },
+        usage: "canvas", customGroup: true,
+        defaultModel: ids[0], allowedModels: [ids[0]], modelNames: { [ids[0]!]: "Saved image label" },
       } });
     // A sibling connection has a different Key and extra saved media. It must
     // never participate in this connection's directory union.
@@ -63,12 +63,12 @@ describe("Monster C1 current native inventory", () => {
       expect(init.method).toBe("GET");
       const headers = new Headers(init.headers);
       if (String(url) === `${origin}/v1/models`) {
-        expect(headers.get("authorization")).toBe("Bearer agent-native-key");
+        expect(headers.get("authorization")).toBe("Bearer media-native-key");
         expect(headers.get("x-goog-api-key")).toBeNull();
         return Response.json({ data: [{ id: "gpt-6-astra", output_modalities: ["text"] }, { id: ids[0] }] });
       }
       expect(String(url)).toBe(`${origin}/v1beta/models`);
-      expect(headers.get("x-goog-api-key")).toBe("agent-native-key");
+      expect(headers.get("x-goog-api-key")).toBe("media-native-key");
       expect(headers.get("authorization")).toBeNull();
       return Response.json({ models: [
         { name: `models/${ids[0]}`, supportedGenerationMethods: ["generateContent"] },
@@ -79,15 +79,15 @@ describe("Monster C1 current native inventory", () => {
     const response = await read();
     expect(response.status).toBe(200);
     const returned = await response.json() as ModelDescriptor[];
-    expect(returned.map(model => model.id)).toEqual(["gpt-6-astra", ids[0], "nano-banana-2.1"]);
-    expect(returned[0]?.name).toBe("Agent label");
-    expect(returned[2]?.metadata?.nativeImageCatalogSource).toBe(`${origin}/v1beta/models`);
+    expect(returned.map(model => model.id)).toEqual([ids[0], "nano-banana-2.1"]);
+    expect(returned[0]?.name).toBe(ids[0]);
+    expect(returned[1]?.metadata?.nativeImageCatalogSource).toBe(`${origin}/v1beta/models`);
     const saved = (await mocks.repository.getConnection("c1"))!;
     expect(saved).toMatchObject({ id: prior.id, name: prior.name, provider: prior.provider, encryptedSecret: prior.encryptedSecret,
       config: { supplierId: prior.config.supplierId, supplierSourceId: prior.config.supplierSourceId,
-        accountKeyGroupId: groupId, accountKeyGroup: group, modelGroup: group, usage: "agent", customGroup: false,
-        protocol: "responses", directorProtocol: "responses", defaultModel: "gpt-6-astra", allowedModels: ["gpt-6-astra"],
-        modelScanComplete: true, scannedModelIds: returned.map(model => model.id) } });
+        accountKeyGroupId: groupId, accountKeyGroup: group, modelGroup: group, usage: "canvas", customGroup: true,
+        defaultModel: ids[0], allowedModels: [ids[0]], modelNames: prior.config.modelNames,
+        modelScanComplete: true, scannedModelIds: ["gpt-6-astra", ids[0], "nano-banana-2.1"] } });
     expect(await mocks.repository.getConnection("sibling")).toEqual(sibling);
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
     mocks.fetch.mockClear();
@@ -98,12 +98,10 @@ describe("Monster C1 current native inventory", () => {
   });
 
   it.each([
-    { upstream: 503, response: 502, scanStatus: "failed" },
+    { upstream: 503, response: 200, scanStatus: "failed" },
     { upstream: 403, response: 403, scanStatus: "unauthorized" },
-  ])("keeps a legacy agent's last complete union after native HTTP $upstream", async ({ upstream, response: expectedResponse, scanStatus }) => {
-    const canvas = await fixture();
-    const prior = await mocks.repository.saveConnection({ ...canvas, provider: "rest", config: { ...canvas.config,
-      usage: "agent", customGroup: false, defaultModel: "gpt-6-astra", protocol: "responses" } });
+  ])("keeps a media connection's last complete union after native HTTP $upstream", async ({ upstream, response: expectedResponse, scanStatus }) => {
+    const prior = await fixture();
     mocks.fetch.mockImplementation(async (url, init) => {
       expect(init.method).toBe("GET");
       return String(url).endsWith("/v1/models")
@@ -112,18 +110,16 @@ describe("Monster C1 current native inventory", () => {
     const response = await read();
     expect(response.status).toBe(expectedResponse);
     const saved = (await mocks.repository.getConnection("c1"))!;
-    expect(saved.config).toMatchObject({ usage: "agent", customGroup: false, defaultModel: "gpt-6-astra",
-      protocol: "responses", modelScanComplete: false, modelScanStatus: scanStatus });
+    expect(saved.config).toMatchObject({ usage: "canvas", customGroup: true, defaultModel: ids[0],
+      modelScanComplete: false, modelScanStatus: scanStatus });
     expect(saved.config.scannedModelIds).toEqual(prior.config.scannedModelIds);
     expect(saved.config.modelCatalogModels).toEqual(prior.config.modelCatalogModels);
     expect(saved.encryptedSecret).toBe(prior.encryptedSecret);
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("discards an old native directory response after its agent Key changes", async () => {
-    const canvas = await fixture();
-    await mocks.repository.saveConnection({ ...canvas, provider: "rest", config: { ...canvas.config,
-      usage: "agent", customGroup: false, protocol: "responses" } });
+  it("discards an old native directory response after its media Key changes", async () => {
+    await fixture();
     let replacement: Awaited<ReturnType<MemoryRepository["saveConnection"]>>;
     mocks.fetch.mockImplementation(async (url, init) => {
       expect(init.method).toBe("GET");
@@ -133,8 +129,8 @@ describe("Monster C1 current native inventory", () => {
       const current = (await mocks.repository.getConnection("c1"))!;
       replacement = await mocks.repository.saveConnection({ ...current,
         encryptedSecret: encryptSecret("replacement-key", "monster-native-test-master"), config: { ...current.config,
-          modelScanRequestId: "replacement-scan", scannedModelIds: ["replacement-text"], modelCatalogModels: [
-            { id: "replacement-text", name: "Replacement", operations: [], outputKinds: ["text"] },
+          modelScanRequestId: "replacement-scan", scannedModelIds: ["replacement-image"], modelCatalogModels: [
+            { id: "replacement-image", name: "Replacement", operations: ["image.generate"], outputKinds: ["image"] },
           ] } });
       return Response.json({ models: [{ name: "models/nano-banana-2.1", supportedGenerationMethods: ["generateContent"] }] });
     });
@@ -143,10 +139,9 @@ describe("Monster C1 current native inventory", () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it("does not read a native image directory for a legacy agent in a different official group", async () => {
+  it("does not read a native image directory for a media connection in a different official group", async () => {
     const canvas = await fixture();
-    await mocks.repository.saveConnection({ ...canvas, provider: "rest", config: { ...canvas.config,
-      usage: "agent", customGroup: false, accountKeyGroupId: "12" } });
+    await mocks.repository.saveConnection({ ...canvas, config: { ...canvas.config, accountKeyGroupId: "12" } });
     mocks.fetch.mockImplementation(async (url, init) => {
       expect(init.method).toBe("GET");
       expect(String(url)).toBe("https://api.eaheng.com/v1/models");
@@ -197,10 +192,11 @@ describe("Monster C1 current native inventory", () => {
     const response = await read();
     expect(response.status).toBe(200);
     const returned = await response.json() as ModelDescriptor[];
-    expect(returned.map(model => model.id).sort()).toEqual([...ids, "other-key-text-model"].sort());
+    expect(returned.map(model => model.id).sort()).toEqual([...ids].sort());
     const saved = (await mocks.repository.getConnection("c1"))!;
-    expect(saved.config.scannedModelIds).toEqual(expect.arrayContaining(ids));
-    expect(saved.config.scannedModelIds).toContain("other-key-text-model");
+    expect([...(saved.config.scannedModelIds as string[])].sort()).toEqual([...ids, "other-key-text-model"].sort());
+    expect(saved.config.modelCatalogModels).toContainEqual(expect.objectContaining({ id: "other-key-text-model", operations: [],
+      metadata: expect.objectContaining({ canvasRunnable: false }) }));
     expect(saved.config.modelScanComplete).toBe(true);
     expect(saved.encryptedSecret).toBe(prior.encryptedSecret);
     expect(saved.config.defaultModel).toBe(prior.config.defaultModel);
@@ -218,6 +214,17 @@ describe("Monster C1 current native inventory", () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
+  it.each([{ data: [] }, { models: [{ name: "models/image-id" }] }, { models: [], truncated: true }])(
+    "retains the entire same-Key union after an incomplete native 200 response: %j", async payload => {
+      const prior = await fixture();
+      mocks.fetch.mockImplementation(async url => String(url).endsWith("/v1/models")
+        ? Response.json({ data: [{ id: ids[0] }] }) : Response.json(payload));
+      const response = await read();
+      expect(response.headers.get("X-Model-Scan-Complete")).toBe("false");
+      expect((await mocks.repository.getConnection("c1"))?.config).toMatchObject({
+        modelCatalogModels: prior.config.modelCatalogModels, scannedModelIds: prior.config.scannedModelIds,
+        modelScanComplete: false, modelScanStatus: "failed" });
+    });
   it("keeps the saved inventory and marks refresh incomplete when its native half fails", async () => {
     const prior = await fixture();
     mocks.fetch.mockImplementation(async url => String(url).endsWith("/v1/models") ? Response.json({ data: [{ id: ids[0] }] }) : Response.json({ error: "native unavailable" }, { status: 503 }));

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { join, isAbsolute } from "node:path";
 
-export const SHARED_DEVELOPMENT_PACKAGES = ["core", "db", "storage", "providers", "runtime", "director"];
+export const SHARED_DEVELOPMENT_PACKAGES = ["core", "db", "storage", "providers", "runtime"];
 
 export function developmentCommands(workspace, node, hook, port) {
   if (!isAbsolute(node) || !isAbsolute(workspace)) throw new Error("Development runtime paths must be absolute");

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DocumentedModelInterface, ModelDescriptor, ModelParameterDescriptor, ProviderOperation,
   RestConnectorConfig, RestModelConnectorOverride, RestRequestDefinition } from "@super-canvas/providers";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
+import { isCangyuanTopazId } from "@super-canvas/providers/cangyuan-current-models";
 import type { CatalogContractDiagnostic } from "./catalog-read-contracts";
 
 export type CatalogContractOwner = "automatic" | "manual" | "paid-test" | "app-preset";
@@ -167,7 +168,14 @@ export function validateCatalogContractBundle(identity: ContractIdentity, bundle
   if (!connector.auth || !["none", "bearer", "header"].includes(connector.auth.type) || connector.auth.type === "header" && !connector.auth.headerName) issues.push("auth");
   if (!model.parameters || !model.limits || !model.inputKinds || !model.outputKinds) issues.push("missing-bundle-fields");
   if (!connector.submit.mappings?.some(mapping => mapping.source.kind === "request" && mapping.source.path === "$.model")) issues.push("model-mapping");
-  if (!connector.submit.mappings?.some(mapping => mapping.source.kind === "request" && mapping.source.path === "$.prompt")) issues.push("prompt-mapping");
+  const topaz = identity.protocol === "cangyuan-current" && identity.origin === "https://ai.cangyuansuanli.cn" && isCangyuanTopazId(identity.modelId);
+  const promptMapped = connector.submit.mappings?.some(mapping => mapping.source.kind === "request" && mapping.source.path === "$.prompt");
+  if (topaz) {
+    const video = identity.modelId === "topaz-video-upscale", kind = video ? "video" : "image";
+    if (promptMapped || identity.operation !== (video ? "video.generate" : "image.edit") || connector.submit.path !== (video ? "/v1/videos" : "/v1/images/generations") ||
+        model.inputKinds?.length !== 1 || model.inputKinds[0] !== kind || !connector.submit.mappings?.some(mapping => mapping.target === `/${kind}_url` &&
+          mapping.source.kind === "assets" && mapping.source.assetKind === kind && mapping.source.select === "first" && !mapping.omitIfEmpty)) issues.push("topaz-source-asset");
+  } else if (!promptMapped) issues.push("prompt-mapping");
   const expectedOutput = identity.operation.startsWith("image.") ? "image" : identity.operation.startsWith("video.") ? "video" : "audio";
   if (connector.output.kind !== expectedOutput || !model.outputKinds?.some(kind => kind === expectedOutput || kind === `${expectedOutput}[]`)) issues.push("output-kind");
   if ((identity.operation === "image.edit" || identity.operation === "video.image-to-video") &&

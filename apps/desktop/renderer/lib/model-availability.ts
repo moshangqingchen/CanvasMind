@@ -1,5 +1,8 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
-import { modelSupportsGenerationMedia, type GenerationMediaKind } from "@super-canvas/providers/model-media";
+import { modelSupportsGenerationMedia, savedModelAvailabilityError as keyInventoryError, type GenerationMediaKind } from "@super-canvas/providers/model-media";
+import { classifyModelProductScope, currentModelCatalog, type ModelProductScopeFacts } from "@super-canvas/providers/model-product-scope";
+import { catalogScopeComparison } from "./catalog-scope-comparison";
+import { connectionModelScopeIdentity } from "./model-product-scope";
 
 export interface InventoryModel { id: string; name: string }
 
@@ -7,7 +10,7 @@ export interface InventoryModel { id: string; name: string }
 export function savedModelMediaError(config: Readonly<Record<string, unknown>>, requestedModel: string | undefined,
   kind: GenerationMediaKind): string | null {
   const connector = config.connector && typeof config.connector === "object" ? config.connector as Record<string, unknown> : {};
-  const catalogs = Array.isArray(config.modelCatalogModels) ? config.modelCatalogModels :
+  const catalogs = Array.isArray(config.modelCatalogModels) ? currentModelCatalog(config) :
     Array.isArray(connector.models) ? connector.models : Array.isArray(config.models) ? config.models : [];
   const modelId = requestedModel?.trim() || (typeof config.defaultModel === "string" ? config.defaultModel.trim() : "");
   const raw = catalogs.find(value => value && typeof value === "object" && value.id === modelId) as ModelDescriptor | undefined;
@@ -26,19 +29,8 @@ export function savedModelAvailabilityError(
   config: Readonly<Record<string, unknown>>,
   requestedModel?: string,
 ): string | null {
-  const status = config.modelScanStatus;
-  if (status === "unauthorized") return "当前分组 Key 鉴权失败，请更新密钥并刷新模型后再运行";
-  if (status === "empty") return "当前分组 Key 的最新模型列表为空，请刷新或重新选择可用模型";
-  if (status !== "live" && status !== "failed") return null;
-  if (!Array.isArray(config.modelCatalogModels)) return null;
-  const model = requestedModel?.trim() ||
-    (typeof config.defaultModel === "string" ? config.defaultModel.trim() : "");
-  if (!model) return "请先选择当前分组 Key 模型列表中的可用模型";
-  const selected = (config.modelCatalogModels as ModelDescriptor[]).find(item => item?.id === model);
-  if (!selected) return `模型 ${model} 已不在当前分组 Key 的最新模型列表中，请重新选择；不会自动切换模型或分组`;
-  if (selected.metadata?.canvasRunnable === false || !selected.operations?.length)
-    return `模型 ${model} 当前不可用于画布：${String(selected.metadata?.canvasUnavailableReason || "调用协议尚未适配")}`;
-  return null;
+  return keyInventoryError(Array.isArray(config.modelScopeCurrentModels)
+    ? { ...config, modelCatalogModels: currentModelCatalog(config) } : config, requestedModel);
 }
 
 export function inventoryModels(value: unknown): InventoryModel[] {
@@ -49,19 +41,38 @@ export function inventoryModels(value: unknown): InventoryModel[] {
   });
 }
 
-/** Compare only successful Key inventories, never a public catalog or a failed scan. */
-export function inventoryChanges(previous: Record<string, unknown>, models: readonly ModelDescriptor[]) {
-  const old = inventoryModels(previous.modelCatalogModels);
+/** Keep just enough scope evidence for opaque IDs to survive a second
+ * comparison. Never copy prices, credentials or request contracts here. */
+function comparisonRow(model: InventoryModel & ModelProductScopeFacts) {
+  const scope = classifyModelProductScope(model);
+  const capability = model.capability ?? model.metadata?.catalogCapability ?? model.metadata?.modality ?? model.metadata?.modelKind;
+  return {
+    id: model.id, name: model.name ?? model.id,
+    ...(scope.mediaKinds.length ? { outputKinds: scope.mediaKinds } : {}),
+    ...(scope.kind === "audio-music" ? { capability: "audio" } :
+      typeof capability === "string" && /^(image|video)$/iu.test(capability) ? { capability: capability.toLowerCase() } : {}),
+  };
+}
+
+/** Compare the last complete Key inventory across partial reads and transient
+ * empty results. The baseline is for comparison only, never for selection. */
+export function inventoryChanges(previous: Record<string, unknown>, models: readonly ModelDescriptor[], complete = true) {
+  const old = currentModelCatalog(previous);
   const fallback = Array.isArray(previous.scannedModelIds)
     ? previous.scannedModelIds.filter((id): id is string => typeof id === "string").map(id => ({ id, name: id })) : [];
-  const known = new Map([...fallback, ...old].map(m => [m.id, m]));
-  const current = new Set(models.map(m => m.id));
-  const removed = new Map(inventoryModels(previous.modelRemovedModels).map(m => [m.id, m]));
-  for (const model of known.values()) if (!current.has(model.id)) removed.set(model.id, model);
+  const baseline = Array.isArray(previous.modelScanPendingBaseline)
+    ? currentModelCatalog({ modelCatalogModels: previous.modelScanPendingBaseline }) : [...fallback, ...old];
+  const compared = catalogScopeComparison(baseline, models,
+    modelId => connectionModelScopeIdentity({ config: previous }, modelId));
+  const known = compared.before;
+  const current = new Set(compared.after.keys());
+  const removed = new Map(inventoryModels(previous.modelRemovedModels).filter(model => !compared.excludedIds.has(model.id)).map(m => [m.id, m]));
+  if (complete) for (const model of known.values()) if (!current.has(model.id)) removed.set(model.id, model);
   for (const id of current) removed.delete(id);
   return {
-    modelAddedIds: models.filter(m => !known.has(m.id)).map(m => m.id),
-    modelRemovedModels: [...removed.values()],
+    modelAddedIds: complete && known.size ? [...compared.after.values()].filter(m => !known.has(m.id)).map(m => m.id) : [],
+    modelRemovedModels: [...removed.values()].map(model => ({ id: model.id, name: model.name ?? model.id })),
+    modelScanPendingBaseline: complete ? null : [...known.values()].map(comparisonRow),
   };
 }
 

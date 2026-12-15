@@ -12,18 +12,22 @@ function model(id: string): ModelDescriptor {
 }
 
 describe("exact input/output video billing projections", () => {
-  it("uses WAN's fixed eight-second automatic tariff and full quantity", () => {
-    const selected = model("wan3.0-image-720p"), input = { duration: -1, n: 3, resolution: "720p" };
+  it("quotes a legal explicit WAN duration and rejects the removed automatic option without changing it", () => {
+    const selected = model("wan3.0-image-720p"), input = { duration: 8, n: 3, resolution: "720p" };
     expect(modelEstimatedCost(selected, input)).toBe("9.6 CNY");
-    expect(input.duration).toBe(-1);
-    expect(modelEstimatedCost(selected, { duration_seconds: -1, count: 3, resolution: "720p" })).toBe("9.6 CNY");
+    expect(input.duration).toBe(8);
+    expect(modelEstimatedCost(selected, { duration_seconds: 8, count: 3, resolution: "720p" })).toBe("9.6 CNY");
+    const previous = { duration: -1, n: 3, resolution: "720p" };
+    expect(modelEstimatedCost(selected, previous)).toBeUndefined();
+    expect(previous.duration).toBe(-1);
+    expect(modelEstimatedCost(selected, { duration_seconds: -1, count: 3, resolution: "720p" })).toBeUndefined();
     expect(modelEstimatedCost(selected, { duration: 3, n: 3, resolution: "720p" })).toBeUndefined();
     expect(modelEstimatedCost(selected, { duration: -1, n: 1001, resolution: "720p" })).toBeUndefined();
     expect(modelEstimatedCost(selected, { duration: -1, seconds: 8, resolution: "720p" })).toBeUndefined();
   });
 
   it("adds each actual WAN reference video's seconds once across aliases and preserves the user's inputs", () => {
-    const selected = model("wan3.0-video-prime-720p"), input = { duration: -1, n: 2, resolution: "720p", has_reference_video: true,
+    const selected = model("wan3.0-video-prime-720p"), input = { duration: 8, n: 2, resolution: "720p", has_reference_video: true,
       video_references: [{ url: "https://media.example/a", duration: 3 }, { url: "https://media.example/b", seconds: 5 }],
       video_urls: [{ url: "https://media.example/a", duration: 3 }] };
     const before = structuredClone(input);
@@ -36,7 +40,7 @@ describe("exact input/output video billing projections", () => {
     expect(modelEstimatedCost(selected, { ...input, video_references: [{ url: "https://media.example/a" }], video_urls: [] })).toBeUndefined();
   });
 
-  it.each([["SD2.0满血稳定933-线路二", "视频SD2.0"], ["稳定seedance-2.5全参D", "稳定满血视频模型"]])("uses measured millisecond reference objects for exact Jijiu %s", (id, group) => {
+  it.each([["SD2.0满血稳定933-线路二", "视频SD2.0"]])("uses measured millisecond reference objects for exact Jijiu %s", (id, group) => {
     const selected = remainingVideoModel("jijiu", id, { id, name: id, operations: ["video.generate"], pricing: {
       kind: "per-second", billingUnit: "second", currency: "CNY", unitAmount: 2, confidence: "exact", checkedAt: "2026-10-21",
     } }, { group })!;

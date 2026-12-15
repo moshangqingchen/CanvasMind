@@ -76,7 +76,7 @@ export function createCatalogLegacyEligibility(repository: Repository, revision 
     });
     const delayed = jobs.filter(job => ["queued", "deferred", "running"].includes(job.status)).map(job =>
       Math.max(job.nextAttemptEligibleAt, job.lease?.expiresAt ?? 0));
-    const next = Math.max(now, base ?? now, ...(mode === "daily" ? [hasNewAttempt ? latest + CATALOG_DAILY_INTERVAL_MS : now,
+    const next = Math.max(now, base ?? now, ...(mode === "daily" || mode === "live" ? [hasNewAttempt ? latest + CATALOG_DAILY_INTERVAL_MS : now,
       ...sources.filter(source => finite(source.lastAttemptAt)).map(source => source.nextEligibleAt)] : []), ...hostTimes, ...delayed);
     return { nextCheckAt: next, paused: false, manualRequired: failJobs.length > 0 || !hasNewAttempt && connection.config.catalogCheckManualRequired === true,
       ...(lastAttemptAt ? { lastAttemptAt } : {}), ...(reason(failJobs) ? { pauseReason: reason(failJobs) } : {}) };

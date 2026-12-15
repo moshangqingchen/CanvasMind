@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isTk1688CatalogSource, normalizeTk1688CnyModel, parseTk1688AccountModelIds, parseTk1688Marketplace, tk1688DescriptionFacts } from "./tk1688-catalog.js";
 import { applyUserImageSizePresets } from "./image-size-presets.js";
+import { TK1688_VIDEO_MODEL_IDS } from "./tk1688-video-contract.js";
+import { classifyModelProductScope } from "./model-product-scope.js";
 
 const base = "gpt-image-2.5-sunburst";
 const sku = (suffix: string, description: string, extra = {}) => ({ id: 1, base_model: base, alias: `${base}@${suffix}`,
@@ -9,6 +11,39 @@ const market = (...items: unknown[]) => ({ success: true, data: { items, total: 
 const status = { success: true, data: { platform_markup_percent: 20, payment_fx_rate_cny_per_usd: 6.8896 } };
 
 describe("词元模型广场 contracts", () => {
+  it("keeps per-request text offers out of the image canvas while retaining their actual charge unit", () => {
+    const id = "glm-5.3-flash";
+    const offer = sku("s308c1307", id, { base_model: id, alias: id + "@s308c1307", modalities: ["text", "image", "video", "pdf"] });
+    const rows = parseTk1688Marketplace(market(offer), status).models;
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.operations).toEqual([]);
+      expect(row.outputKinds).toEqual(["text"]);
+      expect(row.metadata?.priceLabel).toContain("/次");
+    }
+    expect(rows.find(row => row.id === offer.alias)?.pricing?.billingUnit).toBe("request");
+  });
+  it("keeps all seven exact per-second video offers, duration bounds and their own FX quote", () => {
+    const rates = [.052253, .114956, .289132, .092314, .076637, .174175, .433697];
+    const items = TK1688_VIDEO_MODEL_IDS.map((id, index) => ({ ...sku("s56c673", id.startsWith("tx2.5") ? "SD2.5官渠" : "SD2.0官渠"),
+      base_model: id, alias: `${id}@s56c673`, charge_type: "per_second", input_price_usd: rates[index] }));
+    const parsed = parseTk1688Marketplace(market(...items), status, { accountModelIds: items.map(row => row.alias), keyModelIds: [...TK1688_VIDEO_MODEL_IDS] });
+    expect(parsed.models).toHaveLength(14);
+    for (const [index, id] of TK1688_VIDEO_MODEL_IDS.entries()) for (const fullId of [id, `${id}@s56c673`]) {
+      const m = parsed.models.find(model => model.id === fullId)!;
+      expect(m.operations).toEqual(["video.generate", "video.image-to-video"]);
+      expect(m.outputKinds).toEqual(["video"]);
+      expect(m.pricing).toMatchObject({ kind: "per-second", billingUnit: "second", currency: "CNY" });
+      expect(m.pricing?.unitAmount).toBeCloseTo(rates[index]! * 6.8896, 8);
+      expect(m.parameters?.find(p => p.key === "duration")).toMatchObject({ min: 1, max: id.startsWith("tx2.5") ? 30 : 15 });
+      expect(m.parameters?.some(p => ["n", "quality", "response_format"].includes(p.key))).toBe(false);
+      expect(m.metadata).toMatchObject({ protocol: "openai-videos", canvasRunnable: true, durationRangeSource: "user-fallback", generationVerified: false });
+      expect(m.metadata?.priceLabel).toContain("/秒");
+    }
+    expect(parseTk1688Marketplace(market(...items), status, { accountModelIds: [], keyModelIds: [TK1688_VIDEO_MODEL_IDS[0]] }).models).toEqual([]);
+    const unknown = { ...items[0], base_model: "tx9.0-4K", alias: "tx9.0-4K@s56c673" };
+    expect(parseTk1688Marketplace(market(unknown), status).models).toEqual([]);
+  });
   it("preserves exact SKU cache rates through one retail FX conversion and never estimates an unknown usage split", () => {
     const parsed = parseTk1688Marketplace(market({ ...sku("s1c23", "文本渠道"), base_model: "gpt-5.4", alias: "gpt-5.4@s1c23",
       charge_type: "per_token", input_price_usd: 2.5, output_price_usd: 15, cache_read_price_usd: .25, cache_write_price_usd: 0 }), status);
@@ -120,12 +155,14 @@ describe("词元模型广场 contracts", () => {
     expect(model.parameters?.find(parameter => parameter.key === "response_format")?.options?.map(option => option.value)).toEqual(["url", "b64_json"]);
     expect(model.metadata).toMatchObject({ tk1688QualityDeclared: false, tk1688QualitySource: "official-image-station-common" });
   });
-  it("carries text modalities, context/output limits and retail token prices from the market", () => {
+  it("retains token prices and input modalities without turning charge type into output evidence", () => {
     const model = parseTk1688Marketplace(market({ ...sku("s1c23", "文本渠道"), base_model: "chat-pro", alias: "chat-pro@s1c23",
       charge_type: "per_token", modalities: ["text", "image", "pdf"], context_tokens: 1050000, max_output_tokens: 128000,
       input_price_usd: 0.9, output_price_usd: 5 }), status).models[1]!;
     expect(model).toMatchObject({ operations: [], inputKinds: ["text", "image"], outputKinds: ["text"], pricing: { kind: "token", currency: "CNY", inputPerMillion: 6.20064, outputPerMillion: 34.448 },
-      metadata: { agentCapabilities: { imageInput: true }, tk1688ContextTokens: 1050000, tk1688MaxOutputTokens: 128000, tk1688Modalities: ["text", "image", "pdf"] } });
+      metadata: { tk1688ContextTokens: 1050000, tk1688MaxOutputTokens: 128000, tk1688Modalities: ["text", "image", "pdf"] } });
+    expect(model.metadata?.agentCapabilities).toBeUndefined();
+    expect(classifyModelProductScope(model)).toMatchObject({ kind: "unknown", retained: true });
     expect(model.outputKinds).not.toContain("pdf");
     expect(model.inputKinds).not.toContain("pdf");
   });

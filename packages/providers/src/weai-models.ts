@@ -5,6 +5,7 @@ import type {
   ValidationIssue,
 } from "./contracts.js";
 import { applyUserImageSizePresets, imageSizePresetMatchesRatio } from "./image-size-presets.js";
+import { applyWeAIDocumentedImageContract } from "./weai-current-image-contract.js";
 
 export type { ModelDescriptor } from "./contracts.js";
 
@@ -14,13 +15,26 @@ export const WEAI_AZURE_MODEL_GROUP = "AZURE-openai";
 export const WEAI_ADOBE_PER_REQUEST_MODEL_GROUP = "生图-openai-adobe-按次";
 export const WEAI_CODEX_TOKEN_MODEL_GROUP = "生图-openai-codex-token计费";
 export const WEAI_CODEX_PER_REQUEST_MODEL_GROUP = "生图-openai-codex-按次";
-export const WEAI_CODEX_PER_REQUEST_MODELS = ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"] as const;
+export const WEAI_CODEX_PER_REQUEST_MODELS = ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] as const;
 
 function codexQualityModel(group: string | undefined, id: string): boolean {
   return [WEAI_CODEX_TOKEN_MODEL_GROUP, WEAI_CODEX_PER_REQUEST_MODEL_GROUP].includes(group ?? "") &&
     (WEAI_CODEX_PER_REQUEST_MODELS as readonly string[]).includes(id);
 }
 export const WEAI_ADOBE_URL_MODEL_GROUP = "生图-openai-adobe-按次-返回url";
+
+/** Stable site identities survive the supplier's adobe → adb label change.
+ * These canonical names select existing adapters; UI labels keep the live name. */
+export function canonicalWeAIModelGroup(group: string | undefined, stableId?: unknown): string | undefined {
+  const names: Record<string, string> = {
+    "4": WEAI_CODEX_PER_REQUEST_MODEL_GROUP, "6": WEAI_CODEX_TOKEN_MODEL_GROUP,
+    "12": "adobe香蕉", "19": WEAI_AZURE_MODEL_GROUP, "23": WEAI_ADOBE_PER_REQUEST_MODEL_GROUP,
+    "24": WEAI_ADOBE_TOKEN_MODEL_GROUP, "30": WEAI_ADOBE_URL_MODEL_GROUP,
+    "35": "生图-openai-adobe-image2.5专属", "33": "aistudio香蕉",
+  };
+  if (stableId != null) return Object.hasOwn(names, String(stableId)) ? names[String(stableId)] : undefined;
+  return group?.replace(/^生图-openai-adb-/u, "生图-openai-adobe-").replace(/^adb香蕉$/u, "adobe香蕉");
+}
 
 export type WeAIGeminiProtocol =
   "gemini-generate-content" | "gemini-openai-compatible";
@@ -82,6 +96,8 @@ export function imageSizePreferenceIssues(parameters: Readonly<Record<string, un
 }
 
 export function applyWeAIImageDimensionContract(connection: { provider: string; config: Readonly<Record<string, unknown>> }, model: ModelDescriptor): ModelDescriptor {
+  const documented = applyWeAIDocumentedImageContract(connection, model);
+  if (documented !== model) return documented;
   if (!["openai", "weai"].includes(connection.provider) || connection.config.manualProtocol === true ||
       ["agent", "disabled"].includes(String(connection.config.usage)) || connection.config.supplierArchived === true ||
       model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
@@ -94,7 +110,7 @@ export function applyWeAIImageDimensionContract(connection: { provider: string; 
   const names: Record<string, string> = { "4": WEAI_CODEX_PER_REQUEST_MODEL_GROUP, "6": WEAI_CODEX_TOKEN_MODEL_GROUP, "24": WEAI_ADOBE_TOKEN_MODEL_GROUP,
     "19": WEAI_AZURE_MODEL_GROUP, "23": WEAI_ADOBE_PER_REQUEST_MODEL_GROUP, "30": WEAI_ADOBE_URL_MODEL_GROUP,
     "35": "生图-openai-adobe-image2.5专属", "12": "adobe香蕉", "33": "aistudio香蕉" };
-  const selectedGroup = String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? "");
+  const selectedGroup = canonicalWeAIModelGroup(String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""), stable) ?? "";
   if (stable !== undefined && !Object.hasOwn(names, stable) || connection.provider === "weai" && stable === undefined && !Object.values(names).includes(selectedGroup)) return model;
   const group = stable === undefined ? selectedGroup : names[stable]!;
   if (group === WEAI_CODEX_PER_REQUEST_MODEL_GROUP &&
@@ -115,23 +131,32 @@ export function applyWeAIImageDimensionContract(connection: { provider: string; 
       { key: "aspect_ratio", label: "画面比例", control: "select", valueType: "string", default: "auto", options: [{ value: "auto", label: "自动" }, ...ratios.map(value => ({ value, label: value }))], operations: IMAGE_OPERATIONS,
         description: "供应商原生 generationConfig.imageConfig.aspectRatio 字段；按当前官方分组和完整型号的比例列表发送。" },
       { ...GEMINI_COUNT_PARAMETER },
+      ...(group === "aistudio香蕉" ? [{ key: "include_thoughts", label: "回传思考文字", control: "toggle" as const, valueType: "boolean" as const, default: false,
+        operations: IMAGE_OPERATIONS, description: "仅回传思考文字摘要，不返回草图或签名，不另计费；可独立于思考档位选择。" }] : []),
     ];
-    return { ...model, parameters: [...dimensions, ...(model.parameters ?? []).filter(parameter => !["size", "size_tier", "resolution", "image_size", "aspect_ratio", "n"].includes(parameter.key))],
+    return { ...model, parameters: [...dimensions, ...(model.parameters ?? []).filter(parameter => !["size", "size_tier", "resolution", "image_size", "aspect_ratio", "n", "include_thoughts"].includes(parameter.key))],
       limits: { ...model.limits, maxInputImages: 14, maxOutputImages: 1 },
       metadata: { ...model.metadata, imageNativeParameterContract: true, imageNativeResolutionParameter: "image_size", imageNativeResolutionOptions: true,
         imageSupportedResolutions: ["1K", "2K", "4K"], imageSizeContract: "weai-exact-group-native-gemini", imageSupplierResolutionDefault: group === "adobe香蕉" ? "2K" : "1K",
         imageInputMaxBytes: 20 * 1024 * 1024, imageOutputEncodingContract: "inlineData.mimeType-original", imageContractGroupId: stable ?? null,
         documentationUrl: "https://docs.we-ai.cc/guides/gemini-banana-image.html" } };
   }
-  if (!/^gpt-image-(?:1(?:\.5)?|2(?:\.5-(?:flare|sunburst)|-(?:low|medium|high))?)$/u.test(model.id)) return model;
+  if (!/^gpt-image-(?:1(?:\.5)?|2(?:\.[56]-(?:flare|sunburst)|-(?:low|medium|high))?)$/u.test(model.id)) return model;
+  // Sparse /models rows establish membership but omit the Images fields.
+  // Restore this group's existing adapter contract before adding size controls.
+  const defaults = baseDescriptor(model.id, model.isDefault === true, group);
+  const originalParameters = model.parameters ?? [];
+  const restoreBase = [WEAI_ADOBE_TOKEN_MODEL_GROUP, WEAI_AZURE_MODEL_GROUP].includes(group);
+  const parameters = [...originalParameters, ...(restoreBase ? defaults.parameters ?? [] : []).filter(parameter => !originalParameters.some(saved => saved.key === parameter.key))];
   const dimensions = weAIImageDimensionParameters(model.id);
   const codexQuality = codexQualityModel(group, model.id);
-  const quality = model.id.includes("2.5") && (codexQuality || group === "生图-openai-adobe-image2.5专属" || model.parameters?.some(parameter => parameter.key === "quality"))
+  const quality = model.id.includes("2.5") && (codexQuality || group === "生图-openai-adobe-image2.5专属" || parameters.some(parameter => parameter.key === "quality"))
     ? { key: "quality", label: "请求质量", control: "text" as const, valueType: "string" as const, default: "max", allowCustomValue: true,
         options: [{ value: "auto", label: "自动" }, { value: "max", label: "最高（应用偏好）" }],
         description: "本完整型号未公布完整 quality 枚举；max 为应用最高偏好，已保存原值按质量字段发送。", operations: IMAGE_OPERATIONS }
     : codexQuality ? OPTIONAL_QUALITY : undefined;
-  const result: ModelDescriptor = { ...model, parameters: [...dimensions, ...(quality ? [quality] : []), ...(model.parameters ?? []).filter(parameter => !["size", "aspect_ratio", ...(quality ? ["quality"] : [])].includes(parameter.key))],
+  const result: ModelDescriptor = { ...model, ...(restoreBase && !model.limits && defaults.limits ? { limits: defaults.limits } : {}),
+    parameters: [...dimensions, ...(quality ? [quality] : []), ...parameters.filter(parameter => !["size", "aspect_ratio", ...(quality ? ["quality"] : [])].includes(parameter.key))],
     metadata: { ...model.metadata, imageNativeParameterContract: true, imageOpenSizePreferences: true,
       imageSupportedResolutions: /^gpt-image-2(?:-(?:low|medium|high))?$/u.test(model.id) ? ["1K", "2K", "4K"] : [],
       imageContractGroupId: stable ?? null, ...(quality ? { imageNativeQualityOptions: true,
@@ -414,7 +439,8 @@ export function weAIModelDescriptors(
   group?: string,
   protocol: WeAIGeminiProtocol = "gemini-generate-content",
 ): ModelDescriptor[] {
+  group = canonicalWeAIModelGroup(group);
   const model = baseDescriptor(id, isDefault, group, protocol);
-  return [group === WEAI_CODEX_PER_REQUEST_MODEL_GROUP ? applyWeAIImageDimensionContract({ provider: "weai",
-    config: { baseUrl: "https://asian-acc.we-token.cc/v1", accountKeyGroupId: "4", modelGroup: group } }, model) : model];
+  return [group ? applyWeAIImageDimensionContract({ provider: "weai",
+    config: { baseUrl: "https://asian-acc.we-token.cc/v1", modelGroup: group } }, model) : model];
 }

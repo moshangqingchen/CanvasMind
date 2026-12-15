@@ -6,6 +6,7 @@ import { useDialogFocus } from "./use-dialog-focus";
 export interface CanvasSaveConflictModalProps {
   open: boolean;
   currentRevision: number;
+  message?: string;
   onClose: () => void;
   onExport: () => void;
   onReload: () => void;
@@ -14,6 +15,7 @@ export interface CanvasSaveConflictModalProps {
 export function CanvasSaveConflictModal({
   open,
   currentRevision,
+  message,
   onClose,
   onExport,
   onReload,
@@ -58,6 +60,7 @@ export function CanvasSaveConflictModal({
             <AlertTriangle aria-hidden="true" size={20} />
             <div>
               <strong>为避免覆盖较新的内容，本页不会继续自动保存。</strong>
+              {message ? <p>{message}</p> : null}
               <p>
                 服务器当前版本为 {currentRevision}。你的本地编辑仍保留在当前页面，
                 可以先导出副本，再载入服务器版本。

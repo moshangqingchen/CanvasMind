@@ -29,6 +29,11 @@ export function withModelInventoryMetadata(
   source?: string,
 ): Response {
   const headers = new Headers(response.headers);
+  if (!headers.has("X-Model-Scan-Complete") && typeof config.modelScanComplete === "boolean")
+    headers.set("X-Model-Scan-Complete", String(config.modelScanComplete));
+  // This is the saved authenticated read, never the history or display union.
+  if (Array.isArray(config.scannedModelIds))
+    headers.set("X-Model-Inventory-Raw-Count", String(new Set(config.scannedModelIds.filter(id => typeof id === "string")).size));
   if (typeof config.modelScanCheckedAt === "string")
     headers.set("X-Model-Scan-Checked-At", config.modelScanCheckedAt);
   const lastSuccess = modelInventoryLastSuccessAt(config);

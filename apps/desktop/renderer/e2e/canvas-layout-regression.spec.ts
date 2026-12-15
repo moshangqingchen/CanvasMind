@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Locator } from "./helpers/canvas-offline-test";
 import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
-import { floatingPanelGeometry } from "./floating-panel-geometry";
+import { expectParameterDockWidth, floatingPanelGeometry } from "./floating-panel-geometry";
 import { setCanvasZoomWithWheel } from "./canvas-test-actions";
-import { openParameterDetails } from "./helpers/parameter-controls";
+import { openParameterAdvanced } from "./helpers/parameter-controls";
+import { settledScreenshot } from "./helpers/settled-visual";
 
 const NODE_LABEL = "布局验收：长名称模型与参数";
 const MODEL_NAME = "用于检验长模型名称截断和完整提示的高质量图像生成模型";
@@ -90,18 +91,16 @@ for (const width of [980, 1280, 1366, 1440, 1920]) {
       const panel = page.getByRole("dialog", { name: `${NODE_LABEL} 模型与参数`, exact: true });
       const model = panel.getByRole("combobox", { name: `${NODE_LABEL} 模型`, exact: false });
       await expect(model).toHaveAttribute("title", `${MODEL_NAME} · layout-image-model`);
-      const inspectorToggle = page.getByRole("button", { name: "智能体面板", exact: true });
-      if (await inspectorToggle.getAttribute("aria-expanded") === "true") await inspectorToggle.click();
-      await expect(inspectorToggle).toHaveAttribute("aria-expanded", "false");
       if (zoom < .55) await setCanvasZoomWithWheel(page, zoom);
       await expect(page.locator(".canvas-zoom-value")).toHaveText(`${zoom * 100}%`);
       // Node width and canvas zoom never scale the root-owned parameter card.
-      await expect(panel).toHaveCSS("width", "380px");
+      await expectParameterDockWidth(panel);
       await expect(panel).toHaveCSS("font-size", "13px");
       // Retain screen-safe controls and independent scrolling at every zoom.
       await expect.poll(async () => (await floatingPanelGeometry(panel)).floatingError).toBeLessThanOrEqual(1);
-      await expect(panel.getByRole("button", { name: "关闭模型与参数面板" })).toBeInViewport({ ratio: 1 });
-      await expect(panel.locator(":scope > header").getByRole("button")).toHaveCount(1);
+      const close = page.getByRole("button", { name: `关闭 ${NODE_LABEL} 参数`, exact: true });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      await expect(panel.locator(":scope > header")).toHaveCount(0);
       const routeMenu = panel.getByRole("button", { name: `${NODE_LABEL} 线路`, exact: true });
       await routeMenu.click();
       const manage = panel.getByRole("button", { name: "管理供应商与密钥", exact: true });
@@ -120,39 +119,28 @@ for (const width of [980, 1280, 1366, 1440, 1920]) {
       await expect.poll(() => label.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       await quality.scrollIntoViewIfNeeded();
       await expect(quality).toBeInViewport({ ratio: 1 });
-      await openParameterDetails(panel, "更多参数");
+      await openParameterAdvanced(panel);
       const lastParameter = panel.getByLabel("滚动布局参数 12", { exact: true });
       await lastParameter.scrollIntoViewIfNeeded();
       await expect(lastParameter).toBeInViewport({ ratio: 1 });
       await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
       await expect.poll(async () => (await floatingPanelGeometry(panel)).floatingError).toBeLessThanOrEqual(1);
-      await page.screenshot({ path: testInfo.outputPath(`panel-${zoom * 100}.png`) });
+      await settledScreenshot(page, { path: testInfo.outputPath(`panel-${zoom * 100}.png`) }, testInfo, `panel-${zoom * 100}`);
       await page.getByRole("button", { name: "打开节点与素材库", exact: true }).click({ trial: true });
-      await panel.getByRole("button", { name: "关闭模型与参数面板" }).click();
+      await close.click();
       expect((await (await request.get(`/api/canvas/${canvasId}`)).json()).graph.nodes[0].position).toEqual({ x: 24 / zoom, y: 40 / zoom });
     }
 
     const toolbar = page.locator(".canvas-toolbar");
     const controls = page.locator(".react-flow__controls");
     const minimap = page.locator(".react-flow__minimap");
-    const inspectorToggle = page.getByRole("button", { name: "智能体面板", exact: true });
     await page.getByRole("button", { name: "画笔模式", exact: true }).click();
     await page.getByRole("button", { name: "小地图", exact: true }).click();
-    if (await inspectorToggle.getAttribute("aria-expanded") !== "true") await inspectorToggle.click();
-    await expect(page.locator("aside.inspector")).toBeVisible();
     await expectSeparated(toolbar, controls);
     await expectSeparated(toolbar, minimap);
     await expect(toolbar).toBeInViewport({ ratio: 1 });
-    if (width > 1100) {
-      const handle = page.getByRole("separator", { name: "调整右侧面板宽度" });
-      await handle.focus();
-      for (let step = 0; step < 17; step++) await page.keyboard.press("ArrowLeft");
-      await expectSeparated(toolbar, controls);
-      await expectSeparated(toolbar, minimap);
-    }
-    await page.screenshot({ path: testInfo.outputPath("drawing-with-inspector.png") });
-    await page.getByRole("button", { name: "关闭智能体", exact: true }).click();
-    await expect(page.locator("aside.inspector")).toBeHidden();
+
+    await settledScreenshot(page, { path: testInfo.outputPath("drawing-tools.png") }, testInfo, "drawing-tools");
     await expectSeparated(toolbar, controls);
     await expectSeparated(toolbar, minimap);
     await page.getByRole("button", { name: "抓手模式", exact: true }).click();

@@ -34,10 +34,10 @@ describe("official media categories and protocol selection", () => {
   it("selects specific image transport ahead of advertised chat/Gemini alternatives", () => {
     const catalog = parseSupplierCatalog(payload, source);
     const models = catalog.groups.flatMap(group => group.models);
-    for (const id of ["gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-sunburst", "gpt-image-2-2K/4K"]) {
+    for (const id of ["gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-sunburst", "gpt-image-2-2K/4K", "gemini-nano-banana-2.1"]) {
       expect(models.find(model => model.id === id)).toMatchObject({ capability: "image", protocol: "openai-images" });
     }
-    for (const id of ["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1"]) {
+    for (const id of ["gemini-3-pro-image", "gemini-3.1-flash-image"]) {
       expect(models.find(model => model.id === id)).toMatchObject({ capability: "image", protocol: "gemini" });
     }
     for (const model of models.filter(model => model.capability === "video")) {

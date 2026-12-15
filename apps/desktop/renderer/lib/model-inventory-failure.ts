@@ -1,4 +1,4 @@
-import { ProviderHttpError } from "@super-canvas/providers";
+import { ProviderHttpError, supplierDirectoryPayloadComplete } from "@super-canvas/providers";
 
 const messages = {
   invalid_credentials: "当前 Key 鉴权失败，请更新 Key 后重新刷新；原有配置已保留",
@@ -143,4 +143,34 @@ export function assertCompleteModelInventoryPayload(payload: unknown): void {
       typeof value[key] === "string" && value[key].trim()) ||
     (strictCount(value.total) ?? 0) > modelCount))
     throw new ModelInventoryReadError("incomplete_directory", 200);
+}
+
+export function assertListComplete(payload: unknown, nativeIds = false): void {
+  assertCompleteModelInventoryPayload(payload);
+  if (!supplierDirectoryPayloadComplete(payload)) throw new ModelInventoryReadError("incomplete_directory");
+  const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  const root = record(payload);
+  if (nativeIds && (!Array.isArray(root?.models) || root.models.some(value => {
+    const row = record(value);
+    return typeof row?.name !== "string" || !row.name.trim() || !Array.isArray(row.supportedGenerationMethods) ||
+      row.supportedGenerationMethods.some(method => typeof method !== "string" || !method.trim());
+  }))) throw new ModelInventoryReadError("invalid_response");
+  const collections = Array.isArray(payload) ? [payload] : root ? [root.data, root.models, root.items, root.result] : [];
+  const entries = collections.flatMap(value => Array.isArray(value) ? value : record(value)
+    ? Object.entries(record(value)!).flatMap(([id, row]) => record(row) ? [{ id, ...record(row) }] : []) : []);
+  // Existing parsers truncate identifiers at 256 code units. A truncated name
+  // cannot become a new complete inventory or match another group's quote.
+  const oversized = (value: unknown) => typeof value === "string" && value.trim().length > 256;
+  for (const value of entries) {
+    const row = record(value);
+    if (!row) continue;
+    const rawId = nativeIds ? row.name : row.id ?? row.model_name ?? row.model ?? row.name;
+    const id = nativeIds && typeof rawId === "string" ? rawId.trim().replace(/^models\//u, "") : rawId;
+    if (oversized(id) || !nativeIds && [row.id, row.model_name, row.model].some(oversized) ||
+        [row.group, row.model_group, row.modelGroup, row.category, row.channel].some(oversized) ||
+        Array.isArray(row.enable_groups) && row.enable_groups.some(oversized)) throw new ModelInventoryReadError("incomplete_directory");
+    if (nativeIds && typeof id === "string" && !id.trim()) throw new ModelInventoryReadError("invalid_response");
+  }
+  for (const value of [root?.group_ratio, root?.usable_group])
+    if (record(value) && Object.keys(record(value)!).some(oversized)) throw new ModelInventoryReadError("incomplete_directory");
 }

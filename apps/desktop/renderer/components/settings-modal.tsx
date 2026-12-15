@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { Cloud, Link2, Palette, Server, UserRound, X } from "lucide-react";
 import { useDialogFocus } from "./use-dialog-focus";
+import { focusSettingsTab } from "./settings-tabs";
 import {
   SettingsDraftGuardProvider,
   useSettingsLeaveGuard,
@@ -54,11 +56,13 @@ export interface SettingsModalProps {
   catalogReview?: boolean;
 }
 export function SettingsModal(props: SettingsModalProps) {
-  if (!props.open) return null;
-  return (
+  if (!props.open || typeof document === "undefined") return null;
+  // Keep workspace button resets and editor stacking contexts outside the dialog.
+  return createPortal(
     <SettingsDraftGuardProvider>
       <SettingsModalContent {...props} />
-    </SettingsDraftGuardProvider>
+    </SettingsDraftGuardProvider>,
+    document.body,
   );
 }
 
@@ -75,25 +79,32 @@ function SettingsModalContent({
   catalogReview,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(() => initialSettingsSection(initialTab, targetConnectionId, startAddingAccount));
+  const [horizontal, setHorizontal] = useState(() => window.matchMedia("(max-width:850px)").matches);
+  useEffect(() => {
+    const layout = window.matchMedia("(max-width:850px)");
+    const update = () => setHorizontal(layout.matches);
+    layout.addEventListener("change", update);
+    return () => layout.removeEventListener("change", update);
+  }, []);
 
   const { requestLeave } = useSettingsLeaveGuard();
   const requestClose = useCallback(() => {
     requestLeave(onClose, { action: "关闭设置" });
   }, [requestLeave, onClose]);
-  const changeTab = (next: typeof tab) => {
-    if (next !== tab)
-      requestLeave(() => setTab(next), { action: "切换设置分类" });
-  };
   const dialogRef = useDialogFocus(open, requestClose);
+  const focusSelection = useCallback(() => {
+    dialogRef.current?.querySelector<HTMLButtonElement>('.sm-settings-tabs [aria-selected="true"]')?.focus();
+  }, [dialogRef]);
+  const changeTab = (next: typeof tab) => {
+    if (next !== tab && !requestLeave(() => setTab(next), { action: "切换设置分类" }))
+      focusSelection();
+  };
   useEffect(() => {
     if (!open) return;
-    // The rail is the entry point for this dialog. Run once per opening, after
-    // the shared focus trap has captured the trigger and focused the shell.
-    const frame = window.requestAnimationFrame(() => {
-      dialogRef.current?.querySelector<HTMLButtonElement>('.sm-settings-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
-    });
+    // Focus after the shared dialog trap has captured the outside trigger.
+    const frame = window.requestAnimationFrame(focusSelection);
     return () => window.cancelAnimationFrame(frame);
-  }, [open, dialogRef]);
+  }, [open, focusSelection]);
   if (!open) return null;
   return (
     <div
@@ -112,7 +123,8 @@ function SettingsModalContent({
         aria-label="供应商与模型设置"
         tabIndex={-1}
         onKeyDown={event => {
-          if (event.defaultPrevented) return;
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 ||
+              (event.target as HTMLElement).closest('[role="dialog"]') !== event.currentTarget) return;
           const editing = (event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]");
           if ((!editing && event.key === "/") || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f")) {
             const input = event.currentTarget.querySelector<HTMLInputElement>('input[aria-label="搜索供应商"]');
@@ -144,7 +156,9 @@ function SettingsModalContent({
             className="sm-settings-tabs"
             aria-label="设置分类"
             role="tablist"
-            aria-orientation="vertical"
+            aria-orientation={horizontal ? "horizontal" : "vertical"}
+            onFocus={event => event.target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" })}
+            onKeyDown={focusSettingsTab}
           >
             {SETTINGS_TABS.map(({ id, label, english, Icon }) => (
               <button
@@ -157,19 +171,6 @@ function SettingsModalContent({
                 aria-controls={tab === id ? `sm-${id}-panel` : undefined}
                 tabIndex={tab === id ? 0 : -1}
                 onClick={() => changeTab(id)}
-                onKeyDown={(event) => {
-                  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-                  event.preventDefault();
-                  const tabs = Array.from(
-                    event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
-                  );
-                  const current = tabs.indexOf(event.currentTarget);
-                  const next = event.key === "Home" ? 0
-                    : event.key === "End" ? tabs.length - 1
-                      : (current + (["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1) + tabs.length) % tabs.length;
-                  // Manual activation keeps keyboard exploration from discarding drafts.
-                  tabs[next]?.focus();
-                }}
               >
                 <Icon size={16} aria-hidden="true" />
                 <span>{label}<span className="sm-micro-label" aria-hidden="true">{english}</span></span>

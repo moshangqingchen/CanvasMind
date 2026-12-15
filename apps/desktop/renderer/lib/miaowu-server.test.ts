@@ -6,6 +6,8 @@ import { remainingVideoModel, remainingVideoTransport } from "@super-canvas/prov
 import { loadMiaowuCatalog, miaowuUnparameterizedVideoDescriptor } from "./miaowu-catalog";
 import { MIAOWU_BASE_URL, MIAOWU_PRESET_ID, MIAOWU_CONNECTOR, MIAOWU_CHAT_VIDEO_OVERRIDE } from "./miaowu-presets";
 import { scanMiaowuConnection, scanMiaowuKeyModels, syncMiaowuConnection } from "./miaowu-server";
+import { bindScannedModelProtocols } from "./scanned-model-protocols";
+import { discoverSupplierModelInterfaces } from "./supplier-interface-discovery";
 
 const REPOSITORY_KEY = "__superCanvasRepository";
 const CATALOG_CACHE_KEY = "__superCanvasMiaowuCatalog";
@@ -15,6 +17,7 @@ const CURRENT_VIDEO_FIXTURE = JSON.parse(readFileSync(new URL("./miaowu-video-20
 const CURRENT_IMAGE_FIXTURE = JSON.parse(readFileSync(new URL("./miaowu-image-20261009.fixture.json", import.meta.url), "utf8"));
 const CURRENT_NATIVE_FIXTURE = JSON.parse(readFileSync(new URL("./miaowu-server-20261009.fixture.json", import.meta.url), "utf8"));
 const LATEST_NATIVE = JSON.parse(readFileSync(new URL("./miaowu-native-20261017.fixture.json", import.meta.url), "utf8"));
+const OCT22_NATIVE = JSON.parse(readFileSync(new URL("./miaowu-native-20261022.fixture.json", import.meta.url), "utf8"));
 const MASTER = "miaowu-test-master-key";
 const KEY = "miaowu-test-api-key";
 type NativeConnector = RestConnectorConfig & { models: ModelDescriptor[] };
@@ -101,7 +104,87 @@ function directoryFetch(dream: "live" | "network" | number = "live", openaiStatu
 }
 
 describe("authenticated native Miaowu media directory", () => {
-  const nativeSchemaFetch = (imageStatus = 200) => vi.fn<typeof fetch>(async (url, init) => {
+  it.each(["", "  ", undefined, " user-removed-model "])("scan and subsequent catalog sync preserve exact selection %s including field absence", async defaultModel => {
+    const before = authenticatedConnection();
+    if (defaultModel === undefined) delete before.config.defaultModel;
+    else before.config.defaultModel = defaultModel;
+    makeRepository(before);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const scan = await scanMiaowuConnection(before.id, { fetch: directoryFetch(), forcePricing: true });
+      expect(scan.status).toBe("live");
+      const synced = await syncMiaowuConnection(before.id);
+      for (const after of [scan.connection, synced]) {
+        expect(after?.config.defaultModel).toBe(defaultModel);
+        expect(Object.hasOwn(after!.config, "defaultModel")).toBe(Object.hasOwn(before.config, "defaultModel"));
+        expect(after).toMatchObject({ id: before.id, name: before.name, encryptedSecret: before.encryptedSecret });
+      }
+    }
+  });
+  it.each(["automatic", "projected", "custom-operation", "custom-poll", "custom-base", "manual", "paid", "denied", "binding"] as const)(
+    "refreshes current native schema through an old %s contract without touching the Key or saved choices", async customization => {
+      const id = "seedance-2.5-deal", connection = authenticatedConnection();
+      const old: ModelDescriptor = { id, name: "seedance-2.5-deal（¥0.45/秒）", operations: ["video.generate", "video.image-to-video"], outputKinds: ["video"],
+        parameters: [{ key: "resolution", label: "resolution", control: "select", valueType: "string", options: [{ label: "720p", value: "720p" }] }],
+        limits: { maxInputImages: 30, maxInputVideos: 0, maxInputAudios: 10 },
+        pricing: { kind: "per-second", currency: "USD", unitAmount: .0642857142857, confidence: "exact", checkedAt: "old" },
+        metadata: { parameterSource: "dream.video_schema", marketplaceGroup: "default", videoSchemaStatus: "live", videoSchemaCheckedAt: "old",
+          catalogContractPolicy: 1, catalogContractStatus: "accepted", supplierCatalogInterfaceStale: true } };
+      const connector = structuredClone(MIAOWU_CONNECTOR), { auth, submit, poll, output, statusMap, pollIntervalMs } = connector;
+      const automatic = JSON.parse(JSON.stringify({ auth, submit, poll, output, statusMap, pollIntervalMs }));
+      connector.models = [old];
+      connector.modelOverrides = customization === "automatic" ? {} : { [id]: { ...structuredClone(automatic), operationOverrides: {
+        "video.generate": structuredClone(automatic), "video.image-to-video": structuredClone(automatic) } } };
+      if (customization === "custom-operation") connector.modelOverrides[id]!.operationOverrides!["video.generate"]!.submit!.path = "/custom/generate";
+      if (customization === "custom-poll") connector.modelOverrides[id]!.poll!.path = "/custom/tasks/{taskId}";
+      if (customization === "custom-base") { connector.submit.path = "/custom/base"; connector.modelOverrides = {}; }
+      if (customization === "manual") old.metadata = { ...old.metadata, source: "manual" };
+      if (customization === "paid") old.metadata = { ...old.metadata, protocolEvidence: "paid-test" };
+      if (customization === "denied") old.metadata = { ...old.metadata, canvasRunnable: false, canvasUnavailableReason: "403 Key 未开通" };
+      if (customization === "binding") connection.config.autoModelInterfaces = { [id]: { model: { id } } };
+      connection.config.connector = connector as unknown as typeof connection.config.connector;
+      connection.config.modelCatalogModels = [old] as unknown as typeof connection.config.modelCatalogModels;
+      connection.config.defaultModel = id;
+      connection.config.defaultParameters = { duration: 23, resolution: "480p", mode: "saved-preference" };
+      makeRepository(connection);
+      const transport = vi.fn<typeof fetch>(async (input, init) => {
+        const url = new URL(String(input));
+        expect(init?.method).toBe("GET");
+        if (url.pathname === "/api/pricing") return Response.json(PUBLIC_PRICING);
+        expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${KEY}`);
+        if (url.pathname === "/v1/models" || url.pathname === "/v1/dream/model_list") return Response.json({ data: [{ id, type: "video" }] });
+        if (url.pathname === "/v1/dream/model_schema") return Response.json(OCT22_NATIVE.data.find((row: { id: string }) => row.id === id));
+        throw new Error("Unexpected endpoint");
+      });
+      const scan = await scanMiaowuConnection(connection.id, { fetch: transport, forcePricing: true });
+      const synced = (await syncMiaowuConnection(connection.id))!;
+      const bound = bindScannedModelProtocols(synced, (synced.config.connector as unknown as NativeConnector).models, connection);
+      const discovered = await discoverSupplierModelInterfaces(synced, bound.models, connection, async () => { throw new Error("Native schema must not be replaced by generic documents"); });
+      for (const current of [scan.connection!, synced, { ...synced, config: { ...synced.config,
+        connector: { ...bound.connector, models: discovered.models } as unknown as typeof synced.config.connector } }]) {
+        const updated = current.config.connector as unknown as NativeConnector, model = updated.models.find(row => row.id === id)!;
+        expect(current.encryptedSecret).toBe(connection.encryptedSecret);
+        expect(current.config.accountKeyGroup).toBe(connection.config.accountKeyGroup);
+        expect(current.config.defaultModel).toBe(id);
+        expect(current.config.defaultParameters).toEqual(connection.config.defaultParameters);
+        if (customization === "automatic" || customization === "projected") {
+          expect(model.parameters?.find(p => p.key === "resolution")?.options?.map(option => option.value)).toEqual(["720p", "480p"]);
+          expect(model.limits?.maxInputVideos).toBe(10);
+          expect(model.pricing).toMatchObject({ currency: "CNY", unitAmount: .625, tiers: expect.arrayContaining([expect.objectContaining({ price: .375 })]) });
+          expect(model.metadata?.videoSchemaCheckedAt).not.toBe("old");
+          expect(model.metadata?.supplierCatalogInterfaceStale).not.toBe(true);
+          expect(model.metadata?.catalogContractPolicy).toBeUndefined();
+          if (current === scan.connection || current === synced) expect(updated.modelOverrides?.[id]).toBeUndefined();
+          expect(updated.submit.path).toBe("/v1/videos");
+        } else {
+          expect(model.parameters).toEqual(old.parameters);
+          expect(model.pricing).toEqual(old.pricing);
+          if (customization === "custom-base") expect(updated.modelOverrides?.[id]?.submit?.path).toBe("/custom/base");
+          else if (customization === "denied") expect(model.metadata).toMatchObject({ canvasRunnable: false, canvasUnavailableReason: "403 Key 未开通" });
+          else expect(updated.modelOverrides?.[id]).toEqual(connector.modelOverrides?.[id]);
+        }
+      }
+    });
+  const nativeSchemaFetch = (imageStatus = 200, includeInlineSchema = true) => vi.fn<typeof fetch>(async (url, init) => {
     const endpoint = new URL(String(url));
     expect(endpoint.origin).toBe(MIAOWU_BASE_URL);
     expect(init?.method).toBe("GET");
@@ -109,7 +192,9 @@ describe("authenticated native Miaowu media directory", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${KEY}`);
     expect(init?.redirect).toBe("error");
     if (endpoint.pathname === "/v1/models") return Response.json({ data: CURRENT_NATIVE_FIXTURE.openaiModels });
-    if (endpoint.pathname === "/v1/dream/model_list") return Response.json({ data: CURRENT_NATIVE_FIXTURE.dreamModels });
+    if (endpoint.pathname === "/v1/dream/model_list") return Response.json({ data: CURRENT_NATIVE_FIXTURE.dreamModels.map((row: Record<string, unknown>) => {
+      const model = { ...row }; if (!includeInlineSchema) delete model.request_schema; return model;
+    }) });
     if (endpoint.pathname === "/v1/dream/model_schema") {
       const id = endpoint.searchParams.get("model")!;
       const image = CURRENT_IMAGE_FIXTURE.schemas[id];
@@ -212,7 +297,7 @@ describe("authenticated native Miaowu media directory", () => {
   it("preserves an exact image's successful schema after a temporary failure with its original timestamp", async () => {
     makeRepository(authenticatedConnection());
     const first = await scanMiaowuConnection("miaowu-default", { fetch: nativeSchemaFetch(), forcePricing: true });
-    const next = await scanMiaowuConnection("miaowu-default", { fetch: nativeSchemaFetch(503), forcePricing: true });
+    const next = await scanMiaowuConnection("miaowu-default", { fetch: nativeSchemaFetch(503, false), forcePricing: true });
     const id = Object.keys(CURRENT_IMAGE_FIXTURE.schemas)[0]!;
     expect(next.imageSchemas?.[id]).toMatchObject({ status: "failed", httpStatus: 503, stale: true,
       lastSuccessfulCheckedAt: first.imageSchemas![id]!.checkedAt });
@@ -232,7 +317,7 @@ describe("authenticated native Miaowu media directory", () => {
     if (field === "source") changed.config.supplierSourceId = "other-source";
     if (field === "official-group") changed.config.accountKeyGroupId = "2";
     makeRepository(changed);
-    const next = await scanMiaowuConnection("miaowu-default", { fetch: nativeSchemaFetch(field === "unauthorized-schema" ? 403 : 503), forcePricing: true });
+    const next = await scanMiaowuConnection("miaowu-default", { fetch: nativeSchemaFetch(field === "unauthorized-schema" ? 403 : 503, false), forcePricing: true });
     expect(Object.values(next.imageSchemas!).every(receipt => receipt.stale !== true && !receipt.contract)).toBe(true);
     expect((next.connection!.config.connector as unknown as NativeConnector).models.filter(model => model.outputKinds?.includes("image"))
       .every(model => model.metadata?.imageSchemaStale !== true)).toBe(true);

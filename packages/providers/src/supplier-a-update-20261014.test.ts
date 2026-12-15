@@ -118,7 +118,7 @@ describe("October 14 exact Jijiu material contracts", () => {
     const model = jijiuVideoModel(id)!;
     expect(model.limits).toMatchObject({ maxInputImages: images, maxInputVideos: videos, maxInputAudios: audios });
     expect(model.parameters?.find(parameter => parameter.key === "duration")).toMatchObject({ min, max });
-    const input = request(id, { duration: min, resolution: "720p" }, [image, video, audio]);
+    const input = request(id, { duration: min, resolution: id === "满血seedance-2.5全参C" ? "1080p" : "720p" }, [image, video, audio]);
     expect(jijiuVideoRequestIssues(input)).toEqual([]);
     expect(normalizeJijiuVideoParameters(input)).toMatchObject({ [imageField]: [image.url], [videoField]: [video.url], [audioField]: [audio.url] });
     expect(normalizeJijiuVideoParameters(request(id, { [videoField]: [video.url] }))[videoField]).toEqual([video.url]);
@@ -129,16 +129,16 @@ describe("October 14 exact Jijiu material contracts", () => {
     expect(jijiuVideoRequestIssues(request(id, {}, [{ ...image, url: "http://media.example/image.png" }]))).toContainEqual(expect.objectContaining({ path: "assets" }));
   });
 
-  it("removes E video inputs and input-duration billing while preserving saved user values", () => {
+  it("restores E video references while removing obsolete input-duration billing and preserving saved user values", () => {
     const id = "稳定seedance-2.5全参E";
     const old: ModelDescriptor = { id, name: id, operations: ["video.generate"], metadata: { billingIncludesInputDuration: true, priceContractWarning: "old input plus output quote" } };
     const model = jijiuVideoModel(id, old)!;
-    expect(model.limits?.maxInputVideos).toBe(0);
+    expect(model.limits?.maxInputVideos).toBe(10);
     expect(model.metadata?.billingIncludesInputDuration).toBeUndefined();
     expect(model.metadata?.priceContractWarning).toBeUndefined();
-    expect(model.inputKinds).not.toContain("video");
+    expect(model.inputKinds).toContain("video");
     expect(model.parameters?.find(parameter => parameter.key === "reference_video_seconds")).toBeUndefined();
-    for (const input of [request(id, { duration: 5, video_refs: [video.url], reference_video_seconds: 4 }), request(id, { duration: 5 }, [video])]) {
+    for (const input of [request(id, { duration: 5, video_refs: [video.url], reference_video_seconds: 4 }), request(id, { duration: 5 }, [{ ...video, durationSeconds: 31 }])]) {
       const before = structuredClone(input);
       expect(jijiuVideoRequestIssues(input)).toContainEqual(expect.objectContaining({ path: "assets" }));
       expect(normalizeJijiuVideoParameters(input)).not.toHaveProperty("video_refs");
@@ -146,7 +146,7 @@ describe("October 14 exact Jijiu material contracts", () => {
       expect(input).toEqual(before);
     }
     expect(jijiuVideoRequestIssues(request(id, { reference_video_seconds: 4 }))).toContainEqual(expect.objectContaining({ path: "parameters.reference_video_seconds" }));
-    for (const resolution of ["480p", "720p"]) expect(jijiuVideoRequestIssues(request(id, { duration: 30, resolution }, [image, audio]))).toEqual([]);
+    for (const resolution of ["720p", "1080p"]) expect(jijiuVideoRequestIssues(request(id, { duration: 30, resolution }, [image, audio]))).toEqual([]);
   });
   it("retains the 30-10 line one's documented generation limit and separate contradictory billing tiers", () => {
     const model = jijiuVideoModel("SD2.5特价30-10线路一")!;

@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   decryptSecret,
+  getProviderTransfer,
+  type ProviderTransfer,
   encryptSecret,
   maskSecret,
   type ProviderErrorPresentation,
@@ -27,7 +29,7 @@ export const runService = getRunService({ projectFileAccess: (canvasId, work) =>
 
 const inlineRecoveryKey = "__superCanvasInlineRecovery";
 
-function startInlineRecovery(): void {
+function startInlineRecovery(): Promise<void> | undefined {
   if (
     process.env.NODE_ENV === "test" ||
     process.env.VITEST ||
@@ -37,22 +39,25 @@ function startInlineRecovery(): void {
   const scope = globalThis as typeof globalThis & {
     [inlineRecoveryKey]?: Promise<void>;
   };
-  if (scope[inlineRecoveryKey]) return;
-  scope[inlineRecoveryKey] = repository
-    .listRecoverableRuns()
-    .then(async (runs) => {
-      await Promise.all(runs.map((run) => runService.resumeRun(run.id)));
-      await runService.resumeInterruptedCloudRuns();
-    })
-    .catch((error: unknown) => {
-      console.error(
-        "[super-canvas] unable to recover unfinished runs",
-        error instanceof Error ? error.message : String(error),
-      );
+  if (scope[inlineRecoveryKey]) return scope[inlineRecoveryKey];
+  // Isolate recovery paths. One damaged graph must not block other paid tasks.
+  scope[inlineRecoveryKey] = (async () => {
+    const resume = async (work: () => Promise<void>) => {
+      try { await work(); }
+      catch { console.error("[super-canvas] 未能恢复一项历史任务，已保留原记录"); }
+    };
+    await resume(async () => {
+      const runs = await repository.listRecoverableRuns();
+      await Promise.all(runs.map(run => resume(() => runService.resumeRun(run.id))));
     });
+    await resume(() => runService.resumeInterruptedProviderRuns());
+  })();
+  return scope[inlineRecoveryKey];
 }
 
-startInlineRecovery();
+// Resolve after dispatch, without awaiting a supplier. Otherwise the first
+// screen could read the old timeout and never start its active task watcher.
+export const inlineRecoveryReady = startInlineRecovery();
 
 // Resume only already-authorized persisted verification jobs. Never discover new paid work here.
 if (process.env.NODE_ENV !== "test" && !process.env.VITEST && process.env.NEXT_PHASE !== "phase-production-build" && process.env.SUPPLIER_AUTO_VERIFY !== "off") {
@@ -74,8 +79,13 @@ const PUBLIC_TEXT_SECRET_PATTERNS: readonly [RegExp, string][] = [
  * as providerTask and historical request snapshots. Those fields must stay on
  * the server; this is the only shape exposed by run HTTP/SSE endpoints.
  */
+interface PublicProgress {
+  progress?: number;
+  providerProgressAt?: string;
+}
+
 export interface PublicRunSnapshot {
-  run: {
+  run: PublicProgress & {
     id: string;
     canvasId: string;
     clientRequestId: string;
@@ -87,7 +97,7 @@ export interface PublicRunSnapshot {
     canResume: boolean;
     canRecoverOutputs: boolean;
   };
-  nodes: Array<{
+  nodes: Array<PublicProgress & {
     id: string;
     nodeId: string;
     status: NodeRunRecord["status"];
@@ -102,6 +112,7 @@ export interface PublicRunSnapshot {
 }
 
 export interface PublicRunRequest {
+  transfer?: ProviderTransfer;
   submissionPhase?: string;
   submissionTimeline?: Array<{ phase: string; at: string }>;
   provider?: string;
@@ -399,7 +410,7 @@ function canRecoverRunOutputs(
   });
 }
 
-function publicTaskEvidence(node: NodeRunRecord): RunTaskEvidence | undefined {
+export function publicTaskEvidence(node: NodeRunRecord): RunTaskEvidence | undefined {
   const stored = safeJsonObject(node.inputJson.providerTask);
   const storedId = typeof stored.providerTaskId === "string" ? stored.providerTaskId : undefined;
   const recordId = node.providerTaskId ?? undefined;
@@ -415,9 +426,26 @@ function publicTaskEvidence(node: NodeRunRecord): RunTaskEvidence | undefined {
       !/^[a-z0-9][a-z0-9._:/-]{0,255}$/iu.test(taskId) ||
       /^(?:https?:|file:|[a-z]:[\\/])/iu.test(taskId) ||
       redactPublicText(taskId) !== taskId) return undefined;
-  const status = ["queued", "running", "succeeded", "failed", "cancelled"].includes(String(stored.status))
-    ? stored.status as RunTaskEvidence["status"] : undefined;
+  const reading = node.status === "running" ? runService.getProviderProgress(node.id) : undefined;
+  const phase = reading?.providerTaskStatus ?? stored.status;
+  const status = ["queued", "running", "succeeded", "failed", "cancelled"].includes(String(phase))
+    ? phase as RunTaskEvidence["status"] : undefined;
   return { taskId, ...(status ? { status } : {}) };
+}
+
+/** Keep raw provider responses and credential-bearing URLs off all progress paths. */
+export function publicProviderProgress(node: NodeRunRecord): PublicProgress {
+  if (node.status !== "running" || !node.providerTaskId ||
+      node.inputJson.submissionPhase === "downloading") return {};
+  const reading = runService.getProviderProgress(node.id) ?? node.inputJson;
+  const percent = reading.providerProgress;
+  if (typeof percent !== "number" || !Number.isFinite(percent) || percent < 0 || percent > 100) return {};
+  const at = reading.providerProgressAt;
+  return {
+    progress: percent,
+    ...(typeof at === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(at) &&
+        Number.isFinite(Date.parse(at)) ? { providerProgressAt: at } : {}),
+  };
 }
 
 export function publicRunSnapshot(
@@ -430,6 +458,9 @@ export function publicRunSnapshot(
   if (!snapshot) return null;
   const graphNodes = new Map((Array.isArray(snapshot.run.revisionGraph.nodes) ? snapshot.run.revisionGraph.nodes : [])
     .map(safeJsonObject).map(node => [node.id, node]));
+  const active = snapshot.nodes.filter(node => ["queued", "submitting", "running", "archiving"].includes(node.status));
+  const single = snapshot.run.status === "running" && active.length === 1 ? active[0] : undefined;
+  const progress = single ? publicProviderProgress(single) : {};
   return {
     run: {
       id: snapshot.run.id,
@@ -442,10 +473,15 @@ export function publicRunSnapshot(
       updatedAt: snapshot.run.updatedAt,
       canResume: canResumeRun(snapshot.run, snapshot.nodes),
       canRecoverOutputs: canRecoverRunOutputs(snapshot.run, snapshot.nodes),
+      ...progress,
     },
     nodes: snapshot.nodes.map((node) => {
       const request = publicRunRequest(node.inputJson, includePrompt,
         declaredRunParameterKeys(graphNodes.get(node.nodeId) ?? {}, node.inputJson.model));
+      if (request?.submissionPhase === "receiving" && (node.status === "submitting" || node.status === "running")) {
+        const transfer = getProviderTransfer(node.id);
+        if (transfer) request.transfer = transfer;
+      }
       const recoveryAction = nodeRunRecoveryAction(node);
       const taskEvidence = publicTaskEvidence(node);
       const cliTask = safeJsonObject(safeJsonObject(safeJsonObject(node.inputJson.providerTask).result).cli);
@@ -454,6 +490,7 @@ export function publicRunSnapshot(
         nodeId: node.nodeId,
         status: node.status,
         updatedAt: node.updatedAt,
+        ...(node === single ? progress : publicProviderProgress(node)),
         outputAssetIds: node.outputAssetIds.filter(
           (assetId): assetId is string => typeof assetId === "string",
         ),

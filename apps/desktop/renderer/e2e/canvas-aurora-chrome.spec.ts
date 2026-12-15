@@ -17,7 +17,6 @@ function prompt(id: string, x: number, y: number): FixtureNode {
 /** All API calls are mocked; no formal profile, supplier or paid request is used. */
 async function fixture(page: Page) {
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     localStorage.setItem("super-canvas:gentle-motion", "on");
   });
   const id = "aurora-chrome-isolated";
@@ -33,13 +32,14 @@ async function fixture(page: Page) {
     const request = route.request(), url = new URL(request.url());
     if (!/^(localhost|127\.0\.0\.1)$/.test(url.hostname) && !["data:", "blob:", "about:"].includes(url.protocol)) { outbound++; return route.abort("blockedbyclient"); }
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (request.method() === "POST" && ["/api/runs", "/api/agent/turn"].includes(url.pathname)) { submissions++; return route.fulfill({ status: 400, json: { error: "This UI fixture never submits" } }); }
+    if (request.method() === "POST" && ["/api/runs"].includes(url.pathname)) { submissions++; return route.fulfill({ status: 400, json: { error: "This UI fixture never submits" } }); }
     if (url.pathname === "/api/projects") return route.fulfill({ json: { projects: [{ id, title: canvas.title, nodeCount: canvas.graph.nodes.length, createdAt: "2026-10-15T00:00:00Z", updatedAt: "2026-10-15T00:00:00Z" }] } });
     if (url.pathname === `/api/canvas/${id}`) {
       if (request.method() === "PUT") { canvas.graph = request.postDataJSON().graph; canvas.revision++; }
       return route.fulfill({ json: canvas });
     }
-    if (["/api/providers", "/api/suppliers", "/api/assets", "/api/runs", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
+    if (url.pathname === "/api/assets") return route.fulfill({ json: { items: [], total: 0, nextCursor: null } });
+    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], messages: [], sessions: [], groups: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${id}`);
@@ -63,46 +63,51 @@ function overlap(a: Bounds, b: Bounds) {
 }
 
 for (const size of sizes) {
-  test(`${size.width} 顶栏三岛不重叠，岛间空白直接平移画布`, async ({ page }) => {
+  test(`${size.width} 浮动工作台入口不重叠，工作区空白仍可平移画布`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: "reduce" });
     const f = await fixture(page);
+    const chrome = page.getByRole("banner", { name: "画布工作台", exact: true });
+    const chromeBox = await bounds(chrome);
+    expect(chromeBox.height).toBe(42);
+    expect(chromeBox.y).toBe(12);
     const islands = await page.locator("[data-canvas-island]").evaluateAll(elements => elements.map(element => {
       const box = element.getBoundingClientRect(), style = getComputedStyle(element);
-      return { x: box.x, y: box.y, width: box.width, height: box.height, name: element.getAttribute("data-canvas-island"), background: style.backgroundColor, blur: style.backdropFilter };
+      return { x: box.x, y: box.y, width: box.width, height: box.height,
+        isCommand: element.getAttribute("data-canvas-island") === "command",
+        blur: style.backdropFilter, expectedBlur: style.getPropertyValue("--floating-filter").trim() };
     }));
     expect(islands).toHaveLength(3);
     for (const island of islands) {
       expect(island.x).toBeGreaterThanOrEqual(0);
       expect(island.y).toBeGreaterThanOrEqual(0);
       expect(island.x + island.width).toBeLessThanOrEqual(size.width);
-      if (island.name === "command") {
-        expect(island.blur).toBe("none");
-        expect(island.background).toBe("rgb(10, 10, 12)");
-      } else {
-        expect(island.blur).toMatch(/^blur\((?:12|22)px\) saturate\(1\.6\)$/u);
-        expect(island.background).toMatch(/^rgba\(/u);
-      }
+      // The command island has its own opaque surface; the two glass islands
+      // follow the current canvas token rather than a retired theme constant.
+      if (!island.isCommand) expect(island.blur).toBe(island.expectedBlur);
     }
     for (let i = 0; i < islands.length; i++) for (let j = i + 1; j < islands.length; j++) expect(overlap(islands[i]!, islands[j]!)).toBe(0);
-    const gap = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll<HTMLElement>("[data-canvas-island]")].map(element => element.getBoundingClientRect()).sort((a, b) => a.left - b.left);
-      for (let index = 0; index < boxes.length - 1; index++) {
-        const left = boxes[index]!, right = boxes[index + 1]!;
-        if (right.left - left.right < 4) continue;
-        const x = (left.right + right.left) / 2, y = Math.max(left.top, right.top) + Math.min(left.height, right.height) / 2;
-        if (document.elementFromPoint(x, y)?.classList.contains("react-flow__pane")) return { x, y };
+    const paneBox = await bounds(page.locator(".react-flow__pane"));
+    expect(paneBox.y).toBeLessThanOrEqual(chromeBox.y);
+    expect(paneBox.y + paneBox.height).toBeGreaterThan(chromeBox.y + chromeBox.height);
+    const point = await page.locator(".react-flow__pane").evaluate(pane => {
+      const box = pane.getBoundingClientRect();
+      for (let y = box.top + 40; y < box.bottom - 110; y += 35) {
+        for (let x = box.left + 40; x < box.right - 100; x += 35) {
+          if (document.elementFromPoint(x, y) === pane && document.elementFromPoint(x + 48, y + 42) === pane) return { x, y };
+        }
       }
       return null;
     });
-    expect(gap, "岛间空白必须穿透到画布，而不是顶栏遮罩").not.toBeNull();
+    expect(point, "浮动工作台周围必须保留可操作的空白工作区").not.toBeNull();
     await page.getByRole("button", { name: "抓手模式", exact: true }).click();
     const before = await page.locator(".react-flow__viewport").getAttribute("style");
-    await page.mouse.move(gap!.x, gap!.y);
+    await page.mouse.move(point!.x, point!.y);
     await page.mouse.down();
-    await page.mouse.move(gap!.x + 48, gap!.y + 42, { steps: 8 });
+    await page.mouse.move(point!.x + 48, point!.y + 42, { steps: 8 });
     await page.mouse.up();
     await expect.poll(() => page.locator(".react-flow__viewport").getAttribute("style")).not.toBe(before);
+    expect(await bounds(chrome)).toEqual(chromeBox);
     expect(f.graph().nodes.map(node => node.id)).toEqual(["Aurora A", "Aurora B", "Aurora C"]);
     f.check();
   });
@@ -147,7 +152,7 @@ test("360×320加号菜单避让顶栏并滚动到键盘末项，调整窗口后
     }).toBe(true);
   };
   await expectMenuFits();
-  await expect(menu.getByRole("menuitem")).toHaveCount(6);
+  await expect(menu.getByRole("menuitem")).toHaveCount(5);
   await expect(promptItem).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(imageItem).toBeFocused();
@@ -319,37 +324,7 @@ test("从加号菜单拖拽已有 Prompt 类型到指定画布位置，不进入
   f.check();
 });
 
-for (const size of sizes) {
-  test(`${size.width} 智能体悬浮时适应全部与定位避开面板和工具岛`, async ({ page }) => {
-    await page.setViewportSize(size);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    const f = await fixture(page);
-    await page.getByRole("button", { name: "智能体面板", exact: true }).click();
-    await expect(page.getByRole("region", { name: "通用创作智能体", exact: true }).getByLabel("创作任务要求")).toBeVisible();
-    await page.getByRole("button", { name: "Fit View", exact: true }).click();
-    await expect(page.locator(".react-flow__node")).toHaveCount(3);
-    const checkUnobscured = async (selector: string) => page.locator(selector).evaluateAll(nodes => {
-      const obstacles = [...document.querySelectorAll<HTMLElement>('[data-canvas-island],.editor-rail,.canvas-toolbar,.react-flow__controls,.workspace > .inspector.mobile-open')].map(element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height);
-      return nodes.every(node => {
-        const box = node.getBoundingClientRect();
-        return box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1 && obstacles.every(other =>
-          Math.min(box.right, other.right) - Math.max(box.left, other.left) <= 1 || Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) <= 1);
-      });
-    });
-    await expect.poll(() => checkUnobscured(".react-flow__node")).toBe(true);
-    const node = page.locator('.react-flow__node[data-id="Aurora A"]');
-    await node.locator(".node-head").click();
-    await page.getByRole("button", { name: "定位所选节点", exact: true }).click();
-    await expect.poll(() => checkUnobscured('.react-flow__node[data-id="Aurora A"]')).toBe(true);
-    const card = page.locator(".workspace > .inspector.mobile-open");
-    const panel = await bounds(card);
-    expect(panel.x + panel.width).toBeLessThanOrEqual(size.width);
-    expect(panel.y + panel.height).toBeLessThanOrEqual(size.height);
-    f.check();
-  });
-}
-
-test("减少动态效果保留主题类型静态颜色，新增菜单即时显示且焦点可见", async ({ page }) => {
+test("减少动态效果保留真实类型色，新增菜单即时显示且焦点可见", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const f = await fixture(page);
   await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
@@ -368,6 +343,16 @@ test("减少动态效果保留主题类型静态颜色，新增菜单即时显�
   expect(iconPaint.image).toBe("none");
   expect(iconPaint.background).not.toBe("rgba(0, 0, 0, 0)");
   expect(iconPaint.color).not.toBe(iconPaint.background);
+  const iconColors = await menu.locator('[role="menuitem"][data-node-color]').evaluateAll(elements => elements.map(element => {
+    const kind = element.getAttribute("data-node-color");
+    const token = ["text", "image", "video"].includes(kind ?? "") ? `--type-${kind}` : "--text-2";
+    const probe = document.createElement("span"); probe.style.color = `var(${token})`; element.append(probe);
+    const expected = getComputedStyle(probe).color; probe.remove();
+    return { kind, color: getComputedStyle(element.querySelector("svg")!).color, expected };
+  }));
+  expect(iconColors).toHaveLength(5);
+  for (const icon of iconColors) expect(icon.color, `${icon.kind} follows its semantic token`).toBe(icon.expected);
+  expect(new Set(iconColors.filter(icon => ["text", "image", "video"].includes(icon.kind ?? "")).map(icon => icon.color)).size).toBe(3);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   f.check();

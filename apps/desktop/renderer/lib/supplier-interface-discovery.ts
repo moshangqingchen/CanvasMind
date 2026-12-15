@@ -1,7 +1,6 @@
 import {
   compileDocumentedInterface, savedModelInterfaces,
   type ModelDescriptor, type DocumentedModelInterface,
-  cangyuanMusicModel, isCangyuanMusicRequest,
   cangyuanVideoModel, isCangyuanNativeSeedanceRequest, modelGenerationMediaKinds,
   chuangxiangVideoModel, isChuangxiangVideoConnection,
   remainingVideoModel, remainingVideoSupplier,
@@ -38,7 +37,6 @@ function nativeContract(connection: Connection, model: ModelDescriptor): ModelDe
   if (isCatalogContractProjection(model)) return undefined;
   if (hasMiaowuExplicitVideoInterface(connection, model)) return undefined;
   if (!mayBind(model)) return undefined;
-  if (connection.provider === "rest" && isCangyuanMusicRequest(model.id, String(connection.config.baseUrl ?? ""))) return cangyuanMusicModel(model);
   const nativeCangyuan = connection.provider === "openai" && isCangyuanNativeSeedanceRequest(model.id, String(connection.config.baseUrl ?? ""));
   const nativeChuangxiang = ["rest", "openai"].includes(connection.provider) && isChuangxiangVideoConnection(connection.config, model.id);
   const declaredOutput = model.metadata?.outputKindsSource === "declared" || model.metadata?.operationsSource === "declared" ||
@@ -76,6 +74,7 @@ function nativeContract(connection: Connection, model: ModelDescriptor): ModelDe
       (!Array.isArray(connection.config.scannedModelIds) || connection.config.scannedModelIds.includes(model.id))) {
     const descriptor = remainingVideoModel(remainingSupplier, model.id, model, {
       baseUrl: connection.config.baseUrl,
+      currentKeyModelIds: Array.isArray(connection.config.scannedModelIds) ? connection.config.scannedModelIds.filter((id): id is string => typeof id === "string") : undefined,
       manualProtocol: connection.config.manualProtocol,
       group: String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""),
       officialGroupId: typeof connection.config.accountKeyGroupId === "string" || typeof connection.config.accountKeyGroupId === "number" ? connection.config.accountKeyGroupId : undefined,

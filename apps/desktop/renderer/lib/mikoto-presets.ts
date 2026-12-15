@@ -7,7 +7,7 @@ import type {
   RestRequestMapping,
 } from "@super-canvas/providers";
 import { imageSizeOptions } from "@super-canvas/providers/image-size-presets";
-import { applySupplierImageConstraints } from "@super-canvas/providers/supplier-image-constraints";
+import { applySupplierImageConstraints, mikotoImage26ModelDescriptor } from "@super-canvas/providers/supplier-image-constraints";
 
 export const MIKOTO_PRESET_ID = "mikoto-pro";
 export const MIKOTO_SUPPLIER_KEY = "mikoto";
@@ -22,7 +22,8 @@ export const MIKOTO_IMAGE_1K_GROUP = "生图（1k）";
 export const MIKOTO_IMAGE_4K_GROUP = "生图（原生4k";
 export const MIKOTO_IMAGE_4K_GROUP_ALIAS = "生图（原生4k）";
 export const MIKOTO_IMAGE_HIGH_GROUP = "生图（2k4k 高质量）";
-export const MIKOTO_IMAGE_MEDIUM_GROUP = "生图（2k4k 中质量）";
+export const MIKOTO_IMAGE_MEDIUM_GROUP = "生图（2k中质量）";
+export const MIKOTO_IMAGE_MEDIUM_GROUP_LEGACY = "生图（2k4k 中质量）";
 export const MIKOTO_GROK_GROUP = "grok生图";
 /** Canonical model id returned by MikotoPro's live /v1/models catalog. */
 export const MIKOTO_GROK_MODEL = "grok-imagine-image-2.0";
@@ -632,6 +633,22 @@ const MIKOTO_IMAGE_1K_MODELS: readonly ModelDescriptor[] = [
         imageReferenceContractGroupId: "5" },
     });
   }),
+  ...["gpt-image-2.5", "gpt-image-2.6"].map((id): ModelDescriptor => ({
+    id, name: id, operations: IMAGE_OPERATIONS, inputKinds: ["text", "image", "image[]"], outputKinds: ["image"],
+    parameters: [
+      { key: "size", label: "输出尺寸", control: "dimensions", valueType: "string", default: "auto", allowCustomValue: true,
+        options: [{ label: "自动", value: "auto" }], operations: IMAGE_OPERATIONS,
+        description: "通过 size 发送明确宽高。供应商未公布此完整型号逐比例像素表。" },
+      { key: "quality", label: "质量", control: "text", valueType: "string", allowCustomValue: true,
+        ...(id === "gpt-image-2.5" ? { default: "max", options: [{ value: "max", label: "最高（应用偏好）" }] } : {}),
+        operations: IMAGE_OPERATIONS, description: "当前完整型号的质量枚举与默认值尚未公布。" },
+      { key: "n", label: "图片数量", control: "number", valueType: "integer", default: 1, min: 1, step: 1, operations: IMAGE_OPERATIONS },
+    ],
+    metadata: { modality: "image", protocol: "openai-images", documentationUrl: "https://api.mikoto.vip/image-api-guide.html",
+      imageOpenSizePreferences: true, imageTierSource: "application-user-preference",
+      imageContractGroupId: "5", imageContractCheckedAt: "2026-11-07T01:54:51.453Z" },
+  })),
+  ...["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].map(id => mikotoImage26ModelDescriptor(id)),
 ];
 
 const MIKOTO_IMAGE_4K_MODELS: readonly ModelDescriptor[] = [
@@ -655,8 +672,8 @@ function mikotoDeclaredImageModel(quality: "high" | "medium"): ModelDescriptor {
     parameters: [
       {
         ...imageParameters[0]!,
-        options: IMAGE_SIZE_OPTIONS.filter(option => option.value === "auto" || /^(?:2K|4K) /u.test(option.label)),
-        description: "当前分组声明支持 2K、4K；按 Mikoto 接口文档发送真实宽高。比例预设来自文档，实际尺寸以返回图片为准。",
+        options: IMAGE_SIZE_OPTIONS.filter(option => option.value === "auto" || (quality === "medium" ? /^2K /u : /^(?:2K|4K) /u).test(option.label)),
+        description: `当前分组声明支持 ${quality === "medium" ? "2K" : "2K、4K"}；按 Mikoto 接口文档发送真实宽高。比例预设来自文档，实际尺寸以返回图片为准。`,
       },
       {
         key: "quality", label: "质量", control: "select", valueType: "string",
@@ -669,6 +686,7 @@ function mikotoDeclaredImageModel(quality: "high" | "medium"): ModelDescriptor {
       imageCapabilitiesSource: "supplier-group-and-api-docs",
       imageCapabilitiesCheckedAt: "2026-09-21",
       imageCapabilitiesDocumentation: "https://api.mikoto.vip/openai-image-4k-2k-guide.html",
+      ...(quality === "medium" ? { imageFixedResolution: "2K", imageResolutionTiers: ["2K"], imageResolutionTierSource: "official-key-group" } : {}),
     },
   };
 }
@@ -676,6 +694,7 @@ function mikotoDeclaredImageModel(quality: "high" | "medium"): ModelDescriptor {
 const imageMappings: readonly RestRequestMapping[] = [
   { target: "/model", source: { kind: "request", path: "$.model" } },
   { target: "/prompt", source: { kind: "request", path: "$.prompt" } },
+  { target: "/n", source: { kind: "request", path: "$.parameters.n" }, omitIfUndefined: true },
   {
     target: "/size",
     source: { kind: "request", path: "$.parameters.size" },
@@ -1032,6 +1051,7 @@ export const MIKOTO_CONNECTOR: RestConnectorConfig = {
     mappings: imageMappings,
     response: {
       taskIdPath: "$.task_id",
+      taskIdFallbackPaths: ["$.id"],
       statusPath: "$.status",
       errorPath: "$.error.message",
     },
@@ -1048,6 +1068,7 @@ export const MIKOTO_CONNECTOR: RestConnectorConfig = {
   },
   output: {
     path: "$.result.data",
+    fallbackPaths: ["$.image_url"],
     kind: "image",
     urlPath: "url",
     base64Path: "b64_json",
@@ -1083,6 +1104,7 @@ export const MIKOTO_CONNECTOR: RestConnectorConfig = {
         ],
         response: {
           taskIdPath: "$.task_id",
+          taskIdFallbackPaths: ["$.id"],
           statusPath: "$.status",
           errorPath: "$.error.message",
         },
@@ -1135,7 +1157,7 @@ const mikotoGroupDefinitions: readonly MikotoGroup[] = [
   {
     id: MIKOTO_IMAGE_MEDIUM_GROUP,
     label: MIKOTO_IMAGE_MEDIUM_GROUP,
-    description: "2K / 4K，仅中质量",
+    description: "2K，仅中质量",
     defaultModel: MIKOTO_DEFAULT_MODEL, provider: "rest",
     models: [mikotoDeclaredImageModel("medium")],
   },
@@ -1304,6 +1326,7 @@ export function normalizeMikotoGroupId(
 ): MikotoGroupId | undefined {
   if (value === MIKOTO_MODEL_GROUP) return MIKOTO_IMAGE_GROUP;
   if (value === MIKOTO_IMAGE_4K_GROUP_ALIAS) return MIKOTO_IMAGE_4K_GROUP;
+  if (value === MIKOTO_IMAGE_MEDIUM_GROUP_LEGACY) return MIKOTO_IMAGE_MEDIUM_GROUP;
   if (value === MIKOTO_BANANA_2_GROUP_ALIAS) return MIKOTO_BANANA_2_GROUP;
   if (value === MIKOTO_BANANA_PRO_GROUP_ALIAS) return MIKOTO_BANANA_PRO_GROUP;
   return isMikotoGroupId(value) ? value : undefined;
@@ -1329,6 +1352,17 @@ export function mikotoConnectorForGroup(
         allowedModels.has(model),
       ),
     );
+  }
+  if (group.id === MIKOTO_IMAGE_1K_GROUP) for (const id of ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]) {
+    // The shared older template fixes URL output. These exact new IDs expose
+    // the common Images response_format field for both generation and edit.
+    const withResponseFormat = (submit: NonNullable<RestModelConnectorOverride["submit"]>) => ({ ...submit,
+      mappings: [...(submit.mappings ?? []), { target: "/response_format", source: { kind: "request" as const, path: "$.parameters.response_format" }, omitIfUndefined: true }] });
+    const edit = connector.operationOverrides?.["image.edit"]?.submit;
+    connector.modelOverrides = { ...connector.modelOverrides, [id]: {
+      submit: withResponseFormat(connector.submit),
+      ...(edit ? { operationOverrides: { "image.edit": { submit: withResponseFormat(edit) } } } : {}),
+    } };
   }
   return connector;
 }

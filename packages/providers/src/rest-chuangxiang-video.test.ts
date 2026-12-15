@@ -70,11 +70,13 @@ describe("current Chuangxiang video REST integration", () => {
     expect(f.fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("rejects invalid SD10 durations, counts, unsupported references and unsafe URLs before paid submit", async () => {
+  it("rejects invalid SD10 durations, counts, excess references and unsafe URLs before paid submit", async () => {
     const f = fixture();
-    for (const parameters of [{ duration: -1 }, { duration: 8 }, { duration: 10, n: 2 }]) await expect(f.adapter.submit({ ...request, parameters })).rejects.toThrow(/invalid/);
+    for (const parameters of [{ duration: -1 }, { duration: 3 }, { duration: 16 }, { duration: 10, n: 2 }]) await expect(f.adapter.submit({ ...request, parameters })).rejects.toThrow(/invalid/);
+    expect((await f.adapter.validate({ ...request, parameters: { duration: 8 } })).valid).toBe(true);
     await expect(f.adapter.submit({ ...request, assets: Array.from({ length: 10 }, (_, index) => ({ id: String(index), kind: "image", mimeType: "image/png", url: `https://assets.example/${index}.png` })) })).rejects.toThrow(/最多接受 9/);
-    for (const kind of ["video", "audio"] as const) await expect(f.adapter.submit({ ...request, assets: [{ id: kind, kind, mimeType: `${kind}/mp4`, url: `https://assets.example/${kind}.mp4` }] })).rejects.toThrow(/不支持此类/);
+    for (const kind of ["video", "audio"] as const) await expect(f.adapter.submit({ ...request, assets: Array.from({ length: 4 }, (_, index) =>
+      ({ id: `${kind}-${index}`, kind, mimeType: `${kind}/mp4`, url: `https://assets.example/${kind}-${index}.mp4` })) })).rejects.toThrow(/最多接受 3/);
     for (const url of ["http://assets.example/a.png", "https://127.0.0.1/a.png", "https://assets.example/v1/files/a", "data:image/png;base64,AQID"])
       await expect(f.adapter.submit({ ...request, assets: [{ id: "ref", kind: "image", mimeType: "image/png", url }] })).rejects.toThrow(/公网 HTTPS/);
     expect(f.fetchMock).not.toHaveBeenCalled();

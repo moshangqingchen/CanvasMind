@@ -29,7 +29,7 @@ async function openIsolatedCanvas(page: Page, request: APIRequestContext, graph:
     if (url.origin !== baseOrigin && !["data:", "blob:", "about:"].includes(url.protocol)) {
       externalAttempts++; return route.abort("blockedbyclient");
     }
-    if (req.method() === "GET" && ["/api/providers", "/api/suppliers", "/api/agent/models"].includes(url.pathname)) return route.fulfill({ json: [] });
+    if (req.method() === "GET" && ["/api/providers", "/api/suppliers"].includes(url.pathname)) return route.fulfill({ json: [] });
     if (url.pathname === "/api/runs" && req.method() === "POST") { runSubmissions++; return route.abort("blockedbyclient"); }
     return route.continue();
   });
@@ -53,7 +53,7 @@ test("大幅平移缩放后点击添加，Prompt 在当前画布中心显示并�
     const rect = (bounds: DOMRect) => ({ left: bounds.left, top: bounds.top, right: bounds.right, bottom: bounds.bottom });
     const chrome = element.closest(".canvas-editor")!;
     const obstacles = [...chrome.querySelectorAll<HTMLElement>(
-      '[data-canvas-island], .editor-rail, .canvas-toolbar, .react-flow__controls, .workspace > .inspector.mobile-open, .canvas-parameter-deck:not([hidden])',
+      '[data-canvas-island], .editor-rail, .canvas-toolbar, .react-flow__controls, .canvas-parameter-deck:not([hidden])',
     )].filter(item => {
       const style = getComputedStyle(item);
       return style.display !== "none" && style.visibility !== "hidden";

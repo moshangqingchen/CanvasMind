@@ -1,10 +1,28 @@
+import { createNodeParameterQuote } from "./node-parameter-quote";
 import { describe, expect, it } from "vitest";
-import { appendPriceLabelOnce, cleanModelDisplayName, modelPriceSummary, comparableModelPrice, modelEstimatedCost, displayPriceLabel } from "./model-display";
+import { appendPriceLabelOnce, cleanModelDisplayName, currentSupplierUnitPrice, modelPriceSummary, comparableModelPrice, modelEstimatedCost, displayPriceLabel } from "./model-display";
 import { mediaExpressionPricing, remainingVideoModel, type ModelDescriptor } from "@super-canvas/providers";
 import { chuangxiangCatalogPricing } from "../../../../packages/providers/src/chuangxiang-catalog-pricing";
 import { applyChuangxiangMidjourneyCapabilities } from "@super-canvas/providers/chuangxiang-midjourney-contract";
 
 describe("appendPriceLabelOnce", () => {
+  it("quotes precision upscale in started 24MP output blocks and shows supplier conditions", () => {
+    const m: ModelDescriptor = { id: "topaz-upscale-precision", name: "Topaz", operations: ["image.edit"], metadata: {
+      topazPostProcessing: true, priceConditionsIncomplete: true, topazTariffDetails: "每已开始的 24MP 成图 ¥1.12", topazPricePer24OutputMp: 1.12,
+    } };
+    expect(currentSupplierUnitPrice(m, {})).toContain("24MP 成图 ¥1.12");
+    expect(modelEstimatedCost(m, { output_megapixels: 24 })).toBe("1.12 CNY");
+    expect(modelEstimatedCost(m, { output_megapixels: 24.01 })).toBe("2.24 CNY");
+    expect(createNodeParameterQuote(m, { output_megapixels: 24.01 }).displayCost).toBe("2.24 CNY");
+    expect(modelEstimatedCost(m, { source_megapixels: 24 })).toBeUndefined();
+  });
+  it("keeps a marketplace starting price separate from a Topaz estimate", () => {
+    const model: ModelDescriptor = { id: "topaz-denoise", name: "topaz-denoise", operations: ["image.edit"],
+      pricing: { kind: "per-image", currency: "CNY", unitAmount: 1.12, billingUnit: "image", checkedAt: "2026-12-02", confidence: "snapshot" },
+      metadata: { topazPostProcessing: true, priceConditionsIncomplete: true, priceConditions: "原图百万像素" } };
+    expect(currentSupplierUnitPrice(model, {})).toBe("按原图百万像素计价");
+    expect(modelEstimatedCost(model, { source_megapixels: 8 })).toBeUndefined();
+  });
   it("keeps Jijiu's resolution tariffs without choosing a tier for server-classified custom pixels", () => {
     const model: ModelDescriptor = { id: "jijiu-size-price-fixture", name: "supplier-classified pixels", operations: ["video.generate"],
       metadata: { jijiuVideoContract: true }, pricing: { kind: "per-request", currency: "CNY", checkedAt: "now", confidence: "exact",

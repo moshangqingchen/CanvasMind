@@ -11,6 +11,25 @@ const clock = { now: Date.now, setTimeout: (fn: () => void, ms: number) => setTi
   clearTimeout: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>) };
 
 describe("production catalog checker facade", () => {
+  it("assigns a new live observation cycle to each period, shared across the round", async () => {
+    vi.useFakeTimers(); vi.setSystemTime(Date.UTC(2001, 0, 1));
+    const repository = new MemoryRepository();
+    for (const id of ["alpha", "beta"]) await repository.saveConnection(row(id));
+    await repository.setApplicationSetting("supplierCatalogCheckMode", "live");
+    const cycles: string[] = [];
+    const pipeline = { run: vi.fn(async (_: string, options: { observationCycleId: string }) => {
+      cycles.push(options.observationCycleId);
+      return { enabled: true, published: 1, pending: 0, superseded: 0, nextWakeAt: Date.now() + 300_000 };
+    }), close: vi.fn() };
+    const service = createCatalogAutomaticCheck({ repository, pipeline, revision: "fixture", clock: { ...clock, now: () => Date.now() },
+      canContinue: () => true, supported: () => true });
+    await service.settle();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(cycles).toHaveLength(4);
+    expect(cycles[0]).toMatch(/^live:/u);
+    expect(cycles[1]).toBe(cycles[0]); expect(cycles[2]).not.toBe(cycles[1]); expect(cycles[3]).toBe(cycles[2]);
+    service.close();
+  });
   it("defaults to the new pipeline and keeps an explicit rollback switch", () => {
     expect(catalogReadPipelineEnabled({})).toBe(true);
     expect(catalogReadPipelineEnabled({ SUPERCANVAS_CATALOG_LEGACY_CHECKER: "1" })).toBe(false);

@@ -23,24 +23,22 @@ beforeEach(() => {
 });
 afterEach(() => { expect(mocks.upstream).not.toHaveBeenCalled(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-async function fixture(kind: "gen-default" | "gen-base64" | "gen-gemini-url" | "gen-fal" | "chuang" | "chuang-chat") {
-  const chuang = kind.startsWith("chuang"), chat = kind === "chuang-chat", origin = chuang ? "https://vapi.chuangxiangai.asia" : "https://genimage.pro";
-  const group = chat ? "gpt-不降智 0.2x" : chuang ? "生图" : kind === "gen-base64" ? "gptResponseBase64" : kind === "gen-gemini-url" ? "geminiResponseUrl" : kind === "gen-fal" ? "香蕉逆向-fal" : "default";
-  const ids = chat ? ["codex-auto-review", "gpt-5.5", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-6", "gpt-6-astra", "gpt-6-luna", "gpt-6-sol", "gpt-6.1-sol"] : chuang ? ["gpt-image-2-1k", "gpt-image-2-2k", "gpt-image-2-4k", ...["flare", "sunburst"].flatMap(family =>
+async function fixture(kind: "gen-default" | "gen-base64" | "gen-gemini-url" | "gen-fal" | "chuang") {
+  const chuang = kind === "chuang", origin = chuang ? "https://vapi.chuangxiangai.asia" : "https://genimage.pro";
+  const group = chuang ? "生图" : kind === "gen-base64" ? "gptResponseBase64" : kind === "gen-gemini-url" ? "geminiResponseUrl" : kind === "gen-fal" ? "香蕉逆向-fal" : "default";
+  const ids = chuang ? ["gpt-image-2-1k", "gpt-image-2-2k", "gpt-image-2-4k", ...["flare", "sunburst"].flatMap(family =>
     ["1k", "2k", "4k"].map(tier => `gpt-image-2.5-${family}-${tier}`))] : kind === "gen-gemini-url" ? ["gemini-nano-banana-2.1", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image", "gemini-3-pro-image-preview", "gemini-2.5-flash-image"] : kind === "gen-fal" ? ["gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview"] : kind === "gen-default" ? ["gemini-3.1-flash-image-preview", "gemini-2.5-flash-image", "gpt-image-2", "gpt-image-2.5-sunburst", "gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3-pro-image-preview", "gpt-image-2.5-flare"] : ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"];
-  // The actual saved group38 has six complete GPT tariffs. The three current
-  // Key-only IDs have no published price; keep that exact distinction.
-  const quotedIds = chat ? ids.filter(id => !["codex-auto-review", "gpt-6", "gpt-6-luna"].includes(id)) : ids;
-  const officialGroupId = chat ? "38" : "43";
+  const quotedIds = ids;
+  const officialGroupId = "43";
   const supplier = await createSupplierRecord({ name: `Local price repair ${kind}`, kind: chuang ? "sub2api" : "newapi", siteUrl: origin, apiUrl: origin + "/v1" });
   const official = await mocks.repository.saveSupplier({ ...supplier, scanStatus: chuang ? "failed" : "live", scanComplete: !chuang,
     scannedAt: quoteAt, catalog: { groups: [{ id: group, label: group, ...(chuang ? { supplierGroupId: officialGroupId } : {}),
-      details: chuang ? { source: "key-groups", stale: true, ...(chat ? { rateMultiplier: 2 } : {
-        description: "GPT Image、Nano Banana、Gemini：1K / 2K / 4K；Midjourney：1K / 2K。按模型及档位计费，价格见模型广场。", rateMultiplier: 1, imageRateMultiplier: 1 }) }
+      details: chuang ? { source: "key-groups", stale: true,
+        description: "GPT Image、Nano Banana、Gemini：1K / 2K / 4K；Midjourney：1K / 2K。按模型及档位计费，价格见模型广场。", rateMultiplier: 1, imageRateMultiplier: 1 }
         : { source: "key-groups", ...(kind === "gen-default" ? { description: "默认分组" } : {}), rateMultiplier: ["gen-default", "gen-base64"].includes(kind) ? 2 : 1 },
       models: quotedIds.map(id => ({
-      id, capability: chat ? "chat" : "image", priceLabel: chat ? "输入 ¥1/1M · 输出 ¥6/1M" : chuang ? "¥0.2/张" : "$0.16/次", metadata: { [chuang ? "chuangxiangCatalogPricing" : "officialCatalogPricing"]: {
-        kind: chat ? "token" : chuang ? "per-image" : "per-request", currency: chuang ? "CNY" : "USD", ...(chat ? { inputPerMillion: 1, outputPerMillion: 6 } : { unitAmount: chuang ? .2 : .16 }), checkedAt: quoteAt,
+      id, capability: "image", priceLabel: chuang ? "¥0.2/张" : "$0.16/次", metadata: { [chuang ? "chuangxiangCatalogPricing" : "officialCatalogPricing"]: {
+        kind: chuang ? "per-image" : "per-request", currency: chuang ? "CNY" : "USD", unitAmount: chuang ? .2 : .16, checkedAt: quoteAt,
         sourceUrl: origin + (chuang ? "/model-plaza" : ""), confidence: chuang ? "snapshot" : "exact" },
         ...(chuang ? { supplierCatalogModelStale: true, supplierCatalogPriceCheckedAt: quoteAt } : {}) },
     })) }] } });
@@ -48,17 +46,11 @@ async function fixture(kind: "gen-default" | "gen-base64" | "gen-gemini-url" | "
     supplierId: official.id, supplierSourceId: official.state!.sourceId, baseUrl: official.apiUrl, modelGroup: group, accountKeyGroup: group,
     ...(chuang ? { accountKeyGroupId: officialGroupId } : {}), customGroup: true, modelScanStatus: "live", modelScanComplete: true,
     modelScanCheckedAt: failedAt, modelScanLastSuccessAt: failedAt, modelScanRequestId: "original-upstream-read", scannedModelIds: ids,
-    modelCatalogModels: ids.map(id => ({ id, name: id, operations: chat ? [] : ["image.generate"], outputKinds: [chat ? "text" : "image"], metadata: { liveInventory: true,
+    modelCatalogModels: ids.map(id => ({ id, name: id, operations: ["image.generate"], outputKinds: ["image"], metadata: { liveInventory: true,
       priceSource: "supplier-catalog", supplierPriceGroup: group, ...(chuang ? { supplierPriceGroupId: officialGroupId } : {}),
       priceStatus: "failed", priceLabel: "价格查询失败", priceCheckedAt: failedAt, priceLastAttemptAt: failedAt } })) as never,
     savedUserValues: { size: "2496x3312", quality: "max", ratio: "3:4" },
   } });
-  if (chat) {
-    const rows = await supplierPricing.enrichSupplierModelPrices(connection, connection.config.modelCatalogModels as unknown as ModelDescriptor[], false, false);
-    connection = await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, modelCatalogModels: rows.map(row => ({ ...row,
-      pricing: undefined, metadata: { ...row.metadata, priceLabel: "价格查询失败", priceStatus: "failed", priceCheckedAt: failedAt, priceLastAttemptAt: failedAt,
-        priceLastAttemptStatus: undefined } })) as never } });
-  }
   for (let i = 0; i < 3; i++) {
     const bound = bindScannedModelProtocols(connection, connection.config.modelCatalogModels as unknown as ModelDescriptor[]);
     connection = await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, modelCatalogModels: bound.models as never,
@@ -68,7 +60,7 @@ async function fixture(kind: "gen-default" | "gen-base64" | "gen-gemini-url" | "
 }
 
 describe("normal local GET persists existing same-source official prices without another scan", () => {
-  it.each(["gen-default", "gen-base64", "gen-gemini-url", "gen-fal", "chuang", "chuang-chat"] as const)("repairs %s, preserves model/parameter/scan identities and becomes idempotent", async kind => {
+  it.each(["gen-default", "gen-base64", "gen-gemini-url", "gen-fal", "chuang"] as const)("repairs %s, preserves model/parameter/scan identities and becomes idempotent", async kind => {
     const { connection, official, ids, quotedIds } = await fixture(kind);
     const priceRead = vi.spyOn(supplierPricing, "enrichSupplierModelPrices");
     const save = vi.spyOn(mocks.repository, "saveConnection");
@@ -119,7 +111,7 @@ describe("normal local GET persists existing same-source official prices without
       expect(persisted[i]?.pricing).toMatchObject({ checkedAt: quoteAt, sourceUrl: kind.startsWith("chuang") ? "https://vapi.chuangxiangai.asia/model-plaza" : "https://genimage.pro" });
       expect(persisted[i]?.metadata).toMatchObject({ priceStatus: "partial", priceCheckedAt: quoteAt, priceLastAttemptAt: failedAt, priceLastAttemptStatus: "failed" });
       expect(modelPickerPriceData(persisted[i])).toContain(`上次价格 · 采样时间 ${quoteAt}`);
-      expect(modelPriceSummary(persisted[i], { quality: "max" })).toContain(kind === "chuang-chat" ? "输入" : kind === "chuang" ? "0.2" : "0.16");
+      expect(modelPriceSummary(persisted[i], { quality: "max" })).toContain(kind === "chuang" ? "0.2" : "0.16");
     }
     expect(apiModels.map(row => row.pricing)).toEqual(persisted.map(row => row.pricing));
     save.mockClear();

@@ -165,11 +165,6 @@ test(`画布 50/200/500 提示词与混合图片节点性能门槛 ${scene}/${co
     const initial = await created.json();
     await page.goto(`/canvas/${initial.id}`);
     await page.locator('.react-flow__node[data-id="perf-0"]').waitFor();
-    const inspector = page
-      .getByRole("button", { name: /智能体面板/ })
-      .first();
-    if ((await inspector.getAttribute("aria-expanded")) === "true")
-      await inspector.click();
     await page.getByRole("button", { name: "Fit View", exact: true }).click();
     await page.waitForTimeout(450);
     if (scene === "mixed") {

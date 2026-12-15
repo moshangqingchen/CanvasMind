@@ -31,6 +31,51 @@ function schema(value: ProviderConnectionRecord, id: string, contract: NonNullab
 }
 
 describe("dedicated schema and native adapter projection", () => {
+  it.each(["topaz-denoise", "topaz-sharpen", "topaz-upscale-generative", "topaz-upscale-precision", "topaz-video-upscale"])("publishes only the exact single-source, prompt-free Topaz contract for %s", id => {
+    const video = id === "topaz-video-upscale", kind = video ? "video" : "image";
+    const target: ProviderConnectionRecord = { ...connection(), provider: "rest", config: { baseUrl: "https://ai.cangyuansuanli.cn",
+      preset: "cangyuan-gpt-image-2", modelGroup: video ? "VIDEO" : "IMAGE", modelScanStatus: "live" } };
+    const original: ModelDescriptor = { id, name: id, operations: [video ? "video.generate" : "image.generate"] };
+    const result = collectCatalogDedicatedContracts(target, undefined, [original], [member(target, [original])], options);
+    const compiled = result.nativeBindings[0]!;
+    expect(result.nativeModels[0]?.metadata).toMatchObject({ topazPostProcessing: true, promptOptional: true, canvasRunnable: true });
+    expect(compiled.bundle?.model.inputKinds).toEqual([kind]);
+    expect(compiled.bundle?.connector.submit.mappings).toContainEqual({ target: `/${kind}_url`, source: { kind: "assets", assetKind: kind, select: "first" } });
+    expect(validateCatalogContractBundle(compiled.identity, compiled.bundle!)).toEqual([]);
+    const damaged = structuredClone(compiled.bundle!);
+    damaged.connector.submit.mappings = damaged.connector.submit.mappings?.filter(mapping => mapping.source.kind !== "assets");
+    expect(validateCatalogContractBundle(compiled.identity, damaged)).toContain("topaz-source-asset");
+    expect(validateCatalogContractBundle({ ...compiled.identity, origin: "https://other.example" }, compiled.bundle!)).toContain("prompt-mapping");
+    expect(collectCatalogDedicatedContracts(target, undefined, [original], [], options).nativeModels).toEqual([]);
+  });
+  it.each(["same-key", "other-key", "other-group", "declared-text"])("qualifies opaque Fri native IDs before enrichment only with exact media evidence: %s", condition => {
+    const value: ProviderConnectionRecord = { ...connection(), config: { baseUrl: "https://api.frimodel.com/v1", supplierKey: "frimodel", preset: "frimodel-openai-images",
+      accountKeyGroup: "mj_image", modelGroup: "mj_image", usage: "canvas", modelScanStatus: "live", scannedModelIds: [] } };
+    const opaque = (id: string): ModelDescriptor => ({ id, name: id, operations: [], metadata: { priceCheckedAt: "old" } });
+    const models = [opaque("mj_imagine"), opaque("mj_blend"), opaque("mj_describe"), opaque("opaque-record")];
+    if (condition === "declared-text") for (const model of models) Object.assign(model, { outputKinds: ["text"], metadata: { ...model.metadata, outputKindsSource: "declared" } });
+    const receipt = member(condition === "other-key" ? { ...value, id: "other-key" } : condition === "other-group"
+      ? { ...value, config: { ...value.config, modelGroup: "other-group", accountKeyGroup: "other-group" } } : value, models);
+    const bytes = JSON.stringify(models), projected = collectCatalogDedicatedContracts(value, undefined, models, [receipt], { ...options, membershipModelIds: models.map(model => model.id) });
+    expect(projected.nativeModels.map(model => model.id)).toEqual(condition === "same-key" ? ["mj_imagine", "mj_blend"] : []);
+    expect(projected.models.find(model => model.id === "mj_describe")).toBe(models[2]);
+    expect(projected.models.find(model => model.id === "opaque-record")).toBe(models[3]);
+    if (condition !== "same-key") expect(Buffer.from(JSON.stringify(projected.models))).toEqual(Buffer.from(bytes));
+    expect(JSON.stringify(models)).toBe(bytes);
+  });
+
+  it("does not normalize hidden rows or manufacture their native contracts", () => {
+    const value = connection();
+    const hidden: ModelDescriptor = { id: "opaque-record", name: "Opaque", operations: [], metadata: {
+      priceCheckedAt: "before", catalogContractPolicy: "keep-verbatim", canvasRunnable: false, canvasUnavailableReason: "协议尚未内置", ordered: { z: 1, a: 2 } } };
+    const text: ModelDescriptor = { id: "text-record", name: "Text", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const original = [hidden, text], bytes = JSON.stringify(original);
+    const projected = collectCatalogDedicatedContracts(value, undefined, original, [member(value, original)], { ...options, membershipModelIds: original.map(model => model.id) });
+    expect(projected.models[0]).toBe(hidden); expect(projected.models[1]).toBe(text);
+    expect(Buffer.from(JSON.stringify(projected.models))).toEqual(Buffer.from(bytes));
+    expect(projected.nativeModels).toEqual([]); expect(projected.contracts).toEqual([]); expect(projected.nativeBindings).toEqual([]);
+  });
+
   it.each([undefined, false])("retains Secure58's current reference-video pricing restriction over sparse or historical Key metadata: %s", historicalFlag => {
     const id = "wan3.0-video", value: ProviderConnectionRecord = { ...connection(), config: { baseUrl: "https://token.secure-skill.com/v1",
       supplierKey: "4stoken", accountKeyGroupId: "58", accountKeyGroup: "wan3", modelGroup: "wan3", usage: "canvas", modelScanStatus: "live", scannedModelIds: [id] } };
@@ -103,12 +148,19 @@ describe("dedicated schema and native adapter projection", () => {
     for (const changes of [{ baseUrl: "https://api.tk1688.com.example/v1" }, { baseUrl: "http://api.tk1688.com/v1" },
       { baseUrl: "https://api.tk1688.com:8443/v1" }, { baseUrl: "https://api.tk1688.com/private/v1" }, { baseUrl: "https://user@api.tk1688.com/v1" },
       { baseUrl: "https://api.tk1688.com/v1?model=gpt-image-2" }, { manualProtocol: true }, { autoProtocol: false },
-      { manualModels: [{ id: model.id }] }, { modelScanStatus: "unauthorized" }]) {
+      { manualModels: [{ id: model.id }] }]) {
       const target = { ...value, config: { ...value.config, ...changes } };
       const targetScopes = catalogConnectionScopes(target), targetMember = { ...fresh, receipt: { ...fresh.receipt,
         spec: { ...fresh.receipt.spec, authScope: targetScopes.key, applyScope: targetScopes.apply } } };
       expect(collectCatalogDedicatedContracts(target, undefined, [model], [targetMember], { ...options, membershipModelIds: [model.id] }).nativeModels).toEqual([]);
     }
+    const previouslyDenied = { ...value, config: { ...value.config, modelScanStatus: "unauthorized" } };
+    const failed = { ...fresh, receipt: { ...fresh.receipt, status: "failed" as const, complete: false } };
+    expect(collectCatalogDedicatedContracts(previouslyDenied, undefined, [model], [failed], { ...options, membershipModelIds: [model.id] }).nativeModels).toEqual([]);
+    // A new, complete success for this exact identity supersedes yesterday's
+    // saved denial. An unrelated Key/source is still rejected above.
+    expect(collectCatalogDedicatedContracts(previouslyDenied, undefined, [model], [fresh], { ...options, membershipModelIds: [model.id] })
+      .nativeModels.map(row => row.id)).toEqual([model.id]);
     for (const id of ["gpt-image-2-private", "gpt-image-2@s1", "gpt-image-2@s1c581-extra", "gpt-image-2.6@s1c581", "gemini-private@s1c581"]) {
       const unknown = { ...model, id };
       expect(collectCatalogDedicatedContracts(value, undefined, [unknown], [member(value, [unknown])], { ...options, membershipModelIds: [id] }).nativeModels).toEqual([]);
@@ -271,6 +323,26 @@ describe("dedicated schema and native adapter projection", () => {
     for (const target of [{ ...value, id: "other-key" }, { ...value, config: { ...value.config, accountKeyGroupId: "different-site-group" } }]) {
       const rejected = reduce(target); expect(rejected.models[0]?.pricing).toBeUndefined(); expect(rejected.changes).toEqual([]);
     }
+  });
+  it("reconciles same-resolution Miaowu native prices only with the schema's own currency conversion", () => {
+    const value = connection("miaowu"), id = "fixture-full-image-id", scopes = catalogConnectionScopes(value);
+    const model: ModelDescriptor = { id, name: id, operations: ["image.generate", "image.edit"], outputKinds: ["image"] };
+    const published = schema(value, id, { modes: ["text-to-image","image-to-image"], resolutions: ["2K"], ratios: ["1:1"], maxInputImages: 1,
+      pricingDisplay: { currency: "CNY", usdExchangeRate: 7, groups: { default: { rules: [{ resolution: "2K", price: .14 }] } } } });
+    const publicUrl = "https://api.miaowuai.store/api/pricing";
+    const compare = (price: number, resolution = "2K") => {
+      const generic: CatalogReadObservation = { receipt: { ...published.receipt,
+        spec: catalogReadItem("source:pricing", publicUrl, "price", scopes.anonymous, scopes.apply) },
+        facts: { models: [{ ...model, operations: [], metadata: { supplierPriceGroup: "default", priceLabel: resolution + " $" + price + "/次" },
+          pricing: { kind: "per-request", billingUnit: "request", currency: "USD", checkedAt, sourceUrl: publicUrl, confidence: "exact",
+            tiers: [{ id: resolution, label: resolution, dimension: "resolution", value: resolution, price }] } }] } };
+      return reduceCatalogPrices(undefined, { connection: value, models: [model], observedAt: checkedAt, mode: "daily", identityEpoch: options.identityEpoch,
+        observations: normalizeCatalogDedicatedPriceFacts(value, undefined, [published, generic]) }).models[0]!;
+    };
+    expect(compare(.02).pricing).toMatchObject({ currency: "CNY", billingUnit: "request", tiers: [{ value: "2K", price: .14 }] });
+    expect(selectModelQuote(compare(.02), { resolution: "4K" }).amount).toBeUndefined();
+    expect(compare(.03).metadata?.priceStatus).toBe("conflict");
+    expect(compare(.02, "1080p").metadata?.priceStatus).toBe("conflict");
   });
   it("uses CyberAfei's exact built-in Rest builder without inheriting the saved private override", () => {
     const value: ProviderConnectionRecord = { ...connection(), provider: "rest", config: { baseUrl: "https://api.3365api.cn", supplierKey: "cyberafei", preset: "cyberafei-api",

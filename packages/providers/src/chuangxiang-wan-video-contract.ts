@@ -44,7 +44,7 @@ export function chuangxiangWanVideoModel(id: string, current: ModelDescriptor): 
   const acceptsVideo = videoMode(id), resolution = id.split("-").at(-1)!;
   const metadata = { ...current.metadata };
   // Unknown reference limits must not inherit a generic zero or another channel's limit.
-  for (const key of ["videoReferenceVideoLimit", "videoReferenceAudioLimit"]) delete metadata[key];
+  for (const key of ["videoReferenceVideoLimit", "videoReferenceAudioLimit", "videoAutomaticDuration", "videoAutomaticBillingSeconds"]) delete metadata[key];
   const limits = { ...current.limits, maxInputImages: 10 };
   delete limits.maxInputVideos;
   delete limits.maxInputAudios;
@@ -53,17 +53,17 @@ export function chuangxiangWanVideoModel(id: string, current: ModelDescriptor): 
     inputKinds: ["text", "image", "image[]", ...(acceptsVideo ? ["video" as const, "video[]" as const] : []), "audio", "audio[]"], limits,
     parameters: [
       { key: "duration", label: "视频时长", control: "select", valueType: "integer", default: 8,
-        options: [{ value: -1, label: "自动（按8秒计费）" }, ...Array.from({ length: 27 }, (_, index) => ({ value: index + 4, label: `${index + 4} 秒` }))] },
+        options: Array.from({ length: 27 }, (_, index) => ({ value: index + 4, label: `${index + 4} 秒` })) },
       { key: "resolution", label: "输出分辨率", control: "select", valueType: "string", default: resolution, options: [{ value: resolution, label: resolution }] },
       { key: "aspect_ratio", label: "画面比例", control: "text", valueType: "string", placeholder: "16:9 / 9:16 / 1:1 / adaptive", description: "供应商推荐值，不是完整枚举；按用户输入发送。" },
       { key: "n", label: "生成数量", control: "number", valueType: "integer", default: 1, min: 1, max: 1000 },
       { key: "generate_audio", label: "生成声音", control: "select", valueType: "boolean", options: [{ value: true, label: "生成" }, { value: false, label: "不生成" }], description: "不选择时采用供应商默认行为。" },
     ],
     metadata: { ...metadata, documentationUrl: "https://vapi.chuangxiangai.asia/docs/video", remoteMediaUrlsOnly: true,
-      chuangxiangWanVideoContract: true, chuangxiangVideoContractCheckedAt: "2026-10-22T04:13:15.022Z",
-      videoCapabilitySource: { url: "https://vapi.chuangxiangai.asia/api/v1/model-plaza", groupId: "27", sampledAt: "2026-10-22T04:13:15.022Z" },
-      videoSupportedResolutions: [resolution], videoMinDuration: 4, videoMaxDuration: 30, videoAutomaticDuration: -1,
-      videoAutomaticBillingSeconds: 8, videoSupplierDefaultDuration: 8, videoReferenceImageLimit: 10,
+      chuangxiangWanVideoContract: true, chuangxiangVideoContractCheckedAt: "2026-10-31T11:15:00.957Z",
+      videoCapabilitySource: { url: "https://vapi.chuangxiangai.asia/api/v1/model-plaza", groupId: "27", sampledAt: "2026-10-31T11:15:00.957Z" },
+      videoSupportedResolutions: [resolution], videoMinDuration: 4, videoMaxDuration: 30,
+      videoSupplierDefaultDuration: 8, videoReferenceImageLimit: 10,
       ...(!acceptsVideo ? { videoReferenceVideoLimit: 0 } : {}), videoSupportsFirstLastFrames: false, supportsFirstLastFrames: false,
       framePairRequired: false, allowFrameMediaMix: false, videoReferenceVideoBilling: acceptsVideo,
       videoReferenceVideoDurationUnit: "seconds", videoCountMaximum: 1000, operationsSource: "declared", outputKindsSource: "declared" },
@@ -79,7 +79,7 @@ export function validateChuangxiangWanVideoRequest(request: NormalizedRequest): 
     if (supplied.some(key => source[key] !== source[supplied[0]!])) add(`parameters.${keys[0]}`, "同一参数的别名必须一致；请修改已保存的冲突值。");
   }
   if (!request.operation.startsWith("video.")) add("operation", "此创想型号仅用于视频生成。");
-  if (p.duration !== undefined && (typeof p.duration !== "number" || !Number.isInteger(p.duration) || p.duration !== -1 && (p.duration < 4 || p.duration > 30))) add("parameters.duration", "WAN3 时长为4–30整数秒或-1自动，自动按8秒计费。");
+  if (p.duration !== undefined && (typeof p.duration !== "number" || !Number.isInteger(p.duration) || p.duration < 4 || p.duration > 30)) add("parameters.duration", "WAN3 时长为4–30整数秒，省略默认8秒；当前接口不接受-1自动，旧值保留，请修改。");
   if (typeof p.n !== "number" || !Number.isInteger(p.n) || p.n < 1 || p.n > 1000) add("parameters.n", "WAN3 数量须为1–1000整数。");
   if (p.resolution !== undefined && p.resolution !== request.model?.split("-").at(-1)) add("parameters.resolution", "分辨率须与完整型号的固定档位一致。");
   if (p.generate_audio !== undefined && typeof p.generate_audio !== "boolean") add("parameters.generate_audio", "生成声音必须为布尔值。");
@@ -113,7 +113,7 @@ export function chuangxiangWanBillingSeconds(id: string, parameters: Readonly<Re
     if (supplied.some(key => parameters[key] !== parameters[supplied[0]!])) return undefined;
   }
   const requested = parameters.duration ?? parameters.seconds ?? parameters.duration_seconds ?? 8;
-  const seconds = requested === -1 ? 8 : requested;
+  const seconds = requested;
   if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 4 || seconds > 30) return undefined;
   if (!videoMode(id)) return videoFields.some(key => list(parameters[key]).length) || parameters.has_reference_video === true ? undefined : seconds;
   const videos = videoFields.flatMap(key => list(parameters[key])), durations = new Map<string, number>();

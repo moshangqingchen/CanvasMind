@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRepository } from "@super-canvas/db";
-import { remainingVideoModel, type ModelDescriptor, type RestConnectorConfig } from "@super-canvas/providers";
+import { MemoryRepository, type JsonObject } from "@super-canvas/db";
+import { GenericRestAdapter, StaticConnectionResolver, remainingVideoModel, remainingVideoTransport, type ModelDescriptor, type RestConnectorConfig } from "@super-canvas/providers";
 
 const mocks = vi.hoisted(() => ({ repository: undefined as unknown as MemoryRepository, prices: vi.fn(), network: vi.fn() }));
 vi.mock("../../../lib/server", () => ({ get repository() { return mocks.repository; },
@@ -11,6 +12,8 @@ vi.mock("../../../lib/supplier-verification", () => ({ enrichVerifiedSupplierMod
 import { readProviderModelInventory } from "../../../lib/provider-model-inventory";
 import { bindScannedModelProtocols } from "../../../lib/scanned-model-protocols";
 import { MIAOWU_CHAT_VIDEO_OVERRIDE, MIAOWU_MODELS, miaowuConnectionConfig } from "../../../lib/miaowu-presets";
+import { miaowuCatalogFromPricing, miaowuConnectorForModels, miaowuModelsForGroup } from "../../../lib/miaowu-catalog";
+import { applyMiaowuVideoSchema, parseMiaowuVideoSchema } from "../../../lib/miaowu-video-schema";
 
 const id = "cached-transport-repair";
 const modelId = "seedance-2.0-deal";
@@ -53,6 +56,18 @@ async function fixture(changed: "connector" | "modelProtocolTemplate" = "connect
 }
 
 describe("cached protocol repair persistence", () => {
+  it("keeps menu reads readonly and persists the existing exact transport repair only at explicit run preparation", async () => {
+    const { original } = await fixture();
+    const save = vi.spyOn(mocks.repository, "saveConnection");
+    expect((await read("?readonly=1")).status).toBe(200);
+    expect(save).not.toHaveBeenCalled();
+    expect(await mocks.repository.getConnection(id)).toEqual(original);
+    expect((await read("?purpose=run")).status).toBe(200);
+    expect(save).toHaveBeenCalled();
+    const prepared = (await mocks.repository.getConnection(id))!;
+    expect((prepared.config.connector as unknown as RestConnectorConfig).models?.map(model => model.id)).toContain(modelId);
+    expect(prepared.config.defaultModel).toBe(original.config.defaultModel);
+  });
   it.each(["dreamina-seedance-2-0-fast", "dreamina-seedance-2-0-mini"])("returns the complete Secure60 %s menu contract on repeated readonly reads without saving", async modelId => {
     const baseUrl = "https://token.secure-skill.com/v1";
     const current = remainingVideoModel("secure", modelId, undefined, { baseUrl, officialGroupId: "60" })!;
@@ -88,8 +103,15 @@ describe("cached protocol repair persistence", () => {
     const save = vi.spyOn(mocks.repository, "saveConnection");
     const response = await read("?cached=1&readonly=1");
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject([{ id: model.id, parameters: expect.arrayContaining([expect.objectContaining({ key: "duration", required: true, min: 1 })]),
-      metadata: { canvasRunnable: true, priceLabel: model.metadata?.priceLabel, videoContractCheckedAt: "2026-10-21" } }]);
+    const models = await response.json() as ModelDescriptor[];
+    expect(models).toMatchObject([{ id: model.id, parameters: expect.arrayContaining([
+      expect.objectContaining({ key: "duration", min: 3, max: 30, default: 10 }),
+      expect.objectContaining({ key: "enable_audio", valueType: "boolean" }),
+      expect.objectContaining({ key: "keep_original_sound", valueType: "boolean" }),
+    ]), metadata: { canvasRunnable: true, priceLabel: model.metadata?.priceLabel, videoContractCheckedAt: "2026-10-31T11:22:35.694Z",
+      videoReferenceImageLimit: 10, videoReferenceVideoLimit: 5, videoReferenceAudioLimit: 0, videoReferenceTotalLimit: 15 } }]);
+    expect(models[0]?.parameters?.find(parameter => parameter.key === "duration")?.required).not.toBe(true);
+    expect(models[0]?.parameters?.find(parameter => parameter.key === "aspect_ratio")?.default).toBe("");
     expect(save).not.toHaveBeenCalled();
     expect(await mocks.repository.getConnection(id)).toEqual(original);
   });
@@ -131,6 +153,91 @@ describe("cached protocol repair persistence", () => {
     const result = bindScannedModelProtocols(current, current.config.modelCatalogModels as unknown as ModelDescriptor[], previous);
     expect(result.connector?.modelOverrides?.[modelId]).toBeUndefined();
     expect(result.templateConnector?.modelOverrides?.[modelId]).toBeUndefined();
+  });
+
+  async function currentFastDealFixture() {
+    const fixture = JSON.parse(readFileSync(new URL("../../../lib/miaowu-native-20261114.fixture.json", import.meta.url), "utf8"));
+    const exactId = "seedance-2.0-fast-deal";
+    const base = miaowuModelsForGroup(miaowuCatalogFromPricing(fixture.pricing), "default").find(model => model.id === exactId)!;
+    const native = applyMiaowuVideoSchema(base, { id: exactId, sourceUrl: `https://api.miaowuai.store/v1/dream/model_schema?model=${exactId}`,
+      checkedAt: fixture.checkedAt, status: "live", contract: parseMiaowuVideoSchema(exactId, fixture.schemas[exactId]) });
+    const automatic = remainingVideoTransport("miaowu", exactId)!;
+    const connector = miaowuConnectorForModels([native]);
+    connector.modelOverrides = { [exactId]: structuredClone(automatic) };
+    const connection = await mocks.repository.saveConnection({ id, provider: "rest", name: "Current native with prior automatic Chat template", config: {
+      ...miaowuConnectionConfig("default", "keep-user-selection", [native]), modelScanStatus: "live", modelScanComplete: true,
+      scannedModelIds: [exactId], modelCatalogModels: [native] as never, connector: connector as never, modelProtocolTemplate: structuredClone(connector) as never,
+    } });
+    return { connection, native, exactId, automatic };
+  }
+
+  it.each(["fresh", "cached"])("replaces fast-deal's exact automatic Chat template on %s binding and sends every native parameter", async phase => {
+    const { connection, native, exactId } = await currentFastDealFixture();
+    if (phase === "fresh") {
+      const current = structuredClone(connection);
+      const connector = current.config.connector as unknown as RestConnectorConfig;
+      delete connector.modelOverrides;
+      const bound = bindScannedModelProtocols(current, [native], connection);
+      expect(bound.connector?.modelOverrides?.[exactId]).toBeUndefined();
+      expect(bound.templateConnector?.modelOverrides?.[exactId]).toBeUndefined();
+      await mocks.repository.saveConnection({ ...current, config: { ...current.config, connector: bound.connector as never,
+        modelProtocolTemplate: bound.templateConnector as never, modelCatalogModels: bound.models as never } });
+    }
+    expect((await read()).status).toBe(200);
+    const saved = (await mocks.repository.getConnection(id))!;
+    expect(saved.config.defaultModel).toBe("keep-user-selection");
+    for (const key of ["connector", "modelProtocolTemplate"]) {
+      const connector = saved.config[key] as unknown as RestConnectorConfig;
+      expect(connector.modelOverrides?.[exactId]).toBeUndefined();
+      expect(connector.submit.path).toBe("/v1/videos");
+      expect(connector.poll?.path).toBe("/v1/videos/{taskId}");
+    }
+    const transport = vi.fn<typeof fetch>(async () => Response.json({ id: "offline-task", status: "queued" }));
+    const adapter = new GenericRestAdapter(new StaticConnectionResolver([{ id: "offline", provider: "rest", baseUrl: "https://api.miaowuai.store",
+      apiKey: "synthetic", settings: saved.config }]), { fetch: transport });
+    await adapter.submit({ connectionId: "offline", idempotencyKey: "offline", model: exactId, operation: "video.generate", prompt: "native route",
+      parameters: { duration: 15, resolution: "720p", aspect_ratio: "16:9" }, assets: [
+        { id: "image", kind: "image", mimeType: "image/png", url: "https://fixture.invalid/original.png" },
+        { id: "video", kind: "video", mimeType: "video/mp4", url: "https://fixture.invalid/original.mp4" },
+        { id: "audio", kind: "audio", mimeType: "audio/mpeg", url: "https://fixture.invalid/original.mp3" },
+      ] });
+    expect(transport.mock.calls[0]?.[0]).toBe("https://api.miaowuai.store/v1/videos");
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toEqual({ model: exactId, prompt: "native route", seconds: 15, resolution: "720p", ratio: "16:9",
+      image_urls: ["https://fixture.invalid/original.png"], video_urls: ["https://fixture.invalid/original.mp4"], audio_urls: ["https://fixture.invalid/original.mp3"] });
+    const save = vi.spyOn(mocks.repository, "saveConnection");
+    expect((await read()).status).toBe(200);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(["manual", "paid-source", "paid-evidence", "manual-protocol", "auto-disabled", "manual-model", "binding", "custom", "operation", "other-group", "stale", "schema-unread"])("keeps fast-deal's %s route when considering automatic Chat retirement", async kind => {
+    const { connection, native, exactId, automatic } = await currentFastDealFixture();
+    const connector = connection.config.connector as unknown as RestConnectorConfig;
+    if (kind === "manual" || kind === "paid-source") native.metadata = { ...native.metadata, source: kind === "manual" ? "manual" : "paid-test" };
+    if (kind === "paid-evidence") native.metadata = { ...native.metadata, protocolEvidence: "paid-test" };
+    if (kind === "manual-protocol") connection.config.manualProtocol = true;
+    if (kind === "auto-disabled") connection.config.autoProtocol = false;
+    if (kind === "manual-model") connection.config.manualModels = [{ id: exactId, capability: "video", protocol: "rest" }];
+    if (kind === "binding") connection.config.autoModelInterfaces = { [exactId]: { model: native, connector: automatic,
+      sourceUrl: "https://api.miaowuai.store/docs/openai-chat", checkedAt: "2026-11-14T10:00:00Z" } } as never;
+    if (kind === "custom") connector.modelOverrides![exactId]!.submit!.path = "/custom/video";
+    if (kind === "operation") connector.operationOverrides = { "video.generate": { submit: { ...connector.submit, path: "/custom/video" } } };
+    if (kind === "other-group") connection.config.accountKeyGroup = "vip";
+    if (kind === "stale") native.metadata = { ...native.metadata, videoSchemaStale: true };
+    if (kind === "schema-unread") native.metadata = { ...native.metadata, videoSchemaStatus: undefined };
+    const bound = bindScannedModelProtocols(connection, [native]);
+    expect(bound.connector?.modelOverrides?.[exactId]).toEqual(connector.modelOverrides?.[exactId]);
+    if (kind === "operation") expect(bound.connector?.operationOverrides).toEqual(connector.operationOverrides);
+  });
+
+  it.each(["manual", "paid-test"])("keeps %s provenance present only in the previous saved inventory", async source => {
+    const { connection, native, exactId } = await currentFastDealFixture();
+    const previous = structuredClone(connection);
+    const previousModel = structuredClone(native);
+    previousModel.metadata = { ...previousModel.metadata, source };
+    previous.config.modelCatalogModels = [previousModel] as never;
+    const bound = bindScannedModelProtocols(connection, [native], previous);
+    expect(bound.connector?.modelOverrides?.[exactId]).toEqual((connection.config.connector as unknown as RestConnectorConfig).modelOverrides?.[exactId]);
+    expect(bound.templateConnector?.modelOverrides?.[exactId]).toEqual((connection.config.modelProtocolTemplate as unknown as RestConnectorConfig).modelOverrides?.[exactId]);
   });
 
   it.each(["manual", "paid", "custom", "denied", "stale", "other-group"])("preserves a %s contract when considering legacy override removal", async kind => {
@@ -211,4 +318,34 @@ describe("cached protocol repair persistence", () => {
     expect(save.mock.calls[0]?.[1]).toEqual({ expected: original });
     expect(await mocks.repository.getConnection(id)).toEqual(current);
   });
+});
+
+it("reprojects the eight 0.2.152 Genimage native menu rows through a read-only saved GET", async () => {
+  const saved = JSON.parse(readFileSync(new URL("../../../lib/fixtures/genimage-open-ratios-152.json", import.meta.url), "utf8")) as {
+    groups: Record<string, string[]>; models: ModelDescriptor[];
+  };
+  let count = 0;
+  for (const [group, ids] of Object.entries(saved.groups)) {
+    const rows = saved.models.filter(model => ids.includes(model.id));
+    const original = await mocks.repository.saveConnection({ id, name: group, provider: "openai", config: {
+      baseUrl: "https://genimage.pro/v1", usage: "canvas", modelGroup: group, accountKeyGroup: group,
+      modelScanStatus: "live", modelScanComplete: true, scannedModelIds: ids, modelCatalogModels: rows,
+    } as unknown as JsonObject });
+    const response = await read("?cached=1&readonly=1");
+    expect(response.status).toBe(200);
+    const returned = await response.json() as ModelDescriptor[];
+    for (const row of rows) {
+      const shape = row.parameters?.find(p => p.key === "aspect_ratio");
+      expect(shape?.options).toHaveLength(1);
+      const projected = returned.find(model => model.id === row.id)!;
+      const ratio = projected.parameters?.find(p => p.key === "aspect_ratio");
+      expect(ratio?.options?.map(p => p.value)).toEqual(["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "9:21"]);
+      expect(ratio).toMatchObject({ allowCustomValue: true, default: "auto" });
+      expect(projected.metadata?.imageUserNativeRatioPresetSource).toBe("user-request");
+      expect(projected.parameters?.filter(p => p.key !== "aspect_ratio")).toEqual(row.parameters?.filter(p => p.key !== "aspect_ratio"));
+      count++;
+    }
+    expect(await mocks.repository.getConnection(id)).toEqual(original);
+  }
+  expect(count).toBe(8);
 });

@@ -6,7 +6,7 @@ type ImportOptions = { verifyCapabilities?: boolean; preserveOnly?: boolean;
   matchesKey?: (connection: ProviderConnectionRecord, apiKey: string) => boolean };
 
 /** A scope is an application view of one real Key, never an upstream group binding. */
-export function langframeScopeGroupId(keyId: string, usage: "canvas" | "agent") {
+export function langframeScopeGroupId(keyId: string, usage: "canvas") {
   return `langframe-key:${keyId}:${usage}`;
 }
 
@@ -17,15 +17,14 @@ export function langframeModelsInScope(supplier: SupplierRecord, config: Readonl
     group.status !== "missing" && group.details?.stale !== true);
   const allowed = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
   const models = langframeModelsForKey(groups, allowed(config.langframeAccountGroups), allowed(config.langframeModelIds));
-  return models.filter(model => config.usage === "agent" ? !model.operations.length && model.outputKinds?.includes("text")
-    : model.operations.some(operation => operation.startsWith("image.") || operation.startsWith("video.")));
+  return models.filter(model => model.operations.some(operation => operation.startsWith("image.") || operation.startsWith("video.")));
 }
 
 function catalogModel(model: ModelDescriptor): SupplierRecord["catalog"]["groups"][number]["models"][number] {
   return { id: model.id, name: model.name,
     capability: model.operations.some(operation => operation.startsWith("image.")) ? "image"
-      : model.operations.some(operation => operation.startsWith("video.")) ? "video" : "chat",
-    protocol: model.operations.length ? "rest" : "chat-completions",
+      : "video",
+    protocol: "rest",
     ...(typeof model.metadata?.priceLabel === "string" ? { priceLabel: model.metadata.priceLabel } : {}),
     inputKinds: model.inputKinds, outputKinds: model.outputKinds, limits: model.limits, metadata: model.metadata };
 }
@@ -39,7 +38,7 @@ export function planLangframeAccountImport(supplier: SupplierRecord, connections
     ...(inventory.error ? { error: inventory.error } : {}) };
   for (const key of inventory.keys.filter(key => key.routing === "ordered-fallback")) {
     if (!Array.isArray(key.accountGroups) || !Array.isArray(key.modelIds)) { summary.skipped++; continue; }
-    for (const usage of ["canvas", "agent"] as const) {
+    for (const usage of ["canvas"] as const) {
       const groupId = langframeScopeGroupId(key.id, usage);
       const config = { supplierId: supplier.id, supplierKey: supplier.supplierKey, supplierName: supplier.name,
         supplierSourceId: supplier.state!.sourceId, supplierWebsiteUrl: supplier.siteUrl,
@@ -47,10 +46,9 @@ export function planLangframeAccountImport(supplier: SupplierRecord, connections
         modelGroup: groupId, usage, accountKeyId: key.id, accountKeyGroup: groupId,
         accountKeyImportedAt: inventory.checkedAt, langframeAccountGroups: [...key.accountGroups],
         langframeModelIds: [...key.modelIds], langframeRouting: "ordered-fallback",
-        langframeKeyScope: true,
-        ...(usage === "agent" ? { protocol: "chat-completions", directorProtocol: "openai-chat-completions" } : {}) };
+        langframeKeyScope: true };
       const models = langframeModelsInScope(supplier, config);
-      const label = `Key ${key.name || key.id.slice(-8)} · ${usage === "canvas" ? "图片与视频" : "对话"}`;
+      const label = `Key ${key.name || key.id.slice(-8)} · 图片与视频`;
       const existing = next.filter(connection => connection.config.supplierId === supplier.id &&
         connection.config.supplierSourceId === supplier.state!.sourceId && connection.config.supplierArchived !== true &&
         connection.config.accountKeyId === key.id && (connection.config.usage === usage || connection.config.modelGroup === groupId));

@@ -85,18 +85,27 @@ describe("measured transparent image routes", () => {
 
   it.each(["https://asian-acc.we-token.cc", "https://asian-acc.we-token.cc/v1"])(
     "pins a fixture root-path proof without altering We Codex normal routing at %s", async baseUrl => {
-      const evidence = { ...codexEvidence, transport: { ...codexEvidence.transport, path: "/images/generations" } };
+      // Fixture-only extension proves an explicit previously measured return
+      // field survives; it does not change the static historical evidence.
+      const evidence = { ...codexEvidence, request: { ...codexEvidence.request, response_format: "url" },
+        transport: { ...codexEvidence.transport, path: "/images/generations" } };
       vi.spyOn(transparency, "verifiedTransparentImageEvidence").mockReturnValue(evidence);
       const fetch = vi.fn<FetchImplementation>(async () => Response.json({ data: [{ url: "https://assets.example/result.png" }] }));
       const resolver = new StaticConnectionResolver([{ id: "one", provider: "weai", apiKey: "offline-only", baseUrl,
         settings: { modelGroup: evidence.group, accountKeyGroup: evidence.group, scannedModelIds: [evidence.model] } }]);
       const adapter = createDefaultProviderRegistry(resolver, { fetch }).get("weai");
-      await adapter.submit({ ...request, model: evidence.model, parameters: evidence.request });
+      const original = structuredClone(evidence);
+      await expect(adapter.submit({ ...request, model: evidence.model, parameters: evidence.request })).rejects.toThrow(/自动/u);
+      expect(fetch).not.toHaveBeenCalled();
+      await adapter.submit({ ...request, model: evidence.model, parameters: { ...evidence.request, size: "auto" } });
       expect(String(fetch.mock.calls[0]![0])).toBe("https://asian-acc.we-token.cc/images/generations");
-      expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model: evidence.model, prompt: request.prompt, ...evidence.request });
-      await adapter.submit({ ...request, model: evidence.model, parameters: { size: "1024x1024", n: 1, background: "opaque" } });
+      expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model: evidence.model, prompt: request.prompt, n: 1, background: "transparent", output_format: "png", response_format: "url" });
+      expect(evidence).toEqual(original);
+      await adapter.submit({ ...request, model: evidence.model, parameters: { size: "auto", n: 1 } });
       expect(String(fetch.mock.calls[1]![0])).toBe("https://asian-acc.we-token.cc/v1/images/generations");
-      expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ model: evidence.model, prompt: request.prompt, size: "1024x1024", n: 1 });
+      expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ model: evidence.model, prompt: request.prompt, n: 1 });
+      await expect(adapter.submit({ ...request, model: evidence.model, parameters: { size: "auto", response_format: "b64_json" } })).rejects.toThrow();
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
 
   it("extends only a fixture REST JSON body and preserves its async polling, extraction, and ordinary request", async () => {
@@ -166,6 +175,12 @@ describe("measured transparent image routes", () => {
     for (const config of [
       { modelGroup: "生图-openai-adobe-token计费", accountKeyGroup: "生图-openai-adobe-token计费" },
       { accountKeyGroup: "生图-openai-adobe-token计费" },
+    ]) {
+      const adobe = { ...codex, config: { ...codex.config, ...config } };
+      expect(verifiedTransparentImageEvidence(adobe, "gpt-image-2")).toBeUndefined();
+      expect(getImageEditingCapabilities(adobe, "gpt-image-2").transparent).toBe(true);
+    }
+    for (const config of [
       { baseUrl: "https://asian-acc.we-token.cc.example/v1" },
       { supplierArchived: true }, { usage: "agent" }, { usage: "disabled" },
     ]) expect(getImageEditingCapabilities({ ...codex, config: { ...codex.config, ...config } }, "gpt-image-2").transparent).toBe(false);
@@ -252,11 +267,15 @@ describe("measured transparent image routes", () => {
       baseUrl: "https://asian-acc.we-token.cc", settings: baseSettings }]);
     const adapter = createDefaultProviderRegistry(resolver, { fetch }).get("weai");
     const codexRequest: NormalizedRequest = { ...request, model: "gpt-image-2",
-      parameters: { size: "3840x2160", n: 1, background: "transparent", output_format: "png" } };
+      parameters: { size: "auto", n: 1, background: "transparent", output_format: "png" } };
+    const previousEvidence = structuredClone(codexEvidence);
+    await expect(adapter.submit({ ...codexRequest, parameters: codexEvidence.request })).rejects.toThrow(/自动/u);
+    expect(fetch).not.toHaveBeenCalled();
     await adapter.submit(codexRequest);
     expect(String(fetch.mock.calls[0]![0])).toBe("https://asian-acc.we-token.cc/v1/images/generations");
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model: "gpt-image-2", prompt: request.prompt, ...codexRequest.parameters });
-    await adapter.submit({ ...codexRequest, parameters: { size: "1024x1024", n: 1, background: "opaque" } });
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model: "gpt-image-2", prompt: request.prompt, n: 1, background: "transparent", output_format: "png" });
+    expect(codexEvidence).toEqual(previousEvidence);
+    await adapter.submit({ ...codexRequest, parameters: { size: "auto", n: 1 } });
     expect(String(fetch.mock.calls[1]![0])).toBe("https://asian-acc.we-token.cc/v1/legacy-image");
     expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({ model: "gpt-image-2", prompt: request.prompt });
 
@@ -465,7 +484,7 @@ describe("measured transparent image routes", () => {
 
   it.each(VERIFIED_TRANSPARENT_IMAGES.flatMap(evidence => ["", "/", "/v1", "/v1/"].map(basePath => ({
     evidence, basePath, hostname: evidence.hostname, group: evidence.group, model: evidence.model,
-  }))))("transmits the exact measured JSON contract on $hostname$basePath / $group / $model", async ({ evidence, basePath }) => {
+  }))))("retains measured JSON evidence and applies current request restrictions on $hostname$basePath / $group / $model", async ({ evidence, basePath }) => {
     const measured = { provider: evidence.provider, config: { baseUrl: `https://${evidence.hostname}${basePath}`, modelGroup: evidence.group, accountKeyGroup: evidence.group } };
     expect(verifiedTransparentImageEvidence(measured, evidence.model)).toBe(evidence);
     expect(getImageEditingCapabilities(measured, evidence.model).transparent).toBe(true);
@@ -487,10 +506,20 @@ describe("measured transparent image routes", () => {
         autoModelInterfaces: { [evidence.model]: { model: { id: evidence.model, name: evidence.model, operations: ["image.generate"] },
           connector } } } }]);
     const adapter = createDefaultProviderRegistry(resolver, { fetch }).get(evidence.provider);
-    const task = await adapter.submit({ ...request, model: evidence.model, parameters: evidence.request });
+    const currentCodex = evidence.provider === "weai" && evidence.hostname === "asian-acc.we-token.cc" && evidence.group === "生图-openai-codex-token计费";
+    const originalEvidence = structuredClone(evidence);
+    if (currentCodex) {
+      await expect(adapter.submit({ ...request, model: evidence.model, parameters: evidence.request })).rejects.toThrow(/自动/u);
+      expect(fetch).not.toHaveBeenCalled();
+    }
+    const parameters = currentCodex ? { ...evidence.request, size: "auto" } : evidence.request;
+    const task = await adapter.submit({ ...request, model: evidence.model, parameters });
     expect(fetch).toHaveBeenCalledOnce();
     expect(String(fetch.mock.calls[0]![0])).toBe(`https://${evidence.hostname}${evidence.transport.path}`);
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model: evidence.model, prompt: request.prompt, ...evidence.request });
+    const expected = { model: evidence.model, prompt: request.prompt, ...evidence.request };
+    if (currentCodex) delete (expected as Record<string, unknown>).size;
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual(expected);
+    expect(evidence).toEqual(originalEvidence);
     if (evidence.transport.kind === "pdog-async") {
       expect(task.status).toBe("running");
       const completed = await adapter.poll!(task);

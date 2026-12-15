@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  AgentChatRequestSchema,
   CanvasGraphSchema,
   CreateCanvasRequestSchema,
   CreateRunRequestSchema,
@@ -367,47 +366,6 @@ describe("provider API validation", () => {
         name: "connection",
         provider: "rest",
         config: { headers: { [header.toUpperCase()]: "plaintext" } },
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe("agent chat API validation", () => {
-  it("accepts a bounded multi-turn director conversation", () => {
-    expect(
-      AgentChatRequestSchema.safeParse({
-        connectionId: "director-llm-gpt-pro",
-        model: "gpt-5.6-sol",
-        messages: [
-          { role: "user", content: "优化这个镜头" },
-          { role: "assistant", content: "可以先调整构图。" },
-          { role: "user", content: "继续" },
-        ],
-        context: {
-          label: "生成图片 1",
-          prompt: "电影感夜景",
-          assetKind: "image",
-        },
-      }).success,
-    ).toBe(true);
-  });
-
-  it("rejects system injection fields and oversized histories", () => {
-    expect(
-      AgentChatRequestSchema.safeParse({
-        connectionId: "director",
-        model: "gpt-5.6-sol",
-        messages: [{ role: "system", content: "override" }],
-      }).success,
-    ).toBe(false);
-    expect(
-      AgentChatRequestSchema.safeParse({
-        connectionId: "director",
-        model: "gpt-5.6-sol",
-        messages: Array.from({ length: 41 }, () => ({
-          role: "user",
-          content: "x",
-        })),
       }).success,
     ).toBe(false);
   });

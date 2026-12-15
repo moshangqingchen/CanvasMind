@@ -4,6 +4,7 @@ import type { ProviderAdapter } from "@super-canvas/providers";
 import type { ObjectStorage, StoredObject } from "@super-canvas/storage";
 import {
   RuntimeScheduler,
+  type RuntimeConcurrency,
   runtimeConcurrency,
   scheduleReadyNodes,
 } from "../src/scheduler.js";
@@ -115,7 +116,61 @@ describe("runtime admission and dependency scheduling", () => {
         provider: 65,
         connection: 2,
       }),
-    ).toEqual({ perRun: 2, global: 4, provider: 2, connection: 2 });
+    ).toEqual({
+      perRun: 2, perRunBySupplier: true, global: 16, legacyGlobal: 4,
+      provider: 2, connection: 2,
+    });
+  });
+
+  it("bounds distinct suppliers together while keeping the legacy pool", async () => {
+    const scheduler = new RuntimeScheduler(runtimeConcurrency());
+    const hold = gate();
+    const started: string[] = [];
+    const launch = (id: string, supplierId?: string) =>
+      scheduler.withCapacity({ provider: supplierId ? "openai" : id, supplierId }, async () => {
+        started.push(id);
+        await hold.promise;
+      });
+    const work = [
+      ...Array.from({ length: 5 }, (_, i) => launch(`old-${i}`)),
+      ...Array.from({ length: 13 }, (_, i) => launch(`new-${i}`, `supplier-${i}`)),
+    ];
+    try {
+      await Promise.resolve();
+      expect(started).toHaveLength(16);
+      expect(started).not.toContain("old-4");
+      expect(started).not.toContain("new-12");
+    } finally {
+      hold.resolve();
+      await Promise.all(work);
+    }
+    expect(started).toHaveLength(18);
+  });
+
+  it("respects explicit shared limits, connection limits and separate legacy protocol buckets", async () => {
+    const limits = runtimeConcurrency({ global: 4, perRun: 2, connection: 1 });
+    expect(limits.perRunBySupplier).toBe(false);
+    const scheduler = new RuntimeScheduler(limits);
+    const hold = gate();
+    const started: string[] = [];
+    const launch = (connection: string, supplierId?: string) =>
+      scheduler.withCapacity({ provider: "openai", connection, supplierId }, async () => {
+        started.push(connection);
+        await hold.promise;
+      });
+    const work = [
+      launch("legacy1"), launch("legacy2"), launch("legacy3"),
+      launch("a", "openai"), launch("a", "openai"),
+      launch("b", "b"), launch("c", "c"),
+    ];
+    try {
+      await Promise.resolve();
+      expect(started).toEqual(["legacy1", "legacy2", "a", "b"]);
+    } finally {
+      hold.resolve();
+      await Promise.all(work);
+    }
+    expect(started).toHaveLength(work.length);
   });
 
   it("removes cancelled queued admissions immediately while another run still holds capacity", async () => {
@@ -210,7 +265,94 @@ async function terminal(service: RunService, id: string) {
   return (await service.getRun(id))!;
 }
 
+async function supplierBatch(ids: string[], concurrency?: Partial<RuntimeConcurrency>) {
+  const repository = new MemoryRepository();
+  const batch = graph(ids);
+  const save = (id: string, supplierId: string) =>
+    repository.saveConnection({
+      id, provider: id === "a2" ? "rest" : "openai", name: "same name", encryptedSecret: null,
+      config: { supplierId, supplierKey: "same-key", accountKeyGroupId: id },
+    });
+  for (const node of batch.nodes) {
+    const { id, provider } = await save(node.id, node.id[0]!);
+    Object.assign(node.data, { provider, connectionId: id, model: "fixture-image" });
+  }
+  await repository.saveCanvas({ id: "batch", graph: batch });
+  const service = new RunService({
+    repository, storage: new TestStorage(), projectFileStore: null, pollIntervalMs: 0, concurrency,
+    executionMode: "queue", enqueueRun: async () => {},
+  });
+  const hold = gate();
+  const submitted: string[] = [];
+  const fixture = adapter(async request => {
+    submitted.push(request.connectionId);
+    await hold.promise;
+    return { providerTaskId: request.idempotencyKey, status: "succeeded", result: {} };
+  });
+  vi.spyOn(service, "adapters").mockReturnValue(new Map([["openai", fixture], ["rest", fixture]]));
+  const run = await service.createRun({ canvasId: "batch", clientRequestId: "batch", scope: "all" });
+  return { repository, service, fixture, run, save, hold, submitted };
+}
+
 describe("RunService concurrent nodes", () => {
+  it("admits a mixed batch by frozen supplier across groups and protocols, cancelling only queued work", async () => {
+    const ids = ["a1", "a2", "a3", "b1", "b2", "c1", "c2"];
+    const { repository, service, run, hold, submitted } = await supplierBatch(ids);
+    await service.resumeRun(run.id);
+    try {
+      await vi.waitFor(() => expect([...submitted].sort()).toEqual(["a1", "a2", "b1", "b2", "c1", "c2"]));
+      // The third group must also wait when submitted from a different run.
+      const queued = await service.createRun({
+        canvasId: "batch", clientRequestId: "other", scope: "node", nodeId: "a3",
+      });
+      await service.resumeRun(queued.id);
+      await vi.waitFor(async () => expect((await repository.getRun(queued.id))?.status).toBe("running"));
+      expect((await repository.listNodeRuns(queued.id))[0]?.status).toBe("queued");
+      await service.cancelRun(queued.id);
+    } finally {
+      hold.resolve();
+    }
+    expect((await terminal(service, run.id)).run.status).toBe("succeeded");
+    expect(submitted.sort()).toEqual(ids);
+  });
+
+  it.each([{ perRun: 2 }, { global: 2 }])("honors a shared batch limit of %j", async limits => {
+    const { service, run, hold, submitted } = await supplierBatch(["a1", "b1", "c1"], limits);
+    await service.resumeRun(run.id);
+    try {
+      await vi.waitFor(() => expect(submitted).toEqual(["a1", "b1"]));
+    } finally {
+      hold.resolve();
+    }
+    expect((await terminal(service, run.id)).run.status).toBe("succeeded");
+    expect(submitted).toEqual(["a1", "b1", "c1"]);
+  });
+
+  it("uses the original supplier when polling a saved task after its live connection changes", async () => {
+    const { repository, service, fixture, run, save, hold, submitted } = await supplierBatch(["a1", "a2", "b1"]);
+    const saved = (await repository.listNodeRuns(run.id)).find(node => node.nodeId === "b1")!;
+    const providerTask = { providerTaskId: "original", status: "running", result: {} };
+    await repository.updateNodeRun(saved.id, {
+      status: "running", providerTaskId: providerTask.providerTaskId,
+      inputJson: { ...saved.inputJson, providerTask, provider: "openai", connectionId: "b1" },
+    });
+    await save("b1", "a");
+    const polled: string[] = [];
+    fixture.poll = async task => {
+      polled.push(task.providerTaskId);
+      return { ...task, status: "succeeded" };
+    };
+    await service.resumeRun(run.id);
+    try {
+      await vi.waitFor(() => expect(polled).toEqual(["original"]));
+      expect(submitted.sort()).toEqual(["a1", "a2"]);
+    } finally {
+      hold.resolve();
+    }
+    expect((await terminal(service, run.id)).run.status).toBe("succeeded");
+    expect(submitted).toHaveLength(2);
+  });
+
   it("gives one service exclusive ownership when two instances resume the same branched run", async () => {
     const repository = new MemoryRepository();
     const storage = new TestStorage();

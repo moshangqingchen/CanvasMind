@@ -391,10 +391,10 @@ describe("automatic connection onboarding", () => {
       { ...connection, config: { ...connection.config, headers: { "x-group": "other" } } },
       { ...connection, config: { ...connection.config, modelGroup: "other" } },
       { ...connection, config: { ...connection.config, manualModels: [{ id: "new-image" }] } },
-      { ...connection, config: { ...connection.config, usage: "agent" } },
-      { ...connection, config: { ...connection.config, directorProtocol: "openai-responses" } },
     ]) expect(shouldAutomaticallyVerifyConnection(connection, changed)).toBe(true);
     expect(shouldAutomaticallyVerifyConnection({ ...connection, config: { ...connection.config, usage: "disabled" } }, connection)).toBe(true);
+    expect(shouldAutomaticallyVerifyConnection(connection, { ...connection, config: { ...connection.config, usage: "agent" } })).toBe(false);
+    expect(shouldAutomaticallyVerifyConnection(connection, { ...connection, config: { ...connection.config, directorProtocol: "openai-responses" } })).toBe(false);
   });
   it("does not schedule for reads, default/name/hosting saves or disabled connections", () => {
     expect(shouldAutomaticallyVerifyConnection(connection, connection)).toBe(false);
@@ -452,6 +452,79 @@ async function fixture(overrides: Partial<VerificationDependencies> = {}) {
 }
 
 describe("verification paid authorization boundary", () => {
+  it.each(["resolution", "quality", undefined] as const)("does not rewrite terminal %s failures, saved evidence or budgets on free startup", async rejectedParameter => {
+    const f = await fixture({ models: async () => [model, { ...model, id: "gpt-image-2-other" }] });
+    await f.service.plan(supplier.id);
+    const saved = (await f.repository.getSupplierVerification(supplier.id))!;
+    Object.assign(saved.cases[0]!, {
+      status: rejectedParameter ? "unsupported" : "inconclusive", rejectedParameter,
+      submittedAt: "2026-10-14T12:00:00Z",
+      actualCharge: { amount: 0, currency: "CNY", unit: "image", checkedAt: "now", requestId: saved.cases[0]!.requestId },
+    });
+    saved.used = 1;
+    saved.skipped = [{ connectionId: connection.id, group: "历史分组", modelId: "historical-model", reason: "原始记录" }];
+    await f.repository.saveSupplierVerification(saved, saved.revision);
+    const before = await f.repository.getSupplierVerification(supplier.id);
+    const writes = vi.spyOn(f.repository, "saveSupplierVerification");
+    const models = vi.spyOn(f.deps, "models");
+    const poll = vi.spyOn(f.deps, "poll");
+    const archive = vi.spyOn(f.deps, "archive");
+    const restarted = new SupplierVerificationService(f.deps);
+    await restarted.kick();
+    await restarted.kick();
+    await new SupplierVerificationService(f.deps).kick();
+    expect(await f.repository.getSupplierVerification(supplier.id)).toEqual(before);
+    expect(writes).not.toHaveBeenCalled();
+    for (const operation of [models, poll, archive, f.submit]) expect(operation).not.toHaveBeenCalled();
+  });
+  it.each(["resolution", "quality"] as const)("can continue a terminal %s failure only after a later explicit authorization in the same process", async rejectedParameter => {
+    const f = await fixture();
+    await f.service.plan(supplier.id);
+    const saved = (await f.repository.getSupplierVerification(supplier.id))!;
+    const original = saved.cases[0]!;
+    Object.assign(original, { status: "unsupported", rejectedParameter, submittedAt: "2026-10-14T12:00:00Z",
+      actualCharge: { amount: 0, currency: "CNY", unit: "image", checkedAt: "now", requestId: original.requestId } });
+    saved.used = 1;
+    await f.repository.saveSupplierVerification(saved, saved.revision);
+    const before = await f.repository.getSupplierVerification(supplier.id);
+    const restarted = new SupplierVerificationService(f.deps);
+    await restarted.kick();
+    expect(await f.repository.getSupplierVerification(supplier.id)).toEqual(before);
+    expect(f.submit).not.toHaveBeenCalled();
+    await restarted.kick({ paidGenerationAuthorized: true });
+    expect(f.submit).toHaveBeenCalledOnce();
+    expect(f.submit.mock.calls[0]![0]).toMatchObject(rejectedParameter === "resolution"
+      ? { resolution: "2K", quality: "high" } : { resolution: "4K", quality: "medium" });
+    expect(f.submit.mock.calls[0]![0].requestId).not.toBe(original.requestId);
+    const after = (await f.repository.getSupplierVerification(supplier.id))!;
+    expect(after.cases.find(test => test.id === original.id)).toEqual(original);
+  });
+  it.each(["unsupported size", "unsupported quality", "No available accounts for this group", "busy"])("settles an active original task's %s failure for free without replanning or cancelling other queued cases", async message => {
+    const poll = vi.fn<VerificationDependencies["poll"]>(async (_, task) => ({ ...task, status: "failed", error: message,
+      result: { charged: false } }));
+    const f = await fixture({ models: async () => [model, { ...model, id: "gpt-image-2-other" }], poll });
+    await f.service.plan(supplier.id);
+    const saved = (await f.repository.getSupplierVerification(supplier.id))!;
+    Object.assign(saved.cases[0]!, { status: "running", submittedAt: "2026-10-14T12:00:00Z",
+      task: { providerTaskId: "original-task", status: "running" } });
+    saved.used = 1;
+    await f.repository.saveSupplierVerification(saved, saved.revision);
+    const before = (await f.repository.getSupplierVerification(supplier.id))!;
+    const models = vi.spyOn(f.deps, "models");
+    await new SupplierVerificationService(f.deps).kick();
+    const after = (await f.repository.getSupplierVerification(supplier.id))!;
+    expect(poll).toHaveBeenCalledOnce();
+    expect(poll.mock.calls[0]![1].providerTaskId).toBe("original-task");
+    expect(f.submit).not.toHaveBeenCalled(); expect(models).not.toHaveBeenCalled();
+    expect(after.cases).toHaveLength(before.cases.length);
+    expect(after.cases[1]).toEqual(before.cases[1]);
+    expect(after.cases[0]).toMatchObject({ requestId: before.cases[0]!.requestId,
+      status: message.startsWith("unsupported") ? "unsupported" : "inconclusive" });
+    expect(after.evidence).toEqual(before.evidence);
+    expect(after.coverage).toEqual(before.coverage);
+    expect(after.skipped).toEqual(before.skipped);
+    expect(after.used).toBe(before.used); expect(after.limit).toBe(before.limit);
+  });
   it("does not submit an unpaused persisted queue on default kick, repeated startup or directory planning", async () => {
     const f = await fixture();
     await f.service.plan(supplier.id);

@@ -26,7 +26,14 @@ export const FRIMODEL_DOCS_URL = "https://ai-doc.apifox.cn";
  * Keep the exact official Image 2.5 IDs separate from Adobe quality rules.
  */
 export function friModelSupportsImageEdit(modelId: string): boolean {
-  return /^gpt-image-2(?:-|$)/iu.test(modelId.trim()) || /^gpt-image-2\.5-(?:flare|sunburst)(?:-adobe)?$/iu.test(modelId.trim());
+  return /^gpt-image-2(?:-|$)/iu.test(modelId.trim()) || /^gpt-image-2\.5-(?:(?:flare|sunburst)(?:-adobe)?|4k)$/iu.test(modelId.trim()) ||
+    ["gpt-image-2.6-flare-adobe", "gpt-image-2.6-sunburst-adobe"].includes(modelId.trim());
+}
+
+/** Current pricing inventory lists these exact 4K variants in both groups. */
+export function friModelFourKImageVariant(modelId: string, group: string): boolean {
+  return ["codex_image", "gpt_image_web"].includes(group) &&
+    ["gpt-image-2-4k", "gpt-image-2.5-4k"].includes(modelId);
 }
 
 const FRIMODEL_EDIT_SIZE_OPTIONS = [
@@ -147,6 +154,7 @@ export function friModelFallbackImageDescriptor(
   });
   if (!id || (!friModelSupportsImageEdit(id) && id !== "gpt-image-2.5")) return undefined;
   const hasOwnImage2PixelTable = /^gpt-image-2(?:-(?:low|medium|high))?$/iu.test(id);
+  const adobe26 = ["gpt-image-2.6-flare-adobe", "gpt-image-2.6-sunburst-adobe"].includes(id);
   const fixedQuality = /^gpt-image-2-(low|medium|high)$/iu.exec(id)?.[1]?.toLowerCase();
   return {
     id,
@@ -168,6 +176,9 @@ export function friModelFallbackImageDescriptor(
               },
             ],
           }
+        : parameter.key === "quality" && adobe26
+          ? { ...parameter, control: "text", allowCustomValue: true, default: "auto", options: [{ value: "auto", label: "自动" }],
+              description: "此完整 Adobe 2.6 型号未公布质量枚举或最高值；使用文档既有开放 quality 字段发送用户输入，不借用 2.5 质量表。" }
         : parameter.key === "quality" && /^gpt-image-2\.5-(?:flare|sunburst)-adobe$/iu.test(id)
           ? {
               ...parameter,
@@ -175,7 +186,7 @@ export function friModelFallbackImageDescriptor(
               options: imageQualityPresetsAfterSuccess(id.toLowerCase(), ["max"]),
               description: IMAGE_QUALITY_PRESET_DESCRIPTION,
             }
-          : parameter.key === "quality" && /^gpt-image-2\.5(?:-(?:flare|sunburst))?$/iu.test(id)
+          : parameter.key === "quality" && /^gpt-image-2\.5(?:-(?:flare|sunburst|4k))?$/iu.test(id)
           ? { ...parameter, control: "text", allowCustomValue: true, default: "max", options: [{ value: "auto", label: "自动" }, { value: "max", label: "最高质量偏好（max）" }], description: "max 为用户最高质量偏好；当前完整型号未公布质量完整枚举，按开放 quality 字符串原值发送，保留已保存值。" }
           : parameter.key === "size" && !hasOwnImage2PixelTable
           ? { ...parameter, min: undefined, max: undefined, step: 1, allowCustomValue: true, options: [{ value: "auto", label: "自动" }], description: "此完整型号 size 为开放 W/H；未公布该完整型号逐比例像素映射，不借用 GPT Image 2 指南表。" }
@@ -189,7 +200,7 @@ export function friModelFallbackImageDescriptor(
       protocol: "frimodel-images",
       imageNativeParameterContract: true,
       imageOpenSizePreferences: true,
-      imageSupportedResolutions: /^gpt-image-2(?:-(?:low|medium|high))?$/iu.test(id) ? ["1K", "2K", "4K"] : [],
+      imageSupportedResolutions: friModelFourKImageVariant(id, group ?? "") ? ["4K"] : /^gpt-image-2(?:-(?:low|medium|high))?$/iu.test(id) ? ["1K", "2K", "4K"] : [],
       documentationUrl: "https://ai-doc.apifox.cn/9349794m0.md",
       liveInventory: true,
       pendingLiveScan: true,

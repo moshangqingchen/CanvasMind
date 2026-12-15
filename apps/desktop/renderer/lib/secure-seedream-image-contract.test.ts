@@ -6,7 +6,7 @@ import { OpenAIImageAdapter, StaticConnectionResolver, type ModelDescriptor } fr
 import { secureSeedreamImageContract } from "./secure-seedream-image-contract";
 import { effectiveImageCapabilities } from "./supplier-capabilities";
 import { normalizedParametersForModel, parameterDescriptorsForValues, parametersWithDefaults, parameterValueForModel, setParameterValue } from "./model-parameters";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 
 const connection = { id: "secure-seedream", provider: "openai", config: { baseUrl: "https://token.secure-skill.com/v1", accountKeyGroupId: "35", modelGroup: "seedream-5.0-pro", usage: "canvas" } };
 const sparse: ModelDescriptor = { id: "seedream-5.0-pro", name: "Seedream", operations: ["image.generate"] };

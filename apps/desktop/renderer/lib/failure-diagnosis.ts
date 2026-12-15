@@ -1,5 +1,6 @@
 import type { LocalizedRunError } from "./error-localization";
 import { isUnsubmittedReferenceFailure } from "./result-failure-feedback";
+import { hasCompletedProviderResult } from "./result-recovery";
 
 type FailureCategory = NonNullable<LocalizedRunError["failureCategory"]>;
 
@@ -51,13 +52,15 @@ export function failureDiagnosis(error: LocalizedRunError | null | undefined, op
   recoveryAction?: string;
   providerTaskId?: string;
   rawError?: unknown;
+  resultRecovered?: boolean;
 } = {}) {
   const cancelled = options.status === "cancelled";
   const unsubmittedReference = isUnsubmittedReferenceFailure(options.rawError ?? error, options.providerTaskId);
+  const completedResult = !unsubmittedReference && hasCompletedProviderResult({ ...options, errorCode: error?.code });
   const category = error?.failureCategory ?? legacyCategory(error);
   const recordedCharge = error?.charge;
   const raw = options.rawError && typeof options.rawError === "object" ? options.rawError as Record<string, unknown> : undefined;
-  const contradictedNonSubmission = recordedCharge?.source === "not_submitted" && Boolean(options.providerTaskId?.trim() ||
+  const contradictedNonSubmission = recordedCharge?.source === "not_submitted" && Boolean(completedResult || options.providerTaskId?.trim() ||
     error?.submissionMayHaveOccurred === true || raw?.providerTaskId || raw?.cloudTaskEvidence || raw?.taskEvidence);
   const charge = (!contradictedNonSubmission ? recordedCharge : undefined) ?? { status: "unknown" as const, source: "unconfirmed" as const };
   const chargeStatus = charge.status;
@@ -69,29 +72,31 @@ export function failureDiagnosis(error: LocalizedRunError | null | undefined, op
     ? "供应商本次响应"
     : charge.source === "not_submitted"
       ? "请求尚未发送（本地确认）"
+      : completedResult ? "供应商未返回本次扣费凭据；取回结果不改变原任务费用"
       : `供应商未返回本次扣费凭据；${cancelled ? "取消" : "失败"}不代表未扣费`;
   const nextStep = unsubmittedReference
     ? error?.code === "MATERIAL_PREPARATION_FAILED"
       ? "请检查素材与当前渠道，重试时程序会先重新准备并校验素材；准备通过后才会提交生成。"
       : "请稍后重试，程序会先重新检查素材链接；准备通过后才会提交生成。"
+    : completedResult
+    ? options.resultRecovered ? "结果已取回并保存，无需再次取回或重新生成。" : "生成结果已在供应商侧完成。修复下载或保存问题后，取回已有结果，无需重新生成。"
     : cancelled
     ? "请核对供应商原任务是否已停止，以及本次扣费或退款记录。取消不等于退款。"
-    : options.providerTaskStatus === "succeeded" || options.recoveryAction === "resume_archive"
-    ? "生成结果已在供应商侧完成。修复下载或保存问题后，取回已有结果，无需重新生成。"
     : error?.code?.toLowerCase() === "content_blocked_24h"
     ? "检查内容是否符合平台规则，联系供应商或等待限制结束，不要连续重复提交相同内容。"
     : nextSteps[category];
   const billingStep = unsubmittedReference
     ? "本次未产生生成费用。"
+    : completedResult ? "原任务费用请核对供应商账单。"
     : chargeStatus === "unknown" || chargeStatus === "charged"
     ? "重新生成前先核对原任务和账单，避免重复提交。"
     : "再次生成会提交新请求，按供应商规则计费。";
   return {
-    regionLabel: cancelled ? "取消信息" : "失败诊断",
-    reasonLabel: cancelled ? "取消原因" : "失败原因",
+    regionLabel: completedResult ? options.resultRecovered ? "历史取回诊断" : "结果取回诊断" : cancelled ? "取消信息" : "失败诊断",
+    reasonLabel: completedResult ? "下载或保存原因" : cancelled ? "取消原因" : "失败原因",
     category,
-    categoryLabel: cancelled ? "任务已取消" : categoryLabels[category],
-    reason: error?.message ?? (cancelled ? "该任务已取消，未记录具体原因。" : "没有记录具体错误，请查看任务记录或联系供应商。"),
+    categoryLabel: completedResult ? categoryLabels[category] : cancelled ? "任务已取消" : categoryLabels[category],
+    reason: completedResult ? options.resultRecovered ? "结果已取回，此前下载或保存的原始错误保留在技术详情中。" : "供应商已完成生成，结果尚未成功下载或保存。原始错误保留在技术详情中。" : error?.message ?? (cancelled ? "该任务已取消，未记录具体原因。" : "没有记录具体错误，请查看任务记录或联系供应商。"),
     chargeStatus,
     chargeLabel,
     amountLabel,

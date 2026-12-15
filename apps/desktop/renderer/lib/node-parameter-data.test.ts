@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { remainingVideoModel } from "@super-canvas/providers";
 import { validateModelParameters } from "@super-canvas/providers/cli-contracts";
-import { NodeParameterFields, parameterIssueFacts } from "../components/node-parameter-fields";
-import { NativeImageResolutionFields } from "../components/native-image-resolution-fields";
+import { NodeParameterFields, parameterIssueFacts } from "../features/canvas/parameters/parameter-fields";
+import { NativeImageResolutionFields } from "../features/canvas/parameters/native-image-resolution-fields";
 
 vi.mock("../components/ui/Dropdown", async () => ({
   Dropdown: (await import("./test-helpers/parameter-dropdown.test-helper")).StaticParameterDropdown,
@@ -57,7 +57,7 @@ describe("parameter panel directory data (offline)", () => {
     expect(parameters.resolution).toBe("1440p");
   });
 
-  it.each(["jiasu", "secure", "chentu", "cangyuan"])("retains %s editable typed duration and resolution across an offline parameter render", supplier => {
+  it.each(["jiasu", "secure", "chentu", "cangyuan"])("retains %s saved open duration as numeric input and keeps resolution editable offline", supplier => {
     const supplied: ModelDescriptor = { id: `${supplier}-typed-fields-fixture`, name: "Offline API fields", operations: ["video.generate"],
       metadata: { supplier, durationRangeUnverified: true, resolutionRangeUnverified: true, videoResolutionAllowsCustom: true },
       parameters: [
@@ -71,10 +71,12 @@ describe("parameter panel directory data (offline)", () => {
     const html = renderToStaticMarkup(React.createElement(NodeParameterFields, { nodeId: `${supplier}-fields`, nodeType: "video-generation",
       provider: "rest", model: supplied, parameters, onChange, showAdvanced: false }));
     expect(html).toMatch(/<input(?=[^>]*type="number")(?=[^>]*value="38")[^>]*>/u);
+    expect(html).not.toContain('type="range"');
+    expect(html).not.toMatch(/\bmax="/u);
     expect(html).toMatch(/<input(?=[^>]*type="text")(?=[^>]*value="1440p")[^>]*>/u);
-    expect(html).toContain("API 示例：5");
+    expect(html).toContain('value="5">5 秒（API 示例）');
     expect(html).toContain("API 示例：720p");
-    expect(html).not.toContain("选择供应商默认会清除当前自定义值");
+    expect(html).toContain("按输入发送；留空使用供应商默认值");
     expect(validateModelParameters(supplied, parameters).valid).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
     expect(parameters).toEqual({ duration: 38, resolution: "1440p" });

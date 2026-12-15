@@ -2,6 +2,7 @@ import type { CanvasNode, CanvasNodeData } from "../components/types";
 
 const KEY = "super-canvas:submissions:v1:";
 export interface SubmissionRecord {
+  creativeIntent?: string;
   requestId: string;
   createdAt: string;
   nodes: CanvasNode[];
@@ -36,11 +37,13 @@ export function rememberSubmission(
   canvasId: string,
   requestId: string,
   nodes: CanvasNode[],
+  creativeIntent?: string,
 ) {
   write(canvasId, [
     ...readSubmissions(canvasId).filter((r) => r.requestId !== requestId),
     {
       requestId,
+      ...(creativeIntent ? { creativeIntent } : {}),
       createdAt: new Date().toISOString(),
       nodes: nodes.filter(
         (n) => n.data.generatedPendingRequestId === requestId,

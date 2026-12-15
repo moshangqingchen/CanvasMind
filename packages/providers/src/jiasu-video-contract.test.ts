@@ -88,7 +88,8 @@ describe("Jiasu exact video supplier contract", () => {
 
   it("classifies every published complete video ID, including short aliases, without borrowing another supplier", () => {
     const ids = jiasuVideoModelIds();
-    expect(ids).toHaveLength(31);
+    expect(ids).toHaveLength(51);
+    expect(ids).toEqual(expect.arrayContaining(["sd-2.5-j3-特惠", "sd-2.5-d3-mea", "sd-2.5-J1", "seedance-933-111", "sd-2.5-d2-mea", "seedance-2.5-按条"]));
     const scan = scanProviderModelCatalog({ data: ids.map(id => ({ id })) }, { baseUrl: "https://ai.jiasuapi.com/v1", modelGroup: "vip" });
     expect(scan.models.every(model => model.outputKinds?.includes("video") && model.metadata?.canvasRunnable === true)).toBe(true);
     expect(scanProviderModelCatalog({ data: [{ id: "sd-2.0-J2" }] }, { baseUrl: "https://other.example/v1" }).models[0]?.operations).toEqual([]);
@@ -279,10 +280,34 @@ describe("Jiasu exact video supplier contract", () => {
     expect(jiasuVideoRequestIssues(request("sd-2.0-J2", { images: image.url }))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "parameters.images" })]));
   });
 
+  it("preserves the documented last_frame alias and reference order while deduplicating its UI asset", async () => {
+    const images = [
+      { url: "https://media.example/reference.png", name: "参考" },
+      { url: "https://media.example/first.png", type: "first_frame", name: "首帧" },
+      { url: "https://media.example/last.png", type: "last_frame", name: "尾帧" },
+    ];
+    const input = request("sd-2.0-J2", { images }, [
+      { ...image, id: "first", role: "firstFrame", url: images[1]!.url },
+      { ...image, id: "last", role: "lastFrame", url: images[2]!.url },
+    ]);
+    const original = structuredClone(input), f = fixture(input.model, [Response.json({ id: "offline-last-frame-alias", status: "queued" })]);
+    expect(await f.adapter.validate(input)).toEqual({ valid: true, issues: [] });
+    await f.adapter.submit(input);
+    expect(JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body)).images).toEqual(images);
+    expect(input).toEqual(original);
+    const duplicate = request("sd-2.0-J2", { images: [images[2], { url: "https://media.example/other-last.png", type: "end_frame" }] });
+    const blocked = fixture(duplicate.model);
+    await expect(blocked.adapter.submit(duplicate)).rejects.toThrow("首帧和尾帧分别最多一张");
+    expect(blocked.fetcher).not.toHaveBeenCalled();
+    expect(jiasuVideoRequestIssues(request("sd-2.0-J2", { videos: [{ url: video.url, type: "last_frame" }] }))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "parameters.videos" })]));
+  });
+
   it("rejects first/end frame audio combinations before submission, including mixed materials", async () => {
     const cases = [
       request("sd-2.0-J2", { images: [{ url: image.url, type: "first_frame" }], audios: [audio.url] }),
       request("sd-2.0-J2", { images: [{ url: image.url, type: "end_frame" }], materials: [{ type: "audio", url: audio.url }] }),
+      request("sd-2.0-J2", { images: [{ url: image.url, type: "last_frame" }], audios: [audio.url] }),
+      request("sd-2.0-J2", { images: [{ url: image.url, type: "last_frame" }], materials: [{ type: "audio", url: audio.url }] }),
       request("sd-2.0-J2", {}, [{ ...image, role: "firstFrame" }, audio]),
     ];
     for (const input of cases) {
@@ -389,8 +414,8 @@ describe("Jiasu exact video supplier contract", () => {
   it("uploads local image, video and audio through free supplier tickets before a single paid submission", async () => {
     const local = [image, video, audio].map(asset => ({ ...asset, url: undefined, data: new Uint8Array([1, 2, 3]) })) as unknown as ProviderAssetInput[];
     const urls = ["image", "video", "audio"].map(kind => `https://m.jiasuapi.com/local-${kind}`);
-    const f = fixture("sd-2.0-J2", [Response.json({ success: true, data: { items: urls.map((url, index) => ({ url, put: { url: `https://storage.example/asset-${index}?signature=isolated`, method: "PUT", headers: { "Content-Type": local[index]!.mimeType } } })) } }),
-      ...local.flatMap(asset => [new Response(null, { status: 204 }), new Response(asset.data!, { headers: { "content-type": asset.mimeType } })]),
+    const f = fixture("sd-2.0-J2", [Response.json({ success: true, data: { items: urls.map((url, index) => ({ upload_id: `fixture_${index}`, url, put: { url: `https://storage.example/asset-${index}?signature=isolated`, method: "PUT", headers: { "Content-Type": local[index]!.mimeType } } })) } }),
+      ...local.flatMap((asset, index) => [new Response(null, { status: 204 }), Response.json({ success: true, data: { url: urls[index] } }), new Response(asset.data!, { headers: { "content-type": asset.mimeType } })]),
       Response.json({ id: "local_task_original", status: "queued" })]);
     expect((await f.adapter.validate(request("sd-2.0-J2", {}, local))).valid).toBe(true);
     const task = await f.adapter.submit(request("sd-2.0-J2", {}, local));

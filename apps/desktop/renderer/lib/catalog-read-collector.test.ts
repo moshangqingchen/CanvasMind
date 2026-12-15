@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 
@@ -7,7 +10,7 @@ vi.mock("@super-canvas/providers", async original => ({ ...await original<typeof
 vi.mock("./supplier-service", () => ({ getSupplierRecord: guards.implicit }));
 vi.mock("./supplier-site-session", () => ({ openSupplierSiteSession: guards.implicit, supplierSiteLoginCacheIdentity: vi.fn() }));
 
-import { collectCatalogReadCycle, type CatalogCollectorDependencies } from "./catalog-read-collector";
+import { collectCatalogReadCycle, readCatalogItemFacts, type CatalogCollectorDependencies } from "./catalog-read-collector";
 import { catalogConnectionManifest, catalogReadReason, type CatalogReadObservation } from "./catalog-read-contracts";
 import { catalogConnectionScopes, catalogReadItem, catalogReadPreviewEnabled, catalogSourcePlan } from "./catalog-source-plan";
 
@@ -25,6 +28,7 @@ const dependencies = (fetchFor: CatalogCollectorDependencies["fetchFor"], overri
   enabled: true, apiKey: "fixture-only-key", fetchFor, context, now, ...overrides,
 });
 const keyList = (id = "key-only-full-model-id") => Response.json({ data: [{ id }] });
+const loopbackFetch = globalThis.fetch;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -34,6 +38,76 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("catalog read-cycle integration", () => {
+  it.each([
+    { group: "IMAGE", http: 200, ids: ["topaz-sharpen", "topaz-upscale-generative"], status: "live", complete: true },
+    { group: "VIDEO", http: 200, ids: [], status: "empty", complete: true },
+    { group: "全模型-无claude/gpt", http: 403, ids: [], status: "unauthorized", complete: false },
+  ])("uses the exact Cangyuan Key URL and preserves the $group membership outcome", async ({ group, http, ids, status, complete }) => {
+    const saved = connection("https://ai.cangyuansuanli.cn", { modelGroup: group });
+    const spec = catalogSourcePlan(saved).find(item => item.entryId === "key-models")!;
+    const arrivals: { method?: string; path?: string; auth?: string }[] = [];
+    const server = createServer((req, res) => {
+      arrivals.push({ method: req.method, path: req.url, auth: req.headers.authorization });
+      res.writeHead(http, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(http === 403 ? { error: { code: "permission_denied" } } : { data: ids.map(id => ({ id })) }));
+    });
+    server.listen(0, "127.0.0.1"); await once(server, "listening");
+    const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const transport: typeof fetch = (input, init) => {
+      const target = new URL(String(input));
+      expect(target.origin).toBe("https://ai.cangyuansuanli.cn");
+      return loopbackFetch(local + target.pathname + target.search, init);
+    };
+    try {
+      const result = await readCatalogItemFacts(spec, saved, undefined, transport, dependencies(() => transport));
+      expect(spec.applyScope.groupIdentity).toBe(`name:${group}`);
+      expect(arrivals).toEqual([{ method: "GET", path: "/v1/models", auth: "Bearer fixture-only-key" }]);
+      expect(result).toMatchObject({ status, complete });
+      expect(result.facts.models.map(model => model.id)).toEqual(ids);
+      if (http === 403) expect(result.failure?.httpStatus).toBe(403);
+    } finally {
+      server.closeAllConnections(); await new Promise<void>(done => server.close(() => done()));
+    }
+  });
+  it.each([7, 8])("keeps text/media conflicts open only for the current stable public group (observed %s)", async groupId => {
+    const documentUrl = "https://docs.supplier.test/exact-media-detail", documentCalls: string[] = [];
+    const result = await collectCatalogReadCycle(connection("https://supplier.test/v1", { accountKeyGroupId: "7", modelGroup: "same-name" }),
+      supplier({ kind: "sub2api" }), dependencies(spec => vi.fn<typeof fetch>(async input => {
+        if (spec.entryId === "key-models") return Response.json({ data: [{ id: "exact-id", output_modalities: ["text"], documentationUrl: documentUrl }] });
+        if (spec.entryId === "supplier:plaza:anonymous") return Response.json({ data: { groups: [{ id: groupId, name: "same-name",
+          models: [{ name: "exact-id", output_modalities: ["image"] }] }] } });
+        if (spec.entryId.startsWith("schema-document:")) { documentCalls.push(String(input)); return new Response("<html>Offline media detail</html>"); }
+        return new Response(null, { status: 404 });
+      })));
+    expect(documentCalls.includes(documentUrl)).toBe(groupId === 7);
+    expect(result.keyVisibleModels).toHaveLength(1);
+    expect(result.keyVisibleModels[0]?.outputKinds).toEqual(["text"]);
+    expect(result.keyVisibleModels[0]?.operations).toEqual([]);
+    expect(guards.implicit).not.toHaveBeenCalled();
+  });
+  it("keeps mixed bulk receipts intact but never opens hidden text or signal-free unknown details", async () => {
+    const documentCalls: string[] = [];
+    const rows = [
+      { id: "vision-reader", input_modalities: ["text", "image"], output_modalities: ["text"], documentationUrl: "https://docs.supplier.test/text-detail" },
+      { id: "chat-picture", output_modalities: ["text", "image"], documentationUrl: "https://docs.supplier.test/image-detail" },
+      { id: "unknown-id", documentationUrl: "https://docs.supplier.test/unknown-detail" },
+      { id: "conflicting-id", output_modalities: ["text"], operations: ["image.generate"], metadata: { operationsSource: "declared" }, documentationUrl: "https://docs.supplier.test/conflict-detail" },
+      { id: "audio-id", output_modalities: ["audio"], documentationUrl: "https://docs.supplier.test/audio-detail" },
+    ];
+    const result = await collectCatalogReadCycle(connection(), undefined, dependencies(spec => vi.fn<typeof fetch>(async input => {
+      if (spec.entryId === "key-models") return Response.json({ data: rows });
+      documentCalls.push(String(input));
+      return new Response("<html>offline documentation</html>");
+    })));
+    expect(result.keyVisibleModels.map(model => model.id)).toEqual(rows.map(row => row.id));
+    expect(result.observations.find(row => row.receipt.spec.entryId === "key-models")?.facts.models).toHaveLength(5);
+    expect(documentCalls).not.toContain("https://docs.supplier.test/text-detail");
+    expect(documentCalls).not.toContain("https://docs.supplier.test/unknown-detail");
+    for (const path of ["image-detail", "conflict-detail", "audio-detail"])
+      expect(documentCalls).toContain(`https://docs.supplier.test/${path}`);
+    expect(result.manifest.complete).toBe(true);
+    expect(guards.implicit).not.toHaveBeenCalled();
+  });
   it("retains complete Cyber Afei Key membership when the independent anonymous health read fails", async () => {
     const result = await collectCatalogReadCycle(connection("https://api.3365api.cn/v1"), undefined, dependencies(spec =>
       vi.fn<typeof fetch>(async (_url, init) => {
@@ -115,7 +189,7 @@ describe("catalog read-cycle integration", () => {
     const documentCalls: string[] = [];
     const result = await collectCatalogReadCycle(connection(), undefined, dependencies(spec => vi.fn<typeof fetch>(async input => {
       if (spec.entryId === "key-models") return Response.json({ data: Array.from({ length: 40 }, (_, index) => ({
-        id: `key-model-${index}`, documentationUrl: `https://docs.supplier.test/manual-${index}`,
+        id: `key-model-${index}`, output_modalities: ["image"], documentationUrl: `https://docs.supplier.test/manual-${index}`,
       })) });
       documentCalls.push(String(input));
       return new Response('<a href="/child-a.json">a</a><a href="/child-b.json">b</a>');

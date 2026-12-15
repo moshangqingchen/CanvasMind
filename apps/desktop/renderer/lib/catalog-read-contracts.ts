@@ -100,6 +100,7 @@ export interface CatalogNormalizedFacts {
     | { kind: "chentu-capabilities"; capabilities: ChentuCapabilitiesCollectorResult["capabilities"] }
     | { kind: "miaowu-schema"; contract: MiaowuSchemaCollectorResult["contract"] };
   supplierGroups?: GenericSupplierSourceRead["groups"];
+  mikotoGroupPrice?: GenericSupplierSourceRead["mikotoGroupPrice"];
   supplement?: CatalogSupplementReadResult;
 }
 export interface CatalogContractDiagnostic {

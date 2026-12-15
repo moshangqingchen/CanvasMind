@@ -1,0 +1,365 @@
+.composer {
+  --ink: var(--creative-text);
+  --secondary: var(--creative-secondary);
+  --accent: var(--creative-accent);
+  --stroke: var(--creative-control-line);
+  --wash: color-mix(in srgb, var(--ink) 5%, transparent);
+  --active: color-mix(in srgb, var(--accent) 13%, transparent);
+  --tile: 72px;
+  --ease: cubic-bezier(.22,.72,.26,1);
+  position: relative;
+  z-index: 4;
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+  padding: 21px 22px 15px;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--studio-shadow);
+  border: 1px solid var(--creative-border);
+  color: var(--ink);
+  color-scheme: var(--theme-color-scheme);
+  background: var(--creative-panel, var(--studio-panel));
+  text-align: left;
+  font: 13px/1.4 var(--font-ui);
+  transition: border-color .18s, box-shadow .18s;
+}
+.composer:focus-within { border-color: var(--creative-card-line); box-shadow: 0 0 0 3px var(--creative-selected); }
+.composer[data-dragging="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--active); }
+.fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.composer button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; appearance: none;
+  margin: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+  transition: color .14s, background-color .14s, border-color .14s, box-shadow .16s, transform .16s var(--ease);
+}
+.composer button:disabled { cursor: default; }
+.composer svg { flex: none; }
+.composer :is(button, input, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.entry { display: flex; align-items: flex-start; gap: 18px; min-width: 0; min-height: 80px; }
+.attachments {
+  display: flex; align-items: center; gap: 8px; min-width: 0; max-width: min(49%, 560px);
+}
+.composer .add {
+  position: relative; isolation: isolate; flex: none;
+  width: calc(var(--tile) * .8); height: var(--tile); border-radius: 10px;
+  color: var(--secondary);
+}
+.add::before {
+  content: ""; position: absolute; inset: 3px 4px; z-index: -1; border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  transform: rotate(-7deg); transition: background-color .15s, transform .2s var(--ease);
+}
+.entry[data-attachments="true"] .add::before { inset: 0; transform: none; border-radius: 12px; }
+.composer .add:enabled:is(:hover,:focus-visible), .composer[data-dragging="true"] .add { color: var(--accent); }
+.composer .add:enabled:is(:hover,:focus-visible)::before, .composer[data-dragging="true"] .add::before {
+  background: var(--active); transform: none;
+}
+.entry textarea {
+  min-width: 0; flex: 1; height: 78px; padding: 3px 0; resize: none;
+  appearance: none; border: 0; border-radius: 0; background: transparent; color: var(--ink);
+  caret-color: var(--accent); font: 400 15px/1.6 var(--font-ui); letter-spacing: .01em;
+  scrollbar-width: thin; transition: height .2s var(--ease);
+}
+.entry textarea::placeholder { color: var(--secondary); opacity: 1; }
+.entry textarea.expanded { height: clamp(158px, 34dvh, 400px); }
+.composer .entry textarea:focus { outline: 0; box-shadow: none; }
+.composer .expand { width: 28px; height: 28px; border-radius: 8px; color: var(--secondary); }
+.composer .expand:is(:hover, [aria-expanded="true"]) { background: var(--wash); color: var(--ink); }
+
+.toolbar { display: flex; align-items: center; gap: 6px; margin: 13px 0 0 -6px; }
+.anchor { position: relative; min-width: 0; }
+.modelAnchor { flex: 0 1 214px; }
+.composer :is(.mode, .model, .tool, .parameterTrigger, .send) {
+  white-space: nowrap; min-width: 0; height: 38px; border-radius: 11px; padding: 0 10px;
+  font-weight: 500; line-height: 1.2;
+}
+.composer .mode { color: var(--accent); gap: 6px; }
+.composer .model {
+  display: grid; width: 100%; grid-template-columns: 17px minmax(0,1fr) auto 14px; grid-template-rows: auto auto;
+  align-content: center; gap: 1px 6px; text-align: left;
+}
+.model > svg:first-child, .parameterTrigger > svg { color: var(--secondary); }
+.modelIdentity { display: contents; }
+.model > svg:first-child { grid-area: 1 / 1 / -1 / 2; }
+.model .chevron { grid-area: 1 / 4 / -1 / 5; }
+.modelName, .modelRoute, .parameterTrigger small {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.modelName { grid-area: 1 / 2 / 2 / 4; line-height: 1.2; }
+.model:not(:has(.modelRoute)) .modelName { grid-row: 1 / -1; }
+.modelRoute { grid-area: 2 / 2 / 3 / 4; color: var(--secondary); font-size: 11.5px; font-weight: 400; line-height: 1.35; }
+.chevron { color: var(--secondary); transition: transform .16s var(--ease); }
+:is(.model, .mode)[aria-expanded="true"] .chevron { transform: rotate(-180deg); }
+.composer .parameterTrigger { flex: 0 0 auto; max-width: 20cqw; }
+.parameterTrigger small {
+  display: flex; flex-wrap: wrap; height: 1.4em; line-height: 1.4;
+  color: var(--secondary); font-size: 11px;
+}
+.parameterTrigger small span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.parameterTrigger small span + span::before { content: "·"; margin-inline: .4em; color: var(--secondary); }
+@container (min-width: 511px) {
+  .parameterTrigger:has(small) > span { display: none; }
+  .parameterTrigger small { color: var(--ink); font-size: 12px; }
+}
+.tools { display: flex; align-items: center; gap: 2px; }
+.composer .tool { color: var(--secondary); height: 34px; padding-inline: 7px; border-radius: 9px; font-size: 13px; }
+.composer :is(.mode, .tool, .model, .parameterTrigger):enabled:is(:hover, [aria-expanded="true"]) {
+  background: var(--wash); color: var(--accent);
+}
+.composer .send {
+  flex: none; height: 39px; margin-left: auto; padding: 0 15px; gap: 6px; border-radius: var(--radius-control);
+  background: var(--creative-send); color: var(--creative-send-ink); font-size: 14px; font-weight: 600;
+}
+.composer .send:disabled { color: var(--secondary); background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.composer .send:enabled:hover { background: color-mix(in srgb, var(--creative-send), var(--mask-solid) 8%); }
+.send svg { transition: transform .16s var(--ease); }
+.composer[aria-busy="true"] .send svg { animation: spin .86s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-motion="off"])) .send:enabled:hover svg { transform: translateY(-1px); }
+  :global(html:not([data-motion="off"])) .toolbar button:enabled:active { transform: translateY(1px); }
+}
+
+.references {
+  display: flex; gap: 8px; flex: 0 1 auto; min-width: 0; margin: -4px 0 -4px -4px; padding: 4px;
+  overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; list-style: none;
+  scroll-snap-type: x proximity; scroll-padding: 4px;
+}
+.reference { position: relative; flex: none; width: var(--tile); height: var(--tile); scroll-snap-align: start; }
+.composer .previewTrigger {
+  position: relative; display: block; width: 100%; height: 100%; border-radius: 12px;
+}
+.reference[draggable="true"] .previewTrigger { cursor: grab; }
+.reference[draggable="true"] .previewTrigger:active { cursor: grabbing; }
+.reference[data-drop="true"] .previewTrigger { outline: 2px solid var(--accent); outline-offset: 2px; }
+.thumb {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; flex-direction: column;
+  width: 100%; height: 100%; border-radius: inherit; overflow: hidden; background: var(--wash); color: var(--secondary);
+}
+.thumb::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--stroke); border-radius: inherit; pointer-events: none; }
+.thumb > span { max-width: 90%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 11px; }
+.thumb :is(img,video) { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.play, .order, .composer .remove {
+  position: absolute; display: grid; place-items: center; color: var(--highlight); background: var(--media-action);
+}
+.play { padding: 5px; width: 25px; height: 25px; border-radius: 50%; }
+.order { bottom: 4px; left: 4px; min-width: 18px; padding: 1px 4px; border-radius: 5px; font: 500 11px/16px var(--font-ui); }
+.fileName { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.composer .remove { top: 3px; right: 3px; width: 21px; height: 21px; border-radius: 50%; }
+.composer .remove:hover { background: var(--media-action-hover); }
+.preview {
+  width: min(790px, calc(100vw - 28px)); max-height: 92dvh; margin: auto;
+  border-radius: 20px; border: 1px solid var(--stroke); padding: 0;
+  background: var(--creative-glass-strong); color: var(--ink); font: inherit;
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--mask-solid) 22%, transparent);
+}
+.preview::backdrop { background: color-mix(in srgb, var(--mask-solid) 56%, transparent); }
+.preview :is(header, footer) { display: flex; align-items: center; gap: 8px; padding: 9px 14px; }
+.preview .error { margin: 0 14px 10px; }
+.preview header button { flex: none; }
+.preview header span { color: var(--secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.preview header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer .preview button { height: 32px; padding: 0 8px; border-radius: 8px; }
+.composer .preview button:hover { background: var(--wash); }
+.composer .preview button:disabled { opacity: .4; }
+.preview footer button:is(:first-child,:last-child) { background: var(--wash); }
+.preview footer button:first-child { margin-right: auto; }
+.preview footer button:last-child { margin-left: auto; }
+.previewStage {
+  display: grid; place-items: center; min-height: 140px; padding: 12px;
+  background: color-mix(in srgb, var(--mask-solid) 12%, transparent);
+}
+.previewStage :is(img, video, audio) { max-width: 100%; min-width: 0; max-height: min(68dvh, 780px); border-radius: 10px; }
+.previewStage audio { width: min(500px, 100%); }
+
+.composer .popover[popover] {
+  color-scheme: var(--theme-color-scheme);
+  position: fixed; inset: auto; margin: 0; display: flex; flex-direction: column; align-items: stretch;
+  gap: 3px; padding: 9px; border-radius: 17px; border: 1px solid var(--stroke);
+  background: var(--creative-glass-strong); color: var(--ink); font: 13px/1.45 var(--font-ui);
+  overflow: auto; scrollbar-width: thin; overscroll-behavior: contain;
+  box-shadow: 0 16px 46px color-mix(in srgb, var(--mask-solid) 19%, transparent), inset 0 1px var(--stroke);
+  transition: opacity .14s ease, transform .15s var(--ease);
+}
+.composer .popover[popover]:not(:popover-open) { display: none; }
+@starting-style {
+  .composer .popover[popover]:popover-open { opacity: 0; transform: translateY(-3px); }
+}
+.popover > * { flex: none; }
+.popover strong { padding: 7px 9px; color: var(--secondary); font-size: 12px; font-weight: 550; }
+.popover p { margin: 8px 10px; color: var(--secondary); font-size: 12px; }
+.popover input[type="search"] {
+  width: 100%; min-width: 0; height: 36px; padding: 7px 10px; border: 1px solid var(--stroke);
+  border-radius: 10px; background: var(--wash); color: var(--ink); font: inherit;
+}
+.popover input:focus-visible { outline-offset: 0; }
+.composer .popover button {
+  justify-content: flex-start; gap: 9px; min-height: 35px; padding: 7px 10px;
+  border-radius: 9px; text-align: left; overflow-wrap: anywhere;
+}
+.popover button > span { flex: 1; min-width: 0; }
+.composer .popover button:enabled:is(:hover, :focus-visible) { background: var(--wash); }
+.composer .popover button[aria-pressed="true"] { color: var(--accent); background: var(--active); }
+.composer .popover button:disabled { color: var(--secondary); opacity: .7; }
+.composer .popover.modelPanel { padding: 13px; gap: 9px; }
+.pickerHeading, .pickerSection, .pickerPath, .pickerSearch { display: flex; align-items: center; gap: 7px; }
+.pickerHeading { gap: 3px; }
+.pickerHeading strong { padding: 0 3px; margin-inline-end: auto; color: var(--ink); font-size: 14px; font-weight: 600; }
+.pickerSection { color: var(--secondary); font-size: 12px; }
+.pickerSection small { color: var(--secondary); font-size: 11px; }
+.pickerSearch { position: relative; }
+.pickerSearch svg { position: absolute; left: 10px; color: var(--secondary); pointer-events: none; }
+.pickerSearch input[type="search"] { padding-left: 34px; }
+.pickerPath { min-width: 0; flex-wrap: wrap; row-gap: 2px; color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; }
+.pickerPath .pathBalance { margin-inline-start: auto; }
+.pickerSuppliers { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(125px,100%),1fr)); gap: 6px; }
+.pickerGroups { display: flex; gap: 5px; flex-wrap: wrap; max-height: 92px; overflow-y: auto; scrollbar-width: thin; }
+.pickerRows, .assetRows {
+  display: grid; align-content: start; gap: 3px; max-height: min(284px, 42dvh); padding: 2px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.assetRows img { object-fit: cover; border-radius: 6px; }
+.composer .popover[data-composer-panel="assets"] { gap: 7px; }
+.composer .popover[data-composer-panel="assets"] > button:last-child { justify-content: center; background: var(--active); color: var(--accent); }
+.composer .pickerHeading button, .composer .pickerPath button, .composer .pickerGroups button {
+  min-height: 28px; gap: 4px; padding: 4px 7px; border-radius: 8px; font-size: 12px;
+}
+.composer .pickerPath button { color: var(--accent); flex: none; }
+.composer .pickerGroups button, .composer .pickerSuppliers button { border: 1px solid var(--stroke); background: var(--wash); }
+.composer .pickerSuppliers button {
+  display: grid; grid-template-columns: minmax(0, 1fr) 13px; align-content: center;
+  gap: 2px 4px; min-width: 0; padding: 8px 9px; font-size: 13px; font-weight: 550;
+}
+.supplierAmount { grid-column: 1 / -1; display: flex; }
+.supplierAmount:empty { display: none; }
+.supplierAmount [data-supplier-balance] { font-size: 11.5px; }
+.pickerSuppliers svg { color: var(--secondary); }
+.pickerEntry {
+  display: flex; align-items: center; min-width: 0;
+  content-visibility: auto; contain-intrinsic-block-size: auto 54px;
+}
+.composer .pickerRow { min-width: 0; flex: 1; padding: 8px; }
+.pickerRow .pickerIdentity { display: grid; gap: 3px; min-width: 0; }
+.pickerIdentity b { color: var(--ink); font-weight: 550; font-size: 13px; overflow-wrap: anywhere; }
+.pickerIdentity small { color: var(--secondary); font-size: 11px; }
+.popover .pickerRow .pickerPrice { flex: 0 1 auto; max-width: 38%; text-align: right; color: var(--accent); font-size: 11px; }
+.favorite { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; color: var(--secondary); }
+.favorite input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0; margin: 0; }
+.favorite:has(input:checked), .favorite:hover { color: var(--accent); background: var(--active); }
+.favorite:has(input:focus-visible) { outline: 2px solid var(--accent); }
+.favorite:has(input:checked) svg { fill: currentColor; }
+.composer .modes button { min-height: 42px; gap: 11px; padding-inline: 11px; font-size: 14px; }
+.modes small, .check { margin-left: auto; }
+.modes small { font-size: 11px; }
+.check { color: var(--accent); }
+.error { margin: 10px 0 0; font-size: 13px; color: var(--status-fail); white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer .error button { margin-inline-start: 8px; color: var(--accent); padding: 0; }
+
+/* Scale with the available editor width. Short panoramic windows keep room
+   for the prompt and for the anchored menus above or below the toolbar. */
+@container (min-width: 1000px) {
+  .fields {
+    --grow: clamp(0px, 1cqw - 10px, 16px);
+    --rise: min(var(--grow), clamp(3px, 1.5dvh - 5px, 16px));
+    --control: calc(40px + 1.4 * var(--rise));
+    --label: calc(13px + .35 * var(--rise));
+    --caption: calc(11.5px + .28 * var(--rise));
+    --icon: calc(17px + .48 * var(--rise));
+    padding: calc(.6 * var(--rise)) var(--grow) 0;
+    font-size: var(--label);
+  }
+  .entry { min-height: calc(82px + 3.6 * var(--rise)); gap: calc(18px + var(--grow)); }
+  .entry textarea { height: calc(78px + 3.4 * var(--rise)); font-size: calc(15px + .48 * var(--rise)); }
+  .entry textarea.expanded { height: clamp(158px, 35dvh, 680px); }
+  .fields { --tile: calc(72px + 2 * var(--rise)); }
+  .add svg { width: calc(22px + .6 * var(--rise)); height: auto; }
+  .composer .expand { width: var(--control); height: var(--control); }
+  .expand svg, .toolbar :is(.mode, .model, .tool, .parameterTrigger, .send) > svg:not(.chevron) {
+    width: var(--icon); height: auto;
+  }
+  .toolbar { gap: calc(6px + .45 * var(--grow)); }
+  .composer :is(.mode, .model, .tool, .parameterTrigger, .send) {
+    height: var(--control); font-size: var(--label); gap: calc(6px + .45 * var(--grow));
+    padding-inline: calc(10px + .9 * var(--grow));
+  }
+  .modelAnchor { flex-basis: min(22cqw, 600px); }
+  .composer .model { grid-template-columns: var(--icon) minmax(0,1fr) auto 14px; row-gap: 1px; }
+  .modelRoute { font-size: var(--caption); }
+  .composer .parameterTrigger { max-width: 23cqw; }
+  .parameterTrigger small { font-size: calc(var(--label) - .5px); }
+  .tools { gap: calc(1px + .45 * var(--grow)); }
+  .composer .send { padding-inline: calc(17px + 1.6 * var(--grow)); font-size: calc(var(--label) + 1px); }
+  .favorite { width: calc(var(--control) - 6px); height: calc(var(--control) - 6px); }
+  .composer .popover[popover] { font-size: min(var(--label), 16px); }
+  .composer .popover.modelPanel { min-width: clamp(486px, 31cqw, 660px); }
+  .popover input[type="search"], .composer .popover button { min-height: min(var(--control), 48px); }
+  .composer .pickerGroups button, .composer .pickerHeading button, .composer .pickerPath button {
+    min-height: min(calc(var(--control) - 8px), 38px); font-size: min(var(--caption), 15px);
+  }
+  .pickerHeading strong, .pickerIdentity b, .composer .pickerSuppliers button { font-size: inherit; }
+  .pickerIdentity small, .popover .pickerRow .pickerPrice, .pickerSection, .supplierAmount [data-supplier-balance] { font-size: min(var(--caption), 15px); }
+  .pickerRows, .assetRows { max-height: min(284px + 14 * var(--rise), 40dvh); }
+}
+@container (max-width: 850px) {
+  .composer .tool { width: 34px; padding: 0; }
+  .tool span { display: none; }
+  .toolbar { gap: 4px; }
+  .composer .parameterTrigger { max-width: 16cqw; }
+}
+@container (max-width: 680px) {
+  .toolbar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 7px 4px; }
+  .tools { grid-column: 1 / -1; grid-row: 2; margin-right: 120px; width: fit-content; }
+  .composer .tool { width: auto; padding: 0 7px; }
+  .tool span { display: inline; }
+  .composer .parameterTrigger { max-width: 26cqw; }
+  .composer .send { grid-row: 2; grid-column: 2 / -1; justify-self: end; }
+  .toolbar .anchor .model { padding-inline: 7px; }
+}
+@container (max-width: 510px) {
+  .fields { --tile: 62px; }
+  .entry { gap: 10px; min-height: 80px; }
+  .entry[data-attachments="true"] {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px 6px;
+  }
+  .entry[data-attachments="true"] .attachments { max-width: 100%; width: fit-content; }
+  .entry[data-attachments="true"] textarea { grid-row: 2; grid-column: 1 / -1; width: 100%; height: 66px; }
+  .entry[data-attachments="true"] textarea.expanded { height: clamp(148px, 30dvh, 380px); }
+  .entry textarea { font-size: 14px; line-height: 1.55; }
+  .composer :is(.model, .mode, .parameterTrigger) { font-size: 12px; padding-inline: 7px; gap: 4px; }
+  .composer .parameterTrigger { max-width: none; }
+  .parameterTrigger small, .model > svg:first-child { display: none; }
+  .composer .model { grid-template-columns: minmax(0,1fr) 13px; row-gap: 2px; }
+  .model .chevron { grid-column: 2 / 3; }
+  .model .modelName, .model .modelRoute { grid-column: 1 / 2; }
+  .composer .tool { padding-inline: 5px; font-size: 12px; gap: 3px; }
+  .composer .send { padding: 0 12px; height: 36px; font-size: 13px; }
+  .composer .preview button { gap: 3px; padding: 0 6px; }
+  .preview :is(header,footer) { padding-inline: 10px; gap: 4px; }
+}
+@container (max-width: 335px) {
+  .mode .chevron, .tool span { display: none; }
+  .composer .tool { width: 36px; padding: 0; }
+  .composer .send { gap: 4px; }
+}
+@media (max-width: 540px) {
+  .composer { padding: 14px 13px 11px; border-radius: 18px; }
+}
+:global(html[data-motion="off"]) .composer,
+:global(html[data-motion="off"]) .composer * { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .composer, .composer * { animation: none !important; transition: none !important; }
+}
+.costs, .account, .intent { display: flex; gap: 4px 6px; align-items: baseline; flex-wrap: wrap; }
+.costs { margin-top: 6px; font-size: var(--font-sm); color: var(--creative-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.account { min-width: 0; }
+.account > span:first-child { max-width: 18em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intent { margin-inline-start: auto; justify-content: flex-end; }
+.intent b {font-weight:600;color:var(--creative-body);overflow-wrap:anywhere}
+.intent span {margin-left:4px}
+.intent .missing {
+  color: var(--accent); min-height: 24px; max-width: 100%; text-align: start;
+  overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px;
+}
+.intent .missing:hover { color: var(--ink); }
+.problem {margin-top:8px;padding:10px 12px;border-radius:var(--radius-control);color:var(--creative-notice-text);background:var(--creative-notice);overflow-wrap:anywhere}
+.problem button {display:block;text-align:left;padding:6px 0;color:var(--accent);overflow-wrap:anywhere}
+@container (max-width: 420px) { .tool span {display:none} .costs {font-size:11px} }

@@ -17,7 +17,7 @@ export async function GET(
   const { id } = await context.params;
   const selectedAssetId = new URL(request.url).searchParams.get("assetId");
   const canvas = await repository.getCanvas(id);
-  if (!canvas) return jsonError("项目不存在", 404);
+  if (!canvas || canvas.creativeThread) return jsonError("项目不存在", 404);
   const results: ProjectResult[] = [];
   const assets = new Map(
     (await repository.listAssets()).map((asset) => [asset.id, asset]),

@@ -1,7 +1,7 @@
 import type { NormalizedRequest, ProviderConnectionResolver, ProviderTask, ValidationResult } from "./contracts.js";
 import { GenericRestAdapter, type GenericRestAdapterOptions, type RestConnectorConfig } from "./rest.js";
 
-import { isChuangxiangImageConnection, isChuangxiangImage25, chuangxiangImageQualities } from "./chuangxiang-image-contract.js";
+import { CHUANGXIANG_SERIES_MODEL, CHUANGXIANG_SERIES_FIELDS, isChuangxiangImageConnection, isChuangxiangImage25, chuangxiangImageQualities } from "./chuangxiang-image-contract.js";
 export { isChuangxiangImageConnection, chuangxiangRequiresPublicAssets, applyChuangxiangCurrentImageCapabilities } from "./chuangxiang-image-contract.js";
 
 const mapping = (key: string) => ({ target: `/${key}`, source: { kind: "request" as const, path: `$.parameters.${key}` }, omitIfUndefined: true, omitValues: ["auto"] });
@@ -14,9 +14,23 @@ const submit: RestConnectorConfig["submit"] = {
     { target: "/images", source: { kind: "assets", assetKind: "image", select: "all" }, omitIfEmpty: true },
   ], response: { errorPath: "$.error.message" },
 };
+function seriesSubmit(edit: boolean): RestConnectorConfig["submit"] {
+  const mappings = submit.mappings!.filter(field => field.target !== "/images");
+  for (const key of ["series", "tier", "response_format", "background"]) mappings.push({
+    target: "/" + key, source: { kind: "request", path: "$.parameters." + key }, omitIfUndefined: true,
+  });
+  if (edit) mappings.push(
+    { target: "/images", source: { kind: "assets", assetKind: "image", excludeRoles: ["mask"], select: "all" }, omitIfEmpty: true },
+    { target: "/mask", source: { kind: "assets", assetKind: "image", role: "mask", select: "first" }, omitIfUndefined: true },
+    { target: "/mask", source: { kind: "request", path: "$.parameters.mask" }, omitIfUndefined: true },
+  );
+  return { ...submit, mappings, path: edit ? "/v1/images/edits" : "/v1/images/generations" };
+}
+
 const CONNECTOR: RestConnectorConfig = {
   auth: { type: "bearer" }, assetsRequirePublicUrls: true, allowedHosts: ["vapi.chuangxiangai.asia"], submit,
   operationOverrides: { "image.edit": { submit: { ...submit, path: "/v1/images/edits" } } },
+  modelOverrides: { [CHUANGXIANG_SERIES_MODEL]: { submit: seriesSubmit(false), operationOverrides: { "image.edit": { submit: seriesSubmit(true) } } } },
   output: { path: "$.data", kind: "image", urlPath: "$.url", base64Path: "$.b64_json" },
 };
 
@@ -55,6 +69,19 @@ export class ChuangxiangImageAdapter extends GenericRestAdapter {
       issues.push({ path: "assets", code: "invalid_image", message: "创想图片接口仅接受参考图片" });
     if (normalized.parameters?.n !== undefined && normalized.parameters.n !== 1)
       issues.push({ path: "parameters.n", code: "invalid_count", message: "创想此图片接口每次仅生成一张" });
+    if (request.model === CHUANGXIANG_SERIES_MODEL) {
+      const params = normalized.parameters ?? {};
+      for (const [key, options] of Object.entries(CHUANGXIANG_SERIES_FIELDS)) {
+        if ((key === "series" || params[key] !== undefined) && !(options as readonly unknown[]).includes(params[key]))
+          issues.push({ path: "parameters." + key, code: "invalid_value", message: `请为 ${key} 选择 ${options.join(" / ")}。` });
+      }
+      const masks = (request.assets ?? []).filter(asset => asset.role === "mask");
+      if (masks.length + Number(params.mask !== undefined) > 1 || request.operation !== "image.edit" && params.mask !== undefined)
+        issues.push({ path: "parameters.mask", code: "invalid_mask", message: "图片编辑接受一张蒙版。" });
+      if (masks.some(asset => asset.kind !== "image") || (request.assets ?? []).some(asset => !asset.url?.startsWith("https://")) ||
+          params.mask !== undefined && (typeof params.mask !== "string" || !params.mask.startsWith("https://")))
+        issues.push({ path: "assets", code: "invalid_reference", message: "参考图和蒙版需要可下载的 HTTPS 原图地址。" });
+    }
     const quality = normalized.parameters?.quality;
     const image25 = isChuangxiangImage25(request.model);
     if (quality !== undefined && quality !== "auto" && !chuangxiangImageQualities(request.model).includes(String(quality)))

@@ -1,0 +1,776 @@
+{
+  "https://tu.988236.xyz": {
+    "checkedAt": "2026-11-23T09:45:42.506Z",
+    "groupRatios": {
+      "image2官key生图": 3.55,
+      "image2.5全参": 2.0833333334,
+      "新渠道image2.5全参": 1.6666666666699999,
+      "低价Adobe生图": 1.75,
+      "1k低价生图": 0.375,
+      "1k福利生图": 0.15,
+      "ad高质量image2": 2,
+      "grok生图": 1,
+      "稳定gemini生图": 1,
+      "低价gemni生图": 0.571429
+    },
+    "rows": {
+      "gpt-image-2.5-sunburst": {
+        "quota_type": 1,
+        "model_price": 0.048,
+        "enable_groups": [
+          "image2官key生图",
+          "image2.5全参",
+          "新渠道image2.5全参"
+        ]
+      },
+      "gpt-image-2-1k": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "低价Adobe生图",
+          "1k低价生图",
+          "1k福利生图",
+          "ad高质量image2"
+        ]
+      },
+      "gpt-image-2自由传参": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "低价Adobe生图",
+          "ad高质量image2"
+        ]
+      },
+      "grok-imagine-image-2.0": {
+        "quota_type": 1,
+        "model_price": 0.05,
+        "enable_groups": [
+          "grok生图"
+        ]
+      },
+      "gemini-3-pro-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.07,
+        "enable_groups": [
+          "稳定gemini生图"
+        ]
+      },
+      "gpt-image-2": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "1k低价生图",
+          "1k福利生图"
+        ]
+      },
+      "gpt-image-2.5-flare": {
+        "quota_type": 1,
+        "model_price": 0.048,
+        "enable_groups": [
+          "image2.5全参",
+          "新渠道image2.5全参"
+        ]
+      },
+      "gpt-image-2.6": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "1k低价生图",
+          "1k福利生图"
+        ]
+      },
+      "gpt-image-2.5": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "1k低价生图",
+          "1k福利生图"
+        ]
+      },
+      "gemini-nano-banana-2.1": {
+        "quota_type": 1,
+        "model_price": 0.07,
+        "enable_groups": [
+          "稳定gemini生图",
+          "低价gemni生图"
+        ]
+      },
+      "grok-imagine-image": {
+        "quota_type": 1,
+        "model_price": 0.05,
+        "enable_groups": [
+          "grok生图"
+        ]
+      },
+      "grok-imagine-image-quality": {
+        "quota_type": 1,
+        "model_price": 0.05,
+        "enable_groups": [
+          "grok生图"
+        ]
+      },
+      "gpt-image-2-2k": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "低价Adobe生图",
+          "ad高质量image2"
+        ]
+      },
+      "gemini-3.1-flash-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.07,
+        "enable_groups": [
+          "稳定gemini生图",
+          "低价gemni生图"
+        ]
+      },
+      "gpt-image-2-4k": {
+        "quota_type": 1,
+        "model_price": 0.04,
+        "enable_groups": [
+          "低价Adobe生图",
+          "ad高质量image2"
+        ]
+      }
+    }
+  },
+  "https://ai.cangyuansuanli.cn": {
+    "checkedAt": "2026-11-23T09:45:43.934Z",
+    "groupRatios": {
+      "IMAGE": 1,
+      "全模型-无claude/gpt": 1
+    },
+    "rows": {
+      "nano-banana2-1k": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "flux-3-image": {
+        "quota_type": 0,
+        "model_price": 0,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "param(\"resolution\") == \"768sq\" ? tier(\"768sq\", n * 0.574) : param(\"resolution\") == \"1.5K\" ? tier(\"1.5K\", n * 0.98) : param(\"resolution\") == \"2K\" ? tier(\"2K\", n * 1.4) : param(\"resolution\") == \"4K\" ? tier(\"4K\", n * 8.498) : tier(\"1K\", n * 0.672)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "doubao-seedream-5-0-pro-x": {
+        "quota_type": 1,
+        "model_price": 0.19,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "tier(\"default\", n * 0.32)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2-4k": {
+        "quota_type": 1,
+        "model_price": 0.18,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-flare-1k": {
+        "quota_type": 1,
+        "model_price": 0.16,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.32) : tier(\"std\", n * 0.16)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2": {
+        "quota_type": 1,
+        "model_price": 0.01,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-x": {
+        "quota_type": 1,
+        "model_price": 0.025,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "param(\"series\") == \"flare\" ? (param(\"tier\") == \"4k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 4k xhigh\", n * 0.40) : tier(\"flare 4k\", n * 0.20)) : param(\"tier\") == \"2k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 2k xhigh\", n * 0.36) : tier(\"flare 2k\", n * 0.18)) : param(\"tier\") == \"1k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 1k xhigh\", n * 0.32) : tier(\"flare 1k\", n * 0.16)) : tier(\"flare web\", n * 0.025)) : (param(\"tier\") == \"4k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 4k xhigh\", n * 0.44) : tier(\"sunburst 4k\", n * 0.22)) : param(\"tier\") == \"2k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 2k xhigh\", n * 0.40) : tier(\"sunburst 2k\", n * 0.20)) : param(\"tier\") == \"1k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 1k xhigh\", n * 0.36) : tier(\"sunburst 1k\", n * 0.18)) : tier(\"sunburst web\", n * 0.025))",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-sunburst": {
+        "quota_type": 1,
+        "model_price": 0.01,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "doubao-seedream-5-0-pro": {
+        "quota_type": 1,
+        "model_price": 0.099,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-flare": {
+        "quota_type": 1,
+        "model_price": 0.01,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2-2k": {
+        "quota_type": 1,
+        "model_price": 0.07,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-flare-4k": {
+        "quota_type": 1,
+        "model_price": 0.2,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.40) : tier(\"std\", n * 0.20)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-sunburst-1k": {
+        "quota_type": 1,
+        "model_price": 0.18,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.36) : tier(\"std\", n * 0.18)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gemini-nano-banana-2.1": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "has(param(\"quality\"), \"4k\") || has(param(\"quality\"), \"4K\") ? tier(\"4k\", n * 0.10) : has(param(\"quality\"), \"2k\") || has(param(\"quality\"), \"2K\") ? tier(\"2k\", n * 0.08) : tier(\"1k\", n * 0.08)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-flare-1k": {
+        "quota_type": 1,
+        "model_price": 0.16,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.32) : tier(\"std\", n * 0.16)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-sunburst-4k": {
+        "quota_type": 1,
+        "model_price": 0.22,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.44) : tier(\"std\", n * 0.22)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "nano-banana2-2k": {
+        "quota_type": 1,
+        "model_price": 0.08,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "Z-Image-Turbo": {
+        "quota_type": 1,
+        "model_price": 0.019,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "tier(\"default\", n * 0.019)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-sunburst-4k": {
+        "quota_type": 1,
+        "model_price": 0.22,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.44) : tier(\"std\", n * 0.22)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "nano-banana-pro-2k": {
+        "quota_type": 1,
+        "model_price": 0.09,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gemini-3-pro-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "has(param(\"quality\"), \"4k\") ? tier(\"4k\", n * 0.11) : has(param(\"quality\"), \"2k\") ? tier(\"2k\", n * 0.09) : tier(\"1k\", n * 0.07)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-flare-2k": {
+        "quota_type": 1,
+        "model_price": 0.18,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.36) : tier(\"std\", n * 0.18)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "doubao-seedream-5-0-lite": {
+        "quota_type": 1,
+        "model_price": 0.05,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "tier(\"default\", n * 0.05)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "mj2-midjourney-blend": {
+        "quota_type": 1,
+        "model_price": 0.39,
+        "billing_mode": "per_request",
+        "request_unit": "call",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6": {
+        "quota_type": 1,
+        "model_price": 0.01,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "mj2-midjourney": {
+        "quota_type": 1,
+        "model_price": 0.39,
+        "billing_mode": "per_request",
+        "request_unit": "call",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-sunburst-2k": {
+        "quota_type": 1,
+        "model_price": 0.2,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.40) : tier(\"std\", n * 0.20)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "nano-banana-pro-1k": {
+        "quota_type": 1,
+        "model_price": 0.07,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-sunburst-2k": {
+        "quota_type": 1,
+        "model_price": 0.2,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.40) : tier(\"std\", n * 0.20)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5": {
+        "quota_type": 1,
+        "model_price": 0.01,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "grok-imagine-image-2.0": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-flare-4k": {
+        "quota_type": 1,
+        "model_price": 0.2,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.40) : tier(\"std\", n * 0.20)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "mj2-midjourney-describe": {
+        "quota_type": 1,
+        "model_price": 0.39,
+        "billing_mode": "per_request",
+        "request_unit": "call",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2-x": {
+        "quota_type": 1,
+        "model_price": 0.015,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "param(\"tier\") == \"4k\" ? tier(\"4k\", n * 0.08) : param(\"tier\") == \"2k\" ? tier(\"2k\", n * 0.07) : param(\"tier\") == \"1k\" ? tier(\"1k\", n * 0.055) : tier(\"web\", n * 0.017)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "grok-imagine-image": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-flare": {
+        "quota_type": 1,
+        "model_price": 0.015,
+        "billing_mode": "per_request",
+        "request_unit": "request",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gemini-3.1-flash-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.06,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "has(param(\"quality\"), \"4k\") ? tier(\"4k\", n * 0.10) : has(param(\"quality\"), \"2k\") ? tier(\"2k\", n * 0.08) : tier(\"1k\", n * 0.06)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "nano-banana-pro-4k": {
+        "quota_type": 1,
+        "model_price": 0.11,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2-1k": {
+        "quota_type": 1,
+        "model_price": 0.05,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-sunburst-1k": {
+        "quota_type": 1,
+        "model_price": 0.18,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.36) : tier(\"std\", n * 0.18)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "nano-banana2-4k": {
+        "quota_type": 1,
+        "model_price": 0.1,
+        "billing_mode": "per_request",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "flux-3-klein": {
+        "quota_type": 0,
+        "model_price": 0,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "param(\"resolution\") == \"2K\" ? tier(\"2K\", n * 0.21875) : param(\"resolution\") == \"4K\" ? tier(\"4K\", n * 0.56875) : tier(\"1K\", n * 0.14)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-sunburst": {
+        "quota_type": 1,
+        "model_price": 0.015,
+        "billing_mode": "per_request",
+        "request_unit": "request",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.5-flare-2k": {
+        "quota_type": 1,
+        "model_price": 0.18,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"xhigh\", n * 0.36) : tier(\"std\", n * 0.18)",
+        "request_unit": "image",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "doubao-seedream-5-5-261028": {
+        "quota_type": 1,
+        "model_price": 0.25,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "(img_lo + img_hi) > 0 ? tier(\"seedream\", img_lo * 0.1 + img_hi * 0.2 + ref * 0.04) : tier(\"hold\", ref * 0.04 + 0.2 * (param(\"layer_decomposition_options.max_images\") == nil ? 1 : param(\"layer_decomposition_options.max_images\")))",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "minimax-h3-image": {
+        "quota_type": 1,
+        "model_price": 0.2,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "tier(\"default\", n * 0.2)",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ]
+      },
+      "gpt-image-2.6-x": {
+        "quota_type": 1,
+        "model_price": 0.025,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "param(\"series\") == \"flare\" ? (param(\"tier\") == \"4k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 4k xhigh\", n * 0.40) : tier(\"flare 4k\", n * 0.20)) : param(\"tier\") == \"2k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 2k xhigh\", n * 0.36) : tier(\"flare 2k\", n * 0.18)) : param(\"tier\") == \"1k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"flare 1k xhigh\", n * 0.32) : tier(\"flare 1k\", n * 0.16)) : tier(\"flare web\", n * 0.025)) : (param(\"tier\") == \"4k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 4k xhigh\", n * 0.44) : tier(\"sunburst 4k\", n * 0.22)) : param(\"tier\") == \"2k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 2k xhigh\", n * 0.40) : tier(\"sunburst 2k\", n * 0.20)) : param(\"tier\") == \"1k\" ? ((param(\"quality\") == \"xhigh\" || param(\"quality\") == \"max\") ? tier(\"sunburst 1k xhigh\", n * 0.36) : tier(\"sunburst 1k\", n * 0.18)) : tier(\"sunburst web\", n * 0.025))",
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ],
+        "request_unit": "image"
+      },
+      "doubao-seedream-5-5": {
+        "quota_type": 1,
+        "model_price": 0.12,
+        "billing_mode": "tiered_expr",
+        "billing_capability": "image",
+        "billing_expr": "tier(\"default\", n * 0.12)",
+        "enable_groups": [
+          "全模型-无claude/gpt",
+          "IMAGE"
+        ],
+        "request_unit": "image"
+      }
+    }
+  },
+  "https://genimage.pro": {
+    "checkedAt": "2026-11-20T01:05:03.998Z",
+    "groupRatios": {
+      "gptResponseBase64": 1,
+      "default": 1,
+      "geminiResponseUrl": 1,
+      "香蕉逆向-fal": 1
+    },
+    "rows": {
+      "gpt-image-2.6-flare": {
+        "quota_type": 1,
+        "model_price": 0.08,
+        "enable_groups": [
+          "gptResponseBase64",
+          "default"
+        ]
+      },
+      "gpt-image-2": {
+        "quota_type": 1,
+        "model_price": 0.1,
+        "enable_groups": [
+          "default"
+        ]
+      },
+      "gpt-image-2.5-sunburst": {
+        "quota_type": 1,
+        "model_price": 0.11,
+        "enable_groups": [
+          "default"
+        ]
+      },
+      "gemini-3.1-flash-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.08,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "default",
+          "香蕉逆向-fal"
+        ]
+      },
+      "gemini-3-pro-image-preview": {
+        "quota_type": 1,
+        "model_price": 0.1,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "default",
+          "香蕉逆向-fal"
+        ]
+      },
+      "gemini-nano-banana-2.1": {
+        "quota_type": 1,
+        "model_price": 0.08,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "default",
+          "香蕉逆向-fal"
+        ]
+      },
+      "gemini-3.1-flash-lite-image": {
+        "quota_type": 1,
+        "model_price": 0.03,
+        "enable_groups": [
+          "default",
+          "香蕉逆向-fal"
+        ]
+      },
+      "gpt-image-2.6-sunburst": {
+        "quota_type": 1,
+        "model_price": 0.08,
+        "enable_groups": [
+          "gptResponseBase64",
+          "default"
+        ]
+      },
+      "gpt-image-2.5-flare": {
+        "quota_type": 1,
+        "model_price": 0.11,
+        "enable_groups": [
+          "default"
+        ]
+      },
+      "gemini-2.5-flash-image": {
+        "quota_type": 1,
+        "model_price": 0.03,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "default",
+          "香蕉逆向-fal"
+        ]
+      }
+    }
+  },
+  "https://platform.frimodel.com": {
+    "checkedAt": "2026-11-23T09:45:44.538Z",
+    "groupRatios": {
+      "gpt_image_adobe": 1
+    },
+    "rows": {
+      "gpt-image-2-ad": {
+        "quota_type": 0,
+        "model_price": 0,
+        "billing_mode": "tiered_expr",
+        "billing_expr": "param(\"quality\") == \"high\" ? tier(\"high\", fixed(0.09)) : tier(\"base\", fixed(0.065))",
+        "enable_groups": [
+          "gpt_image_adobe"
+        ]
+      }
+    }
+  }
+}

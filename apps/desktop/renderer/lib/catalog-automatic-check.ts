@@ -5,6 +5,7 @@ import { catalogMode, CATALOG_MODE_SETTING } from "./supplier-catalog-policy";
 import { supportedCatalogConnection } from "./supplier-catalog-upgrade";
 import type { CatalogPipelineRunOptions, CatalogPipelineRunResult } from "./catalog-pipeline-service";
 import type { CatalogSchedulerClock } from "./catalog-scheduler-store";
+import { CATALOG_LIVE_INTERVAL_MS } from "./catalog-read-scheduler";
 
 /** Round-robin suppliers before entering the bounded backend worker pool. */
 export function catalogAutomaticConnectionOrder(rows: readonly ProviderConnectionRecord[]): string[] {
@@ -25,16 +26,20 @@ export function createCatalogAutomaticCheck(options: {
   canContinue(): boolean;
   supported?: (row: ProviderConnectionRecord) => boolean;
 }) {
-  let closed = false, started = false;
+  let closed = false, started = false, liveCycle: string | undefined;
   const loop = createCatalogPipelineWakeLoop({ clock: options.clock, canContinue: () => !closed && options.canContinue(),
     connectionIds: async () => {
-      if (catalogMode(await options.repository.getApplicationSetting(CATALOG_MODE_SETTING)) === "off") return [];
+      const mode = catalogMode(await options.repository.getApplicationSetting(CATALOG_MODE_SETTING));
+      if (mode === "off") return [];
+      // Share one cycle across a supplier's groups even if a round crosses a
+      // clock boundary. The durable source reservation still controls dispatch.
+      liveCycle = mode === "live" ? `live:${Math.floor(options.clock.now() / CATALOG_LIVE_INTERVAL_MS)}` : undefined;
       const suppliers = new Map((await options.repository.listSuppliers()).map(row => [row.id, row]));
       return catalogAutomaticConnectionOrder((await options.repository.listConnections()).filter(row =>
         (options.supported ?? supportedCatalogConnection)(row) && (typeof row.config.supplierId !== "string" ||
           suppliers.get(row.config.supplierId)?.state?.visibility !== "deleted" && suppliers.has(row.config.supplierId) &&
           (!suppliers.get(row.config.supplierId)?.state || suppliers.get(row.config.supplierId)?.state?.sourceId === row.config.supplierSourceId))));
-    }, run: (connectionId, observationCycleId) => options.pipeline.run(connectionId, { observationCycleId, revision: options.revision }),
+    }, run: (connectionId, observationCycleId) => options.pipeline.run(connectionId, { observationCycleId: liveCycle ?? observationCycleId, revision: options.revision }),
     close: () => options.pipeline.close() });
   return {
     start() { if (closed || !options.canContinue()) return; started = true; void loop.wake().catch(() => undefined); },

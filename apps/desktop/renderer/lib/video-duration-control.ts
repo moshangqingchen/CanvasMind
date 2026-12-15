@@ -15,8 +15,6 @@ export function confirmedVideoParameterDefault(model: Pick<ModelDescriptor, "met
 export function videoDurationControlContext(model: Pick<ModelDescriptor, "metadata"> | null | undefined, key = "duration") {
   const metadata = model?.metadata;
   return {
-    preserveExplicitControl: metadata?.durationRangeUnverified !== true &&
-      (metadata?.source === "manual" || metadata?.source === "paid-test" || metadata?.protocolEvidence === "paid-test"),
     confirmedDefault: confirmedVideoParameterDefault(model, key),
     userFallbackRange: metadata?.durationRangeSource === "user-fallback" && metadata?.durationRangeUnverified !== true,
   };
@@ -29,25 +27,25 @@ export function videoDurationControl(
   value: unknown,
   rangeUnverified = false,
   conditionalUpperBoundConfirmed = false,
-  context: ReturnType<typeof videoDurationControlContext> = { preserveExplicitControl: false, confirmedDefault: undefined, userFallbackRange: false },
+  context: ReturnType<typeof videoDurationControlContext> = { confirmedDefault: undefined, userFallbackRange: false },
 ): VideoDurationControl | undefined {
   if (nodeType !== "video-generation" || !["duration", "seconds"].includes(descriptor.key)) return;
-  const unavailable = (): VideoDurationControl | undefined => context.preserveExplicitControl ? undefined : ({ kind: "unavailable",
+  const unavailable = (): VideoDurationControl => ({ kind: "unavailable",
     ...(context.confirmedDefault !== undefined && context.confirmedDefault === descriptor.default ? { confirmedDefault: context.confirmedDefault } : {}),
-    reason: "供应商尚未确认完整的可选时长，保留当前值；仅提供已公布的默认值，不推测其他秒数。" });
+    reason: "当前型号未提供完整时长范围，不代表时长无限。保留已保存值；可选择供应商默认或已公布的默认秒数。" });
   const numeric = typeof value === "number" ? value
     : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
 
-  if (descriptor.control === "select") {
+  if (descriptor.control === "select" && !descriptor.allowCustomValue) {
     const options = descriptor.options ?? [];
     return options.length ? { kind: "select", options } : unavailable();
   }
-  // The documented field accepts typed values but does not declare an
-  // exhaustive range. Keep its number editor and let the supplier validate it.
-  if (descriptor.allowCustomValue) return;
-  // Number-control options can be suggestions or special automatic sentinels,
-  // rather than an exhaustive enum. Keep their original editing semantics.
-  if (descriptor.control !== "number" || descriptor.options?.length) return unavailable();
+  if (descriptor.control !== "number" && !(descriptor.control === "select" && descriptor.allowCustomValue &&
+      ["integer", "number"].includes(descriptor.valueType ?? ""))) return unavailable();
+  // Explicitly open numeric fields retain their input when the supplier omits
+  // a bound. Example values are suggestions, not an exhaustive range.
+  if (descriptor.allowCustomValue === true && ["integer", "number"].includes(descriptor.valueType ?? "") &&
+      (descriptor.min === undefined || descriptor.max === undefined)) return;
   // Older saved catalogs predate the explicit provenance flag. Their existing
   // warning still distinguishes an editor guard from a published supplier cap.
   if (!conditionalUpperBoundConfirmed && (rangeUnverified || !context.userFallbackRange && /未公开[^。；;]*上限/u.test(descriptor.description ?? ""))) return unavailable();
@@ -56,6 +54,14 @@ export function videoDurationControl(
   if (min === undefined || max === undefined || !Number.isFinite(min) ||
       !Number.isFinite(max) || !Number.isFinite(step) || min < 0 || max < min || step <= 0) return unavailable();
   if (descriptor.valueType === "integer" && ![min, max, step].every(Number.isInteger)) return unavailable();
+  // Suggested values inside a confirmed range do not disable its slider, but
+  // automatic sentinels outside that range cannot be represented by it.
+  if (descriptor.options?.some(option => {
+    const optionValue = typeof option.value === "number" ? option.value
+      : typeof option.value === "string" && option.value.trim() ? Number(option.value) : Number.NaN;
+    return !Number.isFinite(optionValue) || optionValue < min || optionValue > max ||
+      Math.abs((optionValue - min) / step - Math.round((optionValue - min) / step)) > 1e-8;
+  })) return unavailable();
   if (min === max) return { kind: "select", options: [{ value: min, label: `${min} 秒` }] };
   // The slider endpoint must itself satisfy the supplier's step constraint.
   const reachableMax = min + Math.floor((max - min) / step + 1e-8) * step;

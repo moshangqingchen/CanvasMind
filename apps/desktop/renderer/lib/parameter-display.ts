@@ -27,11 +27,26 @@ export function nodeParameterSummary(nodeType: GenerationNodeType, model: ModelD
     const option = model?.parameters?.find(field => field.key === key)?.options?.find(option => String(option.value) === String(value));
     return parameterOptionDisplayLabel(key, value as ModelParameterValue, option?.label);
   };
+  const imageTier = display("image_size") ?? display("size_tier");
+  const imageAspect = display("aspect_ratio");
+  const imageShape = parameters.size === "auto" && parameters.size_tier ? "自动比例" : imageAspect ?? display("size");
+  const labelledSize = imageAspect === undefined && parameters.size !== "auto" && model?.parameters?.find(field => field.key === "size")?.options
+    ?.some(option => String(option.value) === String(parameters.size) && option.label === imageShape);
+  // A labelled size repeats the same resolution role. Do not globally dedupe
+  // equal words: a quality value or a different parameter can also be "4K".
+  const imageShapeWithoutRepeatedTier = labelledSize && imageTier && /^[124]K$/iu.test(imageTier) && imageShape
+    ? imageShape.replace(new RegExp(`^${imageTier}\\s*·\\s*`, "iu"), "") : imageShape;
+  const resolutionLabel = display("resolution");
+  const rawResolution = String(parameters.resolution ?? "");
+  const resolution = resolutionLabel && !resolutionLabel.toLowerCase().includes(rawResolution.toLowerCase())
+    ? `${resolutionLabel} · ${rawResolution}` : resolutionLabel;
+  const separateResolution = imageTier?.toLowerCase() === rawResolution.toLowerCase() || imageTier === resolution
+    ? undefined : resolution;
   const fields = nodeType === "music-generation"
     ? [parameters.instrumental ? "纯音乐" : "歌曲", display("audio_format")?.toUpperCase() ?? "MP3", parameters.duration ? `目标 ${parameters.duration}s` : undefined]
     : nodeType === "video-generation"
       ? model?.metadata?.parameterControlsUnavailable === true ? [] : [parameters.duration ? `${parameters.duration}s` : undefined, display("aspect_ratio") ?? display("ratio"), display("resolution")]
-      : [display("image_size") ?? display("size_tier"), parameters.size === "auto" && parameters.size_tier ? "自动比例" : display("aspect_ratio") ?? display("size"), display("quality") ?? display("image_quality") ?? display("output_quality")];
+      : [imageTier, separateResolution, imageShapeWithoutRepeatedTier, display("quality") ?? display("image_quality") ?? display("output_quality")];
   const countDescriptor = model?.parameters?.find(field => field.key === "n");
   const count = parameters.n ?? countDescriptor?.default;
   if (count !== undefined) fields.push(`${countDescriptor?.label ?? "数量"} ${String(count)}`);

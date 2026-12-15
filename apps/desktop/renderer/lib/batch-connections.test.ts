@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CanvasEdge, CanvasNode } from "../components/types";
-import { batchOutputPresentation, batchOutputSources, planBatchConnections, readingOrderCanvasNodes, type BatchConnectionSource } from "./batch-connections";
+import { createCanvasConnectionChecker } from "./batch-connections";
+import { indexCanvasGraph } from "../features/canvas/document/graph-index";
+import { batchOutputPresentation, batchOutputSources, checkCanvasConnection, planBatchConnections, readingOrderCanvasNodes, type BatchConnectionSource } from "./batch-connections";
 
 function node(id: string, x = 0, y = 0, kind = "image"): CanvasNode {
   return { id, type: "workflow", position: { x, y }, style: { width: 200, height: 200 }, data: { label: id,
@@ -10,6 +12,20 @@ const source = (nodeId: string, kind: BatchConnectionSource["kind"] = "image"): 
 const edge = (source: string, target: string): CanvasEdge => ({ id: `${source}-${target}`, source, target, sourceHandle: "out", targetHandle: "in" });
 
 describe("batch connections", () => {
+  it("resolves model inputs once per target while comparing a whole drag across two ports", () => {
+    const nodes = Array.from({ length: 500 }, (_, i) => node(String(i)));
+    const inputs = vi.fn((item: CanvasNode) => [...item.data.inputs!, { id: "extra", label: "尾帧", kind: "image" }]);
+    const index = indexCanvasGraph(nodes, [edge("499", "0")]);
+    const checker = createCanvasConnectionChecker(index, inputs);
+    for (const target of nodes.slice(1)) {
+      for (const port of checker.inputs(target)!) {
+        const decision = checker.check({ source: "0", sourceHandle: "out", target: target.id, targetHandle: port.id });
+        expect(decision.code).toBe(target.id === "499" ? "cycle" : undefined);
+      }
+    }
+    expect(inputs).toHaveBeenCalledTimes(499);
+    expect(nodes[1]?.data.inputs).toHaveLength(1);
+  });
   it("does not sort, inspect positions or measure a hidden batch handle while dragging", () => {
     const nodes = Array.from({ length: 500 }, (_, i) => {
       const value = node(String(i));
@@ -53,9 +69,55 @@ describe("batch connections", () => {
 
   it("runs occupancy checks against the progressively planned graph", () => {
     const target = node("target", 800);
+    target.data.inputs![0]!.kind = "image";
     target.data.inputs![0]!.multiple = false;
     const plan = planBatchConnections({ nodes: [node("a"), node("b", 220), target], edges: [], sources: [source("b"), source("a")], targetId: "target", targetHandle: "in" });
     expect(plan.edges.map(edge => edge.source)).toEqual(["a"]);
+    expect(plan.skipped.map(skip => skip.reason)).toEqual(["occupied"]);
+  });
+
+  it.each([
+    { targetPort: "in" },
+    { targetInput: "in" },
+    {},
+  ])("recognizes an occupied legacy single input: %j", (portFields) => {
+    const target = node("target");
+    target.data.inputs = [{ id: "in", kind: "image", label: "首帧" }];
+    const old: CanvasEdge = { id: "old", source: "a", target: "target", ...portFields };
+    const check = checkCanvasConnection([node("a"), node("b"), target], [old], {
+      source: "b", sourceHandle: "out", target: "target", targetHandle: "in",
+    });
+    expect(check.code).toBe("occupied");
+  });
+
+  it("accepts multiple connections to an array input without redundant multiple metadata", () => {
+    const target = node("target");
+    target.data.inputs = [{ id: "in", kind: "image[]", label: "参考图" }];
+    const plan = planBatchConnections({ nodes: [node("a"), node("b"), target], edges: [],
+      sources: [source("a"), source("b")], targetId: "target", targetHandle: "in" });
+    expect(plan.edges).toHaveLength(2);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("resolves omitted handles only when the declared ports are unambiguous", () => {
+    const from = node("source"), target = node("target");
+    delete from.type;
+    delete target.type;
+    const connection = { source: from.id, sourceHandle: null, target: target.id, targetHandle: null };
+    expect(checkCanvasConnection([from, target], [], connection).valid).toBe(true);
+    target.data.inputs!.push({ id: "other", kind: "image[]", label: "其他图片" });
+    expect(checkCanvasConnection([from, target], [], connection).code).toBe("incompatible");
+    expect(checkCanvasConnection([from, target], [], { ...connection, targetHandle: "in" }).valid).toBe(true);
+    from.data.outputs!.push({ id: "other", kind: "image", label: "其他输出" });
+    expect(checkCanvasConnection([from, target], [], { ...connection, targetHandle: "in" }).code).toBe("incompatible");
+  });
+
+  it("applies declared connection caps before accepting another edge", () => {
+    const target = node("target");
+    target.data.inputs = [{ ...target.data.inputs![0]!, ...{ maxConnections: 2 } }];
+    const plan = planBatchConnections({ nodes: [node("a"), node("b"), node("c"), target], edges: [],
+      sources: [source("a"), source("b"), source("c")], targetId: "target", targetHandle: "in" });
+    expect(plan.edges.map(edge => edge.source)).toEqual(["a", "b"]);
     expect(plan.skipped.map(skip => skip.reason)).toEqual(["occupied"]);
   });
 

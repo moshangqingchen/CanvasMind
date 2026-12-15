@@ -1,0 +1,1208 @@
+[
+  {
+    "supplier": "辰途 API",
+    "source": {
+      "url": "https://tu.988236.xyz/api/pricing",
+      "checkedAt": "2026-10-28T06:15:28.104Z",
+      "sha256": "63dd26356212b6aad2408d43bab107bb4b87434936dbbdf90250f07f5bdcda6e"
+    },
+    "status": {
+      "data": {
+        "quota_display_type": "CUSTOM",
+        "usd_exchange_rate": 1,
+        "display_in_currency": true,
+        "custom_currency_exchange_rate": 1,
+        "custom_currency_symbol": "￥"
+      }
+    },
+    "pricing": {
+      "auto_groups": [
+        "0.04gpt/k12",
+        "1k低价生图",
+        "低价gemni生图",
+        "低价Adobe生图",
+        "grok纯享视频",
+        "default",
+        "gemini大语言模型"
+      ],
+      "data": [
+        {
+          "model_name": "gpt-image-2-1k",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "ad高质量image2",
+            "image2.5全参",
+            "1k低价生图",
+            "1k福利生图",
+            "低价Adobe生图",
+            "image超分"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-4k",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "低价Adobe生图",
+            "ad高质量image2",
+            "image2.5全参"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-flare",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.0384,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image2.5全参",
+            "新渠道image2.5全参"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image",
+          "vendor_id": 3,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.02,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "grok生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2自由传参",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "低价Adobe生图",
+            "ad高质量image2",
+            "image2.5全参"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-2k",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "ad高质量image2",
+            "image2.5全参",
+            "低价Adobe生图"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "1k低价生图",
+            "1k福利生图",
+            "image超分"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-sunburst",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.048,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image2官key生图",
+            "image2.5全参",
+            "新渠道image2.5全参"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "1k低价生图",
+            "1k福利生图",
+            "image超分"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image-2.0福利",
+          "vendor_id": 3,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.008,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "grok生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "AZ-gpt-image-2",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 2.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 6,
+          "cache_ratio": 0,
+          "create_cache_ratio": 0.25,
+          "image_ratio": 6,
+          "enable_groups": [
+            "az渠道image系列token计费"
+          ],
+          "supported_endpoint_types": [
+            "image-generation",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image-2.0",
+          "vendor_id": 3,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.02,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "grok生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        }
+      ],
+      "group_ratio": {
+        "0.04gpt/k12": 0.06,
+        "1k低价生图": 0.375,
+        "1k福利生图": 0.25,
+        "ad高质量image2": 1.75,
+        "az渠道image系列token计费": 2.2,
+        "codexbugpro": 0.13,
+        "codex不降智": 0.18,
+        "codex官key": 0.3,
+        "codex特惠": 0.06,
+        "codex稳定": 0.09,
+        "default": 1,
+        "gemini大语言模型": 0.3,
+        "grokheavy号池": 0.1,
+        "grok生图": 1,
+        "grok纯享视频": 1,
+        "image2.5全参": 2.95,
+        "image2官key生图": 3.55,
+        "image超分": 0.5,
+        "kiro-90缓企业号": 0.12,
+        "minimax系列视频": 1,
+        "omni和veo系列视频": 1,
+        "seedance系列视频": 1,
+        "vip": 1,
+        "wan系列视频": 1,
+        "低价Adobe生图": 1.5,
+        "低价gemni生图": 0.7143,
+        "新渠道image2.5全参": 2.0833333333334,
+        "稳定gemini生图": 1
+      },
+      "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+      "success": true,
+      "supported_endpoint": {
+        "anthropic": {
+          "path": "/v1/messages",
+          "method": "POST"
+        },
+        "gemini": {
+          "path": "/v1beta/models/{model}:generateContent",
+          "method": "POST"
+        },
+        "image-generation": {
+          "path": "/v1/images/generations",
+          "method": "POST"
+        },
+        "openai": {
+          "path": "/v1/chat/completions",
+          "method": "POST"
+        },
+        "openai-video": {
+          "path": "/v1/videos",
+          "method": "POST"
+        }
+      },
+      "usable_group": {
+        "0.04gpt/k12": "",
+        "1k低价生图": "",
+        "1k福利生图": "",
+        "ad高质量image2": "",
+        "az渠道image系列token计费": "token计费",
+        "codexbugpro": "",
+        "codex不降智": "不掉缓存，首字ok，智商在线",
+        "codex官key": "所有模型均不降智，luna模型可用，有缓存创建",
+        "codex特惠": "",
+        "codex稳定": "混池",
+        "default": "用户分组",
+        "gemini大语言模型": "",
+        "grokheavy号池": "",
+        "grok生图": "支持1，2k审核宽松",
+        "grok纯享视频": "",
+        "image2.5全参": "ad全参，加其他兜底",
+        "image2官key生图": "",
+        "image超分": "超分可4k",
+        "kiro-90缓企业号": "90缓存，cctest95分，无虚假倍率，无敌",
+        "minimax系列视频": "",
+        "omni和veo系列视频": "",
+        "seedance系列视频": "",
+        "vip": "",
+        "wan系列视频": "",
+        "低价Adobe生图": "Adobe渠道",
+        "低价gemni生图": "ad渠道和as渠道混合",
+        "新渠道image2.5全参": "ad全参",
+        "稳定gemini生图": "as渠道官转"
+      },
+      "vendors": [
+        {
+          "id": 4,
+          "name": "Google",
+          "icon": "Gemini.Color"
+        },
+        {
+          "id": 8,
+          "name": "Anthropic",
+          "icon": "Claude.Color"
+        },
+        {
+          "id": 9,
+          "name": "快手",
+          "icon": "Kling.Color"
+        },
+        {
+          "id": 10,
+          "name": "Moonshot",
+          "icon": "Moonshot"
+        },
+        {
+          "id": 11,
+          "name": "MiniMax",
+          "icon": "https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/90130132009c4038994210d212024311~tplv-a9rns2rl98-image.image"
+        },
+        {
+          "id": 2,
+          "name": "DeepSeek",
+          "icon": "DeepSeek.Color"
+        },
+        {
+          "id": 3,
+          "name": "xAI",
+          "icon": "XAI"
+        },
+        {
+          "id": 5,
+          "name": "阿里巴巴",
+          "icon": "Qwen.Color"
+        },
+        {
+          "id": 6,
+          "name": "智谱",
+          "icon": "Zhipu.Color"
+        },
+        {
+          "id": 7,
+          "name": "讯飞",
+          "icon": "Spark.Color"
+        },
+        {
+          "id": 1,
+          "name": "OpenAI",
+          "icon": "OpenAI"
+        }
+      ]
+    }
+  },
+  {
+    "supplier": "FriModel",
+    "source": {
+      "url": "https://platform.frimodel.com/api/pricing",
+      "checkedAt": "2026-10-28T06:16:26.694Z",
+      "sha256": "547b22272fb706a6638a078faca3462867b3df13448de33f516b8a80f3a5e3df"
+    },
+    "status": {
+      "data": {
+        "quota_display_type": "USD",
+        "usd_exchange_rate": 1,
+        "display_in_currency": true,
+        "custom_currency_exchange_rate": 1,
+        "custom_currency_symbol": "¤"
+      }
+    },
+    "pricing": {
+      "auto_groups": [],
+      "data": [
+        {
+          "model_name": "gpt-image-2.5-sunburst-adobe",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.085,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_adobe2",
+            "gpt_image_adobe"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-adobe",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_adobe",
+            "gpt_image_adobe2"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-medium",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_adobe",
+            "gpt_image_adobe2"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-6.1-terra",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 2,
+          "enable_groups": [
+            "openai_official_llm"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-flare-adobe",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.065,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_adobe"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-flare",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 2.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 6,
+          "create_cache_ratio": 0.4,
+          "image_ratio": 1.6,
+          "enable_groups": [
+            "openai_official",
+            "openai_official_外接2",
+            "openai_official_外接"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-w",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 1,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_web",
+            "codex_image"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-low",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.04,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_adobe",
+            "gpt_image_adobe2"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-sunburst",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 2.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 6,
+          "create_cache_ratio": 0.4,
+          "image_ratio": 1.6,
+          "enable_groups": [
+            "openai_official",
+            "openai_official_外接2",
+            "openai_official_外接"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-o",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 2.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 6,
+          "cache_ratio": 0.25,
+          "image_ratio": 1.6,
+          "enable_groups": [
+            "openai_official",
+            "openai_official_外接2",
+            "openai_official_外接"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 1,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt_image_web",
+            "codex_image"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        }
+      ],
+      "group_ratio": {
+        "BL": 0.55,
+        "azure_gpt": 2.2,
+        "ccmax_test": 2,
+        "claude_max": 1.2,
+        "claude_max_0": 2.2,
+        "codex_image": 0.006,
+        "codex_luna": 0.5,
+        "default": 0.27,
+        "gemini_as": 1.6,
+        "gemini_image": 1,
+        "gemini_pro": 1,
+        "gpt_image_adobe": 1,
+        "gpt_image_adobe2": 1.35,
+        "gpt_image_az": 2.8,
+        "gpt_image_web": 0.006,
+        "mj_image": 1,
+        "openai_official": 3.5,
+        "openai_official_llm": 3.2,
+        "openai_official_外接": 2.3,
+        "openai_official_外接2": 3.2
+      },
+      "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+      "success": true,
+      "supported_endpoint": {
+        "anthropic": {
+          "path": "/v1/messages",
+          "method": "POST"
+        },
+        "gemini": {
+          "path": "/v1beta/models/{model}:generateContent",
+          "method": "POST"
+        },
+        "openai": {
+          "path": "/v1/chat/completions",
+          "method": "POST"
+        }
+      },
+      "usable_group": {
+        "BL": "BL 平台",
+        "azure_gpt": "Adobe 文本",
+        "ccmax_test": "",
+        "claude_max": "Claude Max 可外接",
+        "claude_max_0": "Claude Max 0 注入 高稳",
+        "codex_image": "Codex 图片（仅支持 1K，目前临时改为 Web 渠道）",
+        "codex_luna": "GPT Luna",
+        "default": "Codex 逆向",
+        "gemini_as": "Gemini AS",
+        "gemini_image": "Gemini Adobe 图片（支持 1、2、4K；支持 PNG；提示词风控严格）",
+        "gemini_pro": "Gemini Pro 图片（支持 1、2、4K；仅支持 JPG；提示词风控宽松）",
+        "gpt_image_adobe": "Adobe 图片（支持 1、2、4K）",
+        "gpt_image_adobe2": "Adobe+oai生图兜底(签名OpenAI OpCo, LLC)",
+        "gpt_image_az": "Az",
+        "gpt_image_web": "Web 图片（仅支持 1K）",
+        "mj_image": "Midjourney生图",
+        "openai_official": "openai_official",
+        "openai_official_llm": "OpenAI Official 文本",
+        "openai_official_外接": "openai_official 目前可以2.5模型 质量较差",
+        "openai_official_外接2": "openai_official 外接渠道2"
+      },
+      "vendors": [
+        {
+          "id": 2,
+          "name": "MiniMax",
+          "icon": "Minimax.Color"
+        },
+        {
+          "id": 9,
+          "name": "Anthropic",
+          "icon": "Claude.Color"
+        },
+        {
+          "id": 20,
+          "name": "Google",
+          "icon": "Gemini.Color"
+        },
+        {
+          "id": 21,
+          "name": "xAI",
+          "icon": "XAI"
+        },
+        {
+          "id": 26,
+          "name": "Vivgrid"
+        },
+        {
+          "id": 30,
+          "name": "Moonshot",
+          "icon": "Moonshot"
+        },
+        {
+          "id": 25,
+          "name": "Xpersona"
+        },
+        {
+          "id": 28,
+          "name": "快手",
+          "icon": "Kling.Color"
+        },
+        {
+          "id": 29,
+          "name": "字节跳动",
+          "icon": "Doubao.Color"
+        },
+        {
+          "id": 10,
+          "name": "DeepSeek",
+          "icon": "DeepSeek.Color"
+        },
+        {
+          "id": 23,
+          "name": "Venice AI",
+          "icon": "VeniceAI"
+        },
+        {
+          "id": 24,
+          "name": "routing.run"
+        },
+        {
+          "id": 27,
+          "name": "Doubao",
+          "icon": "Doubao"
+        },
+        {
+          "id": 32,
+          "name": "阿里巴巴",
+          "icon": "Qwen.Color"
+        },
+        {
+          "id": 1,
+          "name": "OpenAI",
+          "icon": "OpenAI"
+        },
+        {
+          "id": 22,
+          "name": "NanoGPT"
+        },
+        {
+          "id": 31,
+          "name": "智谱",
+          "icon": "Zhipu.Color"
+        }
+      ]
+    }
+  },
+  {
+    "supplier": "赛博阿飞 API",
+    "source": {
+      "url": "https://api.3365api.cn/api/pricing",
+      "checkedAt": "2026-10-28T06:17:19.023Z",
+      "sha256": "93067554c050c894bf312fb2c40f4a8083ea3cec33d230d606bb262e3d30ef3b"
+    },
+    "status": {
+      "data": {
+        "quota_display_type": "USD",
+        "usd_exchange_rate": 7.3,
+        "display_in_currency": true,
+        "custom_currency_exchange_rate": 1,
+        "custom_currency_symbol": "¤"
+      }
+    },
+    "pricing": {
+      "auto_groups": [],
+      "data": [
+        {
+          "model_name": "grok-imagine-image-2.0",
+          "vendor_id": 5,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.85,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "图片视频模型综合分组"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image",
+          "vendor_id": 5,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.5,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "图片视频模型综合分组"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-flare",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.5,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt-纯血pro-0.3",
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "C-opus-5",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "cc-max"
+          ],
+          "supported_endpoint_types": [
+            "anthropic",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-2K",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.3,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5-sunburst",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.8,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt-纯血pro-0.3",
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-6.1-terra",
+          "vendor_id": 1,
+          "quota_type": 0,
+          "model_ratio": 0.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 5,
+          "cache_ratio": 0.2,
+          "create_cache_ratio": 3.75,
+          "enable_groups": [
+            "gpt-plus-0.1",
+            "特价福利gpt",
+            "超级福利gpt"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-max",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.8,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2.5",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.15,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "C-sonnet-5",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "cc-max"
+          ],
+          "supported_endpoint_types": [
+            "anthropic",
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2-4K",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.45,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "image-2稳定生图"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image-quality",
+          "vendor_id": 5,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.65,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "图片视频模型综合分组"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "grok-imagine-image-g",
+          "vendor_id": 5,
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "图片视频模型综合分组"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        },
+        {
+          "model_name": "gpt-image-2",
+          "vendor_id": 1,
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.2,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "gpt5.6-破甲版",
+            "image-2稳定生图",
+            "gpt-纯血pro-0.3"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ]
+        }
+      ],
+      "group_ratio": {
+        "cc-max": 4.25,
+        "gemini全模型": 2,
+        "gpt-plus-0.1": 0.55,
+        "gpt-pro-0.15": 0.75,
+        "gpt-纯血pro-0.3": 1.5,
+        "image-2稳定生图": 1,
+        "国模": 3,
+        "图片视频模型综合分组": 1,
+        "特价claude-高缓": 0.865,
+        "特价grok-4.7": 0.7,
+        "特价seedance2.0": 1,
+        "特价福利gpt": 0.4,
+        "超级福利gpt": 0.3
+      },
+      "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+      "success": true,
+      "supported_endpoint": {
+        "anthropic": {
+          "path": "/v1/messages",
+          "method": "POST"
+        },
+        "gemini": {
+          "path": "/v1beta/models/{model}:generateContent",
+          "method": "POST"
+        },
+        "image-generation": {
+          "path": "/v1/images/generations",
+          "method": "POST"
+        },
+        "openai": {
+          "path": "/v1/chat/completions",
+          "method": "POST"
+        },
+        "openai-response": {
+          "path": "/v1/responses",
+          "method": "POST"
+        },
+        "openai-video": {
+          "path": "/v1/videos",
+          "method": "POST"
+        }
+      },
+      "usable_group": {
+        "cc-max": "满血cc-max 官K 高缓存  充值1:5",
+        "default": "用户分组",
+        "gemini全模型": "gemini文本模型     充值1:5",
+        "gpt-plus-0.1": "稳定plus号池gpt     充值1:5",
+        "gpt-pro-0.15": "稳定pro号池gpt      充值1:5",
+        "gpt-纯血pro-0.3": "pro长期稳定不降智满血分组       充值1:5",
+        "image-2稳定生图": "稳定高效 支持原生2k  4k  充值1:5",
+        "国模": "正规渠道，支持高并发  6折   充值1:5",
+        "图片视频模型综合分组": "grok，gemini，sd2.0生图和视频   均支持4k生图和1080p视频  充值1:5",
+        "特价claude-高缓": "高缓存，反重力    充值1:5",
+        "特价grok-4.7": "充值1:5",
+        "特价seedance2.0": "0.3一秒,720p，支持720p，1080p，文档有示例    充值1:5",
+        "特价福利gpt": "0.065，team号池",
+        "超级福利gpt": "0.06倍率，不售后，能用就蹬"
+      },
+      "vendors": [
+        {
+          "id": 3,
+          "name": "Anthropic",
+          "icon": "Claude.Color"
+        },
+        {
+          "id": 4,
+          "name": "Google",
+          "icon": "Gemini.Color"
+        },
+        {
+          "id": 7,
+          "name": "智谱",
+          "icon": "Zhipu.Color"
+        },
+        {
+          "id": 8,
+          "name": "Moonshot",
+          "icon": "Moonshot"
+        },
+        {
+          "id": 9,
+          "name": "字节跳动",
+          "icon": "Doubao.Color"
+        },
+        {
+          "id": 10,
+          "name": "阿里巴巴",
+          "icon": "Qwen.Color"
+        },
+        {
+          "id": 11,
+          "name": "快手",
+          "icon": "Kling.Color"
+        },
+        {
+          "id": 1,
+          "name": "OpenAI",
+          "icon": "OpenAI"
+        },
+        {
+          "id": 2,
+          "name": "讯飞",
+          "icon": "Spark.Color"
+        },
+        {
+          "id": 5,
+          "name": "xAI",
+          "icon": "XAI"
+        },
+        {
+          "id": 6,
+          "name": "DeepSeek",
+          "icon": "DeepSeek.Color"
+        }
+      ]
+    }
+  },
+  {
+    "supplier": "喵呜 API",
+    "checkedAt": "2026-10-28T06:15:11.716Z",
+    "pricing": {
+      "data": [
+        {
+          "model_name": "kling-omni-4.0",
+          "tags": "视频",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "default",
+            "vip",
+            "内部",
+            "特价分组"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ],
+          "video_api": {
+            "images_max": 10,
+            "videos_max": 5,
+            "audios_max": 3,
+            "seconds_min": 3,
+            "seconds_max": 30,
+            "sizes": [
+              "720p",
+              "1080p"
+            ],
+            "ratios": [
+              "1:1",
+              "16:9",
+              "9:16",
+              "21:9"
+            ],
+            "resolutions": [
+              {
+                "size": "720p",
+                "ratio": "1:1",
+                "width": 720,
+                "height": 720
+              },
+              {
+                "size": "720p",
+                "ratio": "16:9",
+                "width": 1280,
+                "height": 720
+              },
+              {
+                "size": "720p",
+                "ratio": "9:16",
+                "width": 720,
+                "height": 1280
+              },
+              {
+                "size": "720p",
+                "ratio": "21:9",
+                "width": 1680,
+                "height": 720
+              },
+              {
+                "size": "1080p",
+                "ratio": "1:1",
+                "width": 1080,
+                "height": 1080
+              },
+              {
+                "size": "1080p",
+                "ratio": "16:9",
+                "width": 1920,
+                "height": 1080
+              },
+              {
+                "size": "1080p",
+                "ratio": "9:16",
+                "width": 1080,
+                "height": 1920
+              },
+              {
+                "size": "1080p",
+                "ratio": "21:9",
+                "width": 2520,
+                "height": 1080
+              }
+            ],
+            "pricing": {
+              "unit": "per_second",
+              "rules": [
+                {
+                  "size": "720p",
+                  "seconds_max": 30,
+                  "price": 0.022857142857142857
+                },
+                {
+                  "size": "1080p",
+                  "seconds_max": 30,
+                  "price": 0.03571428571428571
+                }
+              ],
+              "video_input": [
+                {
+                  "size": "720p",
+                  "price": 0.012857142857142857
+                },
+                {
+                  "size": "1080p",
+                  "price": 0.02142857142857143
+                },
+                {
+                  "price": 0.012857142857142857
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+]

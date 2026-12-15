@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import type { ProviderConnectionRecord } from "@super-canvas/db";
 import { encryptSecret } from "@super-canvas/providers";
 import { scanMikotoConnection, scanMikotoKeyModels } from "./mikoto-server";
@@ -172,6 +173,29 @@ describe("scanMikotoKeyModels", () => {
 });
 
 describe("scanMikotoConnection", () => {
+  it("persists the missing count mapping only after a live scan of the same original key", async () => {
+    const raw = JSON.parse(readFileSync(new URL("./fixtures/mikoto-g5-whole-connection.json", import.meta.url), "utf8"));
+    const original = connectionRecord({ provider: "rest", config: { ...raw.connection.config, accountKeyGroupId: "5" } });
+    const repository = makeRepository(original);
+    const result = await scanMikotoConnection(original.id, { fetch: modelsFetch(["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) });
+    const connector = result.connection?.config.connector as { submit: { mappings: unknown[] }; models: { parameters: { key: string }[] }[] };
+    expect(connector.submit.mappings).toContainEqual({ target: "/n", source: { kind: "request", path: "$.parameters.n" }, omitIfUndefined: true });
+    expect(connector.models.every(model => model.parameters.some(field => field.key === "n"))).toBe(true);
+    expect(result.connection?.encryptedSecret).toBe(original.encryptedSecret);
+    expect(result.connection?.config.defaultModel).toBe(original.config.defaultModel);
+    expect(repository.saveConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not migrate a template after a key rotation during its free model read", async () => {
+    const raw = JSON.parse(readFileSync(new URL("./fixtures/mikoto-g5-whole-connection.json", import.meta.url), "utf8"));
+    const original = connectionRecord({ provider: "rest", config: { ...raw.connection.config, accountKeyGroupId: "5" } });
+    const repository = makeRepository(original);
+    await scanMikotoConnection(original.id, { fetch: modelsFetch(["gpt-image-2"], () => repository.setCurrent({ ...original,
+      encryptedSecret: encryptSecret("different-key", MASTER_KEY) })) });
+    expect(repository.saveConnection).not.toHaveBeenCalled();
+    expect(repository.current()?.config).toEqual(original.config);
+  });
+
   it("fails for a missing or non-Mikoto connection", async () => {
     makeRepository(null);
     await expect(scanMikotoConnection("missing")).resolves.toMatchObject({

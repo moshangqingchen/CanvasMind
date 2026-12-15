@@ -1,7 +1,7 @@
 ﻿import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ModelDescriptor, StructuredPriceTier } from "@super-canvas/providers";
-import { ModelPicker } from "../../components/model-picker";
+import { ModelPicker } from "../../features/models/model-picker";
 import { ModelPriceDetails } from "../../components/model-price-details";
 import { SupplierModelRow } from "../../components/supplier-manager";
 import { modelPickerInventoryFact } from "../../lib/model-picker-data";
@@ -46,6 +46,8 @@ function Fixture() {
   return <main style={{ width, margin: 24, color: "var(--text)", fontFamily: "var(--font-ui)" }}>
     <section style={{ padding: 16, border: "1px solid var(--line)", borderRadius: 12, background: "var(--surface-floating)" }}>
       {view === "menu" ? <ModelPicker label="离线图片模型" connectionId="offline" models={models} value={value} onChange={setValue}
+        context={{ hasImageInput: false, connection: { id: "offline", provider: "openai", apiKeySet: true,
+          config: { modelScanStatus: "live", modelScanCheckedAt: "2026-10-17T08:00:00Z", scannedModelIds: models.map(model => model.id), modelCatalogModels: models } } }}
         catalogDirectory={{ catalogCount: 32, keyCount: 32, sharedCount: 32, catalogOnlyIds: [], keyOnlyIds: [], models: [], keyConfirmed: true, catalogStale: false }} />
         : view === "supplier" ? <div className="sm-model-items">{[image, token].map(model => <SupplierModelRow key={model.id} model={{ id: model.id, name: model.name, capability: model === token ? "other" : "image", descriptor: model, availability: { ...modelPickerInventoryFact(model, "live", true), facts: [{ label: "扫描状态", value: "live" }, { label: "完整目录", value: "true" }, { label: "协议", value: protocol, identifier: "token" }, { label: "提交接口", value: endpoint, identifier: "path" }] } }} />)}</div>
           : <ModelPriceDetails model={panelModel} parameters={{ series: "flare", tier: "4k", quality: "max", n: 1 }} />}

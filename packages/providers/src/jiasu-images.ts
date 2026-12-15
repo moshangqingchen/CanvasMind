@@ -70,12 +70,6 @@ export class JiasuImageAdapter extends GenericRestAdapter {
   }
   override async poll(task: ProviderTask): Promise<ProviderTask> {
     const state = await super.poll({ ...task, result: currentJiasuImageResult(task.result) });
-    // The production response is OpenAI-shaped, while the published guide uses code + data.
-    const remote = state.result && typeof state.result === "object" && "remote" in state.result ? state.result.remote : undefined;
-    if (state.progress === undefined && remote && typeof remote === "object" && "progress" in remote) {
-      const progress = typeof remote.progress === "number" ? remote.progress : Number(String(remote.progress).replace(/%$/u, ""));
-      if (Number.isFinite(progress)) state.progress = Math.max(0, Math.min(1, progress > 1 ? progress / 100 : progress));
-    }
     if (state.status === "succeeded" && !(await this.extractOutputs(state.result)).length)
       throw new ProviderHttpError("佳速图片原任务状态 SUCCESS 但没有 result_url；请继续核对原任务，避免重发", {
         kind: "invalid_response", phase: "poll", retryable: true, submissionMayHaveOccurred: true,

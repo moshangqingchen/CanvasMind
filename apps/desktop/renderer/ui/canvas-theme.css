@@ -1,0 +1,85 @@
+@import "./canvas-tokens.css";
+@import "./canvas-theme-aliases.css";
+
+/* Resolve the port role on the handle itself; resolving it on the canvas
+   ancestor would lose each handle's inline --port-color identity. */
+.canvas-design .react-flow__handle {
+  --handle-background:var(--port-color,var(--port-asset));
+  --handle-border:var(--surface-1);
+}
+
+/* Import this entry from canvas consumers only. A native popover retains its
+   ancestor scope; a React portal must explicitly carry canvas-design. */
+.canvas-design {
+  color:var(--text);
+  color-scheme:var(--canvas-color-scheme);
+  font-family:var(--font-ui);
+  font-size:var(--font-body);
+  font-weight:var(--weight-regular);
+  font-variant-numeric:tabular-nums;
+}
+
+.canvas-design :is(button,input,textarea,select,summary,a,[tabindex]):focus-visible {
+  outline:var(--focus-width) solid var(--focus);
+  outline-offset:2px;
+}
+
+/* Node appearance is owned by features/canvas/nodes/nodes.css. A duplicate
+   shadow here used to override both selected styling and compact LOD. */
+.canvas-design.canvas-editor .node-card.selected,
+.canvas-design.canvas-editor .react-flow__node:focus-visible > .node-card {
+  outline:1.5px solid var(--accent);
+  outline-offset:-1.5px;
+}
+
+/* Compact gestures deliberately do not toggle is-interacting (see
+   CanvasInteractionFeedback). Keep both static states authoritative across
+   Next CSS chunk order, including selected/hovered/running node rules. */
+.canvas-design.canvas-editor .canvas-lod-compact .node-card,
+.canvas-design.canvas-editor .is-interacting .node-card:not([data-connection-compatible="true"]) {
+  box-shadow:none !important;
+  transition:none !important;
+}
+
+/* Only the actual glass surfaces change during a gesture. Rewriting inherited
+   tokens on the shell invalidates every node; the engine publishes this flag
+   directly, including compact LOD. The command island is already opaque. */
+.canvas-design.canvas-shell-layout[data-liuguang-gesture="true"] :is(
+  [data-canvas-island="project"], [data-canvas-island="actions"],
+  .editor-rail, .canvas-toolbar, .react-flow__controls, .canvas-parameter-deck
+) {
+  backdrop-filter:none;
+  background:var(--surface-1);
+}
+
+/* Result layout/recovery moves in S5. Its inherited status words must already
+   follow the new text contrast contract; semantic colors remain on icons. */
+.canvas-design .node-card { --canvas-status-tone:var(--text-2); }
+.canvas-design .node-card[data-node-status="running"] { --canvas-status-tone:var(--info); }
+.canvas-design .node-card[data-node-status="succeeded"] { --canvas-status-tone:var(--success); }
+.canvas-design .node-card[data-node-status="failed"] { --canvas-status-tone:var(--danger); }
+.canvas-design .node-card:is([data-node-status="blocked"],[data-node-status="awaiting_result"],[data-node-status="needs_attention"]) {
+  --canvas-status-tone:var(--warning);
+}
+:root .canvas-design .node-card[data-node-status] :is(.node-status-label,.generated-result-status) {
+  color:var(--text-2);
+  font-size:var(--font-xs);
+}
+:root .canvas-design .node-card[data-node-status] :is(.node-status-label,.generated-result-status) > svg {
+  color:var(--canvas-status-tone);
+}
+:root .canvas-design .node-error-summary,
+:root .canvas-design .generated-result-state :is(strong,small,p) { color:var(--text-2); }
+:root .canvas-design .node-error-summary > svg { color:var(--danger); }
+
+.canvas-design [data-animated-selection="true"] { position:relative; isolation:isolate; }
+.canvas-design [data-animated-selection="true"] > button { position:relative; z-index:1; }
+.canvas-design [data-animated-selection="true"] > button[aria-pressed="true"] { background:transparent; border-color:transparent; box-shadow:none; }
+
+@media (prefers-reduced-motion:reduce) {
+  .canvas-design {
+    --motion-micro:0ms;
+    --motion-panel:0ms;
+    --motion-expand:0ms;
+  }
+}

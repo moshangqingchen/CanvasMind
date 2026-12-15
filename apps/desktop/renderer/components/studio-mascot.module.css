@@ -1,0 +1,35 @@
+.figure {
+  color: var(--module-color);
+  overflow:visible;
+  --blink:5s;
+}
+.figure[data-character="dora"] { color:color-mix(in srgb,var(--module-color),var(--neural-rose) 53%) }
+.figure[data-character="penguin"] { --blink:3.85s }
+.figure[data-character="shiro"] { --blink:5.6s }
+.figure[data-character="fish"] { --blink:4.3s }
+.dots {
+  stroke:currentColor;
+  stroke-width:3.05;
+  stroke-dasharray:.05 4.94;
+}
+.eyes,.detail {
+  color:color-mix(in srgb,var(--module-color),var(--neural-text) 55%);
+  stroke-width:3.15;
+  stroke-dasharray:.05 4.65;
+  transform-box:fill-box;
+  transform-origin:center;
+}
+.spark,.drift {stroke-dasharray:none}
+.spark {stroke:var(--neural-text);stroke-width:5.8}
+.drift {stroke-width:3.2;opacity:.75}
+@media (prefers-reduced-motion:no-preference) {
+  :global(html:not([data-motion="off"])) .figure[data-animated="true"] {
+    .eyes { animation:blink var(--blink) ease-in-out infinite }
+    .spark { animation:twinkle 2.9s ease-in-out infinite alternate }
+    .drift { animation:rise 4.2s ease-in-out infinite }
+    :is(.eyes,.spark,.drift) { animation-play-state:var(--mascot-play, running) }
+  }
+}
+@keyframes blink { 0%, 37%, 42%, 100% {transform:scaleY(1)} 39% {transform:scaleY(.07)} }
+@keyframes twinkle { 0% {opacity:.18} 54%,100% {opacity:1} }
+@keyframes rise { 0% {opacity:0;transform:translateY(12px)} 40% {opacity:1} 100% {opacity:0;transform:translateY(-18px)} }

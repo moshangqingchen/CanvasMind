@@ -10,6 +10,7 @@ vi.mock("./server", () => ({ get repository() { return mocks.repository; }, json
 vi.mock("@super-canvas/providers", async original => ({ ...(await original<typeof import("@super-canvas/providers")>()),
   providerFetch: mocks.upstream, discoverSupplierCatalog: mocks.upstream, scanProviderModelCatalog: mocks.upstream }));
 import { readProviderModelInventory } from "./provider-model-inventory";
+import { expectSavedInventoryHistory, expectSavedInventoryProjection } from "./test-helpers/saved-inventory.test-helper";
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/c-six-r6-actual-connections.json.gz", import.meta.url))).toString("utf8")) as {
   source: Record<string, string>; connections: ProviderConnectionRecord[]; suppliers: SupplierRecord[];
 };
@@ -70,7 +71,7 @@ describe("C six suppliers actual complete saved connections to cached API and lo
         proof.push({ connectionId: connection.id, supplierId: connection.config.supplierId, group: connection.config.modelGroup, cachedStatus: cached.status, ordinarySkipped: true, scanStatus: connection.config.modelScanStatus }); save.mockRestore(); continue;
       }
       const rows = connection.config.modelCatalogModels as unknown as ModelDescriptor[];
-      expect(cachedPayload.map((row: ModelDescriptor) => row.id)).toEqual(rows.map(row => row.id));
+      expectSavedInventoryProjection(connection, rows, cachedPayload);
       const checks = (models: ModelDescriptor[]) => {
         const base=String(connection.config.baseUrl), group=String(connection.config.modelGroup);
         for (const row of models.filter(row=>row.operations.includes('image.generate'))) {
@@ -100,8 +101,9 @@ describe("C six suppliers actual complete saved connections to cached API and lo
       let before = connection;
       for (let stage = 1; stage <= 3; stage++) {
         save.mockClear(); const response = await read(); expect(response.status).toBe(200); const api = await response.json() as ModelDescriptor[];
-        expect(api.map(row => row.id)).toEqual(rows.map(row => row.id)); checks(api);
+        expectSavedInventoryProjection(connection, rows, api); checks(api);
         const after = (await mocks.repository.getConnection(connection.id))!; stages.push(contractDelta(before, after)); counts.push(save.mock.calls.length);
+        expectSavedInventoryHistory(connection, after);
         for (const quote of retainedQuotes.rows.filter(row => row.connectionId === connection.id)) {
           const oldRow = (before.config.modelCatalogModels as ModelDescriptor[]).find(row => row.id === quote.fullModelId)!;
           const newRow = (after.config.modelCatalogModels as ModelDescriptor[]).find(row => row.id === quote.fullModelId)!;

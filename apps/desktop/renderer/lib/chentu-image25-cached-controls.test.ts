@@ -4,11 +4,16 @@ import { applyUserImageSizePresets, resolveUserImageSizeParameters } from "@supe
 import { supplierImageMenuContract } from "./supplier-image-menu-contract";
 import { bindScannedModelProtocols } from "./scanned-model-protocols";
 import { effectiveImageCapabilities } from "./supplier-capabilities";
+import { chentuFallbackImageDescriptor } from "./chentu-catalog";
+import { resolveImageModelContract } from "@super-canvas/providers/image-model-contract";
+import { rememberModelParameters, savedModelParameters } from "./saved-model-parameters";
 import type { SupplierRecord } from "@super-canvas/db";
 
 const cases = [
   ["image2.5全参", "gpt-image-2.5-flare"], ["image2.5全参", "gpt-image-2.5-sunburst"],
   ["新渠道image2.5全参", "gpt-image-2.5-flare"], ["新渠道image2.5全参", "gpt-image-2.5-sunburst"],
+  ["image2.5全参", "gpt-image-2.6-flare"], ["image2.5全参", "gpt-image-2.6-sunburst"],
+  ["新渠道image2.5全参", "gpt-image-2.6-flare"], ["新渠道image2.5全参", "gpt-image-2.6-sunburst"],
   ["1k福利生图", "gpt-image-2.5"],
   ["image超分", "gpt-image-2"],
 ] as const;
@@ -28,7 +33,7 @@ describe("retained Chentu Image 2.5 parameter controls", () => {
     const projected = applyUserImageSizePresets(effectiveImageCapabilities({ supplier, connection: source, model: bound, fingerprint: "fixture" }).model);
     const size = projected.parameters?.find(parameter => parameter.key === "size");
     const tiers = group === "1k福利生图" ? ["1K"] : ["1K", "2K", "4K"];
-    expect(projected.metadata).toMatchObject({ priceLabel: "$0.03/张", imageMenuContract: group === "image超分" ? "chentu-image2-upscaling-open-request" : "chentu-image25-open-request", imageUserSizePresetSource: "user-request", imageUserSizePresetTiers: tiers });
+    expect(projected.metadata).toMatchObject({ priceLabel: "$0.03/张", imageMenuContract: group === "image超分" ? "chentu-image2-upscaling-open-request" : id.includes("2.6") ? "chentu-image26-open-request" : "chentu-image25-open-request", imageUserSizePresetSource: "user-request", imageUserSizePresetTiers: tiers });
     for (const tier of tiers) expect(size?.options?.filter(option => option.label.startsWith(`${tier} · `))).toHaveLength(11);
     const quality = id === "gpt-image-2" ? "high" : "max";
     expect(projected.parameters?.find(parameter => parameter.key === "quality")?.default).toBe(quality);
@@ -37,6 +42,38 @@ describe("retained Chentu Image 2.5 parameter controls", () => {
     expect(parameters.quality).toBe(quality);
     expect(applyUserImageSizePresets(supplierImageMenuContract(source, projected))).toEqual(projected);
     expect(original).toEqual(before);
+  });
+
+  it("keeps fresh and cached 2.6 quality controls consistent and restores the selected value", () => {
+    const id = "gpt-image-2.6-sunburst", group = "新渠道image2.5全参", source = connection(group, id);
+    const fresh = chentuFallbackImageDescriptor(id, group)!;
+    const legacy = chentuFallbackImageDescriptor(id, "旧通用目录")!;
+    for (const cached of [raw(id), fresh, legacy]) {
+      const model = resolveImageModelContract(source, cached);
+      const quality = model.parameters?.find(parameter => parameter.key === "quality");
+      expect(quality?.options?.map(option => option.value)).toEqual(["auto", "low", "medium", "high", "xhigh", "max"]);
+      expect(quality).toMatchObject({ default: "max", operations: ["image.generate", "image.edit"] });
+      expect(model.metadata?.imageUserQualityPresetSource).toBe("user-request");
+      const saved = rememberModelParameters({ connectionId: source.id, model: id, parameters: { quality: "medium", size_tier: "4K", size: "auto" } });
+      const restored = savedModelParameters(JSON.parse(JSON.stringify(saved)), source.id, id)!;
+      expect(resolveUserImageSizeParameters(model, restored.parameters, "16:9")).toMatchObject({ quality: "medium", size: "3840x2160" });
+    }
+  });
+
+  it("retains closed quality/size contracts, known refusals and exact group membership", () => {
+    const id = "gpt-image-2.6-flare", source = connection("image2.5全参", id);
+    const base = raw(id);
+    const limitedQuality = { key: "quality", label: "质量", control: "select" as const, default: "medium", options: [{ value: "medium", label: "中" }], operations: ["image.edit" as const] };
+    const size = { key: "size", label: "尺寸", control: "select" as const, options: [{ value: "1024x1024", label: "固定尺寸" }] };
+    const limited = { ...base, parameters: [size, limitedQuality], metadata: { imageQualityOptionsCompleteEnum: true, imageSizeOptionsCompleteEnum: true } };
+    expect(resolveImageModelContract(source, limited).parameters).toEqual(limited.parameters);
+    const refused = resolveImageModelContract(source, { ...base, metadata: { imageRejectedQualities: ["max"] } });
+    expect(refused.parameters?.find(p => p.key === "quality")?.default).toBe("xhigh");
+    for (const config of [{ ...source.config, accountKeyGroup: "另一组" }, { ...source.config, scannedModelIds: [] },
+      { ...source.config, baseUrl: "https://example.org/v1" }]) {
+      expect(resolveImageModelContract({ ...source, config }, base).parameters?.some(p => p.key === "quality")).toBeFalsy();
+    }
+    expect(resolveImageModelContract(source, { ...base, metadata: { imageQualityParameterUnsupported: true } }).parameters?.some(p => p.key === "quality")).toBe(false);
   });
 
   it("does not manufacture controls for a different group, unlisted ID, explicit enum or native parameter", () => {

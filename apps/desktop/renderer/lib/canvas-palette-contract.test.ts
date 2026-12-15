@@ -8,20 +8,23 @@ const tokens = (selector: string) => Object.fromEntries([...declarations(selecto
   .map(match => [match[1], match[2]!.trim()]));
 
 describe("canvas palette and detail regression", () => {
-  it("restores the final ae06355 workbench palette inside the dark canvas only", () => {
-    const dark = tokens(':root[data-theme="dark"] .canvas-editor');
-    expect(dark).toMatchObject({
-      "--surface-canvas": "#0C0D13", "--node-surface": "#1B1C28", "--surface-floating": "#14151E",
-      "--panel-3": "#242536", "--canvas-dot-color": "#303235", "--accent": "#A998FF",
-      "--selection-border": "#BDA8F1", "--prompt-node-surface": "#211E2B", "--node-editor-background": "#171A2B",
-      "--node-title-ink": "#F0EAFF", "--primary-fill": "linear-gradient(125deg,#D5C1FF,#9FAEFF)",
-    });
-    // The shared pages retain their current palettes in both themes.
+  it("bridges legacy canvas roles to scoped Liuguang tokens while leaving shared pages unchanged", () => {
+    const canonical = readFileSync(new URL("../ui/canvas-tokens.css", import.meta.url), "utf8");
+    const aliases = readFileSync(new URL("../ui/canvas-theme-aliases.css", import.meta.url), "utf8");
+    const selectors = [...canonical.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{[^{}]*\}/g)]
+      .map(match => match[1]!.trim());
+    expect(selectors).toEqual([".canvas-design", ':root[data-theme="light"] .canvas-design']);
+    for (const role of ["--bg", "--surface-1", "--text", "--accent", "--gradient-flow"])
+      expect(canonical).toContain(`${role}:`);
+    expect(aliases).toContain("--surface-canvas:var(--bg)");
+    expect(aliases).toContain("--node-surface:var(--surface-1)");
+    expect(aliases).toContain("--node-title-ink:var(--text)");
+    expect(tokens(':root[data-theme="dark"] .canvas-editor')["--surface-canvas"]).toBeUndefined();
+    // Shared home/settings pages retain their palettes; canvas roles opt in.
     expect(tokens(':root[data-theme="dark"]')["--surface-canvas"]).toBe("#0E0F12");
     expect(source).toContain("--surface-canvas:#F3F5F7; --node-surface:#FFFFFF");
-    const canvas = declarations(".canvas-editor");
-    expect(canvas).toContain("--surface-node:var(--node-surface)");
-    expect(canvas).toContain("--panel:var(--surface-floating)");
+    expect(aliases).toContain("--surface-node:var(--surface-1)");
+    expect(aliases).toContain("--panel:var(--surface-1)");
   });
 
   it("keeps compact media and measured bodies painted, clipping text instead of hiding the body", () => {

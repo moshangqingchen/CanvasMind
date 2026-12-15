@@ -1,0 +1,58 @@
+.banner {
+  --banner-tone:var(--info);
+  --banner-fill:var(--info-subtle);
+  display:grid; grid-template-columns:16px minmax(0,1fr); align-items:start;
+  min-width:0; gap:var(--space-2); padding:var(--space-3);
+  border:1px solid var(--banner-tone); border-radius:var(--radius-card);
+  background:var(--banner-fill); color:var(--text); font-size:var(--font-body); line-height:1.6;
+}
+.banner[data-tone="warning"] { --banner-tone:var(--warning); --banner-fill:var(--warning-subtle); }
+.banner[data-tone="danger"] { --banner-tone:var(--danger); --banner-fill:var(--danger-subtle); }
+.banner[data-tone="success"] { --banner-tone:var(--success); --banner-fill:var(--success-subtle); }
+.bannerIcon { flex:none; margin-top:2px; color:var(--banner-tone); }
+.bannerBody { min-width:0; overflow-wrap:anywhere; }
+.bannerBody > :first-child { margin-top:0; }
+.bannerBody > :last-child { margin-bottom:0; }
+.bannerBody :is(p,small) { color:var(--text-2); font-size:inherit; }
+.bannerAction { grid-column:2; display:flex; flex-wrap:wrap; min-width:0; gap:var(--space-2); }
+.bannerAction :is(button,a) {
+  display:inline-flex; align-items:center; justify-content:center; min-height:var(--control-height-compact);
+  max-width:100%; padding:var(--space-1) var(--space-2); border:1px solid var(--control-border);
+  border-radius:var(--radius-control); background:var(--surface-1); color:var(--text); font:inherit;
+  text-align:left; white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+}
+.bannerAction :is(button,a):hover:not(:disabled) { background:var(--surface-2); border-color:var(--border-strong); }
+.bannerAction :is(button,a):focus-visible { outline:var(--focus-width) solid var(--focus); outline-offset:2px; }
+.bannerAction button:disabled { color:var(--text-3); cursor:not-allowed; }
+.stepper {
+  display:grid; grid-template-columns:var(--control-height) minmax(40px,1fr) var(--control-height);
+  min-width:0; min-height:var(--control-height); border:1px solid var(--control-border);
+  border-radius:var(--radius-control); background:var(--surface-2); color:var(--text);
+}
+.stepper[data-invalid="true"] { border-color:var(--danger); }
+.stepper > button {
+  display:grid; place-items:center; min-width:0; min-height:var(--control-height); padding:0;
+  border:0; border-radius:var(--radius-control); background:transparent; color:var(--text-2); cursor:pointer;
+}
+.stepper > button:hover:not(:disabled) { background:var(--surface-3); color:var(--text); }
+.stepper > button:disabled { color:var(--text-3); cursor:not-allowed; }
+.stepper input.stepperInput {
+  box-sizing:border-box; width:100%; min-width:0; min-height:var(--control-height); padding:var(--space-1);
+  border:0 !important; border-radius:0; background:transparent !important; color:var(--text);
+  box-shadow:none !important; font:inherit; font-size:18px; font-weight:var(--weight-strong); font-variant-numeric:tabular-nums; text-align:center;
+}
+.stepper .stepperInput:disabled { color:var(--text-3); }
+.stepper :is(button,input):focus-visible { outline:var(--focus-width) solid var(--focus); outline-offset:2px; }
+.advanced { min-width:0; border-top:1px solid var(--border); }
+.advanced .advancedTrigger {
+  display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); width:100%; min-width:0;
+  min-height:var(--control-height); padding:var(--space-2) 0; border:0; border-radius:var(--radius-control);
+  background:transparent; color:var(--text-2); font:inherit; font-size:var(--font-body); text-align:left; cursor:pointer;
+}
+.advancedTrigger > span { min-width:0; overflow-wrap:anywhere; }
+.advancedTrigger > svg { flex:none; transition:transform var(--motion-panel) var(--motion-ease); }
+.advancedTrigger[aria-expanded="true"] > svg { transform:rotate(180deg); }
+.advancedTrigger:hover { color:var(--text); }
+.advancedTrigger:focus-visible { outline:var(--focus-width) solid var(--focus); outline-offset:2px; }
+.advancedContent { min-width:0; padding-block:var(--space-2) var(--space-3); }
+.advancedContent[hidden] { display:none !important; }

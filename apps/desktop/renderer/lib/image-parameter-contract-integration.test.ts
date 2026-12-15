@@ -6,7 +6,7 @@ import { cangyuanCurrentModel } from "@super-canvas/providers/cangyuan-current-m
 import { resolveImageModelContract } from "@super-canvas/providers/image-model-contract";
 import { evaluateImageParameters } from "@super-canvas/providers/image-parameter-contract";
 import { modelPriceAmount } from "@super-canvas/providers/media-billing";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { ModelPriceDetails } from "../components/model-price-details";
 import { modelEstimatedCost, modelPriceSummary } from "./model-display";
 import { designBatchPrice } from "./design-batch-price";

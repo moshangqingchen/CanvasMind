@@ -1,10 +1,11 @@
-import { scanProviderModelCatalog, supplierDirectoryPayloadComplete, type ModelDescriptor } from "@super-canvas/providers";
+import { parseSupplierCatalog, scanProviderModelCatalog, type DiscoveredSupplierGroup, type ModelDescriptor } from "@super-canvas/providers";
 import { createHash } from "node:crypto";
 import {
-  assertCompleteModelInventoryPayload, balanceError, modelInventoryFailure, ModelInventoryReadError,
+  assertListComplete, balanceError, modelInventoryFailure, ModelInventoryReadError,
   type ModelInventoryFailure,
 } from "./model-inventory-failure";
 import { readBoundedModelJson } from "./supplier-scan-utils";
+import { keyDirectoryUrls } from "./key-directory-urls";
 import {
   mergeMonsterNativeImageCatalog, mikotoNativeImageCatalogUrl, monsterNativeImageCatalogUrl,
 } from "./monster-native-image-catalog";
@@ -18,6 +19,7 @@ import { parseMiaowuVideoSchema, type MiaowuVideoSchemaContract } from "./miaowu
 /** A single source's facts. No saved fallback, repository or publication is involved. */
 export interface InventoryCollectorResult {
   models: ModelDescriptor[];
+  supplierGroups?: DiscoveredSupplierGroup[];
   groups?: Array<{ id: string; label: string; modelIds: readonly string[] }>;
   complete: boolean;
   status: "live" | "empty" | "failed" | "unauthorized";
@@ -38,6 +40,10 @@ type CollectorInput = {
   apiKey: string;
   protocol?: string;
   defaultModel?: string;
+  modelGroup?: string;
+  officialGroupId?: string | number;
+  groupDescription?: string;
+  manualProtocol?: unknown;
 };
 
 const sampleAt = (options: InventoryCollectorOptions) => options.now?.() ?? new Date().toISOString();
@@ -82,36 +88,13 @@ async function readJson(url: string, options: InventoryCollectorOptions, apiKey?
       try { return { response, errorPayload: await readBoundedModelJson(response) }; }
       catch { return { response }; }
     }
-    await response.body?.cancel();
+    // A cloned body's cancel can wait for an unrelated tee consumer forever.
+    // Discard the failed response without making that cleanup an exit blocker.
+    void response.body?.cancel().catch(() => undefined);
     return { response };
   }
   try { return { response, payload: await readBoundedModelJson(response) }; }
   catch { throw new ModelInventoryReadError("invalid_response", response.status); }
-}
-
-function assertListComplete(payload: unknown, nativeIds = false): void {
-  assertCompleteModelInventoryPayload(payload);
-  if (!supplierDirectoryPayloadComplete(payload)) throw new ModelInventoryReadError("incomplete_directory");
-  const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-  const root = record(payload);
-  const collections = Array.isArray(payload) ? [payload] : root ? [root.data, root.models, root.items, root.result] : [];
-  const entries = collections.flatMap(value => Array.isArray(value) ? value : record(value)
-    ? Object.entries(record(value)!).flatMap(([id, row]) => record(row) ? [{ id, ...record(row) }] : []) : []);
-  // Existing parsers truncate identifiers at 256 code units. A truncated name
-  // cannot become a new complete inventory or match another group's quote.
-  const oversized = (value: unknown) => typeof value === "string" && value.trim().length > 256;
-  for (const value of entries) {
-    const row = record(value);
-    if (!row) continue;
-    const rawId = nativeIds ? row.name : row.id ?? row.model_name ?? row.model ?? row.name;
-    const id = nativeIds && typeof rawId === "string" ? rawId.trim().replace(/^models\//u, "") : rawId;
-    if (oversized(id) || !nativeIds && [row.id, row.model_name, row.model].some(oversized) ||
-        [row.group, row.model_group, row.modelGroup, row.category, row.channel].some(oversized) ||
-        Array.isArray(row.enable_groups) && row.enable_groups.some(oversized)) throw new ModelInventoryReadError("incomplete_directory");
-    if (nativeIds && typeof id === "string" && !id.trim()) throw new ModelInventoryReadError("invalid_response");
-  }
-  for (const value of [root?.group_ratio, root?.usable_group])
-    if (record(value) && Object.keys(record(value)!).some(oversized)) throw new ModelInventoryReadError("incomplete_directory");
 }
 
 /** /models alternatives are one logical source. Denials and indeterminate failures are final. */
@@ -119,7 +102,7 @@ async function readGenericKeyInventory(input: CollectorInput, options: Inventory
   try {
     if (!input.apiKey.trim()) return failed({ code: "invalid_configuration" }, options);
     const base = apiBase(input.baseUrl), google = input.protocol === "google-generate-content";
-    const candidates = [...new Set([`${base}/models`, `${base.replace(/\/v1(?:beta)?$/u, "")}/${google ? "v1beta" : "v1"}/models`])];
+    const candidates = keyDirectoryUrls(base, input.protocol);
     for (const [index, url] of candidates.entries()) {
       const hasAlternative = index < candidates.length - 1;
       let read: Awaited<ReturnType<typeof readJson>>;
@@ -141,7 +124,9 @@ async function readGenericKeyInventory(input: CollectorInput, options: Inventory
         throw error;
       }
       const checkedAt = sampleAt(options);
-      const scan = scanProviderModelCatalog(payload, { baseUrl: base, checkedAt, defaultModel: input.defaultModel });
+      const scan = scanProviderModelCatalog(payload, { baseUrl: base, checkedAt, defaultModel: input.defaultModel,
+        modelGroup: input.modelGroup, officialGroupId: input.officialGroupId, groupDescription: input.groupDescription,
+        manualProtocol: input.manualProtocol, keyInventory: true });
       return { ...scan, complete: true, status: scan.models.length ? "live" : "empty" };
     }
     return failed({ code: "directory_unavailable" }, options);
@@ -156,10 +141,6 @@ async function readNativeKeyInventory(input: { config: Readonly<Record<string, u
     const { response, payload, errorPayload } = await readJson(url, options, input.apiKey, true);
     if (!response.ok) return failedResponse(response, errorPayload, options);
     assertListComplete(payload, true);
-    const records = (payload as { models?: unknown }).models;
-    if (!Array.isArray(records) || records.some(row => !row || typeof row !== "object" || typeof row.name !== "string" || !row.name.trim() ||
-        !Array.isArray(row.supportedGenerationMethods) || row.supportedGenerationMethods.some((method: unknown) => typeof method !== "string" || !method.trim())))
-      throw new ModelInventoryReadError("invalid_response");
     const scan = mergeMonsterNativeImageCatalog({ models: [], groups: [], checkedAt: sampleAt(options) }, payload, "", String(input.config.baseUrl));
     return { ...scan, checkedAt: sampleAt(options), complete: true, status: scan.models.length ? "live" : "empty" };
   } catch (error) { return failed(modelInventoryFailure(error), options); }
@@ -204,7 +185,14 @@ async function collectPublicCatalog(url: string, parse: (payload: Record<string,
     for (const model of generic.models.filter(model => !models.some(current => current.id === model.id))) {
       models.push(barePublicOffer(model.id));
     }
-    return { models, groups: [...groups].map(([id, ids]) => ({ id, label: id, modelIds: [...ids] })),
+    // Chentu's price-only descriptors intentionally omit some media declarations.
+    // Parse the same body through the public-marketplace parser for exact group,
+    // endpoint, media and document evidence. Keep Key descriptors independent.
+    const marketplace = url === CHENTU_CATALOG_SOURCE
+      ? parseSupplierCatalog(payload, { supplierSiteUrl: new URL(url).origin, checkedAt }) : undefined;
+    if (marketplace && (!marketplace.recognized || marketplace.complete === false)) throw new ModelInventoryReadError("invalid_response");
+    return { models, ...(marketplace ? { supplierGroups: marketplace.groups } : {}),
+      groups: [...groups].map(([id, ids]) => ({ id, label: id, modelIds: [...ids] })),
       checkedAt, complete: true, status: models.length ? "live" : "empty" };
   } catch (error) { return failed(modelInventoryFailure(error), options); }
 }

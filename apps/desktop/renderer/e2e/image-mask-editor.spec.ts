@@ -5,16 +5,6 @@ test.beforeAll(() => {
   expect(process.env.PLAYWRIGHT_BASE_URL, "蒙版测试只能使用 globalSetup 创建的隔离数据目录").toBeFalsy();
 });
 
-test.beforeEach(async ({ page }) => {
-  // These cases exercise the on-canvas mask controls. Start without the
-  // optional Agent overlay, while preserving preferences across reloads.
-  await page.addInitScript(() => {
-    try {
-      if (localStorage.getItem("super-canvas:inspector-open") === null)
-        localStorage.setItem("super-canvas:inspector-open", "false");
-    } catch { /* Storage is optional for mask editing. */ }
-  });
-});
 
 async function expectUsableMaskLayout(node: Locator) {
   await expect.poll(async () => node.evaluate(element => {

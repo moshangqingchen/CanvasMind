@@ -82,6 +82,11 @@ describe("current directory contract migration", () => {
       { ...model, metadata: { ...model.metadata, canvasUnavailableReason: "403 权限拒绝" } },
       { ...model, metadata: { ...model.metadata, catalogCapability: "chat" } },
       { ...model, metadata: { ...model.metadata, endpointTypes: ["openai"] } },
-    ]) expect(bindScannedModelProtocols(connection, [input]).models[0]?.outputKinds).toEqual(["text"]);
+    ]) {
+      const before = JSON.stringify(input), blocked = bindScannedModelProtocols(connection, [input]);
+      expect(blocked.models.every(row => row.metadata?.canvasRunnable !== true)).toBe(true);
+      expect(blocked.connector?.modelOverrides?.[input.id]).toBeUndefined();
+      expect(JSON.stringify(input)).toBe(before);
+    }
   });
 });

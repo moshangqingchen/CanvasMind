@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { secureSkillCatalogPricing, secureSkillCatalogVideoDeclaration } from "./secure-skill-catalog-pricing.js";
+import { secureSkillCatalogPriceConflict, secureSkillCatalogPricing, secureSkillCatalogVideoDeclaration } from "./secure-skill-catalog-pricing.js";
 import { modelPriceAmount } from "./media-billing.js";
 
 const options = { supplierSiteUrl: "https://token.secure-skill.com", checkedAt: "2026-10-08T11:21:08.582Z" };
@@ -98,6 +98,28 @@ describe("Secure Skill official video token prices", () => {
 });
 
 describe("Secure Skill declared media units and resolution prices", () => {
+  it("retains group4's concurrent .07 and .10 raw image declarations as a conflict, without an active quote", () => {
+    // Exact public fields from pricing/channels sampled2026-10-28T06:15Z.
+    const model = { name: "gpt-image-2", pricing: { billing_mode: "image", per_request_price: .10, intervals: [] } };
+    const group = { id: 4, name: "adobe-image2-mid", rate_multiplier: 1, image_price_1k: .07, image_price_2k: .07, image_price_4k: .07 };
+    const input = structuredClone({ model, group });
+    const conflict = secureSkillCatalogPriceConflict(model, { ...options, multiplier: 1, group })!;
+    expect(conflict).toMatchObject({ supplierPriceConflict: true, priceStatus: "conflict", priceLabel: "价格存在冲突，待确认" });
+    expect(conflict.supplierPriceAlternatives).toMatchObject([
+      { fieldPath: "group.image_price_*", supplierGroupId: "4", modelId: "gpt-image-2", rawCurrency: null,
+        values: [{ resolution: "1K", rawAmount: .07 }, { resolution: "2K", rawAmount: .07 }, { resolution: "4K", rawAmount: .07 }], multiplier: 1 },
+      { fieldPath: "supported_models[gpt-image-2].pricing.per_request_price", supplierGroupId: "4", modelId: "gpt-image-2", rawCurrency: null,
+        rawAmount: .10, multiplier: 1 },
+    ]);
+    expect(conflict.supplierPriceAlternatives.every(alternative => alternative.sourceUrl === "https://token.secure-skill.com/api/v1/pricing/channels" && typeof alternative.label === "string" && typeof alternative.channel === "string")).toBe(true);
+    expect(secureSkillCatalogPricing(model, { ...options, multiplier: 1, group })).toBeUndefined();
+    expect({ model, group }).toEqual(input);
+    for (const other of ["2", "48", "65"]) expect(secureSkillCatalogPriceConflict(model, { ...options, group: { ...group, id: other } })).toBeUndefined();
+    expect(secureSkillCatalogPriceConflict({ ...model, name: "gpt-image-2-ad2" }, { ...options, group })).toBeUndefined();
+    expect(secureSkillCatalogPriceConflict(model, { ...options, supplierSiteUrl: "https://other.example", group })).toBeUndefined();
+    expect(secureSkillCatalogPriceConflict(model, { ...options, group: { ...group, image_price_1k: .10, image_price_2k: .10, image_price_4k: .10 } })).toBeUndefined();
+    expect(secureSkillCatalogPriceConflict(model, { ...options, group, multiplier: .7 })).toBeUndefined();
+  });
   const seconds = { name: "seedance-2.5", pricing: { billing_mode: "per_second", per_request_price: 1.2,
     intervals: [
       { min_tokens: 0, max_tokens: null, tier_label: "480p", per_request_price: .4 },
@@ -141,6 +163,23 @@ describe("Secure Skill declared media units and resolution prices", () => {
       expect(modelPriceAmount(decoded.pricing, {})).toBe(.24);
     }
     expect(secureSkillCatalogPricing({ name: "seedance-2.5", pricing: { billing_mode: "per_second", per_request_price: 0 } }, options)?.pricing.unitAmount).toBe(0);
+  });
+
+  it("prices equal output and reference-video resolution pairs in Kling group 77", () => {
+    const intervals = [["720p", .4], ["1080p", .55], ["4k", 1.35]].flatMap(([resolution, price]) => [
+      { tier_label: String(resolution), per_request_price: price },
+      { tier_label: resolution + "-reference-video", per_request_price: price },
+    ]);
+    const price = (rows: typeof intervals, group = 77) => secureSkillCatalogPricing({
+      name: "kling-video-v4", pricing: { billing_mode: "per_second", intervals: rows },
+    }, { ...options, group: { id: group } });
+    const parsed = price(intervals)!;
+    expect(parsed.pricing.billingUnit).toBe("second");
+    for (const reference of [true, false])
+      expect(modelPriceAmount(parsed.pricing, { resolution: "4K", has_reference_video: reference })).toBe(1.35);
+    expect(price(intervals, 68)).toBeUndefined();
+    expect(price(intervals.slice(1))).toBeUndefined();
+    expect(price([...intervals.slice(0, -1), { tier_label: "4k-reference-video", per_request_price: .75 }])).toBeUndefined();
   });
 
   it("uses final group image rates without multiplying again or substituting the model's higher interval", () => {

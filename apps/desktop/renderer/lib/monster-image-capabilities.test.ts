@@ -4,7 +4,7 @@ import { normalizedParametersForModel } from "./model-parameters";
 import {
   resolutionTierShortcuts,
   sizeOnTierChange,
-} from "../components/node-parameter-fields";
+} from "../features/canvas/parameters/parameter-fields";
 import type { ModelDescriptor } from "@super-canvas/providers";
 
 const model: ModelDescriptor = {

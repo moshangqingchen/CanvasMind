@@ -27,10 +27,6 @@ test("核验证据独立落盘后冷开完整读回，分组、原图和实扣�
     if (route.request().method() === "POST") { submissions++; return route.abort(); }
     return route.continue();
   });
-  await page.route(/\/api\/(?:agent|director)\//u, route => {
-    if (route.request().method() !== "GET") { submissions++; return route.abort(); }
-    return route.continue();
-  });
   try {
     const uploaded = await request.post("/api/assets/upload", { multipart: { file: {
       name: "external-verification-fixture.png", mimeType: "image/png",

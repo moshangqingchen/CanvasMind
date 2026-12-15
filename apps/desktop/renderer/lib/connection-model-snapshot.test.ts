@@ -29,6 +29,16 @@ const ready: ConnectionModelSnapshot = {
 };
 
 describe("connection model presentation during scans", () => {
+  it("updates identity and sampling times even when model rows are unchanged", () => {
+    const first = settledConnectionModelScan(ready, ready.connectionId, [model], true, {
+      scanStatus: "stale", source: "saved", identity: "same-key", checkedAt: "2026-11-15T01:00:00Z", lastSuccessAt: "2026-11-14T12:00:00Z" });
+    const next = settledConnectionModelScan(first, ready.connectionId, [model], true, {
+      scanStatus: "stale", source: "saved", identity: "same-key", checkedAt: "2026-11-16T01:00:00Z", lastSuccessAt: "2026-11-14T12:00:00Z" });
+    expect(next).not.toBe(first);
+    expect(next.items).toBe(first.items);
+    expect(next.checkedAt).toBe("2026-11-16T01:00:00Z");
+    expect(next.lastSuccessAt).toBe(first.lastSuccessAt);
+  });
   it("settles the Key comparison when the same model rows gain complete live provenance", () => {
     const partial = settledConnectionModelScan(ready, ready.connectionId, [model], true, { scanStatus: "live", complete: false });
     expect(connectionModelInventoryConfirmed(partial)).toBe(false);
@@ -87,6 +97,17 @@ describe("connection model presentation during scans", () => {
     const pending = pendingConnectionModelScan(ready, "other-key");
     expect(connectionModelItemsForDisplay(pending)).toEqual([]);
     expect(pending.items).toEqual([]);
+  });
+
+  it("displays the newly focused connection's saved catalog until its inventory arrives", () => {
+    const saved = [{ ...model, id: "second-group-model", name: "另一分组型号" }];
+    const pending = pendingConnectionModelScan(ready, "second-key", saved);
+    expect(connectionModelItemsForDisplay(pending)).toEqual(saved);
+    expect(pending.items).toEqual([]);
+    expect(connectionModelInventoryConfirmed(pending)).toBe(false);
+    const settled = settledConnectionModelScan(pending, "second-key", [], true, { scanStatus: "empty" });
+    expect(connectionModelItemsForDisplay(settled)).toEqual([]);
+    expect(connectionModelItemsForDisplay(pendingConnectionModelScan(settled, "second-key", saved))).toEqual([]);
   });
 
   it("accepts an authoritative empty result or cleared failed scan immediately", () => {

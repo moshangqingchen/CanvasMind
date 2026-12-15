@@ -28,7 +28,6 @@ async function dragBlankPane(page: Page) {
 
 for (const change of ["presentation", "prompt"] as const) {
   test(`素材校验期间${change === "presentation" ? "平移和拖动节点仍提交点击时参数" : "修改提示词会明确阻止提交"}`, async ({ page, request }) => {
-    await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
     // All inventories and generation responses are browser fixtures. The
     // inherited setup also blocks non-loopback server sockets before connect.
     await page.route("https://**", route => route.abort("blockedbyclient"));
@@ -145,7 +144,6 @@ for (const change of ["presentation", "prompt"] as const) {
 }
 
 test("运行全部在提交等待期间平移自动保存，不把本次占位框加入执行范围", async ({ page, request }) => {
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   const created = await request.post("/api/canvas", { data: {
     title: "全部运行占位框指纹回归", graph: {
       schemaVersion: 1, viewport: { x: 0, y: 0, zoom: 1 }, edges: [], nodes: [{

@@ -1,0 +1,276 @@
+{
+  "groups": {
+    "geminiResponseUrl": [
+      "gemini-nano-banana-2.1",
+      "gemini-2.5-flash-image"
+    ],
+    "default": [
+      "gemini-nano-banana-2.1",
+      "gemini-2.5-flash-image",
+      "gemini-3.1-flash-lite-image"
+    ],
+    "香蕉逆向-fal": [
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-lite-image",
+      "gemini-2.5-flash-image"
+    ]
+  },
+  "models": [
+    {
+      "id": "gemini-nano-banana-2.1",
+      "name": "gemini-nano-banana-2.1",
+      "operations": [
+        "image.generate",
+        "image.edit"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "image"
+      ],
+      "parameters": [
+        {
+          "key": "aspect_ratio",
+          "label": "画面比例",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动（提示词优先，其次参考图）"
+            }
+          ],
+          "allowCustomValue": true,
+          "description": "aspectRatio 是供应商原生字符串字段；保存的比例按原值发送，不猜最接近比例或像素。"
+        },
+        {
+          "key": "image_size",
+          "label": "分辨率",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "模型默认（不指定档位）"
+            },
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "description": "1K / 2K / 4K 为用户指定的应用预设，不是供应商逐档能力或像素保证。imageSize 为开放字符串字段。默认省略，用户输入按原值发送。",
+          "allowCustomValue": true
+        },
+        {
+          "key": "n",
+          "label": "生成张数",
+          "control": "number",
+          "valueType": "integer",
+          "default": 1,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "metadata": {
+        "modelFactsSource": "model-api",
+        "operationsSource": "inferred",
+        "outputKindsSource": "inferred",
+        "protocol": "gemini-generate-content",
+        "imageNativeParameterContract": true,
+        "imageSizeFieldContract": "open-size",
+        "imageContractParameterCoverage": "native-fields-with-user-application-presets",
+        "imageUserNativeRatioPresets": false,
+        "imageUserNativeSizePresets": true,
+        "bananaProtocolVersion": 1,
+        "catalogNativeContract": {
+          "schemaVersion": 1,
+          "identity": "b58c32d6713b0d1fc8cb22ad4f8d07dbf57af16cfc3275c2b4ec5f0579dbec47",
+          "adapter": "banana-native",
+          "checkedAt": "2026-11-23T09:11:45.833Z"
+        },
+        "catalogContractStatus": "native",
+        "catalogContractPolicy": 1,
+        "canvasRunnable": true
+      }
+    },
+    {
+      "id": "gemini-2.5-flash-image",
+      "name": "gemini-2.5-flash-image",
+      "operations": [
+        "image.generate",
+        "image.edit"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "image"
+      ],
+      "parameters": [
+        {
+          "key": "aspect_ratio",
+          "label": "画面比例",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动（提示词优先，其次参考图）"
+            }
+          ],
+          "allowCustomValue": true,
+          "description": "aspectRatio 是供应商原生字符串字段；保存的比例按原值发送，不猜最接近比例或像素。"
+        },
+        {
+          "key": "image_size",
+          "label": "分辨率",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "模型默认（不指定档位）"
+            }
+          ],
+          "allowCustomValue": false,
+          "description": "本完整型号文档不接受分辨率档位；自动时省略 imageSize。旧显式档位保留显示，提交前需改选自动，比例另按原字段发送。"
+        },
+        {
+          "key": "n",
+          "label": "生成张数",
+          "control": "number",
+          "valueType": "integer",
+          "default": 1,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "metadata": {
+        "modelFactsSource": "model-api",
+        "operationsSource": "inferred",
+        "outputKindsSource": "inferred",
+        "protocol": "gemini-generate-content",
+        "imageNativeParameterContract": true,
+        "imageSizeFieldContract": "omit-size",
+        "imageContractParameterCoverage": "exact-full-id-description-and-linked-native-schema",
+        "bananaProtocolVersion": 1,
+        "catalogNativeContract": {
+          "schemaVersion": 1,
+          "identity": "dbf6116679b103b6d40fc54cf779dd839bcb9b0917e2aeb2a421ba3836424e78",
+          "adapter": "banana-native",
+          "checkedAt": "2026-11-23T09:11:45.833Z"
+        },
+        "catalogContractStatus": "native",
+        "catalogContractPolicy": 1,
+        "canvasRunnable": true
+      }
+    },
+    {
+      "id": "gemini-3.1-flash-lite-image",
+      "name": "gemini-3.1-flash-lite-image",
+      "operations": [
+        "image.generate",
+        "image.edit"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "image"
+      ],
+      "parameters": [
+        {
+          "key": "aspect_ratio",
+          "label": "画面比例",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "自动（提示词优先，其次参考图）"
+            }
+          ],
+          "allowCustomValue": true,
+          "description": "aspectRatio 是供应商原生字符串字段；保存的比例按原值发送，不猜最接近比例或像素。"
+        },
+        {
+          "key": "image_size",
+          "label": "分辨率",
+          "control": "select",
+          "valueType": "string",
+          "default": "auto",
+          "options": [
+            {
+              "value": "auto",
+              "label": "模型默认（不指定档位）"
+            },
+            {
+              "value": "1K",
+              "label": "1K"
+            },
+            {
+              "value": "2K",
+              "label": "2K"
+            },
+            {
+              "value": "4K",
+              "label": "4K"
+            }
+          ],
+          "description": "1K / 2K / 4K 为用户指定的应用预设，不是供应商逐档能力或像素保证。imageSize 为开放字符串字段。默认省略，用户输入按原值发送。",
+          "allowCustomValue": true
+        },
+        {
+          "key": "n",
+          "label": "生成张数",
+          "control": "number",
+          "valueType": "integer",
+          "default": 1,
+          "min": 1,
+          "max": 1
+        }
+      ],
+      "metadata": {
+        "modelFactsSource": "model-api",
+        "operationsSource": "inferred",
+        "outputKindsSource": "inferred",
+        "protocol": "gemini-generate-content",
+        "imageNativeParameterContract": true,
+        "imageSizeFieldContract": "open-size",
+        "imageContractParameterCoverage": "native-fields-with-user-application-presets",
+        "imageUserNativeRatioPresets": false,
+        "imageUserNativeSizePresets": true,
+        "bananaProtocolVersion": 1,
+        "catalogNativeContract": {
+          "schemaVersion": 1,
+          "identity": "65de69c2ec17283d5ec939bc13780af2eb32cf7206c06bac6a524a74ba6f39db",
+          "adapter": "banana-native",
+          "checkedAt": "2026-11-23T09:11:45.833Z"
+        },
+        "catalogContractStatus": "native",
+        "catalogContractPolicy": 1,
+        "canvasRunnable": true
+      }
+    }
+  ]
+}

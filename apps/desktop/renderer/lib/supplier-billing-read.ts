@@ -89,12 +89,67 @@ function todayAvailability(result: PromiseSettledResult<unknown>, amount: number
   return { todayStatus: "missing", todayError: "供应商未返回今日消耗字段" };
 }
 
-export async function readSupplierBilling(input: { siteUrl: string; sourceId: string; kind: "newapi" | "sub2api" | "langframe" }, fetch: FetchImplementation): Promise<SupplierBillingSnapshot> {
+type BillingSource = { siteUrl: string; sourceId: string; kind: "newapi" | "sub2api" | "langframe" };
+
+function accountReader(input: BillingSource, fetch: FetchImplementation) {
   const base = supplierDirectoryBase(input.siteUrl);
+  if (input.kind === "langframe" && !["https://vipprompt.cn", "https://www.vipprompt.cn"].includes(base))
+    throw Error("狼帧账务读取只适用于已核对的官方站点地址");
+  const profilePath = { newapi: "/api/user/self", sub2api: "/api/v1/user/profile", langframe: "/api/me" }[input.kind];
+  const read = (path: string) => fetchProviderJson<unknown>(fetch, base + path, { method: "GET", cache: "no-store", redirect: "error" },
+    { phase: "connect", timeoutMs: 12000, maxResponseBytes: 1024 * 1024 });
+  return { base, profilePath, read };
+}
+
+// Keep only the site's display rules. No profile, quota, credentials or status
+// page content is retained. This cache belongs to one authenticated session.
+export type BalanceSettings = { current?: { base: string; until: number; fields: Record<string, unknown> } };
+async function currencySettings(base: string, read: (path: string) => Promise<unknown>, cache: BalanceSettings) {
+  if (cache.current?.base === base && cache.current.until > Date.now()) return cache.current.fields;
+  const load = () => read("/api/status").then(data);
+  let raw: Record<string, unknown>;
+  try { raw = await load(); }
+  catch (error) {
+    // One retry for transient errors on the public display-rules endpoint only.
+    if (!(error instanceof ProviderHttpError) || !["network", "timeout"].includes(error.details.kind) &&
+        ![502, 503, 504].includes(error.details.status ?? 0)) throw error;
+    raw = await load();
+  }
+  const keys = ["quota_per_unit", "currency", "quota_display_type", "usd_exchange_rate",
+    "payment_fx_rate_cny_per_usd", "custom_currency_exchange_rate", "custom_currency_symbol"];
+  const fields = Object.fromEntries(keys.map(key => [key, raw[key]]));
+  if (!number(fields.quota_per_unit) && fields.quota_display_type !== "TOKENS")
+    throw Error("缺少账户额度换算信息");
+  cache.current = { base, fields, until: Date.now() + 60_000 };
+  return fields;
+}
+
+/** A live account read never enumerates keys, invoices, logs or usage history. */
+export async function readSupplierBalance(input: BillingSource, fetch: FetchImplementation, cache: BalanceSettings = {}): Promise<SupplierBillingSnapshot> {
+  const { base, profilePath, read } = accountReader(input, fetch);
+  const [account, rules] = await Promise.allSettled([
+    read(profilePath), input.kind === "newapi" ? currencySettings(base, read, cache) : undefined,
+  ]);
+  if (account.status === "rejected") throw account.reason;
+  if (rules.status === "rejected") throw rules.reason;
+  const profile = account.value, settings = rules.value;
+  const { balance, balanceUnit, unit, unitNote, unitBasis } = parseSupplierBilling(input.kind, profile, settings, undefined, input);
+  // An incomplete conversion should retain the last labelled amount, not
+  // suddenly show the internal quota as a spendable wallet balance.
+  if (input.kind === "newapi" && unit === "quota" && settings?.quota_display_type !== "TOKENS") {
+    cache.current = undefined;
+    throw Error("供应商没有返回有效的账户换算设置");
+  }
+  if (balance === undefined) throw Error("供应商未返回账户余额");
+  const checkedAt = new Date().toISOString();
+  return { sourceId: input.sourceId, checkedAt, lastSuccessAt: checkedAt, status: "live", sourceUrl: base + profilePath,
+    balance, unit: balanceUnit ?? unit, unitBasis, unitNote };
+}
+
+export async function readSupplierBilling(input: BillingSource, fetch: FetchImplementation): Promise<SupplierBillingSnapshot> {
+  const { base, profilePath, read } = accountReader(input, fetch);
   if (input.kind === "langframe") {
-    if (!["https://vipprompt.cn", "https://www.vipprompt.cn"].includes(base)) throw Error("狼帧账务读取只适用于已核对的官方站点地址");
-    const profile = await fetchProviderJson<unknown>(fetch, `${base}/api/me`, { method: "GET", cache: "no-store", redirect: "error" },
-      { phase: "connect", timeoutMs: 12000, maxResponseBytes: 1024 * 1024 });
+    const profile = await read(profilePath);
     const amounts = parseSupplierBilling("langframe", profile, {});
     if (amounts.balance === undefined) throw Error("供应商没有返回可识别的余额字段");
     const checkedAt = new Date().toISOString();
@@ -106,13 +161,10 @@ export async function readSupplierBilling(input: { siteUrl: string; sourceId: st
   const dayStart = new Date(now);
   dayStart.setHours(0, 0, 0, 0);
   const todayWindow = input.kind === "newapi" ? { startAt: dayStart.toISOString(), endAt: now.toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : undefined;
-  const profilePath = input.kind === "newapi" ? "/api/user/self" : "/api/v1/user/profile";
   const extraPath = input.kind === "newapi" ? "/api/status" : "/api/v1/usage/dashboard/stats";
   // The self-stat endpoint aggregates all account keys/groups, without pagination.
   // https://doc.newapi.pro/api/fei-log/
   const todayQuery = new URLSearchParams({ type: "2", start_timestamp: String(Math.floor(dayStart.getTime() / 1000)), end_timestamp: String(Math.floor(now.getTime() / 1000)) });
-  const read = (path: string) => fetchProviderJson<unknown>(fetch, base + path, { method: "GET", cache: "no-store", redirect: "error" },
-    { phase: "connect", timeoutMs: 12000, maxResponseBytes: 1024 * 1024 });
   const [profile, extra, today] = await Promise.allSettled([read(profilePath), read(extraPath),
     input.kind === "newapi" ? read(`/api/log/self/stat?${todayQuery}`) : Promise.resolve(undefined)]);
   if (profile.status === "rejected") throw profile.reason;

@@ -54,21 +54,21 @@ export function nodeParameterRouteRows(connections: readonly NodeParameterRoute[
 }
 
 /** Group by supplier identity, preserving each supplier's and connection's order. */
-export function nodeParameterRouteGroups(rows: ReturnType<typeof nodeParameterRouteRows>) {
-  const groups = new Map<string, { supplier: string; label: string; rows: typeof rows }>();
-  for (const row of rows) {
-    const { supplier, supplierLabel } = row.connection;
-    const group = groups.get(supplier) ?? { supplier, label: supplierLabel, rows: [] };
-    group.rows.push(row);
+export function nodeParameterRouteGroups(connections: readonly NodeParameterRoute[]) {
+  const groups = new Map<string, { supplier: string; label: string; connections: NodeParameterRoute[] }>();
+  for (const connection of connections) {
+    const { supplier, supplierLabel } = connection;
+    const group = groups.get(supplier) ?? { supplier, label: supplierLabel, connections: [] };
+    group.connections.push(connection);
     groups.set(supplier, group);
   }
   return [...groups.values()];
 }
 
 /** Only one shared, nonempty account identity permits a supplier-level balance. */
-export function nodeParameterRouteSharedSupplierId(rows: readonly ReturnType<typeof nodeParameterRouteRows>[number][]) {
-  const supplierId = rows[0]?.connection.supplierId;
-  return supplierId?.trim() && rows.every(row => row.connection.supplierId === supplierId) ? supplierId : undefined;
+export function nodeParameterRouteSharedSupplierId(connections: readonly NodeParameterRoute[]) {
+  const supplierId = connections[0]?.supplierId;
+  return supplierId?.trim() && connections.every(connection => connection.supplierId === supplierId) ? supplierId : undefined;
 }
 
 /** Only real recorded balances occupy the compact line; no status becomes money. */

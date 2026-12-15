@@ -1,5 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { cangyuanImageAcceptsInlineReferences } from "./cangyuan-image-contract.js";
+import { CHENTU_UNMAPPED_REASON, chentuVideoMappingMissing } from "./chentu-december-video.js";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { videoOutputParametersFromBody } from "./video-output-contract.js";
+import { normalizeTaskProgress } from "./task-progress.js";
 import type { ProviderRequestEvidence } from "./provider-request-evidence.js";
 import type {
   ArtifactKind,
@@ -18,12 +21,13 @@ import type {
   ValidationResult,
 } from "./contracts.js";
 import { referenceImageHostingEnabled, uploadTemporaryReferenceImages } from "./reference-image-hosting.js";
-import { canApplyCangyuanCurrentContract, managesCangyuanCurrentTransport, cangyuanCurrentRequestIssues, cangyuanCurrentTransport, withCangyuanCurrentRequestParameters } from "./cangyuan-current-models.js";
-import { cangyuanMusicModel, cangyuanMusicRequestIssues, cangyuanMusicTransport, isCangyuanMusicRequest, withCangyuanMusicRequestParameters } from "./cangyuan-music.js";
+import { isCangyuanTopazId, canApplyCangyuanCurrentContract, managesCangyuanCurrentTransport, cangyuanCurrentRequestIssues, cangyuanCurrentTransport, withCangyuanCurrentRequestParameters } from "./cangyuan-current-models.js";
+import { isCangyuanMusicRequest } from "./cangyuan-music.js";
 import { cangyuanVideoModel, cangyuanVideoTransport, isCangyuanVideoRequest, normalizeCangyuanVideoParameters, validateCangyuanVideoRequest } from "./cangyuan-video-contract.js";
-import { remainingVideoSupplier, isRemainingVideoModel, remainingVideoModel, remainingVideoTransport, remainingVideoRequiresPublicUrls, restoreRemainingVideoModel, isRemainingVideoPublicHttpsUrl, normalizeRemainingVideoParameters, remainingVideoRequestIssues, type RemainingVideoContext } from "./remaining-video-contracts.js";
+import { remainingVideoSupplier, isRemainingVideoModel, remainingVideoModel, remainingVideoTransport, remainingVideoRequiresPublicUrls, restoreRemainingVideoModel, isRemainingVideoPublicHttpsUrl, normalizeRemainingVideoParameters, remainingVideoRequestIssues, hasExplicitChatVideoParameterMapping, type RemainingVideoContext } from "./remaining-video-contracts.js";
 import { modelSupportsGenerationMedia } from "./model-media.js";
 import { isMiaowuLegacyVideoBaseConnector, isMiaowuUnverifiedAutoVideoContract, MIAOWU_VIDEO_CONTRACT_PENDING_REASON } from "./miaowu-video-contract-pending.js";
+import { uploadMiaowuMedia, usesMiaowuAssetLibrary } from "./miaowu-media-upload.server.js";
 import { getModelParameterDescriptor, validateModelParameters } from "./cli-contracts.js";
 import { chatMediaOutputs } from "./chat-image-output.js";
 import { isJiasuApiUrl, jiasuVideoGroupMismatch } from "./jiasu-video-contract.js";
@@ -33,10 +37,22 @@ import { uploadJiasuMedia } from "./jiasu-media.js";
 import { cangyuanOwnMediaUploadAvailable } from "./cangyuan-media-upload-contract.js";
 import { cangyuanLocalMedia, cangyuanMediaUploadInputIssues, uploadCangyuanMedia } from "./cangyuan-media-upload.server.js";
 import { isMikotoGptImage } from "./mikoto-image-contract.js";
+import { mikotoH3VideoOutputs } from "./mikoto-video-contract.js";
+import { isMikotoAsyncImageContract, knownMikotoImageStatus, withMikotoAsyncImageResponseContract, withMikotoAutomaticImageCountMapping, mikotoAutomaticImageCountIssues } from "./mikoto-async-image-contract.js";
 import { supplierImageParameterIssues } from "./supplier-image-constraints.js";
 import { applyUserImageSizePresets } from "./image-size-presets.js";
 import { resolveImageModelContract } from "./image-model-contract.js";
 import { evaluateImageParameters } from "./image-parameter-contract.js";
+import { cangyuanImageAllowsEmptyPrompt } from "./cangyuan-image-contract.js";
+import { isJijiuMusicRequest, normalizeJijiuMusicResponse } from "./jijiu-music-contract.js";
+
+function usesJijiuMusicContract(connection: Awaited<ReturnType<ProviderConnectionResolver["resolve"]>>, model?: string): boolean {
+  const settings = connection.settings ?? {};
+  const current = Array.isArray(settings.modelCatalogModels) ? (settings.modelCatalogModels as ModelDescriptor[]).find(m => m.id === model) : undefined;
+  return settings.manualProtocol !== true && current?.metadata?.source !== "manual" && current?.metadata?.source !== "paid-test" &&
+    current?.metadata?.protocolEvidence !== "paid-test" && isJijiuMusicRequest(model, connection.baseUrl,
+      typeof (settings.accountKeyGroup ?? settings.modelGroup) === "string" ? String(settings.accountKeyGroup ?? settings.modelGroup) : undefined);
+}
 
 /** Existing native rules apply to exact current automatic group5/16 inventories. */
 function usesMikotoSavedImageParameterContract(connection: Awaited<ReturnType<ProviderConnectionResolver["resolve"]>>, request: NormalizedRequest): boolean {
@@ -70,6 +86,7 @@ function remainingVideoContext(settings: Readonly<Record<string, unknown>> | und
   const description = settings?.supplierGroupDescription ?? settings?.groupDescription;
   const officialGroupId = settings?.accountKeyGroupId;
   return { baseUrl, manualProtocol: settings?.manualProtocol, ...(typeof group === "string" ? { group } : {}),
+    currentKeyModelIds: Array.isArray(settings?.scannedModelIds) ? settings.scannedModelIds.filter((id): id is string => typeof id === "string") : undefined,
     ...(typeof officialGroupId === "string" || typeof officialGroupId === "number" ? { officialGroupId } : {}),
     ...(typeof description === "string" ? { groupDescription: description } : {}), ...(model ? { model } : {}), ...(assets ? { assets } : {}) };
 }
@@ -130,7 +147,7 @@ export type RestSource =
       /** Skip the first N matching assets before applying `select`. */
       offset?: number;
       /** Optional provider-native JSON encoding for selected assets. */
-      encoding?: "default" | "gemini-part" | "gemini-inline-part";
+      encoding?: "default" | "gemini-part" | "gemini-inline-part" | "base64-or-url";
     }
   | {
       /** Build one OpenAI-style user message from the prompt and input images. */
@@ -199,7 +216,7 @@ export interface RestOutputMapping {
   fallbackPaths?: readonly string[];
   kind: ArtifactKind;
   /** Media-bearing chat content: Markdown, typed parts, absolute URLs and data URIs. */
-  format?: "openai-chat-images" | "openai-chat-videos";
+  format?: "openai-chat-images" | "openai-chat-videos" | "mikoto-h3-videos";
   /** Reject terminal success without output instead of accepting an empty paid response. */
   requireOutput?: boolean;
   /** Relative JSONPaths used when selected outputs are objects. */
@@ -283,6 +300,20 @@ interface RestTaskEnvelope {
   status?: ProviderTaskStatus;
   model?: string;
   videoOutputParameters?: Record<string, unknown>;
+  mikotoImageKeyFingerprint?: string;
+}
+
+export function selectedRestSubmit(config: RestConnectorConfig, model?: string, operation?: ProviderOperation): RestRequestDefinition | undefined {
+  const row = model ? config.modelOverrides?.[model] : undefined;
+  return (operation ? row?.operationOverrides?.[operation]?.submit ?? config.operationOverrides?.[operation]?.submit : undefined)
+    ?? row?.submit ?? config.submit;
+}
+
+export function restSubmitEmbedsAssets(submit: RestRequestDefinition | undefined): boolean {
+  const assets = submit?.mappings?.filter(mapping => mapping.source.kind === "assets");
+  if (!assets?.length) return false;
+  return submit?.bodyMode === "multipart" || submit?.bodyMode === "json" && assets.every(mapping =>
+    mapping.source.kind === "assets" && ["gemini-part", "gemini-inline-part"].includes(mapping.source.encoding ?? ""));
 }
 
 /** The selected request, not a mixed group's blanket flag, decides transport. */
@@ -290,18 +321,10 @@ export function restRequestRequiresPublicAssets(value: unknown, model?: string, 
   if (operation && isRecord(settings) && cangyuanOwnMediaUploadAvailable("rest", settings, model, operation)) return false;
   if (operation?.startsWith("video.") && isRecord(settings) && isChuangxiangVideoConnection(settings, model)) return true;
   if (operation?.startsWith("image.") && isRecord(settings) &&
-    canApplyCangyuanCurrentContract(settings, typeof settings.baseUrl === "string" ? settings.baseUrl : undefined, model)) return !/^grok-imagine-image(?:-2\.0)?$/u.test(model ?? "");
+    canApplyCangyuanCurrentContract(settings, typeof settings.baseUrl === "string" ? settings.baseUrl : undefined, model)) return !cangyuanImageAcceptsInlineReferences(model, String(settings.baseUrl));
   if (!isRecord(value) || value.assetsRequirePublicUrls !== true) return false;
   const config = value as unknown as RestConnectorConfig;
-  const modelOverride = model ? config.modelOverrides?.[model] : undefined;
-  const submit = (operation ? modelOverride?.operationOverrides?.[operation]?.submit : undefined)
-    ?? (operation ? config.operationOverrides?.[operation]?.submit : undefined)
-    ?? modelOverride?.submit ?? config.submit;
-  const assets = submit?.mappings?.filter(mapping => mapping.source.kind === "assets") ?? [];
-  if (assets.length > 0 && submit.bodyMode === "multipart") return false;
-  if (assets.length > 0 && submit.bodyMode === "json" && assets.every(mapping =>
-    mapping.source.kind === "assets" && ["gemini-part", "gemini-inline-part"].includes(mapping.source.encoding ?? ""))) return false;
-  return true;
+  return !restSubmitEmbedsAssets(selectedRestSubmit(config, model, operation));
 }
 
 export interface GenericRestAdapterOptions {
@@ -502,7 +525,7 @@ function assertRequestDefinition(
       if (
         mapping.source.encoding !== undefined &&
         mapping.source.encoding !== "default" &&
-        mapping.source.encoding !== "gemini-part" && mapping.source.encoding !== "gemini-inline-part"
+        mapping.source.encoding !== "gemini-part" && mapping.source.encoding !== "gemini-inline-part" && mapping.source.encoding !== "base64-or-url"
       ) {
         throw new Error(
           `${label}.mappings[${index}].source.encoding is invalid`,
@@ -647,7 +670,7 @@ function assertConfig(value: unknown): asserts value is RestConnectorConfig {
     throw new Error("REST connector output.kind must be image, video or audio");
   }
   if (value.output.format !== undefined && !((value.output.format === "openai-chat-images" && value.output.kind === "image") ||
-      (value.output.format === "openai-chat-videos" && value.output.kind === "video")))
+      (["openai-chat-videos", "mikoto-h3-videos"].includes(String(value.output.format)) && value.output.kind === "video")))
     throw new Error("REST connector output.format must match the declared image or video kind");
   if (value.output.requireOutput !== undefined && typeof value.output.requireOutput !== "boolean")
     throw new Error("REST connector output.requireOutput must be boolean");
@@ -846,6 +869,16 @@ function sourceValue(
     const selectedAssets =
       source.offset === undefined ? assets : assets.slice(source.offset);
     const encode = (asset: ProviderAssetInput): unknown => {
+      if (source.encoding === "base64-or-url") {
+        if (asset.data?.byteLength) return Buffer.from(asset.data).toString("base64");
+        const data = /^data:[^;,]+;base64,([A-Za-z0-9+/]+={0,2})$/u.exec(asset.url ?? "")?.[1];
+        if (data && data.length % 4 !== 1 && Buffer.from(data, "base64").toString("base64").replace(/=+$/u, "") === data.replace(/=+$/u, "")) return data;
+        try { const url = new URL(asset.url ?? "");
+          if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.hash &&
+            !/^(?:localhost$|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|\[(?:::1\]|f[cd][\da-f]*:|fe80:))/iu.test(url.hostname) && !/\.(?:local|internal)$/iu.test(url.hostname)) return asset.url;
+        } catch { /* Local paths and malformed data are never public URLs. */ }
+        throw new Error("素材准备失败，尚未提交生成：参考图缺少有效原文件字节、Base64 或公网 URL。");
+      }
       if (source.encoding !== "gemini-part" && source.encoding !== "gemini-inline-part") return asset;
       const camelCase = source.encoding === "gemini-inline-part";
       if (asset.data) {
@@ -1019,17 +1052,24 @@ function responseValue(
   return undefined;
 }
 
-function normalizeProgress(value: unknown): number | undefined {
-  if (typeof value === "string" && value.trim().endsWith("%")) {
-    const percent = Number(value.trim().slice(0, -1));
-    return Number.isFinite(percent)
-      ? Math.max(0, Math.min(1, percent / 100))
-      : undefined;
+const taskProgressPaths = ["$.progress", "$.data.progress", "$.task.progress"];
+function restTaskProgress(
+  remote: unknown, config: RestConnectorConfig, mapping: RestResponseMapping | undefined,
+): Pick<ProviderTask, "progress"> {
+  const primary = mapping?.progressPath ?? config.poll?.response?.progressPath;
+  if (!primary && !config.poll && !config.webhook) return {};
+  // Older saved task receipts may lack a mapping or use a different wrapper.
+  // Inspect only the task fields, never prompts, output metadata or transfer stats.
+  const paths = primary ? new Set([primary, ...taskProgressPaths]) : taskProgressPaths;
+  for (const path of paths) {
+    const value = readJsonPath(remote, path);
+    if (value === undefined || value === null) continue;
+    // OpenAI-style image/video progress is a percentage, including the value 1.
+    const percent = taskProgressPaths.includes(path) && /\/v1\/(?:images|videos)(?:\/|$)/u.test(config.submit.path);
+    const progress = normalizeTaskProgress(value, percent ? "percent" : "auto");
+    if (progress !== undefined) return { progress };
   }
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return undefined;
-  const normalized = numeric > 1 && numeric <= 100 ? numeric / 100 : numeric;
-  return Math.max(0, Math.min(1, normalized));
+  return {};
 }
 
 function numericAspectRatio(value: unknown): number | undefined {
@@ -1160,7 +1200,9 @@ export class GenericRestAdapter implements ProviderAdapter {
       model && operation
         ? base.modelOverrides?.[model]?.operationOverrides?.[operation]
         : undefined;
-    const selected = applyOverride(operationConfig, modelOperationOverride);
+    const responseConfig = withMikotoAsyncImageResponseContract(connection.baseUrl, applyOverride(operationConfig, modelOperationOverride));
+    const selected = !this.fixedConfig && operation?.startsWith("image.")
+      ? withMikotoAutomaticImageCountMapping(connection.baseUrl, connection.settings ?? {}, model, responseConfig) : responseConfig;
     assertConfig(selected);
     if (!this.fixedConfig && operation === "image.edit" && model) {
       const evidence = verifiedTransparentImageEvidence(imageEditingConnection(connection), model, {}, "image.edit");
@@ -1170,6 +1212,7 @@ export class GenericRestAdapter implements ProviderAdapter {
           (evidence.hostname === "api.mikoto.vip" && evidence.supplierGroupId === "5" ||
             evidence.hostname === "api.3365api.cn" && evidence.group === "image-2稳定生图" && model === "gpt-image-2.5")) {
         const afeiImagesEdit = evidence.hostname === "api.3365api.cn";
+        const mikotoCountMappings = !afeiImagesEdit ? (selected.submit.mappings ?? []).filter(mapping => mapping.target === "/n") : [];
         const template = isRecord(selected.submit.template) ? { ...selected.submit.template } : {};
         const fields = ["model", "prompt", "size", "quality", "n", "response_format", "background", "output_format"];
         for (const key of [...fields, "images", "image", "image_url", "image_url[]"]) delete template[key];
@@ -1189,14 +1232,12 @@ export class GenericRestAdapter implements ProviderAdapter {
             mapping.source.kind !== "assets" && !fields.some(field => mapping.target === `/${field}`) &&
             !(afeiImagesEdit && (mapping.source.kind === "openaiMessages" || chatFields.has(mapping.target.replace(/^\//u, "")))) &&
             !["/images", "/image", "/image_url", "/image_url[]", "/aspect_ratio", "/aspectRatio", "/ratio", "/size_tier", "/resolution", "/image_size"].includes(mapping.target)),
-            ...fields.map(key => ({ target: `/${key}`, source: { kind: "request" as const,
+            ...fields.filter(key => key !== "n" || !mikotoCountMappings.length).map(key => ({ target: `/${key}`, source: { kind: "request" as const,
               path: key === "model" || key === "prompt" ? `$.${key}` : `$.parameters.${key}` }, omitIfUndefined: true })),
+            ...mikotoCountMappings,
             { target: "/image", source: { kind: "assets", assetKind: "image", select: "all" }, omitIfEmpty: true }],
         } };
       }
-    }
-    if (!this.fixedConfig && isCangyuanMusicRequest(model, connection.baseUrl)) {
-      return { ...applyOverride(selected, cangyuanMusicTransport(undefined, model)), assetsRequirePublicUrls: false };
     }
     if (!this.fixedConfig && isCangyuanVideoRequest(model, connection.baseUrl))
       return { ...applyOverride(selected, cangyuanVideoTransport(model!)), assetsRequirePublicUrls: true };
@@ -1205,13 +1246,14 @@ export class GenericRestAdapter implements ProviderAdapter {
     const remainingSupplier = remainingVideoSupplier(connection.baseUrl);
     const videoContext = remainingVideoContext(connection.settings, base.models?.find(m => m.id === model), assets, connection.baseUrl);
     if (!this.fixedConfig && remainingSupplier && isRemainingVideoModel(remainingSupplier, model, videoContext) &&
-        !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, videoContext.model, operation))
+        !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, videoContext.model, operation) &&
+        !hasExplicitChatVideoParameterMapping(connection.settings ?? {}, videoContext.model, operation))
       return { ...applyOverride(selected, remainingVideoTransport(remainingSupplier, model!, videoContext)), assetsRequirePublicUrls: remainingVideoRequiresPublicUrls(remainingSupplier, model!, videoContext) };
     // Repair stale family-inherited mappings for these exact public IDs only.
     // Model restrictions and credentials remain owned by the saved connection.
     if (!this.fixedConfig && managesCangyuanCurrentTransport(connection.settings ?? {}, connection.baseUrl, base, model)) {
-      const current = cangyuanCurrentTransport(model!)!;
-      return { ...applyOverride(applyOverride(selected, current), operation ? current.operationOverrides?.[operation] : undefined), assetsRequirePublicUrls: !/^grok-imagine-image(?:-2\.0)?$/u.test(model ?? "") };
+      const current = cangyuanCurrentTransport(model!, undefined, connection.settings?.accountKeyGroup ?? connection.settings?.modelGroup)!;
+      return { ...applyOverride(applyOverride(selected, current), operation ? current.operationOverrides?.[operation] : undefined), assetsRequirePublicUrls: !cangyuanImageAcceptsInlineReferences(model, connection.baseUrl) };
     }
     return selected;
   }
@@ -1504,13 +1546,15 @@ export class GenericRestAdapter implements ProviderAdapter {
   public async listModels(connectionId: string): Promise<ModelDescriptor[]> {
     const connection = await this.connections.resolve(connectionId);
     const config = this.configFrom(connection);
-    return (config.models ?? []).map((model) =>
+    return (config.models ?? []).filter(model => modelSupportsGenerationMedia(model, "image") || modelSupportsGenerationMedia(model, "video")).map((model) =>
       withCanonicalModelFields(model.operations.some(operation => operation.startsWith("image."))
         ? resolveImageModelContract(imageEditingConnection(connection), { ...model }) : applyUserImageSizePresets({ ...model }), connection.provider),
     );
   }
 
   public async validate(request: NormalizedRequest): Promise<ValidationResult> {
+    if (request.operation === "music.generate")
+      return { valid: false, issues: [{ path: "operation", code: "unsupported_operation", message: "音乐生成功能已移除，历史音频和任务记录仍保留。" }] };
     const issues: ValidationIssue[] = [];
     if (request.prompt.trim().length === 0) {
       issues.push({
@@ -1521,6 +1565,13 @@ export class GenericRestAdapter implements ProviderAdapter {
     }
     try {
       const connection = await this.connections.resolve(request.connectionId);
+      if (usesJijiuMusicContract(connection, request.model) || isCangyuanMusicRequest(request.model, connection.baseUrl))
+        return { valid: false, issues: [{ path: "model", code: "unsupported_model", message: "此音乐型号已移除，请选择图片或视频型号。" }] };
+      if (!this.fixedConfig && (isCangyuanTopazId(request.model) || request.operation === "image.edit" && cangyuanImageAllowsEmptyPrompt(request.model)) &&
+          canApplyCangyuanCurrentContract(connection.settings ?? {}, connection.baseUrl, request.model)) {
+        const requiredPrompt = issues.findIndex(issue => issue.path === "prompt" && issue.code === "required");
+        if (requiredPrompt >= 0) issues.splice(requiredPrompt, 1);
+      }
       if (["openai", "rest"].includes(connection.provider) && request.operation.startsWith("video.") &&
           isChuangxiangVideoConnection(imageEditingConnection(connection).config, request.model) && isChuangxiangWanVideoModel(request.model)) {
         const promptIssue = issues.findIndex(issue => issue.path === "prompt" && issue.code === "required");
@@ -1531,7 +1582,8 @@ export class GenericRestAdapter implements ProviderAdapter {
         if (request.assets) request = { ...request, assets: request.assets.map(asset => cangyuanLocalMedia(asset)
           ? { ...asset, url: `https://pending-cangyuan-media.super-canvas.invalid/${encodeURIComponent(asset.id)}` } : asset) };
       }
-      if (!this.fixedConfig && request.operation.startsWith("image.") && connection.settings?.manualProtocol !== true) {
+      if (!this.fixedConfig && request.operation.startsWith("image.") && connection.settings?.manualProtocol !== true &&
+          !((isCangyuanTopazId(request.model) || request.model === "midjourney") && canApplyCangyuanCurrentContract(connection.settings ?? {}, connection.baseUrl, request.model))) {
         const catalog = connection.settings?.modelCatalogModels;
         const model = this.configFrom(connection).models?.find(candidate => candidate.id === request.model) ??
           (Array.isArray(catalog) ? (catalog as ModelDescriptor[]).find(candidate => candidate?.id === request.model) : undefined);
@@ -1553,8 +1605,11 @@ export class GenericRestAdapter implements ProviderAdapter {
       const selectedModel = Array.isArray(catalog) ? (catalog as ModelDescriptor[]).find(model => model?.id === request.model) : undefined;
       const miaowuModel = selectedModel ?? baseConfig.models?.find(model => model.id === request.model);
       const cangyuanVideo = !this.fixedConfig && isCangyuanVideoRequest(request.model, connection.baseUrl);
-      const remainingSupplier = !this.fixedConfig && !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, miaowuModel, request.operation) ? remainingVideoSupplier(connection.baseUrl) : undefined;
+      const remainingSupplier = !this.fixedConfig && !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, miaowuModel, request.operation) &&
+        !hasExplicitChatVideoParameterMapping(connection.settings ?? {}, miaowuModel, request.operation) ? remainingVideoSupplier(connection.baseUrl) : undefined;
       const videoContext = remainingVideoContext(connection.settings, baseConfig.models?.find(m => m.id === request.model), request.assets, connection.baseUrl);
+      if (request.operation.startsWith("video.") && chentuVideoMappingMissing(connection.baseUrl, videoContext.group, request.model))
+        issues.push({ path: "model", code: "interface_unavailable", message: CHENTU_UNMAPPED_REASON });
       const remainingVideo = remainingSupplier && isRemainingVideoModel(remainingSupplier, request.model, videoContext);
       if (request.operation.startsWith("video.") && !remainingVideo && isMiaowuUnverifiedAutoVideoContract(imageEditingConnection(connection).config, miaowuModel, baseConfig, request.operation))
         issues.push({ path: "model", code: "interface_unavailable", message: `${MIAOWU_VIDEO_CONTRACT_PENDING_REASON}，当前生成尚未提交` });
@@ -1568,13 +1623,12 @@ export class GenericRestAdapter implements ProviderAdapter {
         if (selectedModel && selectedModel.outputKinds?.length && selectedModel.metadata?.outputKindsSource !== "inferred" && !modelSupportsGenerationMedia(selectedModel, "video"))
           issues.push({ path: "model", code: "wrong_media_type", message: "当前型号未声明视频输出，不能用于视频节点。" });
       }
-      const musicRequest = !this.fixedConfig && isCangyuanMusicRequest(request.model, connection.baseUrl);
-      if (musicRequest) issues.push(...cangyuanMusicRequestIssues(request));
       if (cangyuanVideo || remainingVideo) {
         const hosting = referenceImageHostingEnabled(connection.settings);
-        const jiasuUpload = remainingSupplier === "jiasu";
-        const assets = request.assets?.map(asset => jiasuUpload && (asset.data || asset.url?.startsWith("data:"))
-          ? { ...asset, url: `https://pending-jiasu-media.super-canvas.invalid/${encodeURIComponent(asset.id)}` }
+        const nativeUpload = remainingSupplier === "jiasu" || remainingSupplier === "miaowu" &&
+          usesMiaowuAssetLibrary(connection.baseUrl, remainingVideoTransport(remainingSupplier, request.model!, videoContext)?.submit);
+        const assets = request.assets?.map(asset => nativeUpload && (asset.data || asset.url?.startsWith("data:"))
+          ? { ...asset, url: `https://pending-reference.super-canvas.invalid/${encodeURIComponent(asset.id)}` }
           : hosting && asset.kind === "image" && asset.data && !asset.url
             ? { ...asset, url: `https://pending-reference.super-canvas.invalid/${encodeURIComponent(asset.id)}` } : asset);
         const prepared = { ...request, ...(assets ? { assets } : {}) };
@@ -1590,13 +1644,15 @@ export class GenericRestAdapter implements ProviderAdapter {
           ? { ...asset, url: `https://pending-reference.super-canvas.invalid/${encodeURIComponent(asset.id)}` } : asset);
         issues.push(...validateChuangxiangVideoRequest({ ...request, ...(assets ? { assets } : {}) }));
       }
-      if (!this.fixedConfig && managesCangyuanCurrentTransport(connection.settings ?? {}, connection.baseUrl, baseConfig, request.model)) issues.push(...cangyuanCurrentRequestIssues(request, connection.baseUrl));
+      if (!this.fixedConfig && managesCangyuanCurrentTransport(connection.settings ?? {}, connection.baseUrl, baseConfig, request.model)) issues.push(...cangyuanCurrentRequestIssues(request, connection.baseUrl, connection.settings?.accountKeyGroup ?? connection.settings?.modelGroup));
       const config = this.configFrom(
         connection,
         request.model,
         request.operation,
         request.assets,
       );
+      if (!this.fixedConfig && request.operation.startsWith("image."))
+        issues.push(...mikotoAutomaticImageCountIssues(connection.baseUrl, connection.settings ?? {}, request.model, config, request.parameters?.n, request.operation));
       if (request.assets?.some(asset => asset.role === "mask") || request.parameters?.mask) {
         const capabilities = getImageEditingCapabilities(imageEditingConnection(connection), request.model ?? "", request.parameters,
           request.operation === "image.edit" ? "image.edit" : "image.generate");
@@ -1606,16 +1662,9 @@ export class GenericRestAdapter implements ProviderAdapter {
       const connectorModel = baseConfig.models?.find(
         (model) => model.id === request.model,
       );
-      // A fresh exact Suno inventory can precede persistence of the connector's
-      // model array. It only repairs this native contract for the same visible Key.
-      const freshSuno = musicRequest && request.model === "suno" && selectedModel?.metadata?.canvasRunnable === true &&
-        Array.isArray(connection.settings?.scannedModelIds) && connection.settings.scannedModelIds.includes("suno") &&
-        !["empty", "unauthorized"].includes(String(connection.settings?.modelScanStatus)) &&
-        connection.settings?.usage !== "disabled" && connection.settings?.supplierArchived !== true;
       const restoredVideo = remainingVideo && request.model ? restoreRemainingVideoModel(remainingSupplier, request.model, connectorModel ?? selectedModel, connection.settings, videoContext) : undefined;
-      const savedModel = restoredVideo ?? connectorModel ?? (freshSuno ? selectedModel : undefined);
-      const configuredModel = musicRequest && savedModel ? cangyuanMusicModel(savedModel)
-        : videoRequest && savedModel ? chuangxiangVideoModel(savedModel.id, savedModel)
+      const savedModel = restoredVideo ?? connectorModel;
+      const configuredModel = videoRequest && savedModel ? chuangxiangVideoModel(savedModel.id, savedModel)
         : cangyuanVideo && savedModel ? cangyuanVideoModel(savedModel)
         : remainingVideo && savedModel ? remainingVideoModel(remainingSupplier!, savedModel.id, savedModel, videoContext)
         : !this.fixedConfig && request.operation.startsWith("image.") && savedModel
@@ -1638,7 +1687,7 @@ export class GenericRestAdapter implements ProviderAdapter {
         });
       }
       if (configuredModel) {
-        const media = request.operation.startsWith("image.") ? "image" : request.operation.startsWith("video.") ? "video" : "music";
+        const media = request.operation.startsWith("image.") ? "image" : "video";
         if (!modelSupportsGenerationMedia(configuredModel, media))
           issues.push({ path: "model", code: "wrong_media_type", message: "当前型号不支持此节点的生成类型，请重新选择型号。" });
         if (configuredModel.metadata?.canvasRunnable === false)
@@ -1664,8 +1713,8 @@ export class GenericRestAdapter implements ProviderAdapter {
         }
         // Saved/manual video transports retain their own declared constraints,
         // even when a fixed connector deliberately bypasses native contracts.
-        if (configuredModel.parameters?.length && (media === "video" || musicRequest)) {
-          const values = musicRequest ? withCangyuanMusicRequestParameters(request).parameters ?? {} : request.parameters ?? {};
+        if (configuredModel.parameters?.length && media === "video") {
+          const values = remainingVideo ? normalizeRemainingVideoParameters(remainingSupplier!, request, videoContext) : request.parameters ?? {};
           const declared = Object.fromEntries(Object.entries(values).filter(([key]) => configuredModel.parameters?.some(p => p.key === key)));
           const defaults = Object.fromEntries(configuredModel.parameters.filter(p => p.default !== undefined && getModelParameterDescriptor(configuredModel, p.key, values, request.operation)).map(p => [p.key, p.default]));
           issues.push(...validateModelParameters(configuredModel, { ...defaults, ...declared }, request.operation).issues);
@@ -1873,8 +1922,7 @@ export class GenericRestAdapter implements ProviderAdapter {
       }
       // Build the request during preflight so unsafe paths and missing mappings
       // fail before a paid endpoint is called.
-      const preflightRequest = musicRequest ? withCangyuanMusicRequestParameters(request)
-        : videoRequest ? { ...request, parameters: normalizeChuangxiangVideoParameters(request) }
+      const preflightRequest = videoRequest ? { ...request, parameters: normalizeChuangxiangVideoParameters(request) }
         : cangyuanVideo ? { ...request, parameters: normalizeCangyuanVideoParameters(request) }
         : remainingVideo ? { ...request, parameters: normalizeRemainingVideoParameters(remainingSupplier!, request, videoContext) } : request;
       const body = await this.buildBody(config.submit, mikotoCanvasPreferences ? mikotoSizeOnlyRequest(preflightRequest) : preflightRequest, undefined, true);
@@ -1897,7 +1945,8 @@ export class GenericRestAdapter implements ProviderAdapter {
   public async submit(request: NormalizedRequest): Promise<ProviderTask> {
     assertValidResult(await this.validate(request));
     const connection = await this.connections.resolve(request.connectionId);
-    if (!this.fixedConfig && request.operation.startsWith("image.") && connection.settings?.manualProtocol !== true) {
+    if (!this.fixedConfig && request.operation.startsWith("image.") && connection.settings?.manualProtocol !== true &&
+          !((isCangyuanTopazId(request.model) || request.model === "midjourney") && canApplyCangyuanCurrentContract(connection.settings ?? {}, connection.baseUrl, request.model))) {
       const catalog = connection.settings?.modelCatalogModels;
       const model = this.configFrom(connection).models?.find(candidate => candidate.id === request.model) ??
         (Array.isArray(catalog) ? (catalog as ModelDescriptor[]).find(candidate => candidate?.id === request.model) : undefined);
@@ -1938,10 +1987,6 @@ export class GenericRestAdapter implements ProviderAdapter {
       parameters: normalizeImageEditingParameters(editingConnection, request.model ?? "", request.parameters,
         request.operation === "image.edit" ? "image.edit" : "image.generate") }, config);
     if (!this.fixedConfig && usesMikotoOneKCanvasPreferences(connection, request)) outboundRequest = mikotoSizeOnlyRequest(outboundRequest);
-    if (!this.fixedConfig && isCangyuanMusicRequest(request.model, connection.baseUrl)) {
-      outboundRequest = withCangyuanMusicRequestParameters(request);
-      config = { ...config, ...cangyuanMusicTransport(outboundRequest.parameters?.audio_format, request.model) };
-    }
     if (!this.fixedConfig && managesCangyuanCurrentTransport(connection.settings ?? {}, connection.baseUrl, this.configFrom(connection), request.model))
       outboundRequest = withCangyuanCurrentRequestParameters(outboundRequest, connection.baseUrl);
     if (request.operation.startsWith("video.") && isJiasuApiUrl(connection.baseUrl) && request.assets?.length)
@@ -1952,6 +1997,8 @@ export class GenericRestAdapter implements ProviderAdapter {
       outboundRequest = { ...outboundRequest, assets: await uploadCangyuanMedia(connection, outboundRequest.assets, {
         fetch: this.fetchImpl, requestTimeoutMs: this.requestTimeoutMs,
       }) };
+    if (outboundRequest.assets?.length && usesMiaowuAssetLibrary(connection.baseUrl, config.submit))
+      outboundRequest = { ...outboundRequest, assets: await uploadMiaowuMedia(connection, outboundRequest.assets, this.fetchImpl, this.requestTimeoutMs) };
     if (outboundRequest.assets?.length && restRequestRequiresPublicAssets(config)) {
       const needsHosting = outboundRequest.assets.some(asset => !asset.url?.startsWith("https://"));
       if (needsHosting && !referenceImageHostingEnabled(connection.settings))
@@ -1961,7 +2008,8 @@ export class GenericRestAdapter implements ProviderAdapter {
     const videoRequest = ["rest", "openai"].includes(connection.provider) && isChuangxiangVideoConnection(imageEditingConnection(connection).config, request.model);
     if (videoRequest) outboundRequest = { ...outboundRequest, parameters: normalizeChuangxiangVideoParameters(outboundRequest) };
     if (!this.fixedConfig && isCangyuanVideoRequest(request.model, connection.baseUrl)) outboundRequest = { ...outboundRequest, parameters: normalizeCangyuanVideoParameters(outboundRequest) };
-    const remainingSupplier = !this.fixedConfig && !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, config.models?.find(model => model.id === request.model), request.operation) ? remainingVideoSupplier(connection.baseUrl) : undefined;
+    const remainingSupplier = !this.fixedConfig && !preservesMiaowuExplicitVideoContract(imageEditingConnection(connection).config, config.models?.find(model => model.id === request.model), request.operation) &&
+      !hasExplicitChatVideoParameterMapping(connection.settings ?? {}, config.models?.find(model => model.id === request.model), request.operation) ? remainingVideoSupplier(connection.baseUrl) : undefined;
     const videoContext = remainingVideoContext(connection.settings, config.models?.find(m => m.id === request.model), outboundRequest.assets, connection.baseUrl);
     if (remainingSupplier && isRemainingVideoModel(remainingSupplier, request.model, videoContext)) outboundRequest = { ...outboundRequest, parameters: normalizeRemainingVideoParameters(remainingSupplier, outboundRequest, videoContext) };
     if (remainingSupplier === "jijiu" && isJijiuWanVideoModel(request.model)) {
@@ -2009,12 +2057,11 @@ export class GenericRestAdapter implements ProviderAdapter {
       const rawTaskId = mapping
         ? responseValue(remote, mapping.taskIdPath, mapping.taskIdFallbackPaths)
         : undefined;
-      if (!this.fixedConfig && isCangyuanMusicRequest(request.model, connection.baseUrl) && !cloudTask &&
-          !(typeof rawTaskId === "string" && rawTaskId.trim() || typeof rawTaskId === "number" && Number.isFinite(rawTaskId))) {
-        throw Object.assign(new ProviderHttpError("沧元已响应音乐提交但没有返回任务 ID；任务可能已受理，请核对供应商记录，禁止自动重复提交。", {
+      const mikotoImage = isMikotoAsyncImageContract(connection.baseUrl, config);
+      if (mikotoImage && !cloudTask && !(typeof rawTaskId === "string" && rawTaskId.trim() || typeof rawTaskId === "number" && Number.isFinite(rawTaskId)))
+        throw new ProviderHttpError("Mikoto图片异步接口已响应但没有原任务ID；请核对原请求记录，禁止自动重复生成。", {
           kind: "invalid_response", phase: "submit", retryable: false, submissionMayHaveOccurred: true, responseBody: remote,
-        }), { code: "music_submit_missing_id" });
-      }
+        });
       if (config.output.format !== "openai-chat-videos" && context.requireVideoTaskId && !cloudTask &&
           !(typeof rawTaskId === "string" && rawTaskId.trim() || typeof rawTaskId === "number" && Number.isFinite(rawTaskId)))
         throw new ProviderHttpError("供应商已响应但未返回视频任务 ID；请核对供应商记录，避免重复提交。", {
@@ -2028,8 +2075,11 @@ export class GenericRestAdapter implements ProviderAdapter {
       const rawStatus = mapping
         ? responseValue(remote, mapping.statusPath, mapping.statusFallbackPaths)
         : undefined;
+      if (mikotoImage && !knownMikotoImageStatus(rawStatus, config)) throw new ProviderHttpError("Mikoto图片返回未知任务状态；原任务编号已保留，请核对供应商记录，不要重新生成。", {
+        kind: "invalid_response", phase: "submit", retryable: false, submissionMayHaveOccurred: true, responseBody: remote,
+      });
       const fallback: ProviderTaskStatus =
-        rawTaskId === undefined ? "succeeded" : "running";
+        rawTaskId === undefined && !cloudTask ? "succeeded" : "running";
       const status = normalizeStatus(rawStatus, config, fallback);
       const envelope: RestTaskEnvelope = {
         ...(context.upstreamRequestEvidence ? { upstreamRequestEvidence: context.upstreamRequestEvidence } : {}),
@@ -2041,11 +2091,13 @@ export class GenericRestAdapter implements ProviderAdapter {
         ...(request.model ? { model: request.model } : {}),
         ...(connection.baseUrl ? { baseUrl: connection.baseUrl } : {}),
         ...(context.videoOutputParameters === undefined ? {} : { videoOutputParameters: context.videoOutputParameters }),
+        ...(mikotoImage && connection.apiKey ? { mikotoImageKeyFingerprint: createHash("sha256").update(connection.apiKey).digest("hex") } : {}),
       };
       const result: ProviderTask = {
         providerTaskId,
         id: providerTaskId,
         status,
+        ...restTaskProgress(remote, config, mapping),
         ...(config.pollIntervalMs === undefined
           ? {}
           : { pollAfterMs: config.pollIntervalMs }),
@@ -2086,6 +2138,14 @@ export class GenericRestAdapter implements ProviderAdapter {
     if (!envelope.config.poll)
       throw new Error("REST connector does not define polling");
     const connection = await this.connections.resolve(envelope.connectionId);
+    const mikotoImage = isMikotoAsyncImageContract(envelope.baseUrl ?? connection.baseUrl, envelope.config);
+    if (mikotoImage) {
+      if (envelope.mikotoImageKeyFingerprint && envelope.mikotoImageKeyFingerprint !== createHash("sha256").update(connection.apiKey ?? "").digest("hex"))
+        throw new ProviderHttpError("Mikoto原图片任务必须使用创建时的同一把Key；当前连接已变化，原编号已保留。", {
+          kind: "authentication", phase: "poll", retryable: false, submissionMayHaveOccurred: false, providerTaskId: taskId,
+        });
+      envelope.config = withMikotoAsyncImageResponseContract(envelope.baseUrl ?? connection.baseUrl, envelope.config);
+    }
     // Resuming an old task repairs only its GET route and continues the same ID.
     if (["rest", "openai"].includes(connection.provider) && envelope.config.output.kind === "video" &&
         isChuangxiangVideoConnection(imageEditingConnection(connection).config, envelope.model)) {
@@ -2106,22 +2166,20 @@ export class GenericRestAdapter implements ProviderAdapter {
     const rawStatus = mapping
       ? responseValue(remote, mapping.statusPath, mapping.statusFallbackPaths)
       : undefined;
+    if (mikotoImage && !knownMikotoImageStatus(rawStatus, envelope.config)) throw new ProviderHttpError("Mikoto图片返回未知任务状态；保留原编号稍后查询，不要重新生成。", {
+      kind: "invalid_response", phase: "poll", retryable: false, submissionMayHaveOccurred: false, providerTaskId: taskId, responseBody: remote,
+    });
     const status = normalizeStatus(rawStatus, envelope.config, "running");
     const state: NormalizedTaskState = {
       providerTaskId: taskId,
       id: task.id ?? taskId,
       status,
+      ...restTaskProgress(remote, envelope.config, mapping),
       ...(envelope.config.pollIntervalMs === undefined
         ? {}
         : { pollAfterMs: envelope.config.pollIntervalMs }),
       result: { ...envelope, remote, status },
     };
-    if (mapping?.progressPath) {
-      const progress = normalizeProgress(
-        readJsonPath(remote, mapping.progressPath),
-      );
-      if (progress !== undefined) state.progress = progress;
-    }
     if (status === "failed" && mapping) {
       const error = responseValue(
         remote,
@@ -2195,17 +2253,12 @@ export class GenericRestAdapter implements ProviderAdapter {
       providerTaskId: String(rawTaskId),
       id: String(rawTaskId),
       status,
+      ...restTaskProgress(payload, config, webhook),
       result: { connectionId, config, remote: payload, taskId: String(rawTaskId), status },
     };
     if (webhook.errorPath) {
       const error = readJsonPath(payload, webhook.errorPath);
       if (error !== undefined) state.error = String(error);
-    }
-    if (webhook.progressPath) {
-      const progress = normalizeProgress(
-        readJsonPath(payload, webhook.progressPath),
-      );
-      if (progress !== undefined) state.progress = progress;
     }
     return state;
   }
@@ -2214,7 +2267,7 @@ export class GenericRestAdapter implements ProviderAdapter {
     if (!isRecord(result) || !isRecord(result.config)) return [];
     assertConfig(result.config);
     const config = result.config;
-    const remote = result.remote;
+    const remote = config.output.path === "$.jijiuMusicOutputs" ? normalizeJijiuMusicResponse(result.remote) : result.remote;
     let baseUrl =
       typeof result.baseUrl === "string" ? result.baseUrl : undefined;
     if (!baseUrl && typeof result.connectionId === "string") {
@@ -2245,6 +2298,7 @@ export class GenericRestAdapter implements ProviderAdapter {
       ...compatibilityFallbackPaths,
     ]
       .map((path) => readJsonPath(remote, path));
+    if (config.output.format === "mikoto-h3-videos") return mikotoH3VideoOutputs(remote);
     if (config.output.format) {
       // An empty choices array or ordinary chat text must not hide a valid
       // media field supplied by the same synchronous response.
@@ -2254,7 +2308,7 @@ export class GenericRestAdapter implements ProviderAdapter {
       }
       return [];
     }
-    const selected = candidates.find((value) => value !== undefined && value !== null && value !== "");
+    const selected = candidates.find((value) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0));
     const values = Array.isArray(selected)
       ? selected
       : selected === undefined

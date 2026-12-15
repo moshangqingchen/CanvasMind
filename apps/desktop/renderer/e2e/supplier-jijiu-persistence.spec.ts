@@ -119,8 +119,6 @@ test("极九2K/4K与high经历目录刷新、同型号重选、型号及分组�
   const open = async () => {
     await active.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     await expect(panel()).toBeVisible();
-    const sidebar = active.getByRole("button", { name: "智能体面板", exact: true });
-    if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
   };
   const choose = async (id: string) => {
     await picker().click();

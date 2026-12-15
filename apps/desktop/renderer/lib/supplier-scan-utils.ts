@@ -9,6 +9,8 @@ import {
 } from "@super-canvas/providers";
 import { requireServerMasterKey } from "./master-key";
 import { modelDirectoryDenialCode, type ModelDirectoryDenialCode } from "./model-inventory-failure";
+import { connectionModelScopeIdentity, preserveExcludedModelRows, preserveHiddenModelRows } from "./model-product-scope";
+import { currentInventoryModels, modelScopeCurrentFields } from "./model-scope-current-inventory";
 /** Bound the response while reading, before allocating a full JSON payload. */
 export async function readBoundedModelJson(
   response: Response,
@@ -112,6 +114,10 @@ export async function scanAlternateSupplier(
     }
   }
   const modelIds = models.map((m) => m.id);
+  models = preserveHiddenModelRows(currentInventoryModels(connection), models,
+    id => connectionModelScopeIdentity(connection, id));
+  const previous = Array.isArray(connection.config.modelCatalogModels)
+    ? connection.config.modelCatalogModels as unknown as typeof models : [];
   if (options?.persist !== false)
     connection = await getRepository().saveConnection(
       {
@@ -121,7 +127,9 @@ export async function scanAlternateSupplier(
           modelScanStatus: status,
           modelScanCheckedAt: checkedAt,
           ...(status === "live" || status === "empty"
-            ? { modelCatalogModels: models, scannedModelIds: modelIds }
+            ? { modelCatalogModels: preserveExcludedModelRows(previous, models,
+                connectionModelScopeIdentity(connection, "")) as unknown as typeof connection.config.modelCatalogModels,
+              ...modelScopeCurrentFields(connection, models, modelIds), scannedModelIds: modelIds }
             : {}),
         },
       },

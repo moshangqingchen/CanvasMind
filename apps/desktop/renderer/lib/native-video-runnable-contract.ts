@@ -3,6 +3,7 @@ import {
   chuangxiangVideoModel, chuangxiangVideoTransport, isChuangxiangVideoConnection,
   jiasuVideoGroupMismatch, modelGenerationMediaKinds, modelSupportsGenerationMedia, remainingVideoModel, remainingVideoSupplier, remainingVideoTransport,
   savedModelInterfaces, type ModelDescriptor, type ProviderOperation,
+  isJijiuMusicRequest,
 } from "@super-canvas/providers";
 
 type Connection = { provider: string; config: Readonly<Record<string, unknown>> };
@@ -29,6 +30,7 @@ function executableOperations(connection: Connection, model: ModelDescriptor): r
   const group = config.accountKeyGroup ?? config.modelGroup ?? config.group ?? config.supplierGroupId;
   const description = config.supplierGroupDescription ?? config.groupDescription;
   const context = { baseUrl, manualProtocol: config.manualProtocol, group: typeof group === "string" ? group : "",
+    currentKeyModelIds: Array.isArray(config.scannedModelIds) ? config.scannedModelIds.filter((id): id is string => typeof id === "string") : undefined,
     officialGroupId: typeof config.accountKeyGroupId === "string" || typeof config.accountKeyGroupId === "number" ? config.accountKeyGroupId : undefined,
     groupDescription: typeof description === "string" ? description : "", model };
   const descriptor = supplier ? remainingVideoModel(supplier, model.id, model, context) : undefined;
@@ -42,6 +44,18 @@ function executableOperations(connection: Connection, model: ModelDescriptor): r
 
 /** Seal pure native-video directories after enrichment; mixed outputs retain their existing policy. */
 export function guardNativeVideoRunnableContract(connection: Connection, model: ModelDescriptor): ModelDescriptor {
+  if (model.operations.includes("music.generate") && model.metadata?.jijiuMusicSynchronous === true &&
+      isJijiuMusicRequest(model.id, String(connection.config.baseUrl ?? ""))) {
+    const config = connection.config, group = String(config.accountKeyGroup ?? config.modelGroup ?? ""), ids = config.scannedModelIds;
+    if (config.manualProtocol === true || config.autoProtocol === false || savedModelInterfaces(config)[model.id]) return model;
+    if (!isJijiuMusicRequest(model.id, String(config.baseUrl ?? ""), group) || config.supplierArchived === true ||
+        ["agent", "disabled"].includes(String(config.usage)) || ["empty", "unauthorized"].includes(String(config.modelScanStatus)) ||
+        !Array.isArray(ids) || !ids.includes(model.id) ||
+        config.accountKeyGroup !== undefined && config.modelGroup !== undefined && config.accountKeyGroup !== config.modelGroup ||
+        unavailable.test(String(model.metadata?.canvasUnavailableReason ?? "")))
+      return pending(model, "当前 Key 或分组没有此音乐型号的可用权限");
+    return model;
+  }
   if (!["openai", "weai"].includes(connection.provider) || !model.operations.some(operation => operation.startsWith("video."))) return model;
   // Existing failures retain their evidence; this guard never grants access.
   if (model.metadata?.canvasRunnable === false) return model;

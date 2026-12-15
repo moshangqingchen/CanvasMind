@@ -4,6 +4,7 @@ import {
   GenericRestAdapter,
   cangyuanCurrentModel,
   cangyuanCurrentTransport,
+  cangyuanCurrentRequestIssues,
   type ProviderConnectionResolver,
 } from "@super-canvas/providers";
 import {
@@ -14,7 +15,78 @@ import {
 } from "./cangyuan-catalog";
 import { CANGYUAN_BACKUP_IMAGE_GROUP, cangyuanImageConnectionConfig } from "./provider-presets";
 import { applySupplierCatalogPrices } from "./supplier-model-pricing";
-import { modelPriceSummary } from "./model-display";
+import { modelEstimatedQuote, modelPriceSummary } from "./model-display";
+import { modelPickerPriceCompact, modelPickerPriceData, modelPickerStructuredPrice } from "./model-picker-data";
+
+it("reads current Vidu Q4 and WAN7 tariffs, operations and parameters back from the supplier catalog", () => {
+  const pricingRows = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/cangyuan-video-pricing-20261119.json", import.meta.url), "utf8"));
+  const catalog = cangyuanCatalogFromPricing({ group_ratio: { VIDEO: 1, "全模型-无claude/gpt": 1 }, data: pricingRows });
+  const restored: typeof catalog = JSON.parse(JSON.stringify(catalog));
+  expect(restored.groups.VIDEO).toHaveLength(2);
+  expect(restored.groups["全模型-无claude/gpt"].map(model => model.id)).toEqual(restored.groups.VIDEO.map(model => model.id));
+  const vidu = restored.groups.VIDEO.find(model => model.id === "vd1-vidu-q4")!;
+  expect(vidu.operations).toEqual(["video.image-to-video"]);
+  expect(vidu.limits).toMatchObject({ requiresInputImage: true, maxInputImages: 10, maxInputVideos: 0, maxInputAudios: 3 });
+  expect(vidu.parameters?.find(parameter => parameter.key === "duration")).toMatchObject({ min: 2, max: 16, required: true });
+  expect(vidu.parameters?.find(parameter => parameter.key === "resolution")?.default).toBe("720p");
+  for (const [resolution, rate] of [["480p", "0.75"], ["720p", "0.85"], ["1080p", "0.95"]]) {
+    expect(modelEstimatedQuote(vidu, { aspect_ratio: "21:9", resolution, duration: 16, has_reference_image: true })?.cost).toContain(`${rate} CNY`);
+  }
+  const wan = restored.groups.VIDEO.find(model => model.id === "wan7-wan3.0-3")!;
+  expect(wan.limits).toMatchObject({ maxInputImages: 10, maxInputVideos: 5, maxInputAudios: 5 });
+  expect(wan.parameters?.find(parameter => parameter.key === "aspect_ratio")?.options).toContainEqual({ label: "21:9", value: "21:9" });
+  expect(wan.parameters?.find(parameter => parameter.key === "resolution")?.options?.map(option => option.value)).toEqual(["720p", "1080p"]);
+  expect(modelEstimatedQuote(wan, { aspect_ratio: "21:9", resolution: "1080p", duration: 30 })?.cost).toContain("4.5 CNY");
+});
+
+it("uses current 1K image tiers for Gemini and Banana in both entitled Cangyuan groups", () => {
+  const enable_groups = ["IMAGE", "全模型-无claude/gpt"];
+  const previews = [
+    { model_name: "gemini-3.1-flash-image-preview", model_price: 0.06, low: "0.08", medium: "0.08", high: "0.10" },
+    { model_name: "gemini-3-pro-image-preview", model_price: 0.06, low: "0.09", medium: "0.09", high: "0.11" },
+  ];
+  const data = [
+    ...previews.map(({ low, medium, high, ...row }) => ({ ...row, enable_groups, billing_mode: "tiered_expr",
+      billing_capability: "image", supported_endpoint_types: ["openai-image"], image_ui_params: { params: {} },
+      billing_expr: `has(param("quality"), "4k") ? tier("4k", n * ${high}) : has(param("quality"), "2k") ? tier("2k", n * ${medium}) : tier("1k", n * ${low})` })),
+    ...([["nano-banana-pro-1k", 0.09], ["nano-banana2-1k", 0.08]] as const).map(([model_name, model_price]) => ({
+      model_name, model_price, enable_groups, request_unit: "image", billing_mode: "per_request", supported_endpoint_types: ["openai-image"],
+    })),
+  ];
+  const { groups } = cangyuanCatalogFromPricing({ group_ratio: { IMAGE: 1, "全模型-无claude/gpt": 1 }, data });
+  for (const group of [groups.IMAGE, groups["全模型-无claude/gpt"]]) {
+    for (const { model_name, low } of previews) {
+      const model = group.find(item => item.id === model_name)!;
+      expect(model.pricing?.billingUnit).toBe("image");
+      expect(modelPriceSummary(model, { quality: "1k" })).toBe(`${low} CNY / 张`);
+    }
+    expect(group.find(model => model.id === "nano-banana-pro-1k")?.pricing?.unitAmount).toBe(0.09);
+    expect(group.find(model => model.id === "nano-banana2-1k")?.pricing?.unitAmount).toBe(0.08);
+  }
+});
+
+it("preserves both November video reference tariffs in saved inventories, table data and node estimates", () => {
+  const data: { model_name: string; billing_expr: string }[] = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/cangyuan-video-pricing-20261118.json", import.meta.url), "utf8"));
+  const catalog = cangyuanCatalogFromPricing({ group_ratio: { VIDEO: 1 }, data });
+  const restored: typeof catalog = JSON.parse(JSON.stringify(catalog));
+  const marketplace = restored.marketplaceGroups.find(group => group.id === "VIDEO")!;
+  for (const row of data) {
+    const item = restored.groups.VIDEO.find(model => model.id === row.model_name);
+    expect(item?.pricing?.billingUnit).toBe(row.billing_expr.includes("vs") ? "second" : "request");
+    expect(marketplace.models.find(model => model.id === row.model_name)?.capability).toBe("video");
+  }
+  const clip = restored.groups.VIDEO.find(model => model.id === "sd21-seedance-2.5-2")!;
+  const mixed = { aspect_ratio: "16:9", duration: 5, resolution: "720p", has_reference_image: true, has_reference_audio: true, has_reference_video: true, reference_video_count: 2 };
+  expect(modelPickerStructuredPrice(clip).tiers).toContainEqual(expect.objectContaining({ amount: 0.765, referenceVideoUnitAmount: 0.615 }));
+  expect(modelPickerPriceData(clip)).toContain("0.765 CNY / 秒 + 参考视频 0.615 CNY / 段");
+  expect(modelPickerPriceCompact(clip)).toContain("另计参考视频");
+  expect(marketplace.models.find(model => model.id === clip.id)?.priceLabel).toContain("0.615/段");
+  expect(modelEstimatedQuote(clip, mixed)?.cost).toMatch(/^5\.055 CNY/u);
+  const slow = restored.groups.VIDEO.find(model => model.id === "sd23-seedance-2.5-slow")!;
+  expect(slow.metadata?.referenceNeedsDuration).toBe(true);
+  expect(modelEstimatedQuote(slow, mixed)?.cost).toMatch(/^4\.725 CNY/u);
+  expect(modelEstimatedQuote(slow, { ...mixed, has_reference_video: false, reference_video_count: 0 })?.cost).toMatch(/^2\.625 CNY/u);
+});
 
 it("projects the current Flux and SD8 exact live rows into controls, transports and parameter-dependent quotes", () => {
   const evidence = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/cangyuan-contract-update-20261021.json", import.meta.url), "utf8"));
@@ -58,11 +130,14 @@ it("refreshes version-two saved quotes without widening the Key's model IDs", as
   expect(refreshed[0]?.metadata).toMatchObject({ cangyuanBillingVersion: 3, privatePermission: "keep" });
 });
 
-it("includes exact Lyria music IDs in the all-model group without an image route", () => {
-  const catalog = cangyuanCatalogFromPricing({ data: ["lyria-3-pro", "lyria-3.5"].map(model_name => ({ model_name, model_price: .1, enable_groups: ["全模型-无claude/gpt", "MUSIC"] })) });
-  expect(catalog.groups["全模型-无claude/gpt"].map(m => m.operations)).toEqual([["music.generate"], ["music.generate"]]);
-  expect(catalog.groups["全模型-无claude/gpt"].every(m => m.outputKinds?.includes("audio") && m.pricing?.unitAmount === .1)).toBe(true);
-  expect(catalog.marketplaceGroups.find(g => g.id === "MUSIC")?.models.every(m => m.capability === "audio")).toBe(true);
+it("retains exact Lyria catalog identity and prices without adding an active canvas music route", () => {
+  const payload = { data: ["lyria-3-pro", "lyria-3.5"].map(model_name => ({ model_name, model_price: .1, enable_groups: ["全模型-无claude/gpt", "MUSIC"] })) };
+  const original = JSON.stringify(payload), catalog = cangyuanCatalogFromPricing(payload);
+  expect(catalog.groups["全模型-无claude/gpt"]).toEqual([]);
+  const music = catalog.marketplaceGroups.find(g => g.id === "MUSIC")!.models;
+  expect(music.map(model => model.id).sort()).toEqual(["lyria-3-pro", "lyria-3.5"].sort());
+  expect(music.every(model => model.capability === "audio" && model.priceLabel === "¥0.10/请求")).toBe(true);
+  expect(JSON.stringify(payload)).toBe(original);
 });
 
 it("keeps documented quality billing through a newer text-only catalog refresh", () => {
@@ -81,7 +156,19 @@ it.each(["gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-flare", "gpt-image-2.5-s
     aspectRatio: { enabled: true, options: [{ value: "1:1", label: "1:1" }, { value: "16:9", label: "16:9" }] }, customDimensions: { enabled: true },
   } } }] }).groups.IMAGE[0]!;
   expect(model.parameters).toEqual(cangyuanCurrentModel({ id, name: id, operations: [] }).parameters);
-  expect(model.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value)).not.toContain("9:21");
+  const ratios = model.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value);
+  if (id.startsWith("gpt-image-2")) expect(ratios).toContain("9:21");
+  else expect(ratios).not.toContain("9:21");
+});
+
+it("keeps the new 9:21 preference at a legal highest 4K custom size without weakening published pixel bounds", () => {
+  const input = { connectionId: "offline", model: "gpt-image-2-4k", operation: "image.generate" as const,
+    prompt: "offline", idempotencyKey: "offline", parameters: { aspect_ratio: "9:21", size: "1648x3840", quality: "high", n: 1 } };
+  const before = structuredClone(input);
+  expect(cangyuanCurrentRequestIssues(input, "https://ai.cangyuansuanli.cn")).toEqual([]);
+  expect(input).toEqual(before);
+  for (const size of ["1649x3840", "1648x3856", "512x512"]) expect(cangyuanCurrentRequestIssues({ ...input,
+    parameters: { ...input.parameters, size } }, "https://ai.cangyuansuanli.cn")).not.toEqual([]);
 });
 
 it("adds Seedream's custom-size request presets without claiming exact output", () => {
@@ -555,7 +642,7 @@ describe("Cangyuan live catalog", () => {
           provider: "rest",
           apiKey: "test-key",
           baseUrl: "https://ai.cangyuansuanli.cn",
-          settings: { ...cangyuanImageConnectionConfig(), connector },
+          settings: { ...cangyuanImageConnectionConfig(CANGYUAN_BACKUP_IMAGE_GROUP), connector },
         }),
       },
       { fetch: fetchMock },

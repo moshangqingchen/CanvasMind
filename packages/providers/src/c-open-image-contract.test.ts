@@ -33,6 +33,23 @@ const stale: ModelDescriptor = { id: gpt[0]!, name: gpt[0]!, operations: ["image
   metadata: { priceStatus: "partial", priceCheckedAt: "2026-09-20", priceLastAttemptStatus: "failed", imageResolutionProfiles: { "4K": { "16:9": "3840x2160" } } } };
 
 describe("C exact official groups preserve open image inputs without borrowed pixel matrices", () => {
+  it("uses the current Monster group 18 declaration with its own 2.6 Key inventory", async () => {
+    const id = "gpt-image-2.6-flare";
+    const config = { baseUrl: "https://api.eaheng.com", modelGroup: "B4-GPT生图原生官K渠道（2.5Max高质量）", accountKeyGroupId: "18",
+      usage: "canvas", scannedModelIds: [id], modelScanStatus: "live" };
+    const model = applyCOpenImageCapabilities({ provider: "openai", config }, { ...stale, id, name: id });
+    expect(model.parameters?.find(p => p.key === "quality")).toMatchObject({ default: "max", options: ["medium", "high", "xhigh", "max"].map(value => ({ value, label: value })) });
+    expect(model.parameters?.some(p => p.key === "background")).toBe(true);
+    expect(cOpenImageRoute({ ...config, accountKeyGroupId: "24" }, id)).toBeUndefined();
+    expect(cOpenImageRoute({ ...config, modelScanStatus: "unauthorized" }, id)).toBeUndefined();
+    const fetch = vi.fn<FetchImplementation>(async () => Response.json({ data: [{ b64_json: "aW1hZ2U=" }] }));
+    const adapter = new OpenAIImageAdapter(new StaticConnectionResolver([{ id: "monster18", provider: "openai", apiKey: "fixture", baseUrl: config.baseUrl,
+      settings: { ...config, modelCatalogModels: [model] } }]), { fetch });
+    await adapter.submit({ connectionId: "monster18", operation: "image.generate", model: id, prompt: "offline fixture", idempotencyKey: "offline",
+      parameters: { size: "3840x2160", quality: "max", background: "transparent", output_format: "png" } });
+    expect(String(fetch.mock.calls[0]?.[0])).toBe("https://api.eaheng.com/v1/images/generations");
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ model: id, size: "3840x2160", quality: "max", background: "transparent", output_format: "png" });
+  });
   it.each(gpt)("restores Synora 125 %s user size presets and sends every selected tier through the documented size field", async id => {
     const config = { baseUrl: "https://synoralink.com/v1", modelGroup: "adobe全参生图", accountKeyGroupId: "125", usage: "canvas" };
     const quality = id.includes("2.5") ? "max" : "high";

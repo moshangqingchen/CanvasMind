@@ -1,3 +1,4 @@
+import { openRouteSupplier } from "./helpers/route-picker";
 import { expectQuotedAmount } from "./helpers/readable-facts";
 import { chooseParameterOption, expectParameterValue, openParameterDetails } from "./helpers/parameter-controls";
 import { expect, test } from "@playwright/test";
@@ -196,6 +197,7 @@ test("WeAI 后台补全当前精确分组报价，保留完整型号、质量档
     await page.screenshot({ path: info.outputPath("weai-current-exact-group-price.png") });
 
     await routeTrigger.click();
+    await openRouteSupplier(routes, supplier.supplierKey);
     await routes.locator(`[data-route-id="${connections[1]!.id}"]`).getByRole("button", { name: /^选择线路 /u }).click();
     await expect(quote).toContainText("Token 计价");
     await expect(quote).not.toContainText("0.15 USD / 次");
@@ -213,6 +215,7 @@ test("WeAI 后台补全当前精确分组报价，保留完整型号、质量档
     await details.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("weai-current-token-group-price.png") });
     await routeTrigger.click();
+    await openRouteSupplier(routes, supplier.supplierKey);
     await routes.locator(`[data-route-id="${connections[2]!.id}"]`).getByRole("button", { name: /^选择线路 /u }).click();
     await expect(quote).toContainText("0.03 USD / 次");
     const modelPicker = panel.getByRole("combobox", { name: new RegExp(`^${label} 模型(?: · |$)`, "u") });

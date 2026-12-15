@@ -1,4 +1,5 @@
 import type { ModelDescriptor } from "./contracts.js";
+import { applyUserImageSizePresets } from "./image-size-presets.js";
 
 export const CHENTU_AZ_IMAGE_MODELS = [
   "AZ-gpt-image-2",
@@ -71,6 +72,8 @@ export function chentuAzImageDescriptor(
       protocol: "openai-images",
       canvasRunnable: true,
       fixedOutputCount: 1,
+      fixedQuality: "low",
+      imageQualitySource: "key-group",
       supportsImageEdit: true,
       azVerifiedAt: "2026-09-15",
       verificationSource: "docs/chentu-az-live-test-2026-09-15.md",
@@ -79,4 +82,36 @@ export function chentuAzImageDescriptor(
       ratioVerificationSource: "docs/chentu-az-ratio-test-2026-09-15.md",
     },
   };
+}
+
+/** The token group's new full IDs do not inherit the older official-key
+ * group's paid 1K/low limitation. Pixels and max are application presets;
+ * this projection makes no claim that those outputs were generated or billed.
+ */
+export function applyChentuAzTokenImageCapabilities(
+  connection: { provider: string; config: Readonly<Record<string, unknown>> },
+  model: ModelDescriptor,
+): ModelDescriptor {
+  const config = connection.config;
+  if (connection.provider !== "openai" || config.manualProtocol === true || config.supplierArchived === true ||
+      ["agent", "disabled"].includes(String(config.usage)) ||
+      !["AZ-gpt-image-2.5-flare", "AZ-gpt-image-2.5-sunburst", "AZ-gpt-image-2.6-flare", "AZ-gpt-image-2.6-sunburst"].includes(model.id) ||
+      String(config.accountKeyGroupId ?? config.accountKeyGroup ?? config.modelGroup ?? "") !== "az渠道image系列token计费" ||
+      model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
+      model.metadata?.protocol && model.metadata.protocol !== "openai-images") return model;
+  try {
+    const url = new URL(String(config.baseUrl ?? ""));
+    if (url.protocol !== "https:" || url.hostname !== "tu.988236.xyz" || url.port || url.username || url.password ||
+        url.search || url.hash || !["/", "/v1", "/v1/"].includes(url.pathname)) return model;
+  } catch { return model; }
+  if (!model.operations.some(operation => operation.startsWith("image."))) return model;
+  const parameters = [...model.parameters ?? []];
+  if (!parameters.some(parameter => parameter.key === "size")) parameters.push({
+    key: "size", label: "输出尺寸", control: "dimensions", valueType: "string", allowCustomValue: true,
+    description: "使用用户指定的档位与比例尺寸预设，按所选宽高发送。",
+  });
+  return applyUserImageSizePresets({ ...model, parameters, metadata: { ...model.metadata,
+    supplier: "chentu", protocol: "openai-images", modelGroup: "az渠道image系列token计费",
+    imageSizeContract: "chentu-az-token-user-presets-20261029",
+  } });
 }

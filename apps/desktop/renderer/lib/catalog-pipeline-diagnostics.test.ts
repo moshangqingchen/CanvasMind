@@ -20,6 +20,15 @@ freshness: "live", checkedAt, coverage: { domain: "key-list", modelIds: ["image-
 
 afterEach(() => vi.unstubAllGlobals());
 describe("committed catalog diagnostics", () => {
+  it("keeps an obsolete website page out of the current Key schedule", () => {
+    const value = state(), fact = observation();
+    fact.receipt.spec.sourceUrl = "https://ai.cangyuansuanli.cn/models";
+    value.entries["fact:source-a"] = fact as unknown as JsonObject;
+    const snapshots = [{ ownerId: value.supplierId, state: value }];
+    expect(buildCatalogPipelineDiagnostics(snapshots, [connection]).diagnostics).toHaveLength(0);
+    fact.receipt.spec.sourceUrl = "https://ai.cangyuansuanli.cn/v1/models";
+    expect(buildCatalogPipelineDiagnostics(snapshots, [connection]).diagnostics).toHaveLength(1);
+  });
   it("exposes independent roles and safe source references, never credentials or raw errors", () => {
     const value = state(), fact = observation();
     value.entries["fact:source-a"] = fact as unknown as JsonObject;
@@ -46,6 +55,8 @@ describe("committed catalog diagnostics", () => {
       candidateCount: 1, missingCount: 2, countedCycles: 1, requiredCycles: 3, checkedAt }]);
     expect(result.historyDescriptors[0]?.descriptor.parameters?.[0]?.key).toBe("quality");
     expect(JSON.stringify(result)).not.toContain("NEVER-EXPOSE");
+    inventory.visibleModels.push(model);
+    expect(buildCatalogPipelineDiagnostics([{ ownerId: value.supplierId, state: value }], [connection]).historyDescriptors).toEqual([]);
     inventory.identityEpoch = "old-epoch";
     expect(buildCatalogPipelineDiagnostics([{ ownerId: value.supplierId, state: value }], [connection]).candidates).toEqual([]);
   });
@@ -87,6 +98,14 @@ describe("committed catalog diagnostics", () => {
     expect(first.history).toHaveLength(2);
     expect(first.history.find(row => row.id === "change-a")?.changes[0]?.kind).toBe("price");
     expect(first.history.some(row => row.id === "expired")).toBe(false);
+    value.entries[`changes:${connection.id}`] = { schemaVersion: 1, cursor: 6, records: [
+      { id: "epoch-a:5", checkedAt, connectionId: connection.id, changes: [{ kind: "price", modelId: "image-a" }] },
+      { id: "epoch-a:6", checkedAt, connectionId: connection.id, changes: [{ kind: "model-added", modelId: "image-b" }] },
+    ] };
+    await repository.setApplicationSetting(catalogPipelineSettingKey("supplier-a"), value as unknown as JsonObject);
+    const third = await readCatalogPipelineStatus(repository, { revision: "fixture", now, summary: true });
+    expect(third.changedConnectionIds).toEqual([connection.id]);
+    expect(third.priceChangedSupplierIds).toEqual([]);
   });
   it("derives terminal source state from committed scheduler references without hydrating large facts", () => {
     const value = state(), fact = observation(), scheduler = emptyCatalogSchedulerState();

@@ -4,7 +4,7 @@ import { decryptSecret, fetchProviderJson, isLangframeCatalogSource, langframeMo
 import { requireServerMasterKey } from "./master-key";
 import { repository } from "./server";
 import { openSupplierSiteSession } from "./supplier-site-session";
-import { assertCompleteModelInventoryPayload, ModelInventoryReadError } from "./model-inventory-failure";
+import { assertListComplete, ModelInventoryReadError } from "./model-inventory-failure";
 
 /** Key membership, account restrictions and public capabilities are independent reads. */
 export async function readLangframeKeyInventory(connection: ProviderConnectionRecord): Promise<{
@@ -31,7 +31,7 @@ export async function readLangframeKeyInventory(connection: ProviderConnectionRe
     fetchProviderJson<unknown>(session.fetch, `${new URL(supplier.siteUrl).origin}/api/relay/groups?stats=1`, { method: "GET", cache: "no-store" },
       { phase: "connect", timeoutMs: 20000, maxResponseBytes: 4 * 1024 * 1024 }),
   ]);
-  assertCompleteModelInventoryPayload(directory);
+  assertListComplete(directory);
   if (!directory || typeof directory !== "object" || (directory as { ok?: unknown }).ok === false || !Array.isArray((directory as { data?: unknown }).data) ||
       (directory as { data: unknown[] }).data.some(model => !model || typeof model !== "object" ||
         typeof (model as { id?: unknown }).id !== "string" || !(model as { id: string }).id.trim()))
@@ -43,7 +43,7 @@ export async function readLangframeKeyInventory(connection: ProviderConnectionRe
   const selectedIds = connection.config.langframeKeyScope === true ? undefined
     : new Set(catalog.groups.filter(group => group.id === connection.config.modelGroup).flatMap(group => group.models.map(model => model.id)));
   const models = langframeModelsForKey(catalog.groups, key.accountGroups, key.modelIds).filter(model => ids.has(model.id) && (!selectedIds || selectedIds.has(model.id)))
-    .filter(model => connection.config.usage === "agent" ? !model.operations.length && model.outputKinds?.includes("text") : model.operations.length > 0);
+    .filter(model => model.operations.some(operation => operation.startsWith("image.") || operation.startsWith("video.")));
   const latestSupplier = await repository.getSupplier(supplier.id);
   if (!latestSupplier?.state || latestSupplier.state.visibility === "deleted" || latestSupplier.state.sourceId !== supplier.state.sourceId ||
       latestSupplier.siteUrl !== supplier.siteUrl || latestSupplier.apiUrl !== supplier.apiUrl || latestSupplier.kind !== supplier.kind ||

@@ -1,12 +1,11 @@
 import { expect, test } from "./helpers/canvas-offline-test";
 import { clickBlankCanvas } from "./canvas-test-actions";
+import { readLiuguangEdge, readLiuguangEffects } from "./helpers/liuguang-effects";
 
 test.use({ video: process.env.STUDIO_RECORD_VIDEO === "1" ? { mode: "on", size: { width: 1600, height: 1000 } } : "off" });
 
-test("studio canvas keeps navigation, view toggles and draft starters usable", async ({ page, request }, testInfo) => {
+test("studio canvas keeps navigation, view toggles and media nodes usable", async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  let agentTurns = 0;
-  await page.route("**/api/agent/turn", (route) => { agentTurns++; return route.abort("blockedbyclient"); });
   const created = await request.post("/api/projects", { data: { title: "灵感工作室" } });
   expect(created.ok()).toBeTruthy();
   const { project } = await created.json();
@@ -14,20 +13,8 @@ test("studio canvas keeps navigation, view toggles and draft starters usable", a
     connector: { auth: { type: "none" }, models: [{ id: "fake-image-v1", name: "离线图片", operations: ["image.generate"] }] },
   } } })).ok()).toBeTruthy();
   await page.goto(`/canvas/${project.id}`);
-  await expect(page.getByText("让灵感，在这里发生")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "新建你的画布", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "打开超级导演", exact: true })).toHaveCount(0);
-  const assistant = page.getByRole("region", { name: "通用创作智能体" });
-  await expect(assistant.getByRole("heading", { name: "有什么想法，聊聊吧。", exact: true })).toBeVisible();
-  await expect(assistant.getByRole("button", { name: "聊天", exact: true })).toHaveCount(0);
-  await expect(assistant.getByRole("button", { name: "制作画布方案", exact: true })).toHaveCount(0);
-  // Unified input has no sticky production mode. A starter replaces the draft
-  // without submitting either the existing production request or the new draft.
-  await assistant.getByRole("textbox", { name: "创作任务要求" }).fill("请制作一张活动海报");
-  await page.getByRole("button", { name: "创作分镜", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "创作任务要求" })).toHaveValue(/请帮我创作一组分镜/);
-  await expect(assistant.getByRole("button", { name: "聊天", exact: true })).toHaveCount(0);
-  expect(agentTurns).toBe(0);
-  await page.getByRole("textbox", { name: "创作任务要求" }).fill("");
   await page.screenshot({ path: testInfo.outputPath("studio-empty.png") });
 
   await page.getByRole("button", { name: "小地图", exact: true }).click();
@@ -44,40 +31,24 @@ test("studio canvas keeps navigation, view toggles and draft starters usable", a
   await expect(page.locator(".node-card[data-node-type='prompt']")).toBeVisible();
   await expect(page.getByRole("tab", { name: "节点参数", exact: true })).toHaveCount(0);
   await expect(page.locator("#inspector-node-panel")).toHaveCount(0);
-  await expect(page.locator(".inspector .agent-panel")).toBeVisible();
   await page.getByRole("button", { name: "一键整理画布", exact: true }).click();
-  await expect(page.getByRole("button", { name: "智能体面板", exact: true })).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".inspector")).toHaveCSS("opacity", "1");
   await page.screenshot({ path: testInfo.outputPath("studio-nodes.png") });
   await page.getByRole("button", { name: "打开节点与素材库", exact: true }).click();
   await expect(page.locator("aside.sidebar")).toBeVisible();
   await page.getByRole("button", { name: "关闭节点库", exact: true }).click();
   await expect(page.locator("aside.sidebar")).toBeHidden();
 
-  // The open preference now survives reloads and window sizes. Wait for the
-  // actual saved choice before reloading rather than racing its rAF hydration.
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("super-canvas:inspector-open"))).toBe("true");
   // This case reloads persisted UI preferences. Pending navigation drafts are
   // covered separately; do not interrupt tidy while its final save is pending.
   await expect(page.locator(".canvas-wrap")).not.toHaveClass(/is-layout-animating/);
   await expect(page.getByRole("button", { name: "画布自动保存状态" })).toContainText("已保存");
   await page.setViewportSize({ width: 760, height: 800 });
   await page.reload();
-  const inspectorToggle = page.getByRole("button", { name: "智能体面板", exact: true });
-  await expect(inspectorToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".inspector")).toBeVisible();
-  await inspectorToggle.click();
-  await expect(page.locator(".inspector")).toBeHidden();
-  await inspectorToggle.click();
-  await expect(page.locator(".inspector")).toBeVisible();
-  await expect(page.locator(".inspector")).toHaveCSS("opacity", "1");
-  const panel = await page.locator(".inspector").boundingBox();
-  expect(panel!.x).toBeGreaterThanOrEqual(0);
-  expect(panel!.x + panel!.width).toBeLessThanOrEqual(760);
+  await expect(page.locator(".react-flow__node")).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath("studio-compact.png") });
 });
 
-test("selected connections isolate bounded feathered light and preserve switching, motion preferences and clearing", async ({ page, request }, testInfo) => {
+test("shared connection canvas preserves selection, gesture budgets, motion preferences and clearing", async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   const graph = {
     schemaVersion: 1,
@@ -100,9 +71,8 @@ test("selected connections isolate bounded feathered light and preserve switchin
   const otherEdge = page.locator('.react-flow__edge[data-id="idea-story"]');
   const stroke = edge.locator(".react-flow__edge-path");
   const otherStroke = otherEdge.locator(".react-flow__edge-path");
-  const motion = page.locator('.studio-edge-motion[data-edge-id="idea-image"]');
-  const light = motion.locator(".studio-edge-light");
-  const offset = () => light.evaluate(element => getComputedStyle(element).offsetDistance);
+  const effects = () => readLiuguangEffects(page);
+  const feedback = () => readLiuguangEdge(page, "idea-image");
   const idleOpacity = await otherStroke.evaluate(element => getComputedStyle(element).opacity);
   await expect(page.locator(".studio-edge.is-flowing")).toHaveCount(0);
   await expect(page.locator(".studio-edge mask, .studio-edge filter, .studio-edge-beam")).toHaveCount(0);
@@ -113,42 +83,27 @@ test("selected connections isolate bounded feathered light and preserve switchin
   await page.locator('.react-flow__node[data-id="image"] .node-title').click();
   await expect(edge.locator(".studio-edge.is-flowing")).toHaveCount(1);
   await expect(otherEdge.locator(".studio-edge.is-flowing")).toHaveCount(0);
-  await expect(light).toHaveCSS("animation-name", /edge-light-flow/);
-  await expect(motion.locator("ellipse")).toHaveCount(2);
-  await expect(motion.locator(".studio-edge-terminal")).toHaveCount(2);
+  await expect.poll(async () => (await feedback())?.related).toBe(true);
+  await expect.poll(async () => (await feedback())?.comets ?? 0).toBeGreaterThan(0);
+  await expect(page.locator("canvas.liuguang-overlay")).toHaveCount(1);
+  await expect(stroke).toHaveCSS("stroke", "rgba(0, 0, 0, 0)");
   await expect(page.locator(".studio-edge-dash, .studio-edge mask, .studio-edge filter")).toHaveCount(0);
   await expect(stroke).toHaveCSS("animation-name", "none");
   await expect(stroke).toHaveCSS("stroke-dasharray", "none");
   await expect(stroke).toHaveCSS("vector-effect", "non-scaling-stroke");
   await expect(otherStroke).toHaveCSS("opacity", idleOpacity);
-  const initial = await offset();
-  await expect.poll(offset).not.toBe(initial);
-  const samples = await light.evaluate(async element => {
-    const values: string[] = [];
-    for (let i = 0; i < 6; i++) { await new Promise(requestAnimationFrame); values.push(getComputedStyle(element).offsetDistance); }
-    return values;
-  });
-  expect(new Set(samples).size).toBeGreaterThan(3);
-  const pathBounds = await stroke.evaluate(element => {
-    const box = (element as SVGPathElement).getBBox();
-    return { x: box.x, y: box.y, width: box.width, height: box.height };
-  });
-  const bounds = await motion.locator("svg").evaluate((element, box) => {
-    const view = (element as SVGSVGElement).viewBox.baseVal;
-    return { contained: box.x >= view.x && box.y >= view.y && box.x + box.width <= view.x + view.width && box.y + box.height <= view.y + view.height,
-      width: view.width, height: view.height };
-  }, pathBounds);
-  expect(bounds.contained).toBe(true);
-  expect(bounds.width).toBeLessThan(2000);
-  expect(bounds.height).toBeLessThan(1000);
+  const initial = (await effects())!.drawCount;
+  await expect.poll(async () => (await effects())!.drawCount).toBeGreaterThan(initial);
+  const bounds = await page.locator(".react-flow").boundingBox();
+  expect((await effects())!.width).toBeCloseTo(bounds!.width, 0);
+  expect((await effects())!.height).toBeCloseTo(bounds!.height, 0);
   const head = await page.locator('.react-flow__node[data-id="image"] .node-head').boundingBox();
   await page.mouse.move(head!.x + head!.width / 2, head!.y + head!.height / 2);
   await page.mouse.down();
-  await expect(motion).toBeHidden();
+  await expect.poll(async () => (await effects())?.gesture).toBe(true);
   await expect(stroke).toBeVisible();
-  await expect(light).toHaveCSS("animation-play-state", "paused");
   await page.mouse.up();
-  await expect(motion).toBeVisible();
+  await expect.poll(async () => (await effects())?.gesture).toBe(false);
   await page.screenshot({ path: testInfo.outputPath("studio-selected-flow.png") });
   await page.locator('.react-flow__node[data-id="story"] .node-title').click();
   await expect(edge.locator(".studio-edge.is-flowing")).toHaveCount(0);
@@ -159,15 +114,16 @@ test("selected connections isolate bounded feathered light and preserve switchin
   await expect(edge.locator(".studio-edge.is-flowing")).toHaveCount(1);
   await expect(otherEdge.locator(".studio-edge.is-flowing")).toHaveCount(0);
   await page.getByRole("button", { name: "画布动效", exact: true }).click();
-  await expect(light).toHaveCSS("animation-name", "none");
-  await expect(motion).toBeHidden();
+  await expect.poll(async () => (await feedback())?.comets).toBe(0);
+  await expect.poll(async () => (await effects())?.motion).toBe(false);
   await expect(stroke).toBeVisible();
-  const paused = await offset();
+  await page.waitForTimeout(100);
+  const paused = (await effects())!.drawCount;
   await page.waitForTimeout(250);
-  expect(await offset()).toBe(paused);
+  expect((await effects())!.drawCount).toBe(paused);
   await page.getByRole("button", { name: "画布动效", exact: true }).click();
-  await expect(light).toHaveCSS("animation-play-state", "running");
-  await expect.poll(offset).not.toBe(paused);
+  await expect.poll(async () => (await feedback())?.comets ?? 0).toBeGreaterThan(0);
+  await expect.poll(async () => (await effects())!.drawCount).toBeGreaterThan(paused);
   await page.locator('.react-flow__node[data-id="idea"] .node-title').click();
   await expect(page.locator(".studio-edge.is-focused")).toHaveCount(2);
   await expect(page.locator(".studio-edge.is-flowing")).toHaveCount(2);
@@ -183,15 +139,16 @@ test("selected connections isolate bounded feathered light and preserve switchin
   expect(["none", "normal"]).toContain(selectedDecoration.content);
   expect(selectedDecoration).toMatchObject({ borderStyle: "none", borderWidth: "0px", shadow: "none", animation: "none" });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(light).toHaveCSS("animation-name", "none");
-  await expect(motion).toBeHidden();
-  const reduced = await offset();
+  await expect.poll(async () => (await feedback())?.comets).toBe(0);
+  await expect.poll(async () => (await effects())?.motion).toBe(false);
   await page.waitForTimeout(100);
-  expect(await offset()).toBe(reduced);
+  const reduced = (await effects())!.drawCount;
+  await page.waitForTimeout(100);
+  expect((await effects())!.drawCount).toBe(reduced);
   await page.screenshot({ path: testInfo.outputPath("studio-feathered-detail.png") });
   await page.getByRole("button", { name: "显示连线", exact: true }).click();
   await expect(page.locator(".react-flow__edges")).toHaveCSS("visibility", "hidden");
-  await expect(motion).toBeHidden();
+  await expect.poll(async () => (await effects())?.visibleEdges).toBe(0);
   await clickBlankCanvas(page);
   const saved = await (await request.get(`/api/canvas/${project.id}`)).json();
   expect(saved.graph.edges).toEqual(graph.edges);

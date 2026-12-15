@@ -26,9 +26,9 @@ describe("optional UI preference storage", () => {
 });
 
 describe("appearance preference and first-paint bootstrap", () => {
-  it("defaults missing, corrupt, and unsupported preferences to the system", () => {
+  it("defaults missing, corrupt, and unsupported preferences to dark without changing explicit choices", () => {
     for (const value of [null, undefined, "", "auto", "DARK", {}, true])
-      expect(normalizeThemePreference(value)).toBe("system");
+      expect(normalizeThemePreference(value)).toBe("dark");
     for (const value of ["light", "dark", "system"])
       expect(normalizeThemePreference(value)).toBe(value);
   });
@@ -57,7 +57,7 @@ describe("appearance preference and first-paint bootstrap", () => {
     }
   });
 
-  it("still paints the system theme when storage is blocked and tolerates missing matchMedia", () => {
+  it("still paints dark when storage is blocked and tolerates missing matchMedia", () => {
     const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string> };
     vm.runInNewContext(THEME_BOOTSTRAP_SCRIPT, {
       get localStorage() { throw new Error("SecurityError"); },

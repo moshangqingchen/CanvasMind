@@ -56,11 +56,12 @@ describe("account key import plan", () => {
     const currentSupplier = { ...supplier, name: "极九api", apiUrl: "https://newapi.jijiucanvas.com", siteUrl: "https://newapi.jijiucanvas.com", catalog };
     const currentKeys = { ...inventory, keys: selected.map((group, index) => ({ id: String(index + 100), group: group.id, apiKey: `offline-fixture-${index}`, name: group.id })) };
     const plan = planSupplierAccountImport(currentSupplier, [], currentKeys, encrypt, [], { verifyCapabilities: false });
-    expect(plan.connections).toHaveLength(10);
-    for (const [index, group] of selected.entries()) {
+    expect(plan.connections).toHaveLength(9);
+    expect(plan.connections.some(item => item.config.modelGroup === chatGroup.id)).toBe(false);
+    for (const [index, group] of mediaGroups.entries()) {
       const connection = plan.connections.find(item => item.config.modelGroup === group.id)!;
       expect(connection.config).toMatchObject({ accountKeyId: String(index + 100), accountKeyGroup: group.id, modelGroup: group.id,
-        usage: group === chatGroup ? "agent" : "canvas", modelScanStatus: "unscanned", modelScanComplete: false });
+        usage: "canvas", modelScanStatus: "unscanned", modelScanComplete: false });
       expect(connection.encryptedSecret).toBe(encrypt(`offline-fixture-${index}`));
       expect(connection.config.supplierVerificationRequestId).toBeUndefined();
       expect(plan.catalog.groups.find(item => item.id === group.id)?.models.map(model => model.id)).toEqual(group.models.map(model => model.id));
@@ -213,12 +214,13 @@ describe("account key import plan", () => {
       manualModels, modelScanStatus: "unauthorized", modelScanComplete: true, modelScanError: "Old failure",
       modelScanErrorCode: "invalid_credentials", modelScanHttpStatus: 401, modelScanLastSuccessAt: "old",
       modelScanCheckedAt: "old", modelCatalogModels: [{ id: "old-key-model" }], scannedModelIds: ["old-key-model"],
+      modelScopeCurrentModels: [{ id: "old-key-model", operations: ["image.generate"] }],
     } });
     const plan = planSupplierAccountImport(supplier, [previous], inventory, encrypt);
     expect(plan.connections[0]?.config).toMatchObject({ manualModels, modelScanStatus: "unscanned", modelScanComplete: false,
       modelScanError: null, modelScanErrorCode: null, modelScanHttpStatus: null,
       modelScanLastSuccessAt: null, modelScanCheckedAt: null, modelScanAttemptStatus: "unscanned",
-      modelCatalogModels: [], scannedModelIds: [],
+      modelCatalogModels: [], modelScopeCurrentModels: [], scannedModelIds: [],
     });
   });
   it("fills empty groups, keeps exact ownership, and is idempotent on a second scan", () => {

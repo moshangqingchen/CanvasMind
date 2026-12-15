@@ -14,22 +14,26 @@ import type {
   ValidationResult,
 } from "./contracts.js";
 import { chentuAzImageDescriptor, isChentuAzImageModel, CHENTU_AZ_IMAGE_SIZES } from "./chentu-az.js";
+import { isChentuSeedreamOffer } from "./chentu-seedream.js";
 import { monsterImageEvidence } from "./monster-image-capabilities.js";
 import { cOpenImageRoute, cOpenImageParameters, cOpenImageParameterIssues, applyCOpenImageCapabilities } from "./c-open-image-contract.js";
 import type { ProviderRequestEvidence } from "./provider-request-evidence.js";
-import { isSecureSkillGptImage, secureSkillImageParameterIssues } from "./secure-skill-image-contract.js";
+import { secureSkillImageParameterIssues } from "./secure-skill-image-contract.js";
 import { applyHangImageCapabilities, hangImageBaseUrl, hangGptImageBaseUrl } from "./hang-image-contract.js";
 import { chuangxiangImageEvidence } from "./chuangxiang-image-capabilities.js";
 import { isSecureSkillImageConnection, isSecureSkillImageResult, isSecureSkillSeedreamConnection, SecureSkillImageAdapter } from "./secure-skill-image.js";
 import { isSecureSkillSeedreamResult, SecureSkillSeedreamAdapter } from "./secure-skill-seedream.js";
 import { applyPdogImageCapabilities, isPdogImageConnection, isPdogImageResult, pdogImageOrigin, PdogImageAdapter } from "./pdog-image.js";
 import { applyJiasuImageCapabilities, isJiasuImageConnection, isJiasuImageResult, JiasuImageAdapter } from "./jiasu-images.js";
-import { applyJijiuImageCapabilities, isJijiuGptImage, isJijiuMultipartImageEdit, jijiuGptImageParameters, jijiuGptImageRequestIssues, jijiuImageOrigin } from "./jijiu-image-contract.js";
+import { applyJijiuImageCapabilities, isJijiuOpenAIImage, isJijiuMultipartImageEdit, jijiuOpenAIImageParameters, jijiuOpenAIImageRequestIssues, jijiuImageOrigin } from "./jijiu-image-contract.js";
 import { applyChuangxiangCurrentImageCapabilities, isChuangxiangImageConnection, isChuangxiangImageResult, ChuangxiangImageAdapter } from "./chuangxiang-images-contract.js";
 import { applyChuangxiangMidjourneyCapabilities, isChuangxiangMidjourneyConnection, isChuangxiangMidjourneyResult, ChuangxiangMidjourneyAdapter } from "./chuangxiang-midjourney.js";
+import { friModelMidjourneyModel, isFriModelMidjourneyScope, isFriModelMidjourneyResult, FriModelMidjourneyAdapter } from "./frimodel-midjourney.js";
+import { isFriModelGeminiAlias } from "./frimodel-gemini.js";
 import { applySupplierImageConstraints, isMikotoDocumentedImageSize, supplierImageParameterIssues, supplierImageSizeNominalRatio } from "./supplier-image-constraints.js";
-import { isMikotoGptImage, mikotoUrlImageReferences } from "./mikoto-image-contract.js";
-import { isGenimageImageConnection, genimageImageParameters, genimageImageRatioIssues } from "./genimage-image-capabilities.js";
+import { isMikotoGptImage, isMikotoImage26Scope, mikotoImage26Parameters, mikotoUrlImageReferences } from "./mikoto-image-contract.js";
+import { weAICurrentImageScope, weAIDocumentedImageIssues, weAIDocumentedImageWireParameters } from "./weai-current-image-contract.js";
+import { isGenimageImageConnection, genimageImageIssues, genimageImageParameters, genimageImageRatioIssues } from "./genimage-image-capabilities.js";
 import { applyVerifiedImageEditingCapabilities, getImageEditingCapabilities, imageEditingConnection, imageEditingRequestIssues,
   imageReferenceAssets, normalizeImageEditingParameters } from "./image-editing-capabilities.js";
 import { verifiedTransparentImageEvidence, verifiedTransparentImageJsonEndpoint, verifiedTransparentImageMultipartEditEndpoint } from "./transparent-image-evidence.js";
@@ -39,7 +43,7 @@ import { modelSupportsGenerationMedia } from "./model-media.js";
 import { applyUserImageSizePresets } from "./image-size-presets.js";
 import { resolveImageModelContract } from "./image-model-contract.js";
 import { evaluateImageParameters } from "./image-parameter-contract.js";
-import { userImageQualityValues } from "./user-image-quality-presets.js";
+import { CHENTU_FORWARDED_QUALITY_DESCRIPTION, chentuFullParameterImage26Quality, userImageQualityValues } from "./user-image-quality-presets.js";
 import { referenceImageHostingEnabled, uploadTemporaryReferenceImages } from "./reference-image-hosting.js";
 import { assertValidResult, withCanonicalModelFields } from "./contracts.js";
 import {
@@ -59,6 +63,7 @@ import {
   weAIModelDescriptors,
   weAIImageDimensionParameters,
   imageSizePreferenceIssues,
+  canonicalWeAIModelGroup,
 } from "./weai-models.js";
 
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -195,9 +200,11 @@ const WEAI_GEMINI_MODEL_ALIASES: Readonly<Record<string, string>> = {
 
 const WEAI_GROUP_MODELS: Readonly<Record<string, readonly string[]>> = {
   [WEAI_CODEX_PER_REQUEST_MODEL_GROUP]: WEAI_CODEX_PER_REQUEST_MODELS,
-  [WEAI_ADOBE_TOKEN_GROUP]: ["gpt-image-2"],
+  // These exact older IDs are still returned by the current group Key.
+  // Model membership is separate from the newer Adobe guide's parameter scope.
+  [WEAI_ADOBE_TOKEN_GROUP]: ["gpt-image-1", "gpt-image-1.5", "gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"],
   [WEAI_GEMINI_GROUP]: [...WEAI_GEMINI_IMAGE_MODELS],
-  [WEAI_AZURE_GROUP]: ["gpt-image-2"],
+  [WEAI_AZURE_GROUP]: ["gpt-image-1", "gpt-image-1.5", "gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"],
   [WEAI_ADOBE_PER_REQUEST_GROUP]: [
     "gpt-image-2",
     "gpt-image-2-low",
@@ -206,7 +213,7 @@ const WEAI_GROUP_MODELS: Readonly<Record<string, readonly string[]>> = {
   ],
   // Same official group and existing Key returned real PNGs and scoped bills
   // for these complete IDs on 2026-10-09. Other groups remain independent.
-  [WEAI_CODEX_TOKEN_GROUP]: ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"],
+  [WEAI_CODEX_TOKEN_GROUP]: ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"],
   [WEAI_ADOBE_PER_REQUEST_URL_GROUP]: ["gpt-image-2"],
   [MIKOTO_GEMINI_GROUP]: [
     "gemini-3.1-flash-image-preview",
@@ -260,11 +267,16 @@ function isFriModelImageCandidate(model: string): boolean {
  * rules or treating arbitrary image-looking IDs as an Images edit contract.
  */
 function friModelSupportsImageEdit(model: string): boolean {
-  return /^gpt-image-2(?:-|$)/iu.test(model.trim()) || /^gpt-image-2\.5-(?:flare|sunburst)(?:-adobe)?$/iu.test(model.trim());
+  return /^gpt-image-2(?:-|$)/iu.test(model.trim()) || /^gpt-image-2\.5-(?:(?:flare|sunburst)(?:-adobe)?|4k)$/iu.test(model.trim()) || isFriModelAdobeImage26(model);
+}
+
+/** Current same-Key Adobe inventory; generic Images docs accept its exact IDs. */
+function isFriModelAdobeImage26(model: string): boolean {
+  return ["gpt-image-2.6-flare-adobe", "gpt-image-2.6-sunburst-adobe"].includes(model.trim());
 }
 
 function isFriModelImage25(model: string): boolean {
-  return /^gpt-image-2\.5(?:-(?:flare|sunburst)(?:-adobe)?)?$/iu.test(model.trim());
+  return /^gpt-image-2\.5(?:-(?:(?:flare|sunburst)(?:-adobe)?|4k))?$/iu.test(model.trim());
 }
 
 function isChentuImageCandidate(model: string): boolean {
@@ -380,9 +392,9 @@ interface OpenAIImageTaskResult {
 }
 
 interface ImageFormatDescriptor {
-  format: "png" | "jpeg" | "webp";
-  mimeType: "image/png" | "image/jpeg" | "image/webp";
-  extension: "png" | "jpeg" | "webp";
+  format: "png" | "jpeg" | "webp" | "gif";
+  mimeType: `image/${ImageFormatDescriptor["format"]}`;
+  extension: ImageFormatDescriptor["format"];
 }
 
 const IMAGE_FORMATS: Readonly<
@@ -391,7 +403,11 @@ const IMAGE_FORMATS: Readonly<
   png: { format: "png", mimeType: "image/png", extension: "png" },
   jpeg: { format: "jpeg", mimeType: "image/jpeg", extension: "jpeg" },
   webp: { format: "webp", mimeType: "image/webp", extension: "webp" },
+  gif: { format: "gif", mimeType: "image/gif", extension: "gif" },
 };
+
+const WEAI_ADOBE_IMAGE_FIELDS = ["n", "size", "quality", "background", "output_format", "response_format"] as const;
+const WEAI_ADOBE_IMAGE_26_FIELDS = ["complexity", "frame_count", "frame_duration_ms"] as const;
 
 const SUPPORTED_INPUT_MIME_TYPES = new Set([
   "image/png",
@@ -544,7 +560,7 @@ function friModelImageParameterDescriptors(
 ): readonly ModelParameterDescriptor[] {
   const fixedQuality = /^gpt-image-2-(low|medium|high)$/iu.exec(modelId.trim())?.[1]?.toLowerCase();
   const ownsPixelTable = /^gpt-image-2(?:-(?:low|medium|high))?$/iu.test(modelId.trim());
-  const openImage25Quality = isFriModelImage25(modelId) && !/^gpt-image-2\.5-(?:flare|sunburst)-adobe$/iu.test(modelId.trim());
+  const openImage25Quality = isFriModelAdobeImage26(modelId) || isFriModelImage25(modelId) && !/^gpt-image-2\.5-(?:flare|sunburst)-adobe$/iu.test(modelId.trim());
   return [
     {
       key: "size",
@@ -564,9 +580,9 @@ function friModelImageParameterDescriptors(
       label: "质量（quality）",
       control: openImage25Quality ? "text" : "select",
       valueType: "string",
-      default: isFriModelImage25(modelId) ? "max" : "high",
+      default: isFriModelAdobeImage26(modelId) ? "auto" : isFriModelImage25(modelId) ? "max" : fixedQuality ?? "high",
       ...(openImage25Quality ? { allowCustomValue: true } : {}),
-      options: openImage25Quality ? [{ label: "自动（auto）", value: "auto" }, { label: "最高偏好（max）", value: "max" }] : fixedQuality
+      options: openImage25Quality ? [{ label: "自动（auto）", value: "auto" }, ...(isFriModelAdobeImage26(modelId) ? [] : [{ label: "最高偏好（max）", value: "max" }])] : fixedQuality
         ? [
             {
               label: `${fixedQuality === "low" ? "低" : fixedQuality === "medium" ? "中" : "高"}（${fixedQuality}，模型固定）`,
@@ -585,7 +601,7 @@ function friModelImageParameterDescriptors(
           ],
       description: fixedQuality
         ? `gpt-image-2-${fixedQuality} 是 FriModel 模型广场的固定${fixedQuality.toUpperCase()}质量模型。`
-        : openImage25Quality ? "当前完整型号未公布完整质量枚举；max 为应用最高质量偏好，开放字符串按原值发送。" : "FriModel 图片接口指南支持 auto、low、medium、high；默认使用 high。",
+        : isFriModelAdobeImage26(modelId) ? "此完整 Adobe 2.6 型号质量为开放字符串；未公布枚举或最高质量，不借用 Image 2.5 质量表，用户输入按原值发送。" : openImage25Quality ? "当前完整型号未公布完整质量枚举；max 为应用最高质量偏好，开放字符串按原值发送。" : "FriModel 图片接口指南支持 auto、low、medium、high；默认使用 high。",
       operations: ["image.generate", "image.edit"],
     },
     {
@@ -853,7 +869,7 @@ function chentuModelPrice(model: string, group?: string): string {
 }
 
 function isChentuGptImageModel(model: string): boolean {
-  return /^gpt-image-\d+(?:\.\d+)*(?:-|$)/iu.test(model) || model === "gpt-image-2自由传参";
+  return isChentuAzImageModel(model) || /^gpt-image-\d+(?:\.\d+)*(?:-|$)/iu.test(model) || model === "gpt-image-2自由传参";
 }
 
 function chentuModelDisplayName(model: string): string {
@@ -961,7 +977,7 @@ function chentuModelDescriptor(
       },
       ...(supportsQuality && quality
         ? [
-            {
+            chentuFullParameterImage26Quality(id, group) ?? {
               ...quality,
               ...(officialGroup
                 ? {
@@ -979,8 +995,7 @@ function chentuModelDescriptor(
                     operations: ["image.generate"],
                   }
                 : {
-                    description:
-                      "辰途会把 quality 原样转发给 GPT Image 2；实际是否生效以目标模型为准。",
+                    description: CHENTU_FORWARDED_QUALITY_DESCRIPTION,
                   }),
             } as ModelParameterDescriptor,
           ]
@@ -1715,7 +1730,7 @@ function friModelImageParameters(
   // FriModel follows the OpenAI Images API documented in its guide. It
   // returns Base64 in data[0].b64_json, so response_format is intentionally
   // omitted even when older canvas snapshots still contain that field.
-  if (typeof result.quality === "string") {
+  if (typeof result.quality === "string" && !isFriModelAdobeImage26(model ?? "")) {
     const quality = result.quality.trim().toLowerCase();
     // Older canvas snapshots used the non-documentary `hd` label. Keep those
     // snapshots runnable while sending the documented `high` value upstream.
@@ -1859,7 +1874,10 @@ function configuredModelGroup(
   const nested = isRecord(nestedConfig)
     ? stringSetting(nestedConfig, "modelGroup")
     : undefined;
-  return direct ?? nested;
+  const group = direct ?? nested;
+  return isWeAITokenEndpoint(connection.baseUrl ?? "")
+    ? canonicalWeAIModelGroup(group, connection.settings?.accountKeyGroupId ?? (isRecord(nestedConfig) ? nestedConfig.accountKeyGroupId : undefined))
+    : group;
 }
 
 function configuredSupplierKey(
@@ -1871,6 +1889,15 @@ function configuredSupplierKey(
     ? stringSetting(nestedConfig, "supplierKey")
     : undefined;
   return direct ?? nested;
+}
+
+function configuredWeAIGroupMismatch(connection: ResolvedProviderConnection): boolean {
+  if (!isWeAITokenEndpoint(connection.baseUrl ?? "")) return false;
+  const config = imageEditingConnection(connection).config;
+  if (config.accountKeyGroupId == null) return false;
+  const raw = config.accountKeyGroup ?? config.modelGroup;
+  const named = canonicalWeAIModelGroup(typeof raw === "string" ? raw : undefined);
+  return !!named && !!WEAI_GROUP_MODELS[named] && named !== configuredModelGroup(connection);
 }
 
 function configuredGeminiProtocol(
@@ -2184,7 +2211,7 @@ function imageFormat(value: unknown): ImageFormatDescriptor | undefined {
     .replace(/^image\//u, "")
     .replace(/^\./u, "");
   if (normalized === "jpg") return IMAGE_FORMATS.jpeg;
-  if (normalized === "png" || normalized === "jpeg" || normalized === "webp") {
+  if (normalized === "png" || normalized === "jpeg" || normalized === "webp" || normalized === "gif") {
     return IMAGE_FORMATS[normalized];
   }
   return undefined;
@@ -2220,6 +2247,9 @@ function imageFormatFromBytes(
     Buffer.from(data.subarray(8, 12)).toString("ascii") === "WEBP"
   ) {
     return IMAGE_FORMATS.webp;
+  }
+  if (data.byteLength >= 6 && /^(?:GIF87a|GIF89a)$/u.test(Buffer.from(data.subarray(0, 6)).toString("ascii"))) {
+    return IMAGE_FORMATS.gif;
   }
   return undefined;
 }
@@ -2662,6 +2692,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
   private readonly jiasu: JiasuImageAdapter;
   private readonly chuangxiang: ChuangxiangImageAdapter;
   private readonly chuangxiangMidjourney: ChuangxiangMidjourneyAdapter;
+  private readonly friMidjourney: FriModelMidjourneyAdapter;
 
   public constructor(
     private readonly connections: ProviderConnectionResolver,
@@ -2688,6 +2719,8 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     this.chuangxiang = new ChuangxiangImageAdapter(connections, { fetch: this.fetchImpl,
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }) });
     this.chuangxiangMidjourney = new ChuangxiangMidjourneyAdapter(connections, { fetch: this.fetchImpl,
+      ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }) });
+    this.friMidjourney = new FriModelMidjourneyAdapter(connections, { fetch: this.fetchImpl,
       ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }) });
   }
 
@@ -2936,8 +2969,10 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     });
     return listed.map(model => {
       const configured = imageEditingConnection(connection);
+      const fri = friModelMidjourneyModel({ ...configured, config: { ...configured.config, scannedModelIds: remoteIds, modelScanStatus: "live" } }, model);
+      if (fri) return fri;
       // This authenticated catalog read supersedes the saved ID list for these descriptors.
-      const source = pdogImageOrigin(connection.baseUrl) || supplierKey === "chentu" ? { ...configured, config: { ...configured.config,
+      const source = pdogImageOrigin(connection.baseUrl) || supplierKey === "chentu" || supplierKey === "frimodel" && isFriModelGeminiAlias(model.id) ? { ...configured, config: { ...configured.config,
         scannedModelIds: remoteIds, modelScanStatus: "live" } } : configured;
       const described = applyCOpenImageCapabilities(source, applyChuangxiangMidjourneyCapabilities({ ...source, config: { ...source.config,
         scannedModelIds: remoteIds, modelScanStatus: "live" } }, applyChuangxiangCurrentImageCapabilities(source, model)));
@@ -2949,6 +2984,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
   }
 
   public async validate(request: NormalizedRequest): Promise<ValidationResult> {
+    const providedRequest = request;
     const issues: ValidationIssue[] = [];
     let resolvedConnection: ResolvedProviderConnection | undefined;
     try {
@@ -3002,15 +3038,54 @@ export class OpenAIImageAdapter implements ProviderAdapter {
             this.profile,
           )
         : this.defaultModel);
+    if (this.profile === "openai" && resolvedConnection && isFriModelMidjourneyScope({ ...resolvedConnection.settings, baseUrl: resolvedConnection.baseUrl }, requestedModel))
+      return this.friMidjourney.validate({ ...request, model: requestedModel });
     if (resolvedConnection) issues.push(...imageEditingRequestIssues(imageEditingConnection(resolvedConnection), { ...request, model: requestedModel }));
     if (resolvedConnection) issues.push(...supplierImageParameterIssues(imageEditingConnection(resolvedConnection), { ...request, model: requestedModel }));
-    if (this.profile === "openai" && resolvedConnection && isSecureSkillGptImage(imageEditingConnection(resolvedConnection).config, requestedModel)) {
+    if (this.profile === "openai" && resolvedConnection && isSecureSkillImageConnection(imageEditingConnection(resolvedConnection).config, requestedModel)) {
       issues.push(...secureSkillImageParameterIssues(imageEditingConnection(resolvedConnection).config, requestedModel, request.parameters));
       const result = await this.secureSkill.validate({ ...request, model: requestedModel });
       return { valid: !issues.length && result.valid, issues: [...issues, ...result.issues] };
     }
-    if (resolvedConnection && isJijiuGptImage(imageEditingConnection(resolvedConnection).config, requestedModel)) {
-      issues.push(...jijiuGptImageRequestIssues(imageEditingConnection(resolvedConnection), { ...request, model: requestedModel }));
+    if (resolvedConnection && isJijiuOpenAIImage(imageEditingConnection(resolvedConnection).config, requestedModel)) {
+      issues.push(...jijiuOpenAIImageRequestIssues(imageEditingConnection(resolvedConnection), { ...request, model: requestedModel }));
+      return { valid: issues.length === 0, issues };
+    }
+    const weAIConnection = resolvedConnection && imageEditingConnection({ ...resolvedConnection,
+      baseUrl: configuredBaseUrl(resolvedConnection, this.defaultBaseUrl, this.profile) });
+    const currentWeAI = weAIConnection && weAICurrentImageScope(weAIConnection, requestedModel);
+    if (currentWeAI && resolvedConnection) {
+      issues.push(...weAIDocumentedImageIssues(weAIConnection!, { ...providedRequest, model: requestedModel }));
+      // The new CODEX document explicitly retires size/quality. It does not
+      // withdraw the original exact-group transparency proof's other fields.
+      const measured = currentWeAI.kind === "codex" && currentWeAI.groupId === "6"
+        ? verifiedTransparentImageEvidence(weAIConnection!, requestedModel, providedRequest.parameters,
+          request.operation === "image.edit" ? "image.edit" : "image.generate") : undefined;
+      const measuredFields = ["background", "output_format", "response_format"].filter(key =>
+        measured?.request[key] !== undefined && measured.request[key] === providedRequest.parameters?.[key]);
+      const config = weAIConnection!.config;
+      if (configuredWeAIGroupMismatch(resolvedConnection))
+        issues.push({ path: "connectionId", code: "model_group_mismatch", message: "We-AI分组名称与稳定编号不一致，请核对原连接。" });
+      const ids = config.scannedModelIds;
+      const allowed = allowedWeAIModels(resolvedConnection);
+      if (Array.isArray(ids) && !ids.includes(requestedModel) || allowed && !allowed.includes(requestedModel) || unavailableWeAIModels(resolvedConnection).has(requestedModel))
+        issues.push({ path: "model", code: "model_group_mismatch", message: "当前Key目录没有该完整型号的可用权限。" });
+      const parameterKeys = new Set(currentWeAI.kind === "codex"
+        ? ["n", "size", "quality", "size_tier", "aspect_ratio", "aspectRatio", "ratio", "resolution", "image_size", ...measuredFields]
+        : [...WEAI_ADOBE_IMAGE_FIELDS, "size_tier", "aspect_ratio", "aspectRatio", "ratio", "resolution", "image_size", "mask", "mask_url",
+          ...(currentWeAI.image26 ? WEAI_ADOBE_IMAGE_26_FIELDS : [])]);
+      for (const [key, value] of Object.entries(providedRequest.parameters ?? {})) if (value !== undefined && !parameterKeys.has(key))
+        issues.push({ path: `parameters.${key}`, code: "parameter_not_documented", message: "当前We-AI精确分组合同未声明此参数；原值保留，尚未生成。" });
+      const assets = imageReferenceAssets(request.assets), images = assets.filter(a => a.kind === "image");
+      if (request.operation === "image.generate" && assets.length) issues.push({ path: "assets", code: "assets_not_supported", message: "参考素材请使用图片编辑操作。" });
+      if (request.operation === "image.edit" && !images.length) issues.push({ path: "assets", code: "reference_required", message: "图片编辑需要原始参考图。" });
+      if (images.length > 16) issues.push({ path: "assets", code: "too_many_images", message: "当前We-AI图片接口最多16张参考图。" });
+      const mimeTypes = currentWeAI.kind === "adobe" ? new Set([...SUPPORTED_INPUT_MIME_TYPES, "image/gif"]) : SUPPORTED_INPUT_MIME_TYPES;
+      for (const [index, asset] of assets.entries()) {
+        if (asset.kind !== "image") issues.push({ path: `assets[${index}].kind`, code: "unsupported_asset_kind", message: "当前图片接口只接受图片素材。" });
+        if (!mimeTypes.has(asset.mimeType.split(";", 1)[0]!.trim().toLowerCase())) issues.push({ path: `assets[${index}].mimeType`, code: "unsupported_mime_type", message: "参考图格式不在当前合同范围内。" });
+        if (!hasAssetContent(asset)) issues.push({ path: `assets[${index}]`, code: "unresolved_asset", message: "参考图片尚未准备完成。" });
+      }
       return { valid: issues.length === 0, issues };
     }
     if (resolvedConnection) {
@@ -3060,6 +3135,24 @@ export class OpenAIImageAdapter implements ProviderAdapter {
       );
     const isFriModel =
       this.profile === "openai" && resolvedSupplierKey === "frimodel";
+    if (isFriModel && resolvedConnection) {
+      const config = imageEditingConnection(resolvedConnection).config, ids = config.scannedModelIds;
+      const catalog = config.modelCatalogModels;
+      const current = Array.isArray(catalog) ? catalog.find(value => isRecord(value) && value.id === requestedModel) : undefined;
+      const metadata = isRecord(current) && isRecord(current.metadata) ? current.metadata : {};
+      if (config.supplierArchived === true || ["agent", "disabled"].includes(String(config.usage)) ||
+          ["empty", "unauthorized"].includes(String(config.modelScanStatus)) || Array.isArray(ids) && !ids.includes(requestedModel) ||
+          metadata.catalogMembershipVerified === false || metadata.catalogMembership === false ||
+          /401|403|权限|未开通|拒绝|下架|停用|未返回|unauthor|forbidden|not.?returned|disabled/iu.test(String(metadata.canvasUnavailableReason ?? "")))
+        issues.push({ path: "model", code: "model_group_mismatch", message: "当前FriModel Key或分组没有此完整图片型号的可用权限。" });
+      if (isFriModelAdobeImage26(requestedModel)) {
+        const group = config.accountKeyGroup ?? config.modelGroup;
+        if (!/^https:\/\/api\.frimodel\.com(?:\/v1)?\/?$/u.test(resolvedConnection.baseUrl ?? "") || !["gpt_image_adobe", "gpt_image_adobe2"].includes(String(group)) ||
+            config.accountKeyGroup !== undefined && config.modelGroup !== undefined && config.accountKeyGroup !== config.modelGroup ||
+            !Array.isArray(ids) || !ids.includes(requestedModel))
+          issues.push({ path: "model", code: "model_group_mismatch", message: "FriModel Adobe 2.6须使用官方API、当前Adobe分组及同Key完整型号目录。" });
+      }
+    }
     const resolvedModel =
       useGemini && resolvedSupplierKey !== "mikoto"
         ? canonicalWeAIGeminiModel(requestedModel)
@@ -3164,8 +3257,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     // FriModel uses the same Images API generation and multipart edit routes.
     if (this.profile === "weai" && resolvedConnection) {
       if (resolvedModelGroup === WEAI_CODEX_PER_REQUEST_MODEL_GROUP) {
-        const config = imageEditingConnection(resolvedConnection).config;
-        if (config.accountKeyGroupId != null && String(config.accountKeyGroupId) !== "4")
+        if (configuredWeAIGroupMismatch(resolvedConnection))
           issues.push({ path: "connectionId", code: "model_group_mismatch", message: "We-AI CODEX 按次线路须使用稳定分组 4 的连接；保留原连接配置，请核对实际 Key 分组。" });
         for (const key of ["response_format", "output_format", "output_compression", "background", "style", "moderation"])
           if (request.parameters?.[key] !== undefined)
@@ -3221,7 +3313,8 @@ export class OpenAIImageAdapter implements ProviderAdapter {
         message: "Image editing requires at least one reference image",
       });
     }
-    const maxInputImages = tk1688Model?.limits?.maxInputImages ?? (useGemini
+    const mikoto26 = Boolean(resolvedConnection && isMikotoImage26Scope(imageEditingConnection(resolvedConnection), resolvedModel));
+    const maxInputImages = mikoto26 ? undefined : tk1688Model?.limits?.maxInputImages ?? (useGemini
       ? resolvedSupplierKey === "mikoto"
         ? undefined
         : WEAI_GEMINI_MAX_INPUT_IMAGES
@@ -3295,7 +3388,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     if (
       permittedParameters.has("output_format") &&
       outputFormat !== undefined &&
-      imageFormat(outputFormat) === undefined
+      !["png", "jpeg", "webp"].includes(imageFormat(outputFormat)?.format ?? "")
     ) {
       issues.push({
         path: "parameters.output_format",
@@ -3372,7 +3465,10 @@ export class OpenAIImageAdapter implements ProviderAdapter {
             ? 10
             : 1
           : 10);
-    const openCount = isGenimage || resolvedSupplierKey === "frimodel";
+    const chentuSeedream = this.profile === "openai" && resolvedSupplierKey === "chentu" && resolvedConnection &&
+      /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(resolvedConnection.baseUrl ?? "") &&
+      isChentuSeedreamOffer(resolvedModel, configuredModelGroup(resolvedConnection)) && request.operation === "image.generate";
+    const openCount = isGenimage || resolvedSupplierKey === "frimodel" || mikoto26 || chentuSeedream;
     if (
       count !== undefined &&
       (typeof count !== "number" ||
@@ -3384,7 +3480,8 @@ export class OpenAIImageAdapter implements ProviderAdapter {
         path: "parameters.n",
         code: "invalid_count",
         message:
-          isGenimage ? "基因形象 n 必须是正整数；官网未公布此完整型号的数量上限" : resolvedSupplierKey === "frimodel" ? "FriModel n 必须是正整数；官网未公布此完整型号的数量上限" : tk1688MaxCount !== undefined ? `词元当前型号单次最多生成 ${maxCount} 张` : this.profile === "weai"
+          chentuSeedream ? "辰途 Seedream 的 n 必须为正整数，当前分组未公布上限。" :
+          mikoto26 ? "Mikoto当前完整2.6型号n必须是正整数；未公布上限" : isGenimage ? "基因形象 n 必须是正整数；官网未公布此完整型号的数量上限" : resolvedSupplierKey === "frimodel" ? "FriModel n 必须是正整数；官网未公布此完整型号的数量上限" : tk1688MaxCount !== undefined ? `词元当前型号单次最多生成 ${maxCount} 张` : this.profile === "weai"
             ? `We-AI ${resolvedModel} n must be an integer between 1 and ${maxCount}`
             : resolvedSupplierKey === "chentu"
               ? isChentuOfficialModelGroup(
@@ -3451,7 +3548,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     }
     const aspectRatio = request.parameters?.["aspect_ratio"];
     if (isGenimage) {
-      issues.push(...genimageImageRatioIssues(request.parameters));
+      issues.push(...genimageImageIssues(request, resolvedModel));
     } else if (useGemini) {
       const allowedAspectRatios =
         resolvedSupplierKey === "mikoto"
@@ -3526,7 +3623,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
       ["gpt-image-2", "gpt-image-2-2K", "gpt-image-2-4K", "gpt-image-4K"].includes(resolvedModel) &&
       /^https:\/\/api\.3365api\.cn(?:\/v1)?\/?$/u.test(resolvedConnection?.baseUrl ?? "");
     const friOwnPixelTable = isFriModel && /^gpt-image-2(?:-(?:low|medium|high))?$/u.test(resolvedModel);
-    const friOpenSize = isFriModel && /^gpt-image-2(?:-(?:adobe|az|w|wc|o)|\.5(?:-(?:flare|sunburst)(?:-adobe)?)?)$/u.test(resolvedModel);
+    const friOpenSize = isFriModel && (/^gpt-image-2(?:-(?:ad|adobe|az|w|wc|o)|\.5(?:-(?:flare|sunburst)(?:-adobe)?)?)$/u.test(resolvedModel) || isFriModelAdobeImage26(resolvedModel));
     const chentuFreeOpenSize = resolvedSupplierKey === "chentu" && resolvedModel === "gpt-image-2自由传参" &&
       /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(resolvedConnection?.baseUrl ?? "") &&
       ["低价Adobe生图", "兜底原生生图", "image2.5全参"].includes(resolvedConnection ? configuredModelGroup(resolvedConnection) ?? "" : "");
@@ -3617,7 +3714,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     }
     if (isFriModel) {
       const quality = request.parameters?.["quality"];
-      const openImage25Quality = isFriModelImage25(resolvedModel) && !/^gpt-image-2\.5-(?:flare|sunburst)-adobe$/iu.test(resolvedModel);
+      const openImage25Quality = isFriModelAdobeImage26(resolvedModel) || isFriModelImage25(resolvedModel) && !/^gpt-image-2\.5-(?:flare|sunburst)-adobe$/iu.test(resolvedModel);
       if (
         quality !== undefined &&
         (typeof quality !== "string" ||
@@ -3683,7 +3780,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     const selectedModel =
       request.model ??
       configuredImageModel(connection, this.defaultModel, this.profile);
-    if (isJijiuGptImage(imageEditingConnection(connection).config, selectedModel)) {
+    if (isJijiuOpenAIImage(imageEditingConnection(connection).config, selectedModel)) {
       const origin = jijiuImageOrigin(connection.baseUrl)!;
       const multipart = isJijiuMultipartImageEdit(selectedModel, request.operation);
       const assets = !multipart && request.assets?.length && referenceImageHostingEnabled(imageEditingConnection(connection).config)
@@ -3695,7 +3792,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
         const form = new FormData();
         form.set("model", selectedModel);
         form.set("prompt", request.prompt);
-        for (const [key, value] of Object.entries(jijiuGptImageParameters(request.parameters, selectedModel))) form.set(key, String(value));
+        for (const [key, value] of Object.entries(jijiuOpenAIImageParameters(request.parameters, selectedModel))) form.set(key, String(value));
         for (const [index, image] of (assets ?? []).entries()) {
           const blob = await assetToBlob(image, this.fetchImpl);
           form.append("image", blob, filenameFor(index, image.filename, image.mimeType));
@@ -3704,7 +3801,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
       } else {
         for (const asset of assets ?? []) await assertSafeProviderEndpoint(asset.url!);
         headers.set("content-type", "application/json");
-        body = JSON.stringify({ model: selectedModel, prompt: request.prompt, ...jijiuGptImageParameters(request.parameters, selectedModel),
+        body = JSON.stringify({ model: selectedModel, prompt: request.prompt, ...jijiuOpenAIImageParameters(request.parameters, selectedModel),
           ...(request.operation === "image.edit" ? { image: assets!.map(asset => asset.url!) } : {}) });
       }
       const response = await fetchProviderJson<OpenAIImageResponse>(this.fetchImpl,
@@ -3723,6 +3820,8 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     );
     const native = this.documentedBananaAdapter(connection, selectedModel);
     if (native) return native.submit({ ...request, model: selectedModel });
+    if (this.profile === "openai" && isFriModelMidjourneyScope({ ...connection.settings, baseUrl }, selectedModel))
+      return this.friMidjourney.submit({ ...request, model: selectedModel });
     if (this.profile === "openai" && isJiasuImageConnection({ ...connection.settings, baseUrl }, selectedModel))
       return this.jiasu.submit({ ...request, model: selectedModel });
     const transparentEvidence = request.operation === "image.generate" && request.parameters?.background === "transparent"
@@ -3769,15 +3868,19 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     const tk1688Model = configuredTk1688ImageModel(connection, model);
     const effectiveParameters = normalizeImageEditingParameters(imageEditingConnection(connection), model, request.parameters,
       request.operation === "image.edit" ? "image.edit" : "image.generate");
+    const weAIConnection = imageEditingConnection({ ...connection, baseUrl });
+    const currentWeAI = weAICurrentImageScope(weAIConnection, model);
     const historicalImage = this.profile === "openai" && (monsterImageEvidence(imageEditingConnection(connection).config, model) ??
       chuangxiangImageEvidence(imageEditingConnection(connection).config, model));
     // Marketplace Image2.5 connections use the generic OpenAI profile, whose
     // parameter allowlist omits response_format. Apply the Adobe URL contract
     // after that filtering, for both JSON generation and multipart editing.
-    const forceWeAIUrlOutput = useWeAITransport &&
+    const forceWeAIUrlOutput = !currentWeAI && useWeAITransport &&
       isWeAIAdobeUrlOutputGroup(configuredModelGroup(connection), model);
     const imageRequestParameters = {
-      ...(this.profile === "openai" && isGenimageImageConnection(imageEditingConnection(connection).config, model)
+      ...(this.profile === "openai" && isMikotoImage26Scope(imageEditingConnection(connection), model)
+        ? mikotoImage26Parameters(effectiveParameters)
+        : this.profile === "openai" && isGenimageImageConnection(imageEditingConnection(connection).config, model)
         ? genimageImageParameters(effectiveParameters)
         : this.profile === "openai" && cOpenImageRoute(imageEditingConnection(connection).config, model)
           ? cOpenImageParameters(imageEditingConnection(connection).config, model, effectiveParameters, request.operation)
@@ -3791,13 +3894,29 @@ export class OpenAIImageAdapter implements ProviderAdapter {
       // Keep normal requests on their existing parameter contract.
       ...(transparentEvidence || transparentEditEvidence ? { background: "transparent", output_format: "png" } : {}),
     };
+    if (currentWeAI) {
+      // Rebuild the exact declared wire fields after legacy default/allowlist
+      // handling, so CODEX auto never becomes a hidden high/4K request.
+      const native = weAIDocumentedImageWireParameters(weAIConnection, model, effectiveParameters ?? {});
+      for (const key of Object.keys(imageRequestParameters)) delete (imageRequestParameters as Record<string, unknown>)[key];
+      const measured = currentWeAI.kind === "codex" && currentWeAI.groupId === "6"
+        ? verifiedTransparentImageEvidence(weAIConnection, model, request.parameters,
+          request.operation === "image.edit" ? "image.edit" : "image.generate") : undefined;
+      const measuredFields = ["background", "output_format", "response_format"].filter(key =>
+        measured?.request[key] !== undefined && measured.request[key] === native[key]);
+      const keys = currentWeAI.kind === "codex" ? ["n", ...measuredFields] : [
+        ...WEAI_ADOBE_IMAGE_FIELDS, ...(currentWeAI.image26 ? WEAI_ADOBE_IMAGE_26_FIELDS : []),
+      ];
+      for (const key of keys) if (native[key] !== undefined) (imageRequestParameters as Record<string, unknown>)[key] = native[key];
+      if (native.n === undefined) (imageRequestParameters as Record<string, unknown>).n = 1;
+    }
     const geminiProtocol = useGemini
       ? configuredGeminiProtocol(connection)
       : undefined;
     const returnsUrl =
       (useGemini && geminiProtocol === "gemini-openai-compatible") ||
       forceWeAIUrlOutput ||
-      isWeAIAdobeUrlOutputGroup(modelGroup, model) ||
+      !currentWeAI && isWeAIAdobeUrlOutputGroup(modelGroup, model) ||
       supplierKey === "chentu" ||
       effectiveParameters?.["response_format"] === "url";
     const maxResponseBytes = imageJsonMaxResponseBytes(
@@ -3805,7 +3924,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
       returnsUrl,
       useWeAITransport ? "weai" : supplierKey,
     );
-    const acceptsOutputFormat =
+    const acceptsOutputFormat = currentWeAI ? currentWeAI.kind === "adobe" :
       (useFriModel || this.profile !== "weai") ||
       (!useGemini &&
         weAIImageParameterKeys(modelGroup, model).includes("output_format"));
@@ -4183,6 +4302,8 @@ export class OpenAIImageAdapter implements ProviderAdapter {
     const connection = await this.connections.resolve(request.connectionId);
     const model = request.model ?? configuredImageModel(connection, this.defaultModel, this.profile);
     const source = imageEditingConnection(connection);
+    if (this.profile === "openai" && isFriModelMidjourneyScope(source.config, model))
+      return this.friMidjourney.restoreCloudTask(request, response);
     const withMarker = async (adapter: NonNullable<ReturnType<OpenAIImageAdapter["documentedBananaAdapter"]>>, marker: string) => {
       const task = await adapter.restoreCloudTask(request, response);
       return { ...task, result: { ...(task.result as Record<string, unknown>), [marker]: true } };
@@ -4211,6 +4332,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
   }
 
   public async poll(task: ProviderTask): Promise<ProviderTask> {
+    if (isFriModelMidjourneyResult(task.result)) return this.friMidjourney.poll(task);
     if (isSecureSkillSeedreamResult(task.result)) return this.secureSeedream.poll(task);
     if (isJiasuImageResult(task.result)) return this.jiasu.poll(task);
     if (isPdogImageResult(task.result)) return this.pdog.poll(task);
@@ -4219,6 +4341,7 @@ export class OpenAIImageAdapter implements ProviderAdapter {
   }
 
   public async extractOutputs(result: unknown): Promise<RemoteArtifact[]> {
+    if (isFriModelMidjourneyResult(result)) return this.friMidjourney.extractOutputs(result);
     if (isSecureSkillSeedreamResult(result)) return this.secureSeedream.extractOutputs(result);
     if (isJiasuImageResult(result)) return this.jiasu.extractOutputs(result);
     const banana = bananaNativeOutputs(result);

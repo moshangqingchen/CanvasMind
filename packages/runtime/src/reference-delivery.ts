@@ -1,10 +1,12 @@
 import {
   bananaRequiresPublicAssets, cangyuanOwnMediaUploadAvailable, chuangxiangMidjourneyRequiresPublicAssets,
   chuangxiangRequiresPublicAssets, isJiasuApiUrl, isJijiuGptImage, isJijiuMultipartImageEdit,
-  isRemainingVideoModel, remainingVideoRequiresPublicUrls, remainingVideoSupplier,
-  preservesMiaowuExplicitVideoContract, restRequestRequiresPublicAssets, secureSkillRequiresPublicAssets,
+  isRemainingVideoModel, remainingVideoRequiresPublicUrls, remainingVideoSupplier, remainingVideoTransport, usesMiaowuAssetLibrary,
+  preservesMiaowuExplicitVideoContract, restRequestRequiresPublicAssets, restSubmitEmbedsAssets, selectedRestSubmit, secureSkillRequiresPublicAssets,
+  friModelMidjourneyRequiresPublicAssets,
   type ModelDescriptor, type ProviderAssetInput, type ProviderOperation, type RestConnectorConfig,
 } from "@super-canvas/providers";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const explicitModel = (value: unknown): boolean => record(value) && record(value.metadata) &&
@@ -22,9 +24,11 @@ export interface ReferenceDeliveryRequest {
 
 /** Match the existing adapter's transport, without changing saved supplier contracts. */
 export function requiresPublicReferenceUrls(input: ReferenceDeliveryRequest): boolean {
-  const { provider, config, model, operation } = input;
+  const { provider, model, operation } = input;
+  const config = input.config && Array.isArray(input.config.modelScopeCurrentModels)
+    ? { ...input.config, modelCatalogModels: currentModelCatalog(input.config) } : input.config;
   if (provider === "fake" || provider === "cli" || provider === "langframe") return false;
-  const catalog = Array.isArray(config?.modelCatalogModels) ? config.modelCatalogModels : [];
+  const catalog = currentModelCatalog(config);
   const connectorModels = record(config?.connector) && Array.isArray(config.connector.models) ? config.connector.models : [];
   const descriptor = input.descriptor ?? [...catalog, ...connectorModels].find(candidate => record(candidate) && candidate.id === model);
   const binding = model && record(config?.autoModelInterfaces) && record(config.autoModelInterfaces[model])
@@ -48,6 +52,7 @@ export function requiresPublicReferenceUrls(input: ReferenceDeliveryRequest): bo
   const supplier = remainingVideoSupplier(typeof config?.baseUrl === "string" ? config.baseUrl : undefined);
   const group = config?.accountKeyGroup ?? config?.modelGroup ?? config?.group ?? config?.supplierGroupId;
   const videoContext = { baseUrl: typeof config?.baseUrl === "string" ? config.baseUrl : undefined,
+    currentKeyModelIds: Array.isArray(config?.scannedModelIds) ? config.scannedModelIds.filter((id): id is string => typeof id === "string") : undefined,
     manualProtocol: config?.manualProtocol, group: typeof group === "string" ? group : "",
     ...(typeof config?.accountKeyGroupId === "string" || typeof config?.accountKeyGroupId === "number" ? { officialGroupId: config.accountKeyGroupId } : {}),
     groupDescription: String(config?.supplierGroupDescription ?? config?.groupDescription ?? ""),
@@ -57,17 +62,15 @@ export function requiresPublicReferenceUrls(input: ReferenceDeliveryRequest): bo
   const nativeVideo = ["openai", "rest", "weai"].includes(provider) && operation.startsWith("video.") &&
     !hasBinding && !preservesVideoContract && supplier && model && isRemainingVideoModel(supplier, model, videoContext);
   if (nativeVideo && !input.maskRequiresUrl && !remainingVideoRequiresPublicUrls(supplier!, model!, videoContext)) return false;
+  if (nativeVideo && supplier === "miaowu" && usesMiaowuAssetLibrary(config?.baseUrl, remainingVideoTransport(supplier, model!, videoContext)?.submit)) return false;
 
   // Positive evidence from the selected request body outranks a legacy blanket
   // URL flag. Do not apply a stale saved template over a current native video route.
   if ((provider === "rest" || hasBinding) && !nativeVideo && record(connector)) {
     const rest = connector as unknown as RestConnectorConfig;
-    const selected = (operation ? rest.modelOverrides?.[model ?? ""]?.operationOverrides?.[operation]?.submit : undefined)
-      ?? rest.operationOverrides?.[operation]?.submit ?? rest.modelOverrides?.[model ?? ""]?.submit ?? rest.submit;
-    const assets = selected?.mappings?.filter(mapping => mapping.source.kind === "assets") ?? [];
-    const inlineAssets = selected?.bodyMode === "json" && assets.length > 0 && assets.every(mapping =>
-      mapping.source.kind === "assets" && ["gemini-part", "gemini-inline-part"].includes(mapping.source.encoding ?? ""));
-    if (!input.maskRequiresUrl && assets.length > 0 && (selected?.bodyMode === "multipart" || inlineAssets)) return false;
+    const selected = selectedRestSubmit(rest, model, operation);
+    if (usesMiaowuAssetLibrary(config?.baseUrl, selected)) return false;
+    if (!input.maskRequiresUrl && restSubmitEmbedsAssets(selected)) return false;
   }
 
   return Boolean(input.maskRequiresUrl || nativeVideo && remainingVideoRequiresPublicUrls(supplier!, model!, videoContext) ||
@@ -77,6 +80,7 @@ export function requiresPublicReferenceUrls(input: ReferenceDeliveryRequest): bo
     secureSkillRequiresPublicAssets(provider, config, model, operation) ||
     chuangxiangRequiresPublicAssets(provider, config, model, operation) ||
     chuangxiangMidjourneyRequiresPublicAssets(provider, config, model, operation) ||
+    (!explicitImage && ["openai", "rest"].includes(provider) && operation.startsWith("image.") && friModelMidjourneyRequiresPublicAssets(config ?? {}, model)) ||
     (["openai", "rest"].includes(provider) && operation === "image.edit" && model && isJijiuGptImage(config ?? {}, model)) ||
     bananaRequiresPublicAssets(provider, config, model));
 }

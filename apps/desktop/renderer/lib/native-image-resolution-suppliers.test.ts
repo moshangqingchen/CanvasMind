@@ -16,7 +16,7 @@ const adapterCases = [
   { supplier: "Frimodel", baseUrl: "https://api.frimodel.com/v1", group: "gemini_image", id: "gemini-3-pro-image", values: ["1K", "2K", "4K"] },
   { supplier: "PDog", baseUrl: "https://ai.whyshy.cn", group: "【生图】🍌香蕉nano-banana（稳定渠道）", id: "gemini-3.1-flash-image-preview", values: ["1K", "2K", "4K"] },
   { supplier: "Secure Skill", baseUrl: "https://token.secure-skill.com/v1", group: "banana-全系列", id: "nano-banana-pro", values: ["1K", "2K", "4K"] },
-  { supplier: "Secure Skill Lite", baseUrl: "https://token.secure-skill.com/v1", group: "banana-全系列", id: "nano-banana-2-lite", values: ["1K"] },
+  { supplier: "Secure Skill Lite", baseUrl: "https://token.secure-skill.com/v1", group: "banana-全系列", id: "nano-banana-2-lite", values: ["1K"], defaults: { n: 1 } },
   { supplier: "We-AI Adobe", baseUrl: "https://asian-acc.we-token.cc/v1", group: "adobe香蕉", id: "gemini-3-pro-image", values: ["1K", "2K", "4K"] },
   { supplier: "Chentu Nano 2.1", baseUrl: "https://tu.988236.xyz/v1", group: "banana", id: "gemini-nano-banana-2.1", values: ["1K", "2K", "4K", "auto"] },
 ];
@@ -38,7 +38,7 @@ describe("native image layout across actual Banana supplier contracts", () => {
     expect(control?.resolution.options?.map(option => option.value)).toEqual(fixture.values);
     expect(control?.resolution.options?.map(imageResolutionOptionLabel)).toEqual(fixture.values.map(value => value === "auto" ? "自动" : value));
     expect(control?.ratio?.options?.some(option => option.value === "9:16") || control?.ratio?.allowCustomValue).toBe(true);
-    expect(normalizedParametersForModel("image-generation", "rest", model, parameters)).toEqual(parameters);
+    expect(normalizedParametersForModel("image-generation", "rest", model, parameters)).toEqual({ ...fixture.defaults, ...parameters });
     expect(declaredImageOutputDimensions(model, "4K", "9:16")).toBeUndefined();
     expect(model).toEqual(before);
   });

@@ -1,7 +1,8 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { modelDescriptorListsEqual } from "./model-parameters";
+import type { ModelInventoryStatus } from "../features/models/model-projection";
 
-export interface ConnectionModelSnapshot {
+export interface ConnectionModelSnapshot extends ModelInventoryStatus {
   connectionId: string;
   items: ModelDescriptor[];
   authoritative?: boolean;
@@ -18,7 +19,7 @@ export function settledConnectionModelScan(
   connectionId: string,
   items: readonly ModelDescriptor[],
   authoritative: boolean,
-  status: { scanStatus?: string; complete?: boolean } = {},
+  status: ModelInventoryStatus = {},
 ): ConnectionModelSnapshot {
   // A provenance-only change must update the snapshot, but need not replace
   // the equal model rows consumed by every node on this connection.
@@ -28,9 +29,11 @@ export function settledConnectionModelScan(
       Boolean(current.authoritative) === authoritative &&
       current.loading === false && !current.failed &&
       current.scanStatus === status.scanStatus && current.complete === status.complete &&
+      current.identity === status.identity && current.source === status.source &&
+      current.checkedAt === status.checkedAt && current.lastSuccessAt === status.lastSuccessAt &&
       sameItems) return current;
   return { connectionId, items: sameItems && current.connectionId === connectionId ? current.items : [...items], authoritative, loading: false,
-    scanStatus: status.scanStatus, complete: status.complete };
+    ...status };
 }
 
 /** A cached model list and a successful complete Key inventory are separate facts. */
@@ -43,6 +46,7 @@ export function connectionModelInventoryConfirmed(snapshot: ConnectionModelSnaps
 export function pendingConnectionModelScan(
   current: ConnectionModelSnapshot,
   connectionId: string,
+  savedDisplayItems: ModelDescriptor[] = [],
 ): ConnectionModelSnapshot {
   return {
     connectionId,
@@ -52,7 +56,7 @@ export function pendingConnectionModelScan(
     displayItems:
       current.connectionId === connectionId
         ? connectionModelItemsForDisplay(current)
-        : [],
+        : savedDisplayItems,
   };
 }
 

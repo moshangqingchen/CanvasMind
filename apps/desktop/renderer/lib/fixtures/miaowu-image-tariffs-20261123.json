@@ -1,0 +1,292 @@
+{
+  "catalogCheckedAt": "2026-11-23T09:45:45.502Z",
+  "groupRatio": 1,
+  "rows": {
+    "seedream_5.5": {
+      "schemaCheckedAt": "2026-11-23T10:12:09.231Z",
+      "group": "default",
+      "resolutions": [
+        "2K"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.08
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.011428571428571429
+          }
+        ]
+      }
+    },
+    "Image-nano-banana": {
+      "schemaCheckedAt": "2026-11-23T10:12:09.572Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.05
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.0071428571428571435
+          }
+        ]
+      }
+    },
+    "Image-nano-banana-2": {
+      "schemaCheckedAt": "2026-11-23T10:12:09.913Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.05
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.0071428571428571435
+          }
+        ]
+      }
+    },
+    "GPT Image 2.6 Flare": {
+      "schemaCheckedAt": "2026-11-23T10:12:10.273Z",
+      "group": "default",
+      "resolutions": [
+        "2K"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.08
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.011428571428571429
+          }
+        ]
+      }
+    },
+    "seedream-5-0-pro": {
+      "schemaCheckedAt": "2026-11-23T10:12:10.627Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.1
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.014285714285714287
+          }
+        ]
+      }
+    },
+    "GPT-image-2": {
+      "schemaCheckedAt": "2026-11-23T10:12:10.976Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.05
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.0071428571428571435
+          }
+        ]
+      }
+    },
+    "gpt-image-2.5-flare": {
+      "schemaCheckedAt": "2026-11-23T10:12:11.330Z",
+      "group": "default",
+      "resolutions": [
+        "2K"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.08
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.011428571428571429
+          }
+        ]
+      }
+    },
+    "Midjourney": {
+      "schemaCheckedAt": "2026-11-23T10:12:11.672Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.55
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.07857142857142858
+          }
+        ]
+      }
+    },
+    "Image-nano-banana-pro": {
+      "schemaCheckedAt": "2026-11-23T10:12:12.039Z",
+      "group": "default",
+      "resolutions": [
+        "1080p"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.15
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "1080p",
+            "price": 0.02142857142857143
+          }
+        ]
+      }
+    },
+    "gpt-image-2.5-sunburst": {
+      "schemaCheckedAt": "2026-11-23T10:12:12.404Z",
+      "group": "default",
+      "resolutions": [
+        "2K"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.08
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.011428571428571429
+          }
+        ]
+      }
+    },
+    "GPT Image 2.6 Sunburst": {
+      "schemaCheckedAt": "2026-11-23T10:12:12.745Z",
+      "group": "default",
+      "resolutions": [
+        "2K"
+      ],
+      "dollarExchange": 7,
+      "display": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.08
+          }
+        ]
+      },
+      "public": {
+        "unit": "per_call",
+        "rules": [
+          {
+            "size": "2K",
+            "price": 0.011428571428571429
+          }
+        ]
+      }
+    }
+  }
+}

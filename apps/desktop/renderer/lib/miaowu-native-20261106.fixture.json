@@ -1,0 +1,548 @@
+{
+  "checkedAt": "2026-11-07T01:59:39.966Z",
+  "pricing": {
+    "data": [
+      {
+        "model_name": "Midjourney",
+        "tags": "图片",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.07857142857142858,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 10,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "1080p",
+              "ratio": "21:9",
+              "width": 2520,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.07857142857142858
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "GPT Image 2.6 Sunburst",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "特价分组",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 10,
+          "sizes": [
+            "2K"
+          ],
+          "ratios": [
+            "1:1",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9",
+            "16:9"
+          ],
+          "resolutions": [
+            {
+              "size": "2K",
+              "ratio": "1:1",
+              "width": 1440,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            },
+            {
+              "size": "2K",
+              "ratio": "21:9",
+              "width": 3360,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.011428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "GPT Image 2.6 Flare",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 10,
+          "sizes": [
+            "2K"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "4:3",
+            "9:16",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "2K",
+              "ratio": "1:1",
+              "width": 1440,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            },
+            {
+              "size": "2K",
+              "ratio": "21:9",
+              "width": 3360,
+              "height": 1440
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.011428571428571429
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "group_ratio": {
+      "default": 1
+    }
+  },
+  "schemas": {
+    "GPT Image 2.6 Sunburst": {
+      "id": "GPT Image 2.6 Sunburst",
+      "name": "GPT Image 2.6 Sunburst",
+      "display_name": "GPT Image 2.6 Sunburst",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9",
+                  "16:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "2K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "2K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.08
+              }
+            ]
+          }
+        }
+      }
+    },
+    "GPT Image 2.6 Flare": {
+      "id": "GPT Image 2.6 Flare",
+      "name": "GPT Image 2.6 Flare",
+      "display_name": "GPT Image 2.6 Flare",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "4:3",
+                  "9:16",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "2K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "2K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.08
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Midjourney": {
+      "id": "Midjourney",
+      "name": "Midjourney",
+      "display_name": "Midjourney",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.07857142857142858,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.55
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

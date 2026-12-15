@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { applyUserImageSizePresets, resolveUserImageSizeParameters } from "@super-canvas/providers/image-size-presets";
-import { NodeParameterFields, resolutionTierShortcuts, sizeOnTierChange } from "../components/node-parameter-fields";
+import { NodeParameterFields, resolutionTierShortcuts, sizeOnTierChange } from "../features/canvas/parameters/parameter-fields";
 import { normalizedParametersForModel } from "./model-parameters";
 import { withCurrentImageRequestParameters } from "./image-request-parameters";
 import type { ProviderConnectionView } from "./client-api";

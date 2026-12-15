@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRepository } from "@super-canvas/db";
-import { SYNORA_LEDGER_URL, SYNORA_NOTIFICATIONS_URL, WEAI_LEGACY_MODELS_URL, HANG_PRICE_URL } from "@super-canvas/providers";
+import { SYNORA_LEDGER_URL, SYNORA_NOTIFICATIONS_URL, WEAI_LEGACY_MODELS_URL } from "@super-canvas/providers";
 import { collectCatalogSupplementRead } from "./catalog-supplement-collector";
 
 const checkedAt = "2001-01-03T13:00:00.000Z";
@@ -95,18 +95,11 @@ describe("one-HTTP supplementary sources", () => {
     if (result.evidence.kind === "weai-legacy") expect(result.evidence.selected?.models[0]?.pricing).toBeUndefined();
   });
 
-  it("HANG independent anonymous source retains exact-group effective token tariffs without credentials or extra FX", async () => {
-    const transport = vi.fn<typeof fetch>(async (_url, init) => {
-      expect(init).toMatchObject({ method: "GET", credentials: "omit", headers: {} });
-      return json({ success: true, data: { currency: "CNY", price_unit: "per_1m_tokens", models: [
-        { group_name: "fixture-group", model_name: "fixture-chat", enabled: true, input_price: 1.25, output_price: 7.5, cache_create_price: 0, original_input_price: 5, group_multiplier: .25 },
-      ] } });
-    });
-    const result = await collectCatalogSupplementRead({ entryId: "hang-pricing", sourceUrl: HANG_PRICE_URL }, { fetch: transport, checkedAt });
-    expect(result).toMatchObject({ complete: true, models: [], evidence: { kind: "published-chat-prices", rows: [
-      { group: "fixture-group", modelId: "fixture-chat", pricing: { currency: "CNY", tiers: [{ price: 1.25 }, { price: 7.5 }, { price: 0 }] } },
-    ] } });
-    expect(transport).toHaveBeenCalledTimes(1);
+  it("rejects a retained Hang chat-price entry before making any request", async () => {
+    const transport = vi.fn<typeof fetch>();
+    await expect(collectCatalogSupplementRead({ entryId: "hang-pricing", sourceUrl: "https://price.hangzhale.com/api/provider/pricing" },
+      { fetch: transport, checkedAt })).rejects.toMatchObject({ code: "invalid_response" });
+    expect(transport).not.toHaveBeenCalled();
   });
 
   it("Jiasu HTML discovers every exact bundle without fetching or executing any script", async () => {

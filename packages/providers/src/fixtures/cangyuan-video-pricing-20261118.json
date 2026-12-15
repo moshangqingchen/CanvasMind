@@ -1,0 +1,242 @@
+[
+  {
+    "model_name": "gv6-grok-imagine-video-1.5",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", (vs == 0 ? 6 : vs) * 0.16) : has(param(\"resolution\"), \"720\") ? tier(\"720p\", (vs == 0 ? 6 : vs) * 0.12) : tier(\"480p\", (vs == 0 ? 6 : vs) * 0.08)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "gv6-grok-imagine-video",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", (vs == 0 ? 6 : vs) * 0.16) : has(param(\"resolution\"), \"720\") ? tier(\"720p\", (vs == 0 ? 6 : vs) * 0.12) : tier(\"480p\", (vs == 0 ? 6 : vs) * 0.08)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd14-seedance-2.5-fast",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", n * 6.75) : tier(\"480p\", n * 5.25)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd14-seedance-2.5-flash",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", vs * 0.33) : tier(\"480p\", vs * 0.24)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd20-seedance-2.0-fast",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", vs * 0.6975) : tier(\"480p\", vs * 0.32625)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd20-seedance-2.0-mini",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", vs * 0.3375) : tier(\"480p\", vs * 0.1575)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd21-seedance-2.5-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", vs * 1.59 + vref * 1.275) : has(param(\"resolution\"), \"720\") ? tier(\"720p\", vs * 0.765 + vref * 0.615) : tier(\"480p\", vs * 0.495 + vref * 0.435)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd21-seedance-2.5-3",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 11.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd21-seedance-2.5",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", vs * 1.395) : tier(\"480p\", vs * 0.9)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd23-seedance-2.5-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? tier(\"720p\", n * 6) : tier(\"480p\", n * 3.75)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd23-seedance-2.5-pro",
+    "enable_groups": [
+      "全模型-无claude/gpt",
+      "VIDEO"
+    ],
+    "billing_expr": "tier(\"720p\", n * 13.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd23-seedance-2.5-slow",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"720\") ? (vref > 0 ? tier(\"720p含参考视频\", vs * 0.945) : tier(\"720p\", vs * 0.525)) : (vref > 0 ? tier(\"480p含参考视频\", vs * 0.75) : tier(\"480p\", vs * 0.45))",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd23-seedance-2.5",
+    "enable_groups": [
+      "全模型-无claude/gpt",
+      "VIDEO"
+    ],
+    "billing_expr": "tier(\"720p\", n * 9.375)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd24-seedance-2.5-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"720p\", n * 9.45)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd24-seedance-2.5",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"720p\", n * 8.7)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd25-seedance-2.0",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", vs * 0.345) : has(param(\"resolution\"), \"480\") ? tier(\"480p\", vs * 0.12) : tier(\"720p\", vs * 0.18)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd25-seedance-2.5",
+    "enable_groups": [
+      "全模型-无claude/gpt",
+      "VIDEO"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", vs * 0.825) : has(param(\"resolution\"), \"480\") ? tier(\"480p\", vs * 0.27) : tier(\"720p\", vs * 0.345)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd26-seedance-2.5-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 4.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd26-seedance-2.5-flash-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 4.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd26-seedance-2.5-flash",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 7.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "sd26-seedance-2.5",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 7.5)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "wan7-wan3.0-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", n * 6) : has(param(\"resolution\"), \"720\") ? tier(\"720p\", n * 5) : tier(\"480p\", n * 3)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "wan8-wan3.0-2",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 8.4)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  },
+  {
+    "model_name": "wan8-wan3.0",
+    "enable_groups": [
+      "VIDEO",
+      "全模型-无claude/gpt"
+    ],
+    "billing_expr": "tier(\"default\", n * 6)",
+    "billing_capability": "video",
+    "billing_mode": "tiered_expr"
+  }
+]

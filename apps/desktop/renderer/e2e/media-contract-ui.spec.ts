@@ -44,25 +44,12 @@ const alternateVideo: ModelDescriptor = {
   ],
   pricing: { kind: "per-request", currency: "USD", unitAmount: 2, billingUnit: "request", checkedAt, confidence: "snapshot" },
 };
-const music: ModelDescriptor = {
-  id: "ui-contract-music", name: "音乐参数验收 · 歌词与纯音乐", operations: ["music.generate"], inputKinds: ["text"], outputKinds: ["audio"],
-  metadata: { canvasRunnable: true, fixedOutputCount: 1 },
-  parameters: [
-    { key: "instrumental", label: "纯音乐", control: "toggle", valueType: "boolean", default: false },
-    { key: "title", label: "作品名", control: "text", default: "" },
-    { key: "lyrics", label: "歌词", control: "text", visibleWhen: [{ parameter: "instrumental", values: [false] }] },
-    { key: "duration", label: "目标时长（秒）", control: "number", valueType: "integer", default: 90, min: 30, max: 180, step: 1 },
-    { key: "bpm", label: "节奏 BPM", control: "number", valueType: "integer", default: 72, min: 40, max: 200, step: 1 },
-    { key: "audio_format", label: "音频格式", control: "select", default: "mp3", options: [{ value: "mp3", label: "MP3" }, { value: "wav", label: "WAV" }] },
-  ],
-  pricing: { kind: "per-request", currency: "CNY", unitAmount: 0.8, checkedAt, confidence: "exact" },
-};
 const understanding: ModelDescriptor = { id: "ui-image-understanding", name: "只读图片理解模型", operations: [], inputKinds: ["image", "text"], outputKinds: ["text"] };
 const speech: ModelDescriptor = { id: "ui-text-to-speech", name: "只读语音合成模型", operations: [], inputKinds: ["text"], outputKinds: ["audio"] };
-const models = [image, video, alternateVideo, music, understanding, speech];
-type MediaKind = "image" | "video" | "music";
-const initialModel = { image, video, music };
-const labels = { image: "图片合同验收", video: "视频合同验收", music: "音乐合同验收" };
+const models = [image, video, alternateVideo, understanding, speech];
+type MediaKind = "image" | "video";
+const initialModel = { image, video };
+const labels = { image: "图片合同验收", video: "视频合同验收" };
 
 test.beforeAll(async () => {
   expect(process.env.PLAYWRIGHT_BASE_URL, "媒体合同验收只能使用 globalSetup 创建的隔离数据目录").toBeFalsy();
@@ -90,7 +77,7 @@ async function setup(page: Page, request: APIRequestContext, kind: MediaKind, ov
   const stored = await created.json();
   const connection: ProviderConnectionView = { ...stored, apiKey: "", apiKeySet: true, apiKeyUsable: true,
     config: { ...stored.config, supplierKey: "custom-media-contract-ui", supplierName: "媒体验收 · 原生渠道",
-      usage: "canvas", modelGroup: "图片、视频、音乐混合分组", accountKeyGroup: "图片、视频、音乐混合分组",
+      usage: "canvas", modelGroup: "图片、视频混合分组", accountKeyGroup: "图片、视频混合分组",
       modelScanStatus: "live", modelCatalogModels: fixtureModels, scannedModelIds: fixtureModels.map(model => model.id) } };
   await page.route(/\/api\/providers(?:\?.*)?$/u, route => route.request().method() === "GET" ? route.fulfill({ json: [connection] }) : route.continue());
   await page.route(`**/api/providers/${connection.id}/models*`, route => {
@@ -98,8 +85,8 @@ async function setup(page: Page, request: APIRequestContext, kind: MediaKind, ov
     return route.fulfill({ json: fixtureModels, headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } });
   });
   const parameters = kind === "video" ? { resolution: "720p", duration: 5, aspect_ratio: "16:9", generate_audio: true, n: 1 }
-    : kind === "music" ? { instrumental: false, duration: 90, bpm: 72, audio_format: "mp3", title: "" } : { n: 1 };
-  const output = kind === "music" ? "audio" : kind;
+    : { n: 1 };
+  const output = kind;
   const response = await request.post("/api/canvas", { data: { title: `媒体合同 ${kind} 隔离回归 ${crypto.randomUUID()}`, graph: {
     schemaVersion: 1, viewport: { x: 0, y: 0, zoom: 1 }, edges: [], nodes: [{
       id: "media-contract", type: "workflow", position: { x: 80, y: 60 }, style: { width: 420, height: 180 },
@@ -143,7 +130,7 @@ async function expectContained(locator: Locator, viewportWidth: number) {
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
 }
 
-for (const kind of ["image", "video", "music"] as const) {
+for (const kind of ["image", "video"] as const) {
   test(`${labels[kind]}：混合分组只显示当前媒体类型，理解与语音合成不会混入`, async ({ page, request }, testInfo) => {
     const f = await setup(page, request, kind);
     try {
@@ -226,54 +213,10 @@ test("视频分辨率切换收紧离散时长，费用随秒数和数量变化�
   } finally { f.safe(); }
 });
 
-test("音乐歌词占完整行，纯音乐切换隐藏歌词，音频参数与费用保存恢复", async ({ page, request }, testInfo) => {
-  const f = await setup(page, request, "music");
-  try {
-    const lyrics = f.panel.getByLabel("歌词", { exact: true });
-    await expect(lyrics).toHaveAttribute("rows", "6");
-    await expect(lyrics).toBeVisible();
-    const widths = await lyrics.evaluate(element => ({ field: element.parentElement!.getBoundingClientRect().width, grid: element.closest(".parameter-grid")!.getBoundingClientRect().width }));
-    expect(widths.field).toBeGreaterThanOrEqual(widths.grid - 1);
-    await f.panel.getByLabel("作品名", { exact: true }).fill("晨光");
-    await lyrics.fill("[Verse]\n晨光照进窗\n[Chorus]\n一起出发");
-    await f.panel.getByLabel("目标时长（秒）", { exact: true }).fill("120");
-    await chooseParameterOption(f.panel.getByLabel("音频格式", { exact: true }), "wav");
-    await expect(f.panel.getByLabel("当前参数价格", { exact: true })).toContainText("本次预计费用 0.8 CNY");
-    await expect.poll(async () => (await f.saved()).parameters).toMatchObject({ title: "晨光", lyrics: "[Verse]\n晨光照进窗\n[Chorus]\n一起出发", duration: 120, audio_format: "wav" });
-    await page.reload(); await f.open();
-    await expect(lyrics).toHaveValue("[Verse]\n晨光照进窗\n[Chorus]\n一起出发");
-    await f.panel.screenshot({ path: testInfo.outputPath("music-lyrics-parameters.png") });
-    await f.panel.getByLabel("纯音乐", { exact: true }).check();
-    await expect(lyrics).toHaveCount(0);
-    await expect.poll(async () => (await f.saved()).parameters.instrumental).toBe(true);
-    // Keep the editable lyric draft when switching to instrumental mode.
-    // Runtime normalization and the music adapter omit it from the request.
-    await expect.poll(async () => (await f.saved()).parameters.lyrics).toBe("[Verse]\n晨光照进窗\n[Chorus]\n一起出发");
-    await page.reload(); await f.open();
-    await expect(f.panel.getByLabel("纯音乐", { exact: true })).toBeChecked();
-    await expect(lyrics).toHaveCount(0);
-    await expect(f.panel.getByRole("alert")).toHaveCount(0);
-    await expect(f.panel.getByLabel("当前参数价格", { exact: true })).toContainText("本次预计费用 0.8 CNY");
-    await f.panel.screenshot({ path: testInfo.outputPath("music-instrumental-restored.png") });
-    await page.setViewportSize({ width: 720, height: 1000 });
-    const closeAgent = page.getByRole("button", { name: "关闭智能体", exact: true });
-    if (await closeAgent.isVisible()) await closeAgent.click();
-    await f.panel.getByLabel("纯音乐", { exact: true }).uncheck();
-    await expect(lyrics).toBeVisible();
-    await expect(lyrics).toHaveValue("[Verse]\n晨光照进窗\n[Chorus]\n一起出发");
-    await expectContained(f.panel, 720);
-    for (const grid of await f.panel.locator(".parameter-grid:visible").all()) await expectContained(grid, 720);
-    await expectContained(lyrics, 720);
-    await f.panel.screenshot({ path: testInfo.outputPath("music-narrow-window-lyrics.png") });
-  } finally { f.safe(); }
-});
-
 test("窄窗口长型号菜单、参数网格与费用说明不横向溢出", async ({ page, request }, testInfo) => {
   const f = await setup(page, request, "video");
   try {
     await page.setViewportSize({ width: 720, height: 1000 });
-    const closeAgent = page.getByRole("button", { name: "关闭智能体", exact: true });
-    if (await closeAgent.isVisible()) await closeAgent.click();
     await expectContained(f.panel, 720);
     await expectContained(f.panel.locator(".node-config-popover-body"), 720);
     for (const grid of await f.panel.locator(".parameter-grid:visible").all()) await expectContained(grid, 720);

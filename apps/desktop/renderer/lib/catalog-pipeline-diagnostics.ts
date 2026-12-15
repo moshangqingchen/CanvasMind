@@ -5,8 +5,9 @@ import type { CatalogInventoryState } from "./catalog-inventory-policy";
 import { hydrateCatalogTk1688Inventory } from "./catalog-tk1688-state-storage";
 import type { CatalogContractState } from "./catalog-contract-policy";
 import type { CatalogReadObservation, CatalogReadItemSpec } from "./catalog-read-contracts";
-import type { CatalogSchedulerState } from "./catalog-read-scheduler";
+import { catalogSourceDue, CATALOG_DAILY_INTERVAL_MS, CATALOG_LIVE_INTERVAL_MS, type CatalogSchedulerState } from "./catalog-read-scheduler";
 import type { CatalogReadTask } from "./catalog-read-task";
+import { isRetiredKeyDirectory } from "./key-directory-urls";
 import { CATALOG_HISTORY_RETENTION_MS, CATALOG_MODE_SETTING, catalogMode } from "./supplier-catalog-policy";
 import { nextCatalogCheckAt, supportedCatalogConnection } from "./supplier-catalog-upgrade";
 import type { CatalogChangeRecord, CatalogCheckMode, CatalogConnectionStatus, CatalogFailureReason, CatalogPipelineDiagnostics, CatalogSourceDiagnostic, CatalogUpgradeStatus } from "./supplier-catalog-contracts";
@@ -66,7 +67,7 @@ export function acknowledgeCatalogPipelineCursors(current: unknown, requested: u
 }
 
 /** Pure projection of committed facts only. No readers, HTTP, saveConnection, or migration writes. */
-export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnapshot[], connections: readonly ProviderConnectionRecord[], acknowledged: unknown = {}): CatalogPipelineDiagnostics {
+export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnapshot[], connections: readonly ProviderConnectionRecord[], acknowledged: unknown = {}, mode: CatalogCheckMode = "daily"): CatalogPipelineDiagnostics {
   const result: CatalogPipelineDiagnostics = { diagnostics: [], candidates: [], historyDescriptors: [], contracts: [], noticeCursors: {}, acknowledgedCursors: {} };
   const known = new Set(connections.map(row => row.id)), ack = object(acknowledged);
   for (const { ownerId, state } of snapshots) {
@@ -83,13 +84,25 @@ export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnap
         }
       }
     }
-    for (const job of Object.values(scheduler?.jobs ?? {})) specs.set(job.sourceKey, job.spec);
+    const latestJobs = new Map<string, CatalogSchedulerState["jobs"][string]>();
+    for (const job of Object.values(scheduler?.jobs ?? {})) {
+      if ((latestJobs.get(job.sourceKey)?.order ?? -1) >= job.order) continue;
+      latestJobs.set(job.sourceKey, job);
+      specs.set(job.sourceKey, job.spec);
+    }
+    const retiredSources = new Set<string>();
     for (const spec of specs.values()) {
+      // Superseded receipts remain available in history but must not trigger
+      // a new poll or confirmation for the old site page.
+      if (spec.entryId === "key-models" && isRetiredKeyDirectory(spec.sourceUrl)) {
+        retiredSources.add(spec.sourceKey);
+        continue;
+      }
       const targets = spec.applyScope.connectionIds.filter(id => known.has(id));
       if (!targets.length) continue;
       const observation = state.entries[`fact:${spec.sourceKey}`] as unknown as CatalogReadObservation | undefined;
       const receipt = observation?.receipt;
-      const latest = Object.values(scheduler?.jobs ?? {}).filter(job => job.sourceKey === spec.sourceKey).sort((a, b) => b.order - a.order)[0];
+      const latest = latestJobs.get(spec.sourceKey);
       const source = scheduler?.sources[spec.sourceKey];
       let status: CatalogSourceDiagnostic["status"] = !receipt ? "unread" : receipt.status === "succeeded" ? receipt.complete ? "succeeded" : "partial" : receipt.status;
       if (latest && (!receipt || Math.max(latest.queuedAt, latest.attemptConsumedAt ?? 0) > Date.parse(receipt.checkedAt))) {
@@ -100,6 +113,10 @@ export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnap
         else if (!receipt && latest.status === "failed") status = "failed";
       }
       const checkedAt = instant(receipt?.checkedAt) ?? (latest?.completedAt !== undefined ? at(latest.completedAt) : undefined);
+      const pending = latest && ["queued", "deferred"].includes(latest.status) ? latest : undefined;
+      const host = pending && URL.canParse(spec.sourceUrl) ? scheduler?.hosts[new URL(spec.sourceUrl).host] : undefined;
+      const next = pending ? Math.max(pending.nextAttemptEligibleAt, host?.nextStartAt ?? 0, host?.cooldownUntil ?? 0)
+        : source && catalogSourceDue(source, spec, mode);
       result.diagnostics.push({ sourceKey: spec.sourceKey, supplierId: ownerId, connectionIds: targets,
         entryId: spec.entryId, role: spec.role, identity: spec.authScope.kind,
         ...(spec.applyScope.groupIdentity ? { groupIdentity: spec.applyScope.groupIdentity } : {}),
@@ -107,7 +124,7 @@ export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnap
         ...(receipt?.reason ?? latest?.reason ? { reason: receipt?.reason ?? latest?.reason } : {}),
         ...(checkedAt ? { checkedAt } : {}), complete: status === "succeeded" && (receipt?.complete === true || !receipt && !!latest?.resultRef),
         ...(observation ? { modelCount: observation.facts.models.length } : {}), requiredForMembership: spec.requiredForMembership,
-        paused: source?.paused === true, nextCheckAt: source?.paused ? null : at(latest && ["queued", "deferred"].includes(latest.status) ? latest.nextAttemptEligibleAt : source?.nextEligibleAt) });
+        paused: source?.paused === true, nextCheckAt: source?.paused || mode === "off" ? null : at(next) });
     }
     for (const [key, value] of Object.entries(state.entries)) {
       if (key.startsWith("contracts:") && known.has(key.slice(10))) {
@@ -123,6 +140,7 @@ export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnap
       for (const source of Object.values(inventory.sources)) {
         const candidate = source.candidate;
         if (!candidate || source.lastOutcome !== "candidate" || source.lastIdentityEpoch !== state.identityEpoch || inventory.identityEpoch !== state.identityEpoch) continue;
+        if (retiredSources.has(source.sourceKey)) continue;
         const laterUnsettled = (state.sources[source.sourceKey]?.lastDispatchedSeq ?? 0) > source.lastDispatchSeq &&
           Object.values(scheduler?.jobs ?? {}).some(job => job.sourceKey === source.sourceKey && job.attemptConsumedAt !== undefined && ["running", "unknown"].includes(job.status));
         if (laterUnsettled) continue;
@@ -132,7 +150,8 @@ export function buildCatalogPipelineDiagnostics(snapshots: readonly PipelineSnap
           missingCount: baseline.filter(id => !candidate.modelIds.includes(id)).length,
           countedCycles: candidate.countedCycles.length, requiredCycles: 3, checkedAt: candidate.checkedAt });
       }
-      for (const model of inventory.historicalModels) result.historyDescriptors.push({ connectionId: inventory.connectionId,
+      const currentIds = new Set(inventory.visibleModels.map(model => model.id));
+      for (const model of inventory.historicalModels) if (!currentIds.has(model.modelId)) result.historyDescriptors.push({ connectionId: inventory.connectionId,
         modelId: model.modelId, descriptor: safeDescriptor(model.descriptor), unavailableAt: model.unavailableAt, sourceKeys: [...model.sourceKeys] });
     }
   }
@@ -165,7 +184,7 @@ export async function readCatalogPipelineStatus(repository: Repository, options:
       : ["task:", "diagnostics:", "changes:", "membership:", "contracts:", "fact:"]);
     if (value?.schemaVersion === 1 && value.supplierId === ownerId && object(value.entries) === value.entries) snapshots.push({ ownerId, state: value });
   }
-  const pipeline = buildCatalogPipelineDiagnostics(snapshots, connections, acknowledged);
+  const pipeline = buildCatalogPipelineDiagnostics(snapshots, connections, acknowledged, mode);
   const byOwner = new Map(snapshots.map(row => [row.ownerId, row.state]));
   if (mode === "upgrade") for (const source of pipeline.diagnostics) {
     const scheduler = byOwner.get(source.supplierId)?.entries["scheduler:v1"] as unknown as CatalogSchedulerState | undefined;
@@ -186,9 +205,16 @@ export async function readCatalogPipelineStatus(repository: Repository, options:
       Date.parse(record.checkedAt) >= options.now - CATALOG_HISTORY_RETENTION_MS && Array.isArray(record.changes)).map(record => [record.id, record])).values()];
     changes.push(...records);
     const key = catalogPipelineCursorKey(ownerId, entryKey);
-    if (entry && cursor(entry.cursor) > (pipeline.acknowledgedCursors[key] ?? 0) && freshRecords.length) {
+    const acknowledgedThrough = pipeline.acknowledgedCursors[key] ?? 0;
+    if (entry && cursor(entry.cursor) > acknowledgedThrough && freshRecords.length) {
       changedIds.add(connection.id);
-      if (freshRecords.some(record => record.changes.some(change => change.kind === "price"))) priceSuppliers.add(ownerId);
+      // Each publication carries the dispatch sequence after its identity epoch.
+      // Re-showing an old price alert on a later model change is misleading.
+      if (freshRecords.some(record => {
+        const seq = /:(\d+)$/u.exec(record.id)?.[1];
+        return (seq ? Number(seq) > acknowledgedThrough : !acknowledgedThrough) &&
+          record.changes.some(change => change.kind === "price");
+      })) priceSuppliers.add(ownerId);
     }
   }
   const connectionStatus: CatalogConnectionStatus[] = connections.map(connection => {
@@ -196,7 +222,9 @@ export async function readCatalogPipelineStatus(repository: Repository, options:
     const schedulerPaused = sources.length > 0 && sources.filter(row => row.requiredForMembership).length > 0 && sources.filter(row => row.requiredForMembership).every(row => row.paused);
     const nextTimes = sources.filter(row => !row.paused).map(row => row.nextCheckAt).filter((value): value is string => Boolean(value));
     const supplier = supplierMap.get(String(connection.config.supplierId)), legacyNext = nextCatalogCheckAt(connection, mode, options.now);
-    const nextCheckAt = mode === "off" || schedulerPaused ? null : sources.length ? nextTimes.sort()[0] ?? null : at(legacyNext ?? undefined);
+    const initialNext = mode === "live" && legacyNext !== null
+      ? Math.max(options.now, legacyNext - CATALOG_DAILY_INTERVAL_MS + CATALOG_LIVE_INTERVAL_MS) : legacyNext;
+    const nextCheckAt = mode === "off" || schedulerPaused ? null : sources.length ? nextTimes.sort()[0] ?? null : at(initialNext ?? undefined);
     return { connectionId: connection.id, name: connection.name, ...(supplier ? { supplierId: supplier.id, supplierName: supplier.name } : {}),
       manualRequired: diagnostic?.manualRequired ?? connection.config.catalogCheckManualRequired === true, paused: schedulerPaused || connection.config.catalogCheckPaused === true,
       ...(diagnostic?.reason ? { pauseReason: diagnostic.reason } : typeof connection.config.catalogCheckFailureReason === "string" ? { pauseReason: connection.config.catalogCheckFailureReason as CatalogFailureReason } : {}),

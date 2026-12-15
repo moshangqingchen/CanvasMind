@@ -1,8 +1,9 @@
-import { createNeuralAvatarGeometry, isNeuralAvatarData, neuralAvatarStrokeTriangles, NEURAL_AVATAR_FILES, NEURAL_AVATAR_STROKE_STRIDE, type NeuralAvatarData } from "./neural-avatars";
-import { neuralFrameInterval, neuralLayout, neuralParticleDrawRanges, stepNeuralQuality, stepNeuralSpring, type NeuralLayout, type NeuralPoint, type NeuralQualityState, type NeuralSpring } from "./neural-motion";
+import { createOrreryGeometry, ORRERY_VERTEX_STRIDE, orbitFragment, orbitVertex, orreryFragment, orreryVertex } from "./neural-orrery";
+import { CanvasEclipse } from "./neural-canvas-eclipse";
+import { neuralFrameInterval, neuralLayout, stepNeuralQuality, stepNeuralSpring, type NeuralLayout, type NeuralPoint, type NeuralQualityState, type NeuralSpring } from "./neural-motion";
 import { createNeuralEntityGeometry, createNeuralGeometry, NEURAL_VERTEX_STRIDE, type NeuralEntity, type NeuralGeometry, neuralEntityOrbit, selectNeuralEntities } from "./neural-scene-geometry";
 import { NEURAL_MODULES, readNeuralPalette, type NeuralModule, type NeuralPalette, type NeuralRgb, type NeuralTheme } from "./neural-tokens";
-import { neuralBackgroundFragment, neuralBlurFragment, neuralCompositeFragment, neuralFullscreenVertex, neuralLineFragment, neuralPointFragment, neuralRimFragment, neuralShellFragment, neuralVertexShader } from "./neural-scene-shaders";
+import { neuralBackgroundFragment, neuralBlurFragment, neuralCompositeFragment, neuralFullscreenVertex, neuralLineFragment, neuralPointFragment, neuralVertexShader } from "./neural-scene-shaders";
 
 export interface NeuralSceneOptions {
   module: NeuralModule | null;
@@ -13,11 +14,12 @@ export interface NeuralSceneOptions {
   entities: readonly NeuralEntity[];
   searchPulse: number;
   departing: boolean;
-  onPositions?: (positions: Record<NeuralModule, NeuralPoint>) => void;
+  onPositions?: (positions: NeuralLayout["modules"]) => void;
 }
 
 interface NeuralSceneFrame {
   width: number; height: number; dpr: number; time: number;
+  highlights: Float32Array;
   layout: NeuralLayout; options: NeuralSceneOptions; palette: NeuralPalette;
   pointer: NeuralPoint | null; trail: readonly { x: number; y: number; age: number }[]; ripple: number;
   growth: number; intro: number; departure: number; flash: number; quality: number;
@@ -27,7 +29,6 @@ interface NeuralPainter {
   gpuMilliseconds: number | null;
   resize(width: number, height: number): void;
   entities(entities: readonly NeuralEntity[]): void;
-  avatars(avatars: readonly NeuralAvatarData[]): void;
   draw(frame: NeuralSceneFrame): void;
   dispose(loseContext?: boolean): void;
 }
@@ -44,7 +45,6 @@ function metrics(): SceneMetrics {
   return window.__superCanvasNeuralMetrics ??= { activeScenes: 0, activeContexts: 0, releasedContexts: 0, frames: 0, gpuMilliseconds: null, cpuMilliseconds: 0, frameMilliseconds: 0, renderer: "canvas2d", quality: 0 };
 }
 const rgb = (color: NeuralRgb, alpha = 1) => `rgba(${color.map(c => Math.round(c * 255)).join(",")},${Math.max(0, Math.min(1, alpha))})`;
-const mixRgb = (a: NeuralRgb, b: NeuralRgb, amount: number): NeuralRgb => [a[0] * (1 - amount) + b[0] * amount, a[1] * (1 - amount) + b[1] * amount, a[2] * (1 - amount) + b[2] * amount];
 
 interface GpuTimerExtension { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number }
 interface GpuMesh { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number }
@@ -65,8 +65,12 @@ class WebGlNeuralPainter implements NeuralPainter {
   private background: WebGLProgram;
   private lines: WebGLProgram;
   private points: WebGLProgram;
-  private shell: WebGLProgram;
-  private rims: WebGLProgram;
+  private orrery: WebGLProgram;
+  private orbit: WebGLProgram;
+  private orbitLines: GpuMesh;
+  private orbitPoints: GpuMesh;
+  private nodeData = new Float32Array(20);
+  private colorData = new Float32Array(15);
   private blur: WebGLProgram;
   private composite: WebGLProgram;
   private width = 1;
@@ -82,11 +86,14 @@ class WebGlNeuralPainter implements NeuralPainter {
       this.background = this.program(neuralFullscreenVertex, neuralBackgroundFragment);
       this.lines = this.program(neuralVertexShader, neuralLineFragment);
       this.points = this.program(neuralVertexShader, neuralPointFragment);
-      this.shell = this.program(neuralVertexShader, neuralShellFragment);
-      this.rims = this.program(neuralVertexShader, neuralRimFragment);
+      this.orrery = this.program(orreryVertex, orreryFragment);
+      this.orbit = this.program(orbitVertex, orbitFragment);
+      const belts = createOrreryGeometry();
+      this.orbitLines = this.mesh(belts.lines, ORRERY_VERTEX_STRIDE);
+      this.orbitPoints = this.mesh(belts.points, ORRERY_VERTEX_STRIDE);
       this.blur = this.program(neuralFullscreenVertex, neuralBlurFragment);
       this.composite = this.program(neuralFullscreenVertex, neuralCompositeFragment);
-      this.geometry = Object.fromEntries(Object.entries(createNeuralGeometry()).map(([key, value]) => [key, this.mesh(value, key === "avatarLines" ? NEURAL_AVATAR_STROKE_STRIDE : NEURAL_VERTEX_STRIDE)])) as Record<keyof NeuralGeometry, GpuMesh>;
+      this.geometry = Object.fromEntries(Object.entries(createNeuralGeometry()).map(([key, value]) => [key, this.mesh(value)])) as Record<keyof NeuralGeometry, GpuMesh>;
       this.entityPoints = this.mesh(new Float32Array());
       this.entityLines = this.mesh(new Float32Array());
       this.trailPoints = this.mesh(new Float32Array());
@@ -140,13 +147,13 @@ class WebGlNeuralPainter implements NeuralPainter {
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    for (const [location, size, offset] of [[0, 3, 0], [1, 1, 3], [2, 1, 4], [3, 1, 5], [4, 1, 6], [5, 1, 7], [6, 3, 8]]) {
+    for (const [location, size, offset] of [[0, 3, 0], [1, 1, 3], [2, 1, 4], [3, 1, 5], [4, 1, 6], [5, 1, 7]]) {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset * 4);
     }
-    if (stride === NEURAL_AVATAR_STROKE_STRIDE) for (const [location, size, offset] of [[7, 3, 11], [8, 1, 14]]) {
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset * 4);
+    if (stride === ORRERY_VERTEX_STRIDE) {
+      gl.enableVertexAttribArray(6);
+      gl.vertexAttribPointer(6, 3, gl.FLOAT, false, stride * 4, 8 * 4);
     }
     const mesh = { vao, buffer, count: data.length / stride };
     this.meshes.push(mesh);
@@ -193,16 +200,12 @@ class WebGlNeuralPainter implements NeuralPainter {
     }
   }
 
-  avatars(avatars: readonly NeuralAvatarData[]) {
-    const data = createNeuralAvatarGeometry(avatars);
-    this.upload(this.geometry.avatarLines, neuralAvatarStrokeTriangles(data.lines), NEURAL_AVATAR_STROKE_STRIDE); this.upload(this.geometry.satellites, data.points);
-  }
 
-  private upload(mesh: GpuMesh, vertices: Float32Array, stride = NEURAL_VERTEX_STRIDE) {
+  private upload(mesh: GpuMesh, vertices: Float32Array) {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
-    mesh.count = vertices.length / stride;
+    mesh.count = vertices.length / NEURAL_VERTEX_STRIDE;
   }
 
   private common(program: WebGLProgram, frame: NeuralSceneFrame, kind: number) {
@@ -210,12 +213,10 @@ class WebGlNeuralPainter implements NeuralPainter {
     gl.useProgram(program);
     gl.uniform2f(this.location(program, "uResolution"), frame.width, frame.height);
     gl.uniform2f(this.location(program, "uPointer"), frame.pointer?.x ?? -1000, frame.pointer?.y ?? -1000);
-    gl.uniform1f(this.location(program, "uAvatarWidth"), kind === 4 ? frame.options.theme === "light" ? 1.75 : 2.55 : 0);
-    const core = frame.layout.core;
-    const nodes = [core, ...NEURAL_MODULES.map(module => frame.layout.modules[module])];
-    gl.uniform4fv(this.location(program, "uNodes[0]"), new Float32Array(nodes.flatMap((node, index) => [node.x, node.y, node.radius, index === 0 ? 1 : 1 - frame.departure])));
-    gl.uniform3fv(this.location(program, "uColors[0]"), new Float32Array([p.shellLine, ...NEURAL_MODULES.map(module => p[module])].flat()));
-    for (const [name, value] of [["uTime", frame.time], ["uDpr", frame.dpr], ["uGrowth", frame.growth], ["uKind", kind], ["uLightTheme", frame.options.theme === "light" ? 1 : 0], ["uHovered", frame.options.hoveredModule ? NEURAL_MODULES.indexOf(frame.options.hoveredModule) + 1 : 0], ["uSelected", frame.options.module ? NEURAL_MODULES.indexOf(frame.options.module) + 1 : 0], ["uDeparture", frame.departure], ["uIntro", frame.intro]] as const) gl.uniform1f(this.location(program, name), value);
+    gl.uniform4fv(this.location(program, "uNodes[0]"), this.nodeData);
+    gl.uniform3fv(this.location(program, "uColors[0]"), this.colorData);
+    gl.uniform4fv(this.location(program, "uHighlights"), frame.highlights);
+    for (const [name, value] of [["uTime", frame.time], ["uDpr", frame.dpr], ["uGrowth", frame.growth], ["uKind", kind], ["uLightTheme", frame.options.theme === "light" ? 1 : 0], ["uSelected", frame.options.module ? NEURAL_MODULES.indexOf(frame.options.module) + 1 : 0], ["uDeparture", frame.departure], ["uIntro", frame.intro]] as const) gl.uniform1f(this.location(program, name), value);
     for (const [name, value] of [["uSilver", p.silver], ["uGold", p.gold], ["uEmber", p.ember], ["uEmberLight", p.emberLight], ["uShell", p.shell]] as const) gl.uniform3fv(this.location(program, name), value);
   }
 
@@ -240,7 +241,17 @@ class WebGlNeuralPainter implements NeuralPainter {
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     const p = frame.palette, bg = this.background;
+    const core = frame.layout.core;
+    this.nodeData.set([core.x,core.y,core.radius,1]);
+    this.colorData.set(p.shellLine);
+    NEURAL_MODULES.forEach((module, index) => {
+      const node = frame.layout.modules[module];
+      this.nodeData.set([node.x, node.y, node.radius, 1-frame.departure], (index+1)*4);
+      this.colorData.set(p[module], (index+1)*3);
+    });
     gl.useProgram(bg);
+    gl.uniform1f(this.location(bg, "uTime"), frame.time);
+    gl.uniform3fv(this.location(bg, "uHaze"), p.canvases);
     gl.uniform2f(this.location(bg, "uResolution"), frame.width, frame.height);
     gl.uniform4f(this.location(bg, "uCore"), frame.layout.core.x, frame.layout.core.y, frame.layout.core.radius, 1);
     for (const [name, color] of [["uBackground", p.background], ["uCenter", p.center], ["uSilver", p.silver], ["uEmber", p.ember]] as const) gl.uniform3fv(this.location(bg, name), color);
@@ -252,37 +263,32 @@ class WebGlNeuralPainter implements NeuralPainter {
     gl.enable(gl.BLEND);
     const additive = frame.options.theme !== "light";
     gl.blendFunc(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-    // Interior light is occluded by the front-facing rock plates, revealing the variable fissures.
+    this.common(this.orrery, frame, 0);
+    gl.uniform1f(this.location(this.orrery, "uRipple"), frame.ripple);
+    gl.uniform1f(this.location(this.orrery, "uFlash"), frame.flash);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 5);
+    this.common(this.orbit, frame, 0);
+    gl.bindVertexArray(this.orbitLines.vao);
+    gl.drawArrays(gl.LINES, 0, this.orbitLines.count);
+    gl.uniform1f(this.location(this.orbit, "uKind"), 1);
+    gl.bindVertexArray(this.orbitPoints.vao);
+    gl.drawArrays(gl.POINTS, 0, Math.floor(this.orbitPoints.count * [1,.67,.42][frame.quality]));
     this.common(this.points, frame, 0);
     gl.bindVertexArray(this.geometry.embers.vao);
     gl.drawArrays(gl.POINTS, 0, Math.floor(this.geometry.embers.count * (frame.quality > 0 ? .55 : 1)));
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    this.common(this.shell, frame, 0);
-    gl.bindVertexArray(this.geometry.shell.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, this.geometry.shell.count);
-    gl.blendFunc(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-    this.common(this.rims, frame, 0);
-    gl.bindVertexArray(this.geometry.rims.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, this.geometry.rims.count);
-    for (const [mesh, kind] of [[this.geometry.rays, 3], [this.geometry.bundles, 2], [this.entityLines, 6], [this.geometry.avatarLines, 4], [this.geometry.tendrils, 1], [this.geometry.cage, 0]] as const) {
+    for (const [mesh, kind] of [[this.geometry.rays, 3], [this.geometry.bundles, 2], [this.entityLines, 6]] as const) {
       this.common(this.lines, frame, kind);
       gl.bindVertexArray(mesh.vao);
-      gl.drawArrays(mesh === this.geometry.avatarLines ? gl.TRIANGLES : gl.LINES, 0, mesh.count);
+      gl.drawArrays(gl.LINES, 0, mesh.count);
     }
-    for (const [mesh, kind] of [[this.geometry.embers, 0], [this.geometry.satellites, 5], [this.entityPoints, 6]] as const) {
-      this.common(this.points, frame, kind);
-      gl.bindVertexArray(mesh.vao);
-      if (mesh === this.geometry.embers) gl.drawArrays(gl.POINTS, 0, 3);
-      else if (frame.quality > 0 && mesh !== this.entityPoints) {
-        for (const range of neuralParticleDrawRanges(mesh.count, mesh === this.geometry.satellites ? NEURAL_MODULES.length : 1, .55))
-          gl.drawArrays(gl.POINTS, range.first, range.count);
-      } else gl.drawArrays(gl.POINTS, 0, mesh.count);
-    }
+    this.common(this.points, frame, 6);
+    gl.bindVertexArray(this.entityPoints.vao);
+    gl.drawArrays(gl.POINTS, 0, this.entityPoints.count);
     if (frame.trail.length > 1) {
       const points: number[] = [], lines: number[] = [];
       for (let i = 0; i < frame.trail.length; i++) {
         const point = frame.trail[i], strength = Math.exp(-point.age * 8) * .24;
-        const vertex = [point.x, point.y, 0, 0, strength, i / 20, 5, 0, -1, -1, -1];
+        const vertex = [point.x, point.y, 0, 0, strength, i / 20, 5, 0];
         points.push(...vertex);
         if (i) lines.push(...points.slice(points.length - NEURAL_VERTEX_STRIDE * 2, points.length - NEURAL_VERTEX_STRIDE), ...vertex);
       }
@@ -336,84 +342,95 @@ class CanvasNeuralPainter implements NeuralPainter {
   readonly kind = "canvas2d" as const;
   readonly gpuMilliseconds = null;
   private entityData = createNeuralEntityGeometry([]);
-  private geometry = createNeuralGeometry();
+  private eclipse?: CanvasEclipse;
   constructor(private context: CanvasRenderingContext2D) {}
   resize() {}
   entities(entities: readonly NeuralEntity[]) { this.entityData = createNeuralEntityGeometry(entities); }
-  avatars(avatars: readonly NeuralAvatarData[]) { const data = createNeuralAvatarGeometry(avatars); this.geometry.avatarLines = data.lines; this.geometry.satellites = data.points; }
   draw(frame: NeuralSceneFrame) {
     const ctx = this.context, p = frame.palette, light = frame.options.theme === "light";
     ctx.setTransform(frame.dpr, 0, 0, frame.dpr, 0, 0);
     ctx.fillStyle = rgb(p.background); ctx.fillRect(0, 0, frame.width, frame.height);
     const core = frame.layout.core;
-    const halo = ctx.createRadialGradient(core.x, core.y, core.radius * .15, core.x, core.y, core.radius * 1.9);
-    halo.addColorStop(0, rgb(light ? p.ember : p.silver, light ? .05 : .2));
-    halo.addColorStop(.55, rgb(p.silver, light ? .025 : .095));
-    halo.addColorStop(1, rgb(p.background, 0));
-    ctx.fillStyle = halo; ctx.fillRect(0, 0, frame.width, frame.height);
+    if (this.eclipse?.palette !== p) {
+      this.eclipse?.dispose();
+      this.eclipse = new CanvasEclipse(p, light);
+    }
+    ctx.globalAlpha = frame.intro;
+    this.eclipse.draw(ctx, core, frame.time, frame.flash, frame.quality);
+    ctx.globalAlpha = 1;
+    const { module: selectedModule } = frame.options;
+    const focus = selectedModule ? 1 : Math.min(1, Math.max(0, ...frame.highlights));
+    const transforms = NEURAL_MODULES.map((moduleId, index) => {
+      const node = frame.layout.modules[moduleId];
+      const emphasis = selectedModule === moduleId ? 1 : Math.min(1, Math.max(0, frame.highlights[index]));
+      const dim = 1 - .58 * focus + emphasis * 1.03;
+      const { x, radius } = node, y = node.y - radius * .22;
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, radius * 1.32);
+      halo.addColorStop(0, rgb(p[moduleId], .115));
+      halo.addColorStop(.57, rgb(p[moduleId], light ? .068 : .096));
+      halo.addColorStop(1, rgb(p[moduleId], 0));
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, frame.intro * dim);
+      ctx.fillStyle = halo;
+      ctx.fillRect(x - radius * 1.32, y - radius * 1.32, radius * 2.64, radius * 2.64);
+      ctx.translate(x, y);
+      const orbit = radius * (.966 + .012 * Math.sin(frame.time * .7 + index + 1));
+      ctx.strokeStyle = rgb(p[moduleId], .26 + .36 * emphasis);
+      ctx.lineWidth = .7;
+      ctx.beginPath();
+      ctx.arc(0, 0, orbit, 2.44, 6.98);
+      ctx.stroke();
+      const phase = frame.time * .16 - index - 1;
+      ctx.rotate(phase);
+      ctx.beginPath(); ctx.arc(0, 0, orbit, -.54, 0); ctx.stroke();
+      const crest = ctx.createRadialGradient(orbit, 0, 0, orbit, 0, 15);
+      crest.addColorStop(0, rgb(p[moduleId], .96)); crest.addColorStop(.3, rgb(p[moduleId], .28)); crest.addColorStop(1, rgb(p[moduleId], 0));
+      if (!light) ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = crest;
+      ctx.fillRect(orbit - 15, -15, 30, 30);
+      ctx.translate(orbit, 0);
+      ctx.rotate(-phase);
+      ctx.fillRect(-15, -.35, 30, .7);
+      ctx.fillRect(-.35, -15, .7, 30);
+      ctx.fillStyle = rgb(light ? p[moduleId] : p.silver, .95);
+      ctx.beginPath(); ctx.arc(0, 0, 1.3 + .7 * emphasis, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return { node, dim };
+    });
     const project = (values: Float32Array, offset: number): NeuralPoint => {
-      const group = values[offset + 3];
-      const node = group ? frame.layout.modules[NEURAL_MODULES[group - 1]] : core;
-      const x = values[offset], y = values[offset + 1], z = values[offset + 2];
-      const a = values === this.entityData.lines || values === this.entityData.points || values === this.geometry.rays ? 0 : group ? Math.sin(frame.time * .27 + group * .8) * .20944 : frame.time * .05, cosine = Math.cos(a), sine = Math.sin(a);
-      return { x: node.x + (x * cosine - z * sine) * node.radius, y: node.y + y * node.radius };
+      const { node } = transforms[values[offset + 3] - 1];
+      return { x: node.x + values[offset] * node.radius, y: node.y + values[offset + 1] * node.radius };
     };
-    const drawLines = (values: Float32Array, alpha: number, skip = 1) => {
-      const avatar = values === this.geometry.avatarLines;
-      ctx.lineWidth = avatar ? light ? .78 : 1.15 : .65;
-      for (let i = 0; i < values.length; i += NEURAL_VERTEX_STRIDE * 2 * skip) {
-        const group = values[i + 3], moduleId = NEURAL_MODULES[group - 1], dim = frame.options.hoveredModule && group && moduleId !== frame.options.hoveredModule ? .25 : 1;
-        const from = project(values, i), to = project(values, i + NEURAL_VERTEX_STRIDE);
-        if (values === this.geometry.cage && values[i + 2] + values[i + NEURAL_VERTEX_STRIDE + 2] < .04) continue;
-        if (values === this.geometry.rays && Object.values(frame.layout.modules).some(node => [from, to].some(point => Math.abs(point.x - node.x) < 102 && point.y > node.y - 100 && point.y < node.y + 172))) continue;
-        if (frame.growth < values[i + 7]) continue;
-        let color = group ? p[moduleId] : p.shellLine;
-        if (avatar) color = light ? mixRgb(color, p.shellLine, .57) : mixRgb(color, [values[i + 8], values[i + 9], values[i + 10]], .25);
-        const pulse = avatar ? Math.exp(-(((values[i + 5] - (.5 + .5 * Math.sin(frame.time * .7))) * 24) ** 2)) : 0;
-        const opacity = values[i + 4] * alpha * dim * (avatar && !light ? 1.28 + pulse * 1.65 : 1) * (moduleId === frame.options.hoveredModule ? 1.8 : 1) * (values === this.entityData.lines && frame.pointer ? 1 + Math.max(0, 1 - Math.hypot(from.x - frame.pointer.x, from.y - frame.pointer.y) / 120) * .65 : 1);
-        if (avatar && !light) {
-          ctx.strokeStyle = rgb(color, opacity * .065); ctx.lineWidth = 3.6;
-          ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
-          ctx.lineWidth = 1.15 * (values[i + 4] > .75 ? 1.1 : .88);
-        }
-        ctx.strokeStyle = rgb(color, opacity);
-        ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
-      }
-    };
-    ctx.fillStyle = rgb(p.shell, light ? .3 : .78);
-    ctx.beginPath(); ctx.arc(core.x, core.y, core.radius * .91, 0, Math.PI * 2); ctx.fill();
-    drawLines(this.geometry.cage, .7);
-    drawLines(this.geometry.rays, .5);
-    drawLines(this.geometry.avatarLines, .9);
-    drawLines(this.geometry.tendrils, .8, 2);
-    drawLines(this.entityData.lines, 1);
+    ctx.lineWidth = .65;
+    const { lines, points } = this.entityData;
+    for (let i = 0; i < lines.length; i += NEURAL_VERTEX_STRIDE * 2) {
+      if (frame.growth < lines[i + 7]) continue;
+      const index = lines[i + 3] - 1;
+      const from = project(lines, i), to = project(lines, i + NEURAL_VERTEX_STRIDE);
+      const highlight = frame.pointer ? 1 + Math.max(0, 1 - Math.hypot(from.x - frame.pointer.x, from.y - frame.pointer.y) / 120) * .65 : 1;
+      ctx.strokeStyle = rgb(p[NEURAL_MODULES[index]], lines[i + 4] * transforms[index].dim * highlight);
+      ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+    }
     for (const moduleId of NEURAL_MODULES) {
       const node = frame.layout.modules[moduleId];
       const distance = Math.max(1, Math.hypot(node.x - core.x, node.y - core.y)), dx = (node.x - core.x) / distance, dy = (node.y - core.y) / distance;
       const start = { x: core.x + dx * core.radius * .99, y: core.y + dy * core.radius * .99 }, end = { x: node.x - dx * node.radius * .58, y: node.y - dy * node.radius * .58 };
       const control = { x: (start.x + end.x) / 2 - dy * 7, y: (start.y + end.y) / 2 + dx * 7 };
-      const dim = frame.options.hoveredModule && frame.options.hoveredModule !== moduleId ? .25 : frame.options.hoveredModule === moduleId ? 1.8 : 1;
+      const dim = transforms[NEURAL_MODULES.indexOf(moduleId)].dim;
       ctx.strokeStyle = rgb(p[moduleId], .36 * Math.min(1, frame.growth) * dim);
       ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.quadraticCurveTo(control.x, control.y, end.x, end.y); ctx.stroke();
       const t = .5 + Math.sin(frame.time * .7) * .5, inverse = 1 - t;
       ctx.fillStyle = rgb(p[moduleId], .75 * dim);
       ctx.beginPath(); ctx.arc(inverse * inverse * start.x + 2 * inverse * t * control.x + t * t * end.x, inverse * inverse * start.y + 2 * inverse * t * control.y + t * t * end.y, 1.3, 0, Math.PI * 2); ctx.fill();
     }
-    for (const [values, ember] of [[this.geometry.embers, true], [this.geometry.satellites, false], [this.entityData.points, false]] as const) {
-      const keepEvery = values === this.entityData.points ? 1 : ember ? 4 : 2;
-      const step = NEURAL_VERTEX_STRIDE * keepEvery * (frame.quality > 0 ? 2 : 1);
-      for (let i = 0; i < values.length; i += step) {
-        if (frame.growth < values[i + 7]) continue;
-        const point = project(values, i), group = values[i + 3], moduleId = NEURAL_MODULES[group - 1];
-        const dim = frame.options.hoveredModule && group && moduleId !== frame.options.hoveredModule ? .25 : 1;
-        const twinkle = .7 + Math.sin(frame.time + values[i + 5] * 33) * .3;
-        let color = ember ? p.emberLight : p[moduleId];
-        if (values === this.geometry.satellites) color = light ? mixRgb(color, p.shellLine, .57) : mixRgb(color, [values[i + 8], values[i + 9], values[i + 10]], .25);
-        ctx.fillStyle = rgb(color, Math.min(1, values[i + 4] * .68 * twinkle * dim));
-        const radius = Math.max(.45, values[i + 6] * .55);
-        if (radius < 1.1) ctx.fillRect(point.x - radius, point.y - radius, radius * 2, radius * 2);
-        else { ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2); ctx.fill(); }
-      }
+    for (let i = 0; i < points.length; i += NEURAL_VERTEX_STRIDE) {
+      if (frame.growth < points[i + 7]) continue;
+      const point = project(points, i), index = points[i + 3] - 1;
+      const twinkle = .7 + Math.sin(frame.time + points[i + 5] * 33) * .3;
+      ctx.fillStyle = rgb(p[NEURAL_MODULES[index]], points[i + 4] * .68 * twinkle * transforms[index].dim);
+      const radius = Math.max(.45, points[i + 6] * .55);
+      if (radius < 1.1) ctx.fillRect(point.x - radius, point.y - radius, radius * 2, radius * 2);
+      else { ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2); ctx.fill(); }
     }
     if (frame.ripple >= 0) {
       ctx.strokeStyle = rgb(p.gold, (1 - frame.ripple) * .06); ctx.lineWidth = .7;
@@ -430,7 +447,11 @@ class CanvasNeuralPainter implements NeuralPainter {
       ctx.fillRect(0, 0, frame.width, frame.height);
     }
   }
-  dispose() { this.entityData = { points: new Float32Array(), lines: new Float32Array(), visible: [] }; }
+  dispose() {
+    this.eclipse?.dispose();
+    this.eclipse = undefined;
+    this.entityData = { points: new Float32Array(), lines: new Float32Array(), visible: [] };
+  }
 }
 
 export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSceneOptions) {
@@ -440,30 +461,34 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
   let width = 1, height = 1, dpr = 1, frameHandle = 0, lastFrame = 0, sceneTime = 0;
   const started = performance.now();
   let focused = document.hasFocus(), quality: NeuralQualityState = { level: 0, slowSeconds: 0 };
-  let layout = neuralLayout(width, height, options.module);
+  let layoutTarget = neuralLayout(width, height, options.module);
   const springs = new Map<string, NeuralSpring>();
+  const highlights = new Float32Array(4);
   let pointer = { x: 0, y: 0 }, parallax = { x: 0, y: 0 };
   let departure = { value: 0, velocity: 0 }, flashStarted = -Infinity, rippleStarted = -Infinity;
   let cursor: NeuralPoint | null = null;
   let trail: Array<NeuralPoint & { time: number }> = [];
-  let avatars: NeuralAvatarData[] = [];
-  const avatarAbort = new AbortController();
-  let visibleEntities = selectNeuralEntities(options.entities);
-  const aggregates = new Map<string, HTMLSpanElement>();
+  const aggregates: { element: HTMLSpanElement; module: NeuralModule; orbit: NeuralPoint }[] = [];
   const syncAggregates = () => {
-    for (const element of aggregates.values()) element.remove(); aggregates.clear();
-    visibleEntities = selectNeuralEntities(options.entities);
-    host.dataset.entityPoints = String(visibleEntities.length);
-    for (const entity of visibleEntities.filter(entity => entity.aggregateCount)) {
-      const element = document.createElement("span");
-      element.textContent = "+" + entity.aggregateCount;
-      element.setAttribute("aria-hidden", "true");
-      Object.assign(element.style, { position: "absolute", font: "10px ui-monospace,Consolas,monospace", color: "var(--neural-" + entity.module + ")", transform: "translate(7px,-50%)", pointerEvents: "none" });
-      host.append(element); aggregates.set(entity.id, element);
+    for (const { element } of aggregates) element.remove();
+    aggregates.length = 0;
+    const visible = selectNeuralEntities(options.entities);
+    host.dataset.entityPoints = String(visible.length);
+    for (const moduleId of NEURAL_MODULES) {
+      const entries = visible.filter(entity => entity.module === moduleId);
+      entries.forEach((entity, index) => {
+        if (!entity.aggregateCount) return;
+        const element = document.createElement("span");
+        element.textContent = "+" + entity.aggregateCount;
+        element.setAttribute("aria-hidden", "true");
+        Object.assign(element.style, { position: "absolute", left: 0, top: 0, font: "10px ui-monospace,Consolas,monospace", color: "var(--neural-" + moduleId + ")", transform: "translate(7px,-50%)", pointerEvents: "none" });
+        host.append(element);
+        aggregates.push({ element, module: moduleId, orbit: neuralEntityOrbit(index, entries.length) });
+      });
     }
   };
   const first = firstSessionEntry;
-  let frameCount = 0, previousEntities = options.entities;
+  let frameCount = 0;
   metrics().activeScenes++;
   host.append(canvas);
   canvas.setAttribute("aria-hidden", "true");
@@ -480,7 +505,7 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     if (disposed || painter.kind !== "webgl") return;
     painter.dispose(false);
     canvas.removeEventListener("webglcontextlost", lost);
-    createFallback(); painter.entities(options.entities); painter.avatars(avatars); resize();
+    createFallback(); painter.entities(options.entities); resize();
     host.dataset.renderer = painter.kind;
     host.dataset.gpuMs = "unavailable";
     requestFrame();
@@ -497,7 +522,10 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     springs.set(key, next); return next.value;
   };
   function calculateLayout(seconds: number): NeuralLayout {
-    const target = neuralLayout(width, height, options.module);
+    const target = layoutTarget;
+    NEURAL_MODULES.forEach((module, i) => {
+      highlights[i] = interpolate(module + ".highlight", options.hoveredModule === module ? 1 : 0, seconds);
+    });
     if (!springs.has("intro")) springs.set("intro", { value: first && options.motion ? 0 : 1, velocity: 0 });
     const intro = interpolate("intro", 1, seconds);
     const keys = ["core", ...NEURAL_MODULES] as const;
@@ -514,7 +542,6 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     return { core: result.core, modules: Object.fromEntries(NEURAL_MODULES.map(key => [key, result[key]])) as NeuralLayout["modules"] };
   }
 
-  function introForAggregate() { return !options.motion || !first ? .7 : Math.min(.7, (performance.now() - started) / 2400); }
   function draw(now: number) {
     frameHandle = 0;
     if (disposed || document.hidden) return;
@@ -527,31 +554,28 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     if (options.motion && focused && !options.dimmed && delta < 250) quality = stepNeuralQuality(quality, delta, seconds);
     departure = options.motion ? stepNeuralSpring(departure, options.departing ? 1 : 0, seconds, 95) : { value: options.departing ? 1 : 0, velocity: 0 };
     parallax = { x: interpolate("pointer.x", pointer.x, seconds), y: interpolate("pointer.y", pointer.y, seconds) };
-    layout = calculateLayout(seconds);
-    for (const moduleId of NEURAL_MODULES) {
-      const entries = visibleEntities.filter(entity => entity.module === moduleId);
-      entries.forEach((entity, index) => {
-        const element = aggregates.get(entity.id);
-        if (!element) return;
-        const orbit = neuralEntityOrbit(index, entries.length), node = layout.modules[moduleId];
-        element.style.left = (node.x + orbit.x * node.radius) + "px"; element.style.top = (node.y + orbit.y * node.radius) + "px";
-        element.style.opacity = String(options.module && options.module !== moduleId ? .35 : introForAggregate());
-      });
+    const layout = calculateLayout(seconds);
+    for (const { element, module: moduleId, orbit } of aggregates) {
+      const node = layout.modules[moduleId];
+      element.style.translate = (node.x + orbit.x * node.radius) + "px " + (node.y + orbit.y * node.radius) + "px";
+      element.style.opacity = String(options.module && options.module !== moduleId ? .35 : !options.motion || !first ? .7 : Math.min(.7, elapsed / 2.4));
     }
-    options.onPositions?.(Object.fromEntries(NEURAL_MODULES.map(module => [module, { x: layout.modules[module].x, y: layout.modules[module].y }])) as Record<NeuralModule, NeuralPoint>);
+    options.onPositions?.(layout.modules);
     const intro = !options.motion ? 1 : Math.min(1, elapsed / (first ? 1.2 : .5));
     const growth = !options.motion || !first ? 3 : Math.min(3, elapsed / .8);
     const flashElapsed = (now - flashStarted) / 1000;
     const flash = options.motion ? Math.max(Math.max(0, 1 - flashElapsed / .48) * .27, first ? Math.exp(-Math.pow((elapsed - .35) * 7, 2)) * .25 : 0, Math.max(0, departure.value - .5) * 1.9) : 0;
     trail = options.motion ? trail.filter(point => now - point.time < 420).slice(-20) : [];
     const ripple = options.motion && now - rippleStarted < 1000 ? (now - rippleStarted) / 1000 : -1;
-    painter.draw({ pointer: cursor, trail: trail.map(point => ({ x: point.x, y: point.y, age: (now - point.time) / 1000 })), ripple, width, height, dpr, time: options.motion ? sceneTime : 0, layout, options, palette, growth, intro, departure: departure.value, flash, quality: quality.level });
+    painter.draw({ highlights, pointer: cursor, trail: trail.map(point => ({ x: point.x, y: point.y, age: (now - point.time) / 1000 })), ripple, width, height, dpr, time: options.motion ? sceneTime : 0, layout, options, palette, growth, intro, departure: departure.value, flash, quality: quality.level });
     lastFrame = now; frameCount++; firstSessionEntry = false;
     const stats = metrics();
     stats.frames++; stats.cpuMilliseconds = performance.now() - before; stats.frameMilliseconds = delta;
     stats.gpuMilliseconds = painter.gpuMilliseconds; stats.renderer = painter.kind; stats.quality = quality.level;
-    host.dataset.renderer = painter.kind; host.dataset.animating = String(options.motion);
-    host.dataset.frame = String(frameCount); host.dataset.quality = String(quality.level);
+    if (host.dataset.renderer !== painter.kind) host.dataset.renderer = painter.kind;
+    if (host.dataset.animating !== String(options.motion)) host.dataset.animating = String(options.motion);
+    host.dataset.frame = String(frameCount);
+    if (host.dataset.quality !== String(quality.level)) host.dataset.quality = String(quality.level);
     if (frameCount % 30 === 1) {
       host.dataset.gpuMs = painter.gpuMilliseconds === null ? "unavailable" : painter.gpuMilliseconds.toFixed(2);
       host.dataset.frameMs = delta.toFixed(2); host.dataset.cpuMs = stats.cpuMilliseconds.toFixed(2);
@@ -559,12 +583,15 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     if (options.motion) requestFrame();
   }
   function requestFrame() { if (!disposed && !document.hidden && !frameHandle) frameHandle = requestAnimationFrame(draw); }
+  let hostBounds = host.getBoundingClientRect();
   function resize() {
     const bounds = host.getBoundingClientRect();
+    hostBounds = bounds;
     const nextWidth = Math.max(1, Math.round(bounds.width)), nextHeight = Math.max(1, Math.round(bounds.height));
     const nextDpr = Math.min(1.5, window.devicePixelRatio || 1);
     if (nextWidth === width && nextHeight === height && nextDpr === dpr && canvas.width === Math.round(width * dpr)) { requestFrame(); return; }
     width = nextWidth; height = nextHeight; dpr = nextDpr;
+    layoutTarget = neuralLayout(width, height, options.module);
     canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
     painter.resize(canvas.width, canvas.height);
     requestFrame();
@@ -577,7 +604,7 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
   function blur() { focused = false; }
   function move(event: PointerEvent) {
     if (!options.motion) return;
-    const rect = host.getBoundingClientRect();
+    const rect = hostBounds;
     cursor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     if (!options.dimmed && !(event.target instanceof Element && event.target.closest("button,input,textarea,select,[role=dialog]"))) {
       const previous = trail.at(-1);
@@ -586,7 +613,7 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
     }
     pointer = { x: Math.max(-6, Math.min(6, ((event.clientX - rect.left) / width - .5) * 12)), y: Math.max(-6, Math.min(6, ((event.clientY - rect.top) / height - .5) * 12)) };
   }
-  function leave() { cursor = null; }
+  function leave() { cursor = null; pointer = { x: 0, y: 0 }; }
   function click(event: PointerEvent) {
     if (!options.motion || options.dimmed || event.button !== 0 || event.target instanceof Element && event.target.closest("button,input,textarea,select,[role=dialog],a")) return;
     rippleStarted = performance.now(); requestFrame();
@@ -598,45 +625,35 @@ export function mountNeuralScene(host: HTMLDivElement, initialOptions: NeuralSce
   host.parentElement?.addEventListener("pointerdown", click);
   host.parentElement?.addEventListener("pointerleave", leave);
   const parent = host.parentElement;
-  void Promise.all(NEURAL_MODULES.map(async module => {
-    try {
-      const response = await fetch(NEURAL_AVATAR_FILES[module], { signal: avatarAbort.signal, cache: "force-cache" });
-      if (!response.ok) return null;
-      const data: unknown = await response.json();
-      return isNeuralAvatarData(data) && data.module === module ? data : null;
-    } catch { return null; }
-  })).then(results => {
-    if (disposed) return;
-    avatars = results.filter((avatar): avatar is NeuralAvatarData => avatar !== null);
-    painter.avatars(avatars); host.dataset.avatars = String(avatars.length); requestFrame();
-  });
   painter!.entities(options.entities); syncAggregates(); resize();
   return {
     update(next: NeuralSceneOptions) {
       if (disposed) return;
+      if (next.module !== options.module) layoutTarget = neuralLayout(width, height, next.module);
       if (next.theme !== options.theme) palette = readNeuralPalette(host);
       if (next.searchPulse !== options.searchPulse) flashStarted = performance.now();
-      if (next.entities !== previousEntities) { painter.entities(next.entities); previousEntities = next.entities; }
+      const entitiesChanged = next.entities !== options.entities;
       if (next.motion !== options.motion) {
         lastFrame = 0;
         if (!next.motion) { springs.clear(); pointer = { x: 0, y: 0 }; cursor = null; trail = []; }
       }
       options = next;
-      syncAggregates(); requestFrame();
+      if (entitiesChanged) { painter.entities(next.entities); syncAggregates(); }
+      requestFrame();
     },
     dispose() {
       if (disposed) return;
-      disposed = true; cancelAnimationFrame(frameHandle); avatarAbort.abort(); avatars = []; trail = [];
+      disposed = true; cancelAnimationFrame(frameHandle); trail = [];
       parent?.removeEventListener("pointerdown", click); parent?.removeEventListener("pointerleave", leave);
       observer.disconnect(); document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("focus", focus); window.removeEventListener("blur", blur); window.removeEventListener("pointermove", move);
       canvas.removeEventListener("webglcontextlost", lost);
       painter.dispose(); canvas.remove(); springs.clear();
-      for (const element of aggregates.values()) element.remove(); aggregates.clear();
+      for (const { element } of aggregates) element.remove();
+      aggregates.length = 0;
       metrics().activeScenes = Math.max(0, metrics().activeScenes - 1);
       // Drop callback closures and entity arrays promptly on desktop route transitions.
       options = { ...options, onPositions: undefined, entities: [] };
-      previousEntities = []; visibleEntities = [];
     },
   };
 }

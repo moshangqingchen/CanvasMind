@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
     listCanvases: vi.fn(),
     listCanvasTitles: vi.fn(),
     saveCanvas: vi.fn(),
+    saveCanvasViewport: vi.fn(),
     flush: vi.fn(),
   },
 }));
@@ -21,7 +22,7 @@ vi.mock("../../../../lib/server", () => ({
   },
 }));
 
-import { PUT } from "./route";
+import { PATCH, PUT } from "./route";
 import { ProjectMutationError } from "../../../../lib/project-coordinator";
 
 const graph = {
@@ -46,6 +47,29 @@ beforeEach(() => {
   mocks.repository.listCanvases.mockResolvedValue([{ id: "canvas-1", title: "Canvas", graph, revision: 8 }]);
   mocks.repository.listCanvasTitles.mockResolvedValue([{ id: "canvas-1", title: "Canvas" }]);
   mocks.repository.getCanvas.mockResolvedValue({ id: "canvas-1", title: "Canvas", graph, revision: 8 });
+});
+
+describe("PATCH /api/canvas/[id]", () => {
+  const patch = (body: unknown) => PATCH(new Request("http://localhost/api/canvas/canvas-1", {
+    method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  }), context);
+  const payload = { viewport: graph.viewport, expectedRevision: 8 };
+  it("writes only a checked position with no graph reads or edits", async () => {
+    mocks.repository.saveCanvasViewport.mockResolvedValue(true);
+    const response = await patch(payload);
+    expect(await response.json()).toEqual({ id: "canvas-1", revision: 8 });
+    expect(mocks.repository.saveCanvasViewport).toHaveBeenCalledWith({ id: "canvas-1", ...payload });
+    expect(mocks.repository.getCanvas).not.toHaveBeenCalled();
+    expect(mocks.repository.saveCanvas).not.toHaveBeenCalled();
+  });
+  it("rejects stale positions, missing projects and malformed patches", async () => {
+    mocks.repository.saveCanvasViewport.mockRejectedValueOnce(new CanvasRevisionConflictError(8, 9)).mockResolvedValue(false);
+    expect((await patch(payload)).status).toBe(409);
+    expect((await patch(payload)).status).toBe(404);
+    for (const invalid of [{ ...payload, graph }, { viewport: graph.viewport }, { ...payload, viewport: { ...graph.viewport, zoom: 0 } }])
+      expect((await patch(invalid)).ok).toBe(false);
+    expect(mocks.repository.saveCanvasViewport).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("PUT /api/canvas/[id]", () => {

@@ -1,15 +1,13 @@
+import { SECURE_GROK_IMAGE, isSecureGrokImage, secureGrokImageIssues } from "./secure-grok-image-contract.js";
 import type { ProviderConnectionResolver, ProviderOperation, ProviderTask } from "./contracts.js";
 import { ProviderHttpError } from "./http.js";
 import { GenericRestAdapter, type GenericRestAdapterOptions, type RestConnectorConfig } from "./rest.js";
 import { isSecureSkillGptImage, secureSkillImageParameters } from "./secure-skill-image-contract.js";
 
-const MODELS = new Set(["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]);
-
 /** This supplier's GPT Images API accepts JSON URL references, never multipart edits. */
 export function isSecureSkillImageConnection(config: Readonly<Record<string, unknown>> | undefined, model?: string): boolean {
   const selected = model || config?.defaultModel;
-  if (typeof selected !== "string" || !MODELS.has(selected)) return false;
-  return !!config && isSecureSkillGptImage(config, selected);
+  return !!config && typeof selected === "string" && (isSecureSkillGptImage(config, selected) || isSecureGrokImage(config, selected));
 }
 
 export function isSecureSkillSeedreamConnection(config: Readonly<Record<string, unknown>> | undefined, model?: string): boolean {
@@ -28,7 +26,7 @@ function isSecureSkillOrigin(config: Readonly<Record<string, unknown>> | undefin
 export function secureSkillRequiresPublicAssets(provider: string, config: Readonly<Record<string, unknown>> | undefined,
   model?: string, operation?: ProviderOperation): boolean {
   return provider === "openai" && operation === "image.edit" &&
-    (isSecureSkillImageConnection(config, model) || isSecureSkillSeedreamConnection(config, model));
+    (!!config && isSecureSkillGptImage(config, model ?? String(config.defaultModel)) || isSecureSkillSeedreamConnection(config, model));
 }
 
 // https://token.secure-skill.com/docs — GPT Image 2 / 2.5, async reference image example.
@@ -54,6 +52,10 @@ const CONNECTOR: RestConnectorConfig = {
           { path: "$.model", values: ["gpt-image-2"] },
           { path: "$.parameters.background", values: ["transparent"] },
         ], omitIfUndefined: true },
+      ...["output_format", "frame_count", "frame_duration_ms", "complexity"].map(key => ({
+        target: `/${key}`, source: { kind: "request" as const, path: `$.parameters.${key}` },
+        when: [{ path: "$.model", values: ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] }], omitIfUndefined: true,
+      })),
       { target: "/image", source: { kind: "assets", assetKind: "image", select: "all" }, omitIfEmpty: true },
     ],
     response: { taskIdPath: "$.data.task_id", statusPath: "$.data.status", errorPath: "$.data.error.message", errorFallbackPaths: ["$.message"] },
@@ -67,13 +69,34 @@ const CONNECTOR: RestConnectorConfig = {
   output: { path: "$.data.result_url", fallbackPaths: ["$.data.data.data[*]"], kind: "image", urlPath: "$.url", base64Path: "$.b64_json" },
 };
 
+const GROK_CONNECTOR: RestConnectorConfig = {
+  ...CONNECTOR, assetsRequirePublicUrls: false, pollIntervalMs: 2000,
+  submit: { ...CONNECTOR.submit, mappings: [
+    { target: "/model", source: { kind: "request", path: "$.model" } },
+    { target: "/prompt", source: { kind: "request", path: "$.prompt" } },
+    ...["resolution", "aspect_ratio", "quality", "size", "n", "response_format", "image", "images"].map(field => ({
+      target: `/${field}`, source: { kind: "request" as const, path: `$.parameters.${field}` }, omitIfUndefined: true,
+    })),
+  ] },
+};
+
 export function isSecureSkillImageResult(result: unknown): boolean {
   return !!result && typeof result === "object" && "secureSkillImage" in result && result.secureSkillImage === true;
 }
 
 export class SecureSkillImageAdapter extends GenericRestAdapter {
+  private readonly grok: GenericRestAdapter;
+
   constructor(connections: ProviderConnectionResolver, options: GenericRestAdapterOptions = {}) {
     super(connections, { ...options, config: CONNECTOR });
+    this.grok = new GenericRestAdapter(connections, { ...options, config: GROK_CONNECTOR });
+  }
+
+  override async validate(request: Parameters<GenericRestAdapter["validate"]>[0]) {
+    if (request.model !== SECURE_GROK_IMAGE) return super.validate(request);
+    const base = await this.grok.validate(request);
+    const issues = [...base.issues, ...secureGrokImageIssues(request)];
+    return { valid: !issues.length, issues };
   }
 
   override async submit(request: Parameters<GenericRestAdapter["submit"]>[0]): Promise<ProviderTask> {
@@ -81,7 +104,19 @@ export class SecureSkillImageAdapter extends GenericRestAdapter {
     // still uses quality; preserve its field and the measured transparent PNG path.
     const parameters = secureSkillImageParameters(request.model ?? "gpt-image-2", request.parameters);
     if (request.model === "gpt-image-2") delete parameters.quality;
-    const task = await super.submit({ ...request, parameters });
+    let task: ProviderTask;
+    if (request.model === SECURE_GROK_IMAGE) {
+      const issues = secureGrokImageIssues(request);
+      if (issues.length) throw new Error(issues[0]!.message);
+      const wire = Object.fromEntries(Object.entries(request.parameters ?? {}).filter(([key,value]) =>
+        value !== undefined && value !== "" && (value !== "auto" || key === "quality")));
+      if (typeof wire.resolution === "string") wire.resolution = wire.resolution.toLowerCase();
+      const references = (request.assets ?? []).map(asset => ({ url: asset.data?.byteLength
+        ? `data:${asset.mimeType};base64,${Buffer.from(asset.data).toString("base64")}` : asset.url }));
+      if (references.length === 1) wire.image = references[0];
+      else if (references.length) wire.images = references;
+      task = await this.grok.submit({ ...request, parameters: wire });
+    } else task = await super.submit({ ...request, parameters });
     if (!task.providerTaskId.trim() || task.providerTaskId.startsWith("rest:sync:")) {
       throw new ProviderHttpError("Secure Skill did not return an image task id", {
         kind: "invalid_response", phase: "submit", retryable: false, submissionMayHaveOccurred: true,

@@ -21,7 +21,7 @@ async function openProject(page: Page) {
       id: project.id, title: project.title, revision: 1,
       graph: { schemaVersion: 1, nodes: [], edges: [], drawings: [], viewport: { x: 0, y: 0, zoom: 1 } },
     } });
-    if (["/api/assets", "/api/providers", "/api/runs", "/api/agent/models", "/api/agent/sessions"].includes(path))
+    if (["/api/assets", "/api/providers", "/api/runs"].includes(path))
       return route.fulfill({ json: [] });
     return route.fulfill({ json: { messages: [], sessions: [], groups: [], items: [], runs: [], drops: [] } });
   });

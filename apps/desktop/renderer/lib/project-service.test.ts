@@ -5,18 +5,14 @@ const mocks = vi.hoisted(() => ({
   repository: {
     getCanvas: vi.fn(),
     listDirectorSessions: vi.fn(),
-    getDirectorSession: vi.fn(),
-    updateDirectorSession: vi.fn(),
-    createDirectorSession: vi.fn(),
     listDirectorMessages: vi.fn(),
-    deleteDirectorSession: vi.fn(),
-    createDirectorMessage: vi.fn(),
     getAsset: vi.fn(),
     getRun: vi.fn(),
     listCanvases: vi.fn(),
     listCanvasTitles: vi.fn(),
     listRuns: vi.fn(),
     listAssets: vi.fn(),
+    projectFileAssets: vi.fn(),
     saveAsset: vi.fn(),
   },
   storage: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -46,8 +42,6 @@ vi.mock("@super-canvas/storage", async importOriginal => ({
 }));
 
 import {
-  appendProjectChatTurn,
-  clearProjectChat,
   listProjectChatMessages,
   projectCardSummary,
   listProjectFiles,
@@ -86,17 +80,8 @@ beforeEach(() => {
   mocks.repository.listCanvasTitles.mockImplementation(async () => (await mocks.repository.listCanvases()).map(({ id, title }: { id: string; title: string }) => ({ id, title })));
   mocks.repository.listRuns.mockResolvedValue([]);
   mocks.repository.listAssets.mockResolvedValue([]);
+  mocks.repository.projectFileAssets.mockResolvedValue([null]);
   mocks.store.projectDirectory.mockReturnValue("isolated-project-folder");
-  mocks.repository.updateDirectorSession.mockImplementation(async (id, patch) => ({
-    ...session(id),
-    ...patch,
-  }));
-  mocks.repository.createDirectorSession.mockImplementation(async (input) => ({
-    ...input,
-    createdAt: "2026-09-02T00:00:00.000Z",
-    updatedAt: "2026-09-02T00:00:00.000Z",
-  }));
-  mocks.repository.createDirectorMessage.mockResolvedValue({});
 });
 
 describe("scoped project files", () => {
@@ -109,11 +94,14 @@ describe("scoped project files", () => {
     expect(await projectFileMetadata(canvas.id, file.fileId)).toMatchObject({ fileId: file.fileId });
     expect(mocks.repository.listCanvasTitles).toHaveBeenCalledOnce();
     expect(mocks.repository.listCanvases).not.toHaveBeenCalled();
+    expect(mocks.repository.getCanvas).not.toHaveBeenCalled();
+    expect(mocks.repository.projectFileAssets).toHaveBeenCalledWith(canvas.id, [file]);
+    expect(mocks.repository.listRuns).not.toHaveBeenCalled();
+    expect(mocks.repository.listAssets).not.toHaveBeenCalled();
   });
   it("returns only directory media with scoped URLs and no raw file paths", async () => {
     mocks.store.listFiles.mockResolvedValue({ files: [file], ignoredFiles: 1 });
-    mocks.repository.listAssets.mockResolvedValue([{ id: "image", name: "Picture", kind: "image", metadata: { canvasId: canvas.id } },
-      { id: "foreign", name: "Other project", metadata: { canvasId: "other" } }]);
+    mocks.repository.projectFileAssets.mockResolvedValue([{ id: "image", name: "Picture", kind: "image", metadata: { canvasId: canvas.id } }]);
     const result = await listProjectFiles(canvas.id);
     expect(result.files[0]).toMatchObject({ fileId: file.fileId, name: "Picture", assetId: "image", canDelete: true,
       previewUrl: `/api/projects/${canvas.id}/files/content?fileId=${file.fileId}&preview=640` });
@@ -135,7 +123,7 @@ describe("scoped project files", () => {
   it("reuses identical archived assets and imports manual media once without extra archive copies", async () => {
     const bytes = await sharp({ create: { width: 2, height: 2, channels: 4, background: "white" } }).png().toBuffer();
     const original = { id: "image", name: "Picture", kind: "image", mimeType: "image/png", storageKey: "original.png", metadata: { canvasId: canvas.id } };
-    mocks.repository.listAssets.mockResolvedValue([original]);
+    mocks.repository.projectFileAssets.mockResolvedValueOnce([original]);
     mocks.storage.get.mockResolvedValue({ bytes });
     mocks.store.readFile.mockImplementation(async (_title, id) => {
       if (id === "bad") throw new Error("文件已变化");
@@ -158,13 +146,16 @@ describe("scoped project files", () => {
       0x18, 0x53, 0x80, 0x67, 0x8a, 0x16, 0x54, 0xae, 0x6b, 0x85, 0xae, 0x83, 0x83, 0x81, 2]);
     const audio = { ...file, name: "voice--voice.webm", kind: "audio", mimeType: "audio/webm", size: bytes.length };
     const original = { id: "voice", name: "原始音频", kind: "audio", mimeType: "audio/webm;codecs=opus", storageKey: "voice.webm", metadata: { canvasId: canvas.id } };
-    mocks.repository.listAssets.mockResolvedValue([original]);
+    mocks.repository.projectFileAssets.mockResolvedValue([original]);
     mocks.store.listFiles.mockResolvedValue({ files: [audio], ignoredFiles: 0 });
     mocks.store.fileMetadata.mockResolvedValue(audio);
     mocks.store.readFile.mockResolvedValue({ file: audio, bytes });
     expect((await listProjectFiles(canvas.id)).files[0]).toMatchObject({ name: original.name, assetId: "voice", kind: "audio", mimeType: original.mimeType });
     expect(await projectFileMetadata(canvas.id, audio.fileId)).toMatchObject({ kind: "audio", mimeType: original.mimeType });
     expect((await readProjectFile(canvas.id, audio.fileId)).file).toMatchObject({ kind: "audio", mimeType: original.mimeType });
+    expect(mocks.repository.listAssets).not.toHaveBeenCalled();
+    expect(mocks.repository.listRuns).not.toHaveBeenCalled();
+    expect(mocks.repository.getCanvas).not.toHaveBeenCalled();
     // With no remaining original object, import the unchanged project copy.
     mocks.storage.get.mockResolvedValue(null);
     mocks.repository.saveAsset.mockImplementation(async value => value);
@@ -176,7 +167,7 @@ describe("scoped project files", () => {
 
   it("does not reuse stale audio metadata for a replacement containing a video track", async () => {
     const video = { ...file, name: "replacement--voice.webm", kind: "video", mimeType: "video/webm" };
-    mocks.repository.listAssets.mockResolvedValue([{ id: "voice", name: "Old voice", kind: "audio", mimeType: "audio/webm", metadata: { canvasId: canvas.id } }]);
+    mocks.repository.projectFileAssets.mockResolvedValue([{ id: "voice", name: "Old voice", kind: "audio", mimeType: "audio/webm", metadata: { canvasId: canvas.id } }]);
     mocks.store.listFiles.mockResolvedValue({ files: [video], ignoredFiles: 0 });
     expect((await listProjectFiles(canvas.id)).files[0]).toMatchObject({ kind: "video", mimeType: "video/webm" });
   });
@@ -217,7 +208,7 @@ describe("project card summaries", () => {
   });
 });
 
-describe("project chat persistence", () => {
+describe("historical project chat read compatibility", () => {
   it("isolates messages by canvas and includes legacy sessions", async () => {
     mocks.repository.listDirectorSessions.mockResolvedValue([
       session("legacy"),
@@ -262,41 +253,5 @@ describe("project chat persistence", () => {
     expect(mocks.repository.listDirectorMessages).toHaveBeenCalledTimes(2);
   });
 
-  it("clears all project-scoped sessions without touching other conversations", async () => {
-    mocks.repository.listDirectorSessions.mockResolvedValue([
-      session("legacy"),
-      session("project", { conversationType: "project-chat" }),
-      session("other", { conversationType: "other" }),
-    ]);
 
-    await clearProjectChat(canvas.id);
-
-    expect(mocks.repository.deleteDirectorSession).toHaveBeenCalledTimes(2);
-    expect(mocks.repository.deleteDirectorSession).toHaveBeenCalledWith("legacy");
-    expect(mocks.repository.deleteDirectorSession).toHaveBeenCalledWith("project");
-    expect(mocks.repository.deleteDirectorSession).not.toHaveBeenCalledWith("other");
-  });
-
-  it("stores a user and assistant turn in a project chat session", async () => {
-    mocks.repository.listDirectorSessions.mockResolvedValue([]);
-    mocks.repository.getDirectorSession.mockResolvedValue(null);
-
-    await appendProjectChatTurn(canvas.id, "你好", "你好！");
-
-    expect(mocks.repository.createDirectorSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: `project-chat-${canvas.id}`,
-        metadata: { conversationType: "project-chat" },
-      }),
-    );
-    expect(mocks.repository.createDirectorMessage).toHaveBeenCalledTimes(2);
-    expect(mocks.repository.createDirectorMessage.mock.calls[0]?.[0]).toMatchObject({
-      role: "user",
-      content: "你好",
-    });
-    expect(mocks.repository.createDirectorMessage.mock.calls[1]?.[0]).toMatchObject({
-      role: "assistant",
-      content: "你好！",
-    });
-  });
 });

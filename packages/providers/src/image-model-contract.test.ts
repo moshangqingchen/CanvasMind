@@ -52,8 +52,8 @@ describe("shared image model contract assembly", () => {
   it("uses Secure's current native tiers and fourteen ratios while keeping Fri's explicit one-K limit", () => {
     const secure = resolveImageModelContract({ provider: "openai", config: {
       baseUrl: "https://token.secure-skill.com", modelGroup: "gpt-image-2.5" } }, imageModel("gpt-image-2.5-flare"));
-    // The current guide declares native tiers/ratios; its pixel table is 1K
-    // only. Legacy shortcuts must not invent 2K/4K pixels or restore old caps.
+    // Supplier native tiers and its published 1K pixel references remain
+    // distinct from the user's explicitly requested application presets.
     expect(secure.parameters?.find(parameter => parameter.key === "resolution")).toMatchObject({
       control: "select", default: "4K", options: [
         { value: "auto", label: "供应商默认" }, { value: "1K", label: "1K" },
@@ -64,10 +64,12 @@ describe("shared image model contract assembly", () => {
       allowCustomValue: false, options: ["auto", "1:1", "2:1", "3:1", "16:9", "3:2", "4:3", "5:4", "4:5", "3:4", "2:3", "9:16", "1:2", "1:3", "21:9"]
         .map(value => ({ value, label: value === "auto" ? "自动" : value })),
     });
-    expect(secure.parameters?.find(parameter => parameter.key === "size")).toMatchObject({ control: "select", allowCustomValue: false });
-    expect(secure.parameters?.find(parameter => parameter.key === "size")?.options?.map(option => option.value))
+    expect(secure.parameters?.find(parameter => parameter.key === "size")).toMatchObject({ control: "dimensions", allowCustomValue: true, min: 256, max: 3840, step: 16 });
+    expect((secure.metadata?.imageUserSizeSourceOptions as { value: string }[])?.map(option => option.value))
       .toEqual(["auto", "1024x1024", "1280x640", "1440x480", "1280x720", "1536x1024", "1024x768", "1040x832", "832x1040", "768x1024", "1024x1536", "720x1280", "640x1280", "480x1440", "1344x576"]);
-    expect(secure.metadata?.imageSizeOptionsCompleteEnum).toBe(true);
+    expect(secure.metadata).toMatchObject({ imageSizeOptionsCompleteEnum: false, imageUserSizePresetSource: "user-request", imageUserSizePresetTiers: ["1K", "2K", "4K"] });
+    expect(secure.parameters?.find(parameter => parameter.key === "size")?.options?.map(option => option.value))
+      .toEqual(expect.arrayContaining(["1024x1024", "2048x2048", "3840x2160"]));
     expect(secure.metadata?.imageNativeResolutionParameter).toBe("resolution");
     expect(secure.metadata?.imageFixedResolution).toBeUndefined();
     expect(secure.parameters?.find(parameter => parameter.key === "quality")?.default).toBe("max");

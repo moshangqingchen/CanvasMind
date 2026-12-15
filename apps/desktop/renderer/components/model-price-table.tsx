@@ -4,6 +4,7 @@ import { modelPriceLayout, modelPricePivotCellMatches } from "../lib/model-price
 import { modelEstimatedQuote } from "../lib/model-display";
 import type { NodeParameterQuote } from "../lib/node-parameter-quote";
 import styles from "./model-price-table.module.css";
+import { miaowuInputVideoRates } from "../lib/miaowu-price-context";
 
 function Historical({ checkedAt, label = "上次价格" }: { checkedAt?: string; label?: string }) {
   return <span className={styles.chip} title={`采样时间 ${checkedAt ?? "—"}`} aria-label={`${label}，采样时间 ${checkedAt ?? "—"}`}>{label}</span>;
@@ -12,7 +13,9 @@ function Historical({ checkedAt, label = "上次价格" }: { checkedAt?: string;
 function TierAmount({ tier, selected }: { tier: ModelPickerPriceTier; selected: boolean }) {
   const condition = tier.otherwise ? "其余条件" : tier.conditions.length
     ? `${tier.conditionMode === "none" ? "除外：" : ""}${tier.conditions.map(item => `${item.label} ${item.operator === "contains" ? "包含" : "="} ${item.value}`).join(tier.conditionMode === "all" || tier.matching === "unique-dimension" ? " 且 " : " 或 ")}` : tier.label;
-  return <><span className={styles.amount} title={condition}>{tier.amount}</span>{selected && <span className={styles.current}>当前参数</span>}
+  return <><span className={styles.amount} title={condition}>{tier.amount}</span>
+    {tier.referenceVideoUnitAmount !== undefined && <span className={styles.meta}>+ 参考视频 {tier.referenceVideoUnitAmount} / 段</span>}
+    {selected && <span className={styles.current}>当前参数</span>}
     {tier.historical && <Historical checkedAt={tier.checkedAt} />}
     {!!tier.operations.length && <span className={styles.meta}>{tier.operations.map(operation => <span className={styles.chip} key={operation.value}>{operation.label}</span>)}</span>}
   </>;
@@ -31,6 +34,7 @@ export function ModelPriceTable({ model, parameters, data: supplied, quote }: {
   const layout = modelPriceLayout(data.tiers);
   const hasRates = data.fixedAmount !== undefined || data.tokenRates.length > 0 || data.tiers.length > 0;
   const measuredLabel = data.measuredPrices.find(sample => sample.label);
+  const inputVideoRates = miaowuInputVideoRates(quote ? quote.model : model);
   return <div className={styles.root}>
     <div className={styles.meta}>
       {!measuredLabel && data.operations.map(operation => <span className={styles.chip} key={operation.value}>{operation.label}</span>)}
@@ -71,6 +75,10 @@ export function ModelPriceTable({ model, parameters, data: supplied, quote }: {
       </tbody></table></div>}
     </>}
     {!hasRates && !measuredLabel && <span className={data.prose ? undefined : styles.empty}>{data.prose ?? "—"}</span>}
+    {!!inputVideoRates.length && <dl className={styles.notes} aria-label="参考视频另计费用">
+      {inputVideoRates.map(rate => <div className={styles.fact} key={rate.label}><dt>{rate.label}</dt><dd>{rate.amount}</dd></div>)}
+      <div className={styles.fact}><dt>本次总价</dt><dd>输出视频费用 + 参考视频原始总时长费用</dd></div>
+    </dl>}
     {!!data.measuredPrices.length && <section className={styles.group} aria-label="实测价格及参数"><h5 className={styles.groupTitle}>实测价格及参数</h5>
       {data.measuredPrices.map((sample, index) => <div className={styles.sample} key={index}>
         <strong>{sample.label ?? (sample.amount !== undefined ? `${sample.amount} ${sample.currency === "credits" ? "额度" : sample.currency ?? "—"}${sample.unit ? ` / ${sample.unit}` : ""}` : "—")}</strong>

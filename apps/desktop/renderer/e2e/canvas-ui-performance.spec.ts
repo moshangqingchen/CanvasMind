@@ -7,6 +7,7 @@ import type { CanvasDocument } from "../components/types";
 import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
 import { applyCanvasPerfSwitch, canvasPerfState, collectCanvasPerfHostState, flushCanvasPerfObservers, installCanvasPerfSwitch, probeCanvasPerfHitTesting, requestedCanvasPerfSwitch, resetCanvasPerfCounters } from "./helpers/canvas-perf-switches";
 import { memorySampleValidity, minimumAvailableMemoryGiB, performanceMemoryEnvironment } from "./helpers/performance-environment";
+import { readLiuguangEffects, setCanvasMotion } from "./helpers/liuguang-effects";
 
 type Fiber = { tag: number; flags: number; type?: { name?: string; displayName?: string; type?: { name?: string } }; child?: Fiber; sibling?: Fiber };
 type Capture = { frames: number[]; longTasks: number[]; commits: number; renders: Record<string, number>; started: number; raf: number };
@@ -94,10 +95,6 @@ async function installPerformanceTheme(page: Page, theme = requestedTheme) {
   if (!theme) return;
   await page.emulateMedia({ colorScheme: theme as "light" | "dark" });
   await page.addInitScript(value => localStorage.setItem("supercanvas:appearance", value), theme);
-  if (process.env.UI_PERF_FROSTED_RADIUS === "12") await page.addInitScript(() => {
-    const apply = () => { if (document.documentElement) document.documentElement.dataset.frostedRadius = "12"; };
-    apply(); document.addEventListener("DOMContentLoaded", apply, { once: true });
-  });
 }
 
 async function exposedPerformancePanePoint(page: Page) {
@@ -121,7 +118,7 @@ async function exposedPerformancePanePoint(page: Page) {
 }
 
 
-type CoreMatrixCombination = { id: string; theme: "light" | "dark"; frost: boolean };
+type CoreMatrixCombination = { id: string; theme: "light" | "dark" };
 
 /** One browser, one live page, one shared eight-image fixture. Opt-in only. */
 async function runCorePerformanceMatrix(browser: Browser, request: APIRequestContext, baseURL: string) {
@@ -157,13 +154,12 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
   expect(created.ok()).toBeTruthy();
   const canvas = await created.json() as { id: string };
   const allCombinations: CoreMatrixCombination[] = [
-    { id: "A", theme: "light", frost: true }, { id: "B", theme: "dark", frost: true },
-    { id: "C", theme: "light", frost: false }, { id: "D", theme: "dark", frost: false },
+    { id: "A", theme: "light" }, { id: "B", theme: "dark" },
   ];
   const rounds = Number(process.env.UI_PERF_CORE_ROUNDS ?? 5);
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 5) throw new Error("UI_PERF_CORE_ROUNDS must be an integer from 1 to 5");
-  const requestedCombinations = (process.env.UI_PERF_CORE_COMBINATIONS ?? "A,B,C,D").split(",");
-  if (!requestedCombinations.length || new Set(requestedCombinations).size !== requestedCombinations.length || requestedCombinations.some(id => !allCombinations.some(combination => combination.id === id))) throw new Error("Invalid UI_PERF_CORE_COMBINATIONS");
+  const requestedCombinations = (process.env.UI_PERF_CORE_COMBINATIONS ?? "A,B").split(",");
+  if (!requestedCombinations.length || new Set(requestedCombinations).size !== requestedCombinations.length || requestedCombinations.some(id => !allCombinations.some(combination => combination.id === id))) throw new Error("UI_PERF_CORE_COMBINATIONS accepts A (light) and B (dark); retired frosted C/D arms are not measured");
   const combinations = allCombinations.filter(combination => requestedCombinations.includes(combination.id));
   const sequence = `${combinations.map(combination => combination.id).join("")} × ${rounds}`;
   const coreGestures = new Set((process.env.UI_PERF_CORE_GESTURES ?? "drag,pan,zoom").split(","));
@@ -198,20 +194,13 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
     const url = route.request().url();
     if (/^https?:/u.test(url) && new URL(url).origin !== origin) { externalRequests.push(url); await route.abort(); return; }
     if (new URL(url).pathname.startsWith("/api/runs") && route.request().method() === "POST") { generationRequests++; await route.abort(); return; }
-    if (new URL(url).pathname === "/api/agent/turn") { await route.abort(); return; }
     await route.continue();
   });
   await page.route(`**/api/providers/${provider.id}/models*`, route => route.fulfill({ json: models, headers: { "X-Model-Scan-Status": "live" } }));
-  await page.addInitScript(radius => {
+  await page.addInitScript(() => {
     try { localStorage.setItem("supercanvas:appearance", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { /* about:blank has no origin storage */ }
-    if (radius === "12") {
-      const apply = () => { if (document.documentElement) document.documentElement.dataset.frostedRadius = "12"; };
-      apply(); document.addEventListener("DOMContentLoaded", apply, { once: true });
-    }
-  }, process.env.UI_PERF_FROSTED_RADIUS);
+  });
   await installCapture(page);
-  process.env.UI_PERF_EFFECT = "frosted";
-  process.env.UI_PERF_ARM = "A";
   await installCanvasPerfSwitch(page);
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttling });
@@ -219,8 +208,6 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
   for (let round = 1; round <= rounds; round++) for (const combination of combinations) {
     let complete = false;
     for (let attempt = 0; attempt <= 3 && !complete; attempt++) {
-      process.env.UI_PERF_EFFECT = "frosted";
-      process.env.UI_PERF_ARM = combination.frost ? "A" : "B";
       if (!liveDocument) {
         const reset = await request.put(`/api/canvas/${canvas.id}`, { data: { graph } });
         expect(reset.ok(), "Reset the shared graph before each arm").toBeTruthy();
@@ -229,7 +216,6 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
       const errors: string[] = [];
       const warnings: string[] = [];
       const arm: Record<string, unknown> = { round, combination: combination.id, theme: combination.theme,
-        frost: combination.frost, radius: process.env.UI_PERF_FROSTED_RADIUS === "12" ? 12 : 22,
         attempt, startedAt: new Date().toISOString(), rows, errors, warnings, valid: false };
       attempts.push(arm);
       let originalPromptTransform: string | undefined;
@@ -264,20 +250,14 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
           window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue: theme, storageArea: localStorage }));
         }, combination.theme);
         await expect(page.locator('.react-flow__node[data-id="ui-perf-1"]')).toBeVisible();
-        const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-        await expect(inspector).toBeVisible();
         await page.getByRole("button", { name: "Fit View", exact: true }).click();
         await page.waitForTimeout(1000);
-        if ((await inspector.getAttribute("aria-expanded")) === "false") await inspector.click();
         await expect.poll(() => page.locator(".generated-result-node img").evaluateAll(images => images.length > 0 && images.every(image => (image as HTMLImageElement).complete))).toBe(true);
-        await page.evaluate(arm => {
-          (window as unknown as { __canvasPerfSwitch: { effect: string; arm: string } }).__canvasPerfSwitch = { effect: "frosted", arm };
-        }, combination.frost ? "A" : "B");
         const gate = await applyCanvasPerfSwitch(page);
         arm.effectGate = gate;
         arm.loadedTheme = await page.locator("html").getAttribute("data-theme");
         expect(arm.loadedTheme).toBe(combination.theme);
-        expect(gate?.config).toEqual({ effect: "frosted", arm: combination.frost ? "A" : "B" });
+        expect(gate?.config ?? null).toEqual(requestedCanvasPerfSwitch());
         if (diagnosticLod) {
           const changed = round % 2 === 0;
           arm.diagnosticLodStyle = changed ? diagnosticLod : "production";
@@ -335,7 +315,7 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
           return ready.evaluate(async (element, clicked) => {
             await new Promise<void>(resolve => {
               const poll = () => { const rect = element.getBoundingClientRect(); const style = getComputedStyle(element); const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-                const surface = element.closest('[role="dialog"], .agent-panel') ?? element;
+                const surface = element.closest('[role="dialog"]') ?? element;
                 const loading = surface.matches('[data-panel-loading="true"]') || surface.querySelector('[data-panel-loading="true"]');
                 if (!loading && element.isConnected && !(element as HTMLButtonElement).disabled && rect.width && rect.height && Number(style.opacity) >= .99 && (hit === element || element.contains(hit))) resolve(); else requestAnimationFrame(poll); }; poll();
             });
@@ -347,12 +327,10 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
         };
 
         if (liveDocument && !liveWarmupComplete) {
-          if ((await inspector.getAttribute("aria-expanded")) === "true") await inspector.click();
           await page.getByRole("button", { name: "Fit View", exact: true }).click(); await page.waitForTimeout(550);
           const panel = page.getByRole("dialog", { name: "图像生成 1 模型与参数", exact: true });
           await interactive(page.locator('.react-flow__node[data-id="ui-perf-1"] .node-head'), panel.getByRole("combobox", { name: "图像生成 1 模型", exact: false }), "dblclick");
           await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click();
-          if ((await inspector.getAttribute("aria-expanded")) === "false") await inspector.click();
           liveWarmupComplete = true;
         }
         await page.getByRole("button", { name: "Fit View", exact: true }).click(); await page.waitForTimeout(550);
@@ -362,7 +340,7 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
         await page.mouse.move(header!.x + header!.width / 2, header!.y + header!.height / 2);
         await start(); await page.mouse.down();
         for (let i = 1; i <= 60; i++) { await page.mouse.move(header!.x + header!.width / 2 + 60 * Math.sin(i / 15), header!.y + header!.height / 2 + i / 2); await page.waitForTimeout(12); }
-        await page.mouse.up(); await stop("drag-agent-open");
+        await page.mouse.up(); await stop("drag-canvas");
         }
         if (coreGestures.has("pan")) {
         const pan = await exposedPerformancePanePoint(page);
@@ -372,7 +350,7 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
         try {
         await start(); await page.mouse.down({ button: "middle" });
         for (let i = 1; i <= 60; i++) { await page.mouse.move(pan.point.x + i, pan.point.y + i / 3); await page.waitForTimeout(12); }
-        await page.mouse.up({ button: "middle" }); await stop("pan-agent-open");
+        await page.mouse.up({ button: "middle" }); await stop("pan-canvas");
         } finally {
           if (tracingComplete) {
             await cdp.send("Tracing.end");
@@ -394,9 +372,8 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
         await page.mouse.move(zoom.point.x, zoom.point.y);
         await start();
         for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, i < 6 ? -60 : 60); await page.waitForTimeout(35); }
-        await page.waitForTimeout(180); await stop("zoom-agent-open");
+        await page.waitForTimeout(180); await stop("zoom-canvas");
         }
-        if ((await inspector.getAttribute("aria-expanded")) === "true") await inspector.click();
         await page.getByRole("button", { name: "Fit View", exact: true }).click(); await page.waitForTimeout(550);
         for (let iteration = 0; iteration < (captureParameters ? 3 : 0); iteration++) {
           const panel = page.getByRole("dialog", { name: "图像生成 1 模型与参数", exact: true });
@@ -434,7 +411,7 @@ async function runCorePerformanceMatrix(browser: Browser, request: APIRequestCon
       }
       console.log(JSON.stringify({ round, combination: combination.id, attempt, valid: arm.valid, failure: arm.failure, rows: rows.length, availableGiB: freemem() / 1024 ** 3 }));
     }
-    if (!complete) console.log(`Core matrix ${round}/${combination.id} missing after retry budget; continuing ABCD sequence`);
+    if (!complete) console.log(`Core matrix ${round}/${combination.id} missing after retry budget; continuing selected theme sequence`);
   }
   } finally {
     await cdp.detach();
@@ -480,7 +457,6 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
     if (route.request().method() === "POST") { submissions++; await route.abort(); }
     else await route.continue();
   });
-  await page.route("**/api/agent/turn", route => route.abort());
   await installPerformanceTheme(page);
   await installCapture(page);
   await installCanvasPerfSwitch(page);
@@ -593,20 +569,9 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
       timelineComplete = null;
     }
   };
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  await expect(inspector).toBeVisible();
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await page.waitForTimeout(1000);
-  if (process.env.UI_PERF_DIAGNOSTIC_PAUSE_EDGES === "1") {
-    await page.addStyleTag({ content: `
-      .canvas-editor .studio-edge .studio-edge-dash,
-      .canvas-editor .studio-edge > defs > mask > .studio-edge-light,
-      .canvas-editor .studio-edge > .studio-edge-beam,
-      .canvas-editor .studio-edge-motion .studio-edge-dash,
-      .canvas-editor .studio-edge-motion .studio-edge-light,
-      .canvas-editor .studio-edge-motion .studio-edge-beam { animation-play-state: paused !important; }
-    ` });
-  }
+  if (process.env.UI_PERF_DIAGNOSTIC_DISABLE_MOTION === "1") await setCanvasMotion(page, false);
   const promotionTargets = (process.env.UI_PERF_DIAGNOSTIC_PROMOTE ?? "").split(",").filter(name => ["nodes", "edges", "node"].includes(name));
   if (promotionTargets.length) {
     await page.addStyleTag({ content: `${promotionTargets.map(name => `.react-flow__${name}`).join(",")} { will-change: transform !important; }` });
@@ -620,15 +585,9 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
   if (process.env.UI_PERF_DIAGNOSTIC_HIDE_GRID === "1") {
     await page.addStyleTag({ content: ".react-flow__background { display: none !important; }" });
   }
-  if (process.env.UI_PERF_DIAGNOSTIC_STROKE_OPACITY === "1") {
-    // Diagnostic only: an unfilled path can put alpha on its stroke instead of
-    // creating a group-opacity effect, keeping its visible stroke unchanged.
-    await page.addStyleTag({ content: ".canvas-editor .studio-edge .react-flow__edge-path { opacity: 1 !important; stroke-opacity: .45 !important; } .canvas-editor .studio-edge:is(:hover, .is-focused, .is-selected) .react-flow__edge-path { stroke-opacity: .9 !important; }" });
-  }
   if (process.env.UI_PERF_DIAGNOSTIC_ISOLATE_EDGES === "1") {
     await page.addStyleTag({ content: ".canvas-editor .react-flow__edges { isolation: isolate !important; }" });
   }
-  if ((await inspector.getAttribute("aria-expanded")) === "false") await inspector.click();
   await expect.poll(() => page.locator(".generated-result-node img").evaluateAll(images => images.length > 0 && images.every(image => (image as HTMLImageElement).complete))).toBe(true);
   const effectGate = await applyCanvasPerfSwitch(page);
   if (effectGate) await writeFile(join(output!, `${phase}-effect-gate.json`), JSON.stringify({ effectGate, stateFixture }, null, 2));
@@ -651,11 +610,11 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
   }
   const gestureHitTests: Array<Record<string, unknown>> = [];
   const rows: Array<Record<string, unknown>> = process.env.UI_PERF_RESUME_PANELS === "1"
-    ? (JSON.parse(await readFile(join(output!, `${phase}-partial.json`), "utf8")) as { rows: Array<Record<string, unknown>> }).rows.filter(row => String(row.gesture).endsWith("agent-open")) : [];
+    ? (JSON.parse(await readFile(join(output!, `${phase}-partial.json`), "utf8")) as { rows: Array<Record<string, unknown>> }).rows.filter(row => String(row.gesture).endsWith("canvas")) : [];
   const owners = await page.evaluate(() => {
     // Memo wrappers can lose their names in production. Identify component type
     // objects by their own rendered DOM rather than guessing compressed names.
-    const semanticSelectors = { AgentPanel: '.agent-panel', WorkflowNode: '.node-card', GenerationNodeBody: '.node-generation-body', CanvasEditor: '.canvas-wrap', Background: '.react-flow__background' };
+    const semanticSelectors = { WorkflowNode: '.node-card', GenerationNodeBody: '.node-generation-body', CanvasEditor: '.canvas-wrap', Background: '.react-flow__background' };
     for (const [label, selector] of Object.entries(semanticSelectors)) {
       const element = document.querySelector(selector);
       if (!element) continue;
@@ -666,7 +625,7 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
         current = current.return as typeof current;
       }
     }
-    const selectors = { generation: '.node-card[data-node-type="image-generation"]', prompt: '.node-card[data-node-type="prompt"]', result: '.generated-result-node', agent: '.agent-panel', canvas: '.react-flow' };
+    const selectors = { generation: '.node-card[data-node-type="image-generation"]', prompt: '.node-card[data-node-type="prompt"]', result: '.generated-result-node', canvas: '.react-flow' };
     return Object.fromEntries(Object.entries(selectors).map(([name, selector]) => {
       const element = document.querySelector(selector);
       if (!element) return [name, []];
@@ -727,7 +686,7 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
     return ready.evaluate(async (element, clicked) => {
       await new Promise<void>(resolve => {
         const poll = () => { const rect = element.getBoundingClientRect(); const style = getComputedStyle(element); const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-          const surface = element.closest('[role="dialog"], .agent-panel') ?? element;
+          const surface = element.closest('[role="dialog"]') ?? element;
           const loading = surface.matches('[data-panel-loading="true"]') || surface.querySelector('[data-panel-loading="true"]');
           if (!loading && element.isConnected && !(element as HTMLButtonElement).disabled && rect.width && rect.height && Number(style.opacity) >= .99 && (hit === element || element.contains(hit))) resolve(); else requestAnimationFrame(poll); }; poll();
       });
@@ -741,19 +700,19 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
     await page.getByRole("button", { name: "Fit View", exact: true }).click(); await page.waitForTimeout(550);
     const header = await page.locator('.react-flow__node[data-id="ui-perf-0"] .node-head').boundingBox(); expect(header).not.toBeNull();
     await page.mouse.move(header!.x + header!.width / 2, header!.y + header!.height / 2);
-    if (profileEnabled || timelineEnabled) await startDiagnostic("drag-agent-open", iteration);
+    if (profileEnabled || timelineEnabled) await startDiagnostic("drag-canvas", iteration);
     await start(); await page.mouse.down();
     const dragUntil = Date.now() + gestureDurationMs;
     for (let i = 1; i <= 60 || Date.now() < dragUntil; i++) { await page.mouse.move(header!.x + header!.width / 2 + 60 * Math.sin(i / 15), header!.y + header!.height / 2 + (gestureDurationMs ? 15 * (1 - Math.cos(i / 15)) : i / 2)); await page.waitForTimeout(12); }
-    await page.mouse.up(); await stop("drag-agent-open", iteration);
-    if (profileEnabled || timelineEnabled) await stopDiagnostic("drag-agent-open", iteration);
+    await page.mouse.up(); await stop("drag-canvas", iteration);
+    if (profileEnabled || timelineEnabled) await stopDiagnostic("drag-canvas", iteration);
     if (layerDumpEnabled && iteration === 0) await dumpLayers("selected");
     const panHitTest = await exposedPerformancePanePoint(page);
-    gestureHitTests.push({ gesture: "pan-agent-open", iteration, ...panHitTest });
+    gestureHitTests.push({ gesture: "pan-canvas", iteration, ...panHitTest });
     await writeFile(join(output!, `${phase}-gesture-hit-tests.json`), JSON.stringify(gestureHitTests, null, 2));
     const panStart = panHitTest.point;
     await page.mouse.move(panStart.x, panStart.y);
-    if (profileEnabled || timelineEnabled) await startDiagnostic("pan-agent-open", iteration);
+    if (profileEnabled || timelineEnabled) await startDiagnostic("pan-canvas", iteration);
     await start(); await page.mouse.down({ button: "middle" });
     const panUntil = Date.now() + gestureDurationMs;
     for (let i = 1; i <= 60 || Date.now() < panUntil; i++) {
@@ -761,33 +720,28 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
       if (i === 1 && process.env.UI_PERF_DIAGNOSTIC_GESTURES_ONLY === "1" && !requestedCanvasPerfSwitch()) {
         const held = await page.evaluate(() => ({ interacting: document.querySelector(".canvas-wrap")?.classList.contains("is-interacting"),
           promotion: Object.fromEntries(["nodes", "edges", "node"].map(name => [name, Array.from(new Set(Array.from(document.querySelectorAll(`.react-flow__${name}`)).map(element => getComputedStyle(element).willChange)))])),
-          edges: Array.from(document.querySelectorAll(".studio-edge-dash, .studio-edge > defs > mask > .studio-edge-light, .studio-edge > .studio-edge-beam, .studio-edge-motion .studio-edge-light, .studio-edge-motion .studio-edge-beam")).map(edge => {
-            const style = getComputedStyle(edge), overlay = edge.closest(".studio-edge-motion");
-            return { className: edge.getAttribute("class"), playState: style.animationPlayState, animationName: style.animationName,
-              display: style.display, offsetPath: style.offsetPath, offsetDistance: style.offsetDistance,
-              overlayDisplay: overlay ? getComputedStyle(overlay).display : null, parent: edge.parentElement?.getAttribute("class") };
-          }) }));
-        await writeFile(join(output!, `${phase}-held-pan-${iteration}.json`), JSON.stringify(held, null, 2));
+        }));
+        await writeFile(join(output!, `${phase}-held-pan-${iteration}.json`), JSON.stringify({ ...held, effects: await readLiuguangEffects(page) }, null, 2));
       }
     }
-    await page.mouse.up({ button: "middle" }); await stop("pan-agent-open", iteration);
+    await page.mouse.up({ button: "middle" }); await stop("pan-canvas", iteration);
     if (process.env.UI_PERF_DIAGNOSTIC_GESTURES_ONLY === "1" && !requestedCanvasPerfSwitch()) {
       await page.evaluate(() => performance.mark("ui-perf-selected-idle-start"));
       await start(); await page.waitForTimeout(1000); await stop("selected-idle", iteration);
       await page.evaluate(() => performance.mark("ui-perf-selected-idle-end"));
     }
-    if (profileEnabled || timelineEnabled) await stopDiagnostic("pan-agent-open", iteration);
+    if (profileEnabled || timelineEnabled) await stopDiagnostic("pan-canvas", iteration);
     if (process.env.UI_PERF_DIAGNOSTIC_SKIP_ZOOM !== "1") {
       const zoomHitTest = await exposedPerformancePanePoint(page);
-      gestureHitTests.push({ gesture: "zoom-agent-open", iteration, ...zoomHitTest });
+      gestureHitTests.push({ gesture: "zoom-canvas", iteration, ...zoomHitTest });
       await writeFile(join(output!, `${phase}-gesture-hit-tests.json`), JSON.stringify(gestureHitTests, null, 2));
       await page.mouse.move(zoomHitTest.point.x, zoomHitTest.point.y);
-      if (profileEnabled || timelineEnabled) await startDiagnostic("zoom-agent-open", iteration);
+      if (profileEnabled || timelineEnabled) await startDiagnostic("zoom-canvas", iteration);
       await start();
       const zoomUntil = Date.now() + gestureDurationMs;
       for (let i = 0; i < 12 || (gestureDurationMs > 0 && (Date.now() < zoomUntil || i % 12 !== 0)); i++) { await page.mouse.wheel(0, i % 12 < 6 ? -60 : 60); await page.waitForTimeout(35); }
-      await page.waitForTimeout(180); await stop("zoom-agent-open", iteration);
-      if (profileEnabled || timelineEnabled) await stopDiagnostic("zoom-agent-open", iteration);
+      await page.waitForTimeout(180); await stop("zoom-canvas", iteration);
+      if (profileEnabled || timelineEnabled) await stopDiagnostic("zoom-canvas", iteration);
     }
     if (process.env.UI_PERF_DIAGNOSTIC_GESTURES_ONLY === "1" && requestedCanvasPerfSwitch()) {
       // Supplemental selected-idle sample follows the complete original action
@@ -802,8 +756,6 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
     await cdp.detach();
     return;
   }
-  // Closing the inspector gives the attached node panel its normal full canvas.
-  if ((await inspector.getAttribute("aria-expanded")) === "true") await inspector.click();
   await page.getByRole("button", { name: "Fit View", exact: true }).click(); await page.waitForTimeout(550);
   for (let iteration = 0; iteration < iterations; iteration++) {
     if (profileEnabled || timelineEnabled) await startDiagnostic("node-parameters", iteration);
@@ -848,12 +800,6 @@ test("120 个混合节点的交互与主要面板性能基准", async ({ page, r
     if (profileEnabled || timelineEnabled) await stopDiagnostic("task-center", iteration);
     if (iteration === 0) await page.screenshot({ path: join(output!, `${phase}-tasks.png`) });
     await tasks.getByRole("button", { name: "关闭", exact: true }).click();
-    if (profileEnabled || timelineEnabled) await startDiagnostic("agent-panel", iteration);
-    await start(); const agentMs = await interactive(inspector, page.getByRole("textbox", { name: "创作任务要求", exact: true }));
-    await stop("agent-panel", iteration, agentMs);
-    if (profileEnabled || timelineEnabled) await stopDiagnostic("agent-panel", iteration);
-    if (iteration === 0) await page.screenshot({ path: join(output!, `${phase}-agent.png`) });
-    await inspector.click();
   }
   await page.locator('.react-flow__node[data-id="ui-perf-1"] .node-head').click();
   await page.getByRole("button", { name: /定位所选/ }).click();
@@ -903,8 +849,6 @@ test("5000 个模拟型号的菜单压力基准（仅 UI，禁止生成）", asy
   await expect(page.getByRole("button", { name: "打开 目录压力 模型与参数", exact: true })).toBeVisible();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: throttling });
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await inspector.getAttribute("aria-expanded")) === "true") await inspector.click();
   await page.waitForTimeout(750);
   await page.getByRole("button", { name: "打开 目录压力 模型与参数", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "目录压力 模型与参数", exact: true });

@@ -22,4 +22,7 @@ contextBridge.exposeInMainWorld('superCanvasDesktop', Object.freeze({
   getReferenceChannel: () => ipcRenderer.invoke('desktop:reference-status'),
   saveReferenceChannel: (settings) => ipcRenderer.invoke('desktop:reference-save', settings),
   onReferenceChannel: (callback) => listen('desktop:reference-channel', callback),
+  registerAssetDownload: (request) => ipcRenderer.invoke('desktop:asset-download-register', request),
+  onAssetDownload: (callback) => listen('desktop:asset-download', callback),
+  revealAssetDownload: (id) => ipcRenderer.invoke('desktop:asset-download-reveal', id),
 }));

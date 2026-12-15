@@ -6,7 +6,7 @@ import { distinctAssetSources } from "./asset-preparation-cache.js";
 import { verifyReferenceOriginal } from "./reference-original-probe.server.js";
 
 interface MediaOptions { fetch?: FetchImplementation; requestTimeoutMs?: number }
-interface UploadTicket { url?: string; put?: { url?: string; method?: string; headers?: Record<string, string> } }
+interface UploadTicket { upload_id?: string; url?: string; put?: { url?: string; method?: string; headers?: Record<string, string> } }
 
 export function jiasuPublicMediaUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -48,17 +48,23 @@ export async function uploadJiasuMedia(connection: ResolvedProviderConnection, a
     for (let index = 0; index < batch.length; index++) {
       const item = batch[index]!;
       const ticket = tickets[index]!;
-      if (!jiasuPublicMediaUrl(ticket?.url) || !jiasuPublicMediaUrl(ticket?.put?.url) || ticket.put?.method && ticket.put.method !== "PUT")
+      if (!ticket?.upload_id || !/^[A-Za-z0-9_-]{1,200}$/u.test(ticket.upload_id) || !jiasuPublicMediaUrl(ticket?.url) || !jiasuPublicMediaUrl(ticket?.put?.url) || ticket.put?.method && ticket.put.method !== "PUT")
         throw new MaterialPreparationError("initialize", { detail: "佳速素材初始化返回无效 CDN 或直传地址", cause: new ProviderHttpError("佳速素材初始化返回无效 CDN 或直传地址", {
           kind: "invalid_response", phase: "prepare", retryable: false, submissionMayHaveOccurred: false,
         }) });
       // The presigned PUT receives only its own storage headers, never the API credential.
       await prepareMaterial("upload", () => fetchProviderJson(fetch, ticket.put!.url!, { method: "PUT", ...(ticket.put?.headers ? { headers: ticket.put.headers } : {}), body: item.blob },
         { phase: "prepare", timeoutMs: options.requestTimeoutMs ?? 120_000, idempotent: true, allowEmpty: true }));
+      const completed = await prepareMaterial("upload", () => fetchProviderJson<{ success?: boolean; data?: { url?: string } }>(fetch,
+        `${origin}/v1/media/uploads/${encodeURIComponent(ticket.upload_id!)}/complete`, { method: "POST", headers: mergeHeaders(connection.headers, {
+          Authorization: `Bearer ${requireApiKey(connection)}`, "content-type": "application/json",
+        }), body: "{}" }, { phase: "prepare", timeoutMs: options.requestTimeoutMs ?? 120_000, idempotent: false }));
+      if (completed.success !== true || !jiasuPublicMediaUrl(completed.data?.url))
+        throw new MaterialPreparationError("upload", { detail: "佳速素材完成上传未返回有效原文件地址" });
       const original = item.asset.data ?? new Uint8Array(await prepareMaterial("read", () => item.blob.arrayBuffer()));
-      await verifyReferenceOriginal(ticket.url!, { id: item.asset.id, mimeType: item.blob.type || item.asset.mimeType, data: original }, offset + index,
+      await verifyReferenceOriginal(completed.data.url, { id: item.asset.id, mimeType: item.blob.type || item.asset.mimeType, data: original }, offset + index,
         { fetch, timeoutMs: options.requestTimeoutMs ?? 120_000 });
-      urls.set(item.asset.id, ticket.url!);
+      urls.set(item.asset.id, completed.data.url);
     }
   }
   return assets.map(asset => {

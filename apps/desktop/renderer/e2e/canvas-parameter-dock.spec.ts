@@ -69,9 +69,6 @@ async function fixture(page: Page, request: APIRequestContext, farNodeCount = 22
   expect(created.ok()).toBeTruthy();
   const canvas = await created.json();
   await page.goto(`/canvas/${canvas.id}`);
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  await expect(agent).toBeVisible();
-  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
   const panel = (index: number) => page.locator(`.node-config-docked[data-config-node-id="dock-${index}"]`);
   const open = async (index: number) => {
     await page.getByRole("button", { name: `打开 图像${index ? "乙" : "甲"} 模型与参数`, exact: true }).click();
@@ -138,7 +135,7 @@ test("未选中节点首次真实鼠标点击即打开参数，owner离屏裁剪
   f.assertSafe();
 });
 
-test("两个参数实例保留独立滚动，Esc提交活动卡W/H草稿且仅关闭该卡", async ({ page, request }) => {
+test("两个参数页签保留独立滚动，首Esc取消W/H草稿且次Esc仅关闭活动卡", async ({ page, request }) => {
   const f = await fixture(page, request);
   await f.open(0);
   const first = f.panel(0), body = first.locator(".node-config-popover-body");
@@ -147,13 +144,16 @@ test("两个参数实例保留独立滚动，Esc提交活动卡W/H草稿且仅�
   expect(scrollTop).toBeGreaterThan(0);
   await f.open(1);
   const second = f.panel(1);
-  await expect(first).toBeVisible();
+  await expect(first).toHaveCount(1); await expect(first).toBeHidden();
   await second.getByLabel("图片宽度", { exact: true }).fill("2304");
+  await second.getByLabel("图片宽度", { exact: true }).press("Escape");
+  await expect(second).toBeVisible();
+  await expect(second.getByLabel("图片宽度", { exact: true })).toHaveValue("2048");
   await second.getByLabel("图片宽度", { exact: true }).press("Escape");
   await expect(second).toHaveCount(0);
   await expect(first).toBeVisible();
   await expect.poll(() => body.evaluate(element => element.scrollTop)).toBe(scrollTop);
-  await expect.poll(async () => (await f.saved()).nodes.find(node => node.id === "dock-1")?.data.parameters?.size).toBe("2304x2048");
+  await expect.poll(async () => (await f.saved()).nodes.find(node => node.id === "dock-1")?.data.parameters?.size).toBe("2048x2048");
   expect((await f.saved()).nodes.find(node => node.id === "dock-0")?.data.parameters?.size).toBe("2048x2048");
   await first.getByLabel("图片宽度", { exact: true }).fill("3072");
   await first.getByLabel("图片宽度", { exact: true }).press("Enter");
@@ -215,7 +215,7 @@ test("窄屏参数标签保留未完成宽度、可选对齐和每卡滚动", as
 });
 
 for (const [fieldLabel, native, initialValue] of [["质量", false, "max"], ["隔离参数 1", true, "first"]] as const) {
-test(`${native ? "普通枚举" : "质量"}参数下拉首Esc关闭菜单，次Esc仅关闭活动参数卡`, async ({ page, request }) => {
+test(`${native ? "普通枚举" : "质量"}参数下拉Esc逐层关闭菜单、取消编辑再关闭活动参数卡`, async ({ page, request }) => {
   const f = await fixture(page, request, 220, native);
   await f.open(0); await f.open(1);
   const first = f.panel(0), second = f.panel(1);
@@ -226,7 +226,10 @@ test(`${native ? "普通枚举" : "质量"}参数下拉首Esc关闭菜单，次E
   await page.keyboard.press("Escape");
   await expect(quality).toHaveAttribute("aria-expanded", "false");
   await expect(quality).toBeFocused();
-  await expect(first).toBeVisible(); await expect(second).toBeVisible();
+  await expect(first).toHaveCount(1); await expect(first).toBeHidden(); await expect(second).toBeVisible();
+  await expectParameterValue(quality, initialValue);
+  await page.keyboard.press("Escape");
+  await expect(second).toBeVisible();
   await expectParameterValue(quality, initialValue);
   await page.keyboard.press("Escape");
   await expect(second).toHaveCount(0);
@@ -255,19 +258,24 @@ for (const focusScope of ["card", "field"] as const) {
     const search = commands.getByRole("combobox", { name: "搜索画布操作", exact: true });
     await expect(commands).toBeVisible();
     await expect(search).toBeFocused();
-    await expect(first).toBeVisible(); await expect(second).toBeVisible();
+    await expect(first).toHaveCount(1); await expect(first).toBeHidden(); await expect(second).toBeVisible();
     await expect(width).toHaveValue("");
     await search.fill("图片");
     await search.press("Escape");
 
     await expect(commands).toHaveCount(0);
-    await expect(first).toBeVisible(); await expect(second).toBeVisible();
+    await expect(first).toHaveCount(1); await expect(first).toBeHidden(); await expect(second).toBeVisible();
     await expect(origin).toBeFocused();
     await expect(width).toHaveValue("");
     expect((await f.saved()).nodes.find(node => node.id === "dock-1")?.data.parameters?.size).toBe("2048x2048");
-    // Only the next physical Escape reaches the active parameter card; its
-    // sibling remains open and the incomplete size has not replaced saved data.
+    // A restored field owns one edit cancellation before the card closes.
+    // The sibling remains mounted and incomplete text never replaces saved size.
     await page.keyboard.press("Escape");
+    if (focusScope === "field") {
+      await expect(second).toBeVisible();
+      await expect(width).toHaveValue("2048");
+      await page.keyboard.press("Escape");
+    }
     await expect(second).toHaveCount(0);
     await expect(first).toBeVisible();
     expect((await f.saved()).nodes.find(node => node.id === "dock-1")?.data.parameters?.size).toBe("2048x2048");

@@ -57,6 +57,14 @@ async function desktop(page: Page) {
 
 async function fixture(page: Page, initial: CatalogUpgradeStatus) {
   const base = await installNeuralFixture(page, { motion: false });
+  await page.route("**/api/suppliers/*/refresh-snapshot", route => {
+    expect(route.request().method()).toBe("GET");
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    return route.fulfill({ json: {
+      supplier: base.suppliers.find(item => item.id === id),
+      connections: base.connections.filter(item => item.config.supplierId === id),
+    } });
+  });
   await desktop(page);
   let status = structuredClone(initial);
   const calls: Array<{ method: string; summary: boolean; at: string }> = [];
@@ -88,7 +96,12 @@ async function openHome(page: Page) {
 }
 async function freezeAtStart(page: Page) {
   await page.clock.install({ time: new Date(Date.parse(now) - 60_000) });
+}
+async function openFrozenHome(page: Page) {
+  // Leave hydration and the dynamic workspace import on a running clock.
+  await openHome(page);
   await page.clock.pauseAt(new Date(now));
+  await page.clock.runFor(1_000);
 }
 async function settings(page: Page) {
   await page.getByTestId("workspace-settings").click();
@@ -145,8 +158,7 @@ test("关闭自动检查时启动和运行24小时均零检查提交，设置仍
   const initial = unchanged("off");
   initial.nextCheckAt = now; // Stale due metadata must not bypass Off.
   const data = await fixture(page, initial);
-  await openHome(page);
-  await page.clock.runFor(1_000);
+  await openFrozenHome(page);
   await expect.poll(() => data.calls.length).toBeGreaterThan(0);
   await page.clock.fastForward(day + 10_000);
   expect(data.calls.filter(call => call.method === "POST")).toHaveLength(0);
@@ -162,8 +174,7 @@ test("每天一次在运行期间满24小时才低优先启动，后台轮询只
   await freezeAtStart(page);
   const data = await fixture(page, unchanged());
   data.onStart(() => data.setStatus({ ...unchanged(), phase: "running", nextCheckAt: null }));
-  await openHome(page);
-  await page.clock.runFor(1_000);
+  await openFrozenHome(page);
   await expect.poll(() => data.calls.length).toBeGreaterThan(0);
   await page.clock.fastForward(day - 1_001);
   expect(data.calls.filter(call => call.method === "POST")).toHaveLength(0);
@@ -183,19 +194,55 @@ test("每天一次在运行期间满24小时才低优先启动，后台轮询只
   data.assertSafe();
 });
 
-test("三种自动检查模式显式保存，重新打开页面从服务端读取持久选择", async ({ page }) => {
+test("跟随供应商按时同步，变更记录区分官网上下架与 Key 权限", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await freezeAtStart(page);
+  const due = new Date(Date.parse(now) + 300_000).toISOString();
+  const source = { ...unchanged("live"), nextCheckAt: due };
+  source.connections[0]!.nextCheckAt = due;
+  const data = await fixture(page, source);
+  data.onStart(() => {
+    const next = changed();
+    next.mode = "live";
+    next.history[0]!.changes.push({ kind: "model-removed", modelId: "fixture-image-old" },
+      { kind: "model-added", modelId: "fixture-image-new" });
+    data.setStatus(next);
+  });
+  await openFrozenHome(page);
+  await expect.poll(() => data.calls.length).toBeGreaterThan(0);
+  await page.clock.fastForward(298_999);
+  expect(data.calls.some(row => row.method === "POST")).toBe(false);
+  await page.clock.runFor(1);
+  await page.clock.resume();
+  await expect.poll(() => data.calls.filter(row => row.method === "POST").length).toBe(1);
+  await page.getByRole("button", { name: "查看目录变化" }).click();
+  const history = page.getByLabel("供应商目录变更记录", { exact: true });
+  await expect(page.getByText(/自动同步 0 个连接 · 已暂停 1 个/u)).toBeVisible();
+  for (const label of ["官网上架", "官网下架", "Key 新增", "Key 移除"])
+    await expect(history.getByText(label, { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("live-catalog-history.png"), animations: "disabled" });
+  data.assertSafe();
+});
+
+test("四种自动检查模式显式保存，重新打开页面从服务端读取持久选择", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
   const data = await fixture(page, unchanged());
   await openHome(page);
   const dialog = await settings(page);
   const select = dialog.getByLabel("自动检查供应商目录与价格", { exact: true });
   await expect(select).toHaveValue("daily");
-  await expect(select.locator("option")).toHaveText(["关闭", "仅软件升级后", "每天一次（默认）"]);
-  for (const mode of ["off", "upgrade", "daily", "off"] as const) {
+  await expect(select.locator("option")).toHaveText(["关闭", "仅软件升级后", "每天一次（默认）", "跟随供应商（5 分钟）"]);
+  for (const mode of ["off", "upgrade", "daily", "live", "off"] as const) {
     await select.selectOption(mode);
     await expect.poll(() => data.status().mode).toBe(mode);
     await expect(select).toHaveValue(mode);
+    if (mode === "live") {
+      await dialog.getByRole("complementary", { name: "供应商列表" }).getByText("纸月模型", { exact: true }).first().click();
+      await expect(dialog.getByText(/当前供应商 · 自动同步 1 个连接/u)).toBeVisible();
+      await page.screenshot({ path: info.outputPath("live-supplier-settings.png"), animations: "disabled" });
+    }
   }
-  expect(data.modes).toEqual(["off", "upgrade", "daily", "off"]);
+  expect(data.modes).toEqual(["off", "upgrade", "daily", "live", "off"]);
   await page.reload();
   await expect(page.getByTestId("neural-workspace")).toBeVisible();
   const reopened = await settings(page);
@@ -273,8 +320,7 @@ test("启动发布完整目录时提示部分价格沿用，历史只列真实�
   };
   const data = await fixture(page, { ...unchanged(), phase: "idle", nextCheckAt: now });
   data.onStart(() => data.setStatus(published));
-  await openHome(page);
-  await page.clock.runFor(1_000);
+  await openFrozenHome(page);
   await expect.poll(() => data.calls.length).toBeGreaterThan(0);
   await page.clock.runFor(5_000);
   await expect.poll(() => data.calls.filter(call => call.method === "POST").length).toBe(1);

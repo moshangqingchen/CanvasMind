@@ -2,8 +2,14 @@ import type { SupplierVerificationRecord, SupplierVerificationStateSummary } fro
 import type { CatalogObservationCommit, CatalogObservationReservation, CatalogObservationReserve, CatalogPipelineState, CatalogPipelineUpdate } from "./catalog-observation.js";
 export type JsonObject = Record<string, unknown>;
 
+export function isCreativeThreadId(id: string): boolean {
+  return /^creative-thread-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(id);
+}
+
 export interface CanvasRecord {
   id: string;
+  /** Set only on internal workflows. Legacy IDs alone never change ownership. */
+  creativeThread?: true;
   title: string;
   graph: JsonObject;
   revision: number;
@@ -17,6 +23,15 @@ export interface CanvasRevisionRecord {
   graph: JsonObject;
   reason: string;
   createdAt: string;
+}
+
+/** Navigation is stored independently of the immutable content revisions. */
+export interface CanvasViewportUpdate {
+  id: string;
+  expectedRevision: number;
+  /** Monotonic capture time within the renderer, in microseconds since epoch. */
+  capturedAt?: number;
+  viewport: { x: number; y: number; zoom: number };
 }
 
 /** Raised when an optimistic canvas save targets an outdated revision. */
@@ -157,6 +172,7 @@ export interface SupplierRecord {
       models: SupplierCatalogModel[];
       details?: {
         source: "model-plaza" | "key-groups";
+        accountGroupName?: { id: string; label: string };
         description?: string;
         referencePrice?: string;
         supportedResolutions?: string[];
@@ -188,6 +204,7 @@ export interface SupplierRecord {
   updatedAt: string;
 }
 
+/** Historical agent records are retained for lossless snapshot compatibility only. */
 export interface DirectorProfileRecord {
   id: string;
   brainConnectionId: string;
@@ -246,12 +263,6 @@ export interface DirectorProposalRecord {
   workflowRunId?: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface DirectorProposalUpdateOptions {
-  expectedVersion?: number;
-  expectedStatuses?: readonly DirectorProposalStatus[];
-  expectedPreflightId?: string;
 }
 
 export interface SupplierSourceArchive {
@@ -400,6 +411,9 @@ export interface NodeRunRecord {
   updatedAt: string;
 }
 
+/** The repository owns timestamps, initial status and the parent run ID. */
+export type InitialNodeRun = Pick<NodeRunRecord, "id" | "nodeId" | "inputJson">;
+
 /** Optional optimistic-concurrency guards for node-run mutations. */
 export interface NodeRunUpdateOptions {
   expectedStatus?: NodeRunStatus;
@@ -444,14 +458,16 @@ export interface Repository {
   ): Promise<SupplierRecord>;
   commitSupplier(input: SupplierCommit): Promise<SupplierRecord>;
   ensureDefaultCanvas(): Promise<CanvasRecord>;
-  listCanvases(): Promise<CanvasRecord[]>;
+  listCanvases(scope?: "projects" | "creative-threads"): Promise<CanvasRecord[]>;
   /** Directory/name checks need identities, without cloning any canvas graph. */
   listCanvasTitles(): Promise<Array<Pick<CanvasRecord, "id" | "title">>>;
   /** The synchronous predicate inspects the same isolated record returned by this read. */
   getCanvas(id: string, expectedRevision?: number, acceptChangedRevision?: (canvas: CanvasRecord) => boolean): Promise<CanvasRecord | null>;
+  saveCanvasViewport(input: CanvasViewportUpdate): Promise<boolean>;
   deleteCanvas(id: string): Promise<void>;
   saveCanvas(input: {
     id: string;
+    creativeThread?: true;
     title?: string;
     graph: JsonObject;
     reason?: string;
@@ -459,6 +475,10 @@ export interface Repository {
   }): Promise<CanvasRecord>;
   listRevisions(canvasId: string): Promise<CanvasRevisionRecord[]>;
   listAssets(): Promise<AssetRecord[]>;
+  /** One exact project-scoped association per requested file, in input order. */
+  projectFileAssets(canvasId: string, files: readonly import("./project-file-assets.js").ProjectFileLookup[]): Promise<(AssetRecord | null)[]>;
+  queryAssets(options: import("./asset-query.js").AssetQuery): Promise<import("./asset-query.js").AssetPage>;
+  listTaskHistoryPage(options: import("./task-history.js").TaskHistoryQuery): Promise<import("./task-history.js").TaskHistoryPageRecords>;
   getAsset(id: string): Promise<AssetRecord | null>;
   saveAsset(
     input: Omit<AssetRecord, "createdAt" | "deleted"> & {
@@ -482,59 +502,31 @@ export interface Repository {
     options?: ConnectionSaveOptions,
   ): Promise<ProviderConnectionRecord>;
   deleteConnection(id: string): Promise<void>;
+  /** Read-only access to historical agent records; agent creation and execution were removed. */
   getDirectorProfile(id: string): Promise<DirectorProfileRecord | null>;
-  saveDirectorProfile(
-    input: Omit<DirectorProfileRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProfileRecord>;
-  deleteDirectorProfile(id: string): Promise<void>;
-  createDirectorSession(
-    input: Omit<DirectorSessionRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorSessionRecord>;
   getDirectorSession(id: string): Promise<DirectorSessionRecord | null>;
   listDirectorSessions(canvasId?: string): Promise<DirectorSessionRecord[]>;
-  updateDirectorSession(
-    id: string,
-    patch: Partial<
-      Pick<DirectorSessionRecord, "title" | "metadata" | "profileId">
-    >,
-    options?: { expectedTurnId: string | null },
-  ): Promise<DirectorSessionRecord | null>;
-  deleteDirectorSession(id: string): Promise<void>;
-  createDirectorMessage(
-    input: Omit<DirectorMessageRecord, "createdAt">,
-  ): Promise<DirectorMessageRecord>;
   getDirectorMessage(id: string): Promise<DirectorMessageRecord | null>;
   listDirectorMessages(sessionId: string): Promise<DirectorMessageRecord[]>;
-  updateDirectorMessage(
-    id: string,
-    patch: Partial<Pick<DirectorMessageRecord, "content" | "metadata">>,
-  ): Promise<DirectorMessageRecord | null>;
-  deleteDirectorMessage(id: string): Promise<void>;
-  createDirectorProposal(
-    input: Omit<DirectorProposalRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProposalRecord>;
   getDirectorProposal(id: string): Promise<DirectorProposalRecord | null>;
   listDirectorProposals(sessionId: string): Promise<DirectorProposalRecord[]>;
-  updateDirectorProposal(
-    id: string,
-    patch: Partial<
-      Omit<
-        DirectorProposalRecord,
-        "id" | "sessionId" | "canvasId" | "createdAt" | "updatedAt"
-      >
-    >,
-    options?: DirectorProposalUpdateOptions,
-  ): Promise<DirectorProposalRecord | null>;
-  deleteDirectorProposal(id: string): Promise<void>;
   getRunByClientRequest(
     canvasId: string,
     clientRequestId: string,
   ): Promise<WorkflowRunRecord | null>;
   createRun(
     input: Omit<WorkflowRunRecord, "createdAt" | "updatedAt">,
+    initialNodes?: readonly InitialNodeRun[],
   ): Promise<WorkflowRunRecord>;
   getRun(id: string): Promise<WorkflowRunRecord | null>;
   listRuns(canvasId?: string): Promise<WorkflowRunRecord[]>;
+  /** Metadata only, in insertion order. No private graph or frozen connection copies. */
+  listRunHeaders(canvasId: string): Promise<Pick<WorkflowRunRecord, "id" | "status" | "createdAt" | "clientRequestId">[]>;
+  listActivityHeaders(): Promise<Array<Pick<CanvasRecord, "id" | "title" | "creativeThread"> & {
+    runs: Pick<WorkflowRunRecord, "id" | "status" | "createdAt">[];
+  }>>;
+  listCreativeThreadHeaders(): Promise<Array<Pick<CanvasRecord, "id" | "title" | "updatedAt" | "revision"> &
+    { coverAssetId?: string }>>;
   /** Unbounded status query used by recovery/cancellation workers. */
   listRunsByStatus(
     statuses: readonly WorkflowStatus[],

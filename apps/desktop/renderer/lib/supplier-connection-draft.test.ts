@@ -7,10 +7,10 @@ import {
 import { MIKOTO_GEMINI_GROUP, MIKOTO_PRESET_ID } from "./mikoto-presets";
 
 describe("new supplier group adapters", () => {
-  it("retains official group identity for custom, agent, and preset connections", () => {
+  it("retains official group identity for custom, disabled, and preset connections", () => {
     for (const [supplierKey, groupId, usage] of [
       ["custom-test", "Named group", "canvas"],
-      ["cangyuan", CANGYUAN_IMAGE_GROUP, "agent"],
+      ["cangyuan", CANGYUAN_IMAGE_GROUP, "disabled"],
       ["cangyuan", CANGYUAN_IMAGE_GROUP, "canvas"],
     ] as const) {
       const result = supplierConnectionDraft(supplierKey,
@@ -51,7 +51,7 @@ describe("new supplier group adapters", () => {
     expect(result.config.preset).toBe(MIKOTO_PRESET_ID);
     expect(result.config.protocol).toBe("gemini-generate-content");
   });
-  it("does not attach canvas adapters or presets to the agent usage", () => {
+  it("keeps disabled groups inactive without attaching a generation adapter", () => {
     const result = supplierConnectionDraft(
       "cangyuan",
       {
@@ -60,11 +60,11 @@ describe("new supplier group adapters", () => {
         source: "catalog",
         models: [],
       },
-      "agent",
+      "disabled",
       "https://ai.cangyuansuanli.cn",
     );
-    expect(result.provider).toBe("rest");
-    expect(result.config.usage).toBe("agent");
+    expect(result.provider).toBe("openai");
+    expect(result.config.usage).toBe("disabled");
     expect(result.config.preset).toBeUndefined();
     expect(result.config.connector).toBeUndefined();
   });

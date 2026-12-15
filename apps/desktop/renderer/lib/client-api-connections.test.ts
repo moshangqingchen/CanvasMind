@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { modelInventoryIdentity } from "../features/models/inventory-identity";
 
 beforeEach(() => vi.resetModules());
 afterEach(() => vi.unstubAllGlobals());
@@ -20,7 +21,8 @@ describe("connection reads and mutation invalidation", () => {
     await fetchConnections();
     expect(getCachedModels("scan-provenance")).toBeUndefined();
     await fetchModels("scan-provenance");
-    expect(getCachedModelInventoryStatus("scan-provenance")).toEqual({ scanStatus: "live", complete: true });
+    expect(getCachedModelInventoryStatus("scan-provenance")).toEqual({ scanStatus: "live", complete: true,
+      identity: modelInventoryIdentity({ id: "scan-provenance", provider: "rest", apiKeySet: true, config: {} }) });
     await fetchConnections();
     await fetchModels("scan-provenance");
     expect(fetcher.mock.calls.filter(([input]) => String(input).includes("/models?"))).toHaveLength(2);
@@ -50,7 +52,8 @@ describe("connection reads and mutation invalidation", () => {
     expect(await Promise.all([fresh, shared])).toEqual([[{ id: "new-model", operations: [] }], [{ id: "new-model", operations: [] }]]);
     expect(reads).toBe(2);
     expect(getCachedModels("server-scan-race")?.[0]?.id).toBe("new-model");
-    expect(getCachedModelInventoryStatus("server-scan-race")).toEqual({ scanStatus: "live", complete: true });
+    expect(getCachedModelInventoryStatus("server-scan-race")).toEqual({ scanStatus: "live", complete: true,
+      identity: modelInventoryIdentity({ id: "server-scan-race", provider: "rest", apiKeySet: false, config: {} }) });
   });
 
   it.each([401, 403])("drops cached permissions after the server changes Key scope and returns HTTP %i", async status => {

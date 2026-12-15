@@ -1,7 +1,8 @@
-import { fetchConnections, invalidateModelCache } from "./client-api";
-import { fetchSuppliers, scanSupplier, supplierOwnsConnection, type SupplierRecord } from "./client-suppliers";
+import { fetchConnections, invalidateConnections, invalidateModelCache } from "./client-api";
+import { fetchSuppliers, readSupplierRefreshSnapshot, scanSupplier, supplierOwnsConnection, type SupplierRecord } from "./client-suppliers";
 import { refreshSupplierAccount, seedSupplierBilling } from "./client-supplier-billing";
 import { buildSupplierRefreshResult, type SupplierRefreshResult } from "./supplier-refresh-report";
+import { supplierRequestFailure, type SupplierRequestFailure } from "./supplier-request-error";
 export { buildSupplierRefreshResult, supplierRefreshStatus } from "./supplier-refresh-report";
 export type { SupplierRefreshResult, SupplierConnectionRefreshResult } from "./supplier-refresh-report";
 
@@ -11,7 +12,7 @@ export interface SupplierRefreshProgress {
   total: number;
   completed: number;
   current: string;
-  results: SupplierRefreshResult[];
+  results: Array<SupplierRefreshResult & { failure?: SupplierRequestFailure; billingPending?: boolean }>;
 }
 let snapshot: SupplierRefreshProgress = { running: false, runningIds: [], total: 0, completed: 0, current: "", results: [] };
 let pending: Promise<void> | undefined;
@@ -28,7 +29,7 @@ export function subscribeSupplierRefresh(listener: (state: SupplierRefreshProgre
   listener(snapshot);
   return () => { listeners.delete(listener); };
 }
-function publishResult(result: SupplierRefreshResult) {
+function publishResult(result: SupplierRefreshResult & { failure?: SupplierRequestFailure; billingPending?: boolean }) {
   result = { ...result };
   const exists = snapshot.results.some(item => item.id === result.id);
   publish({ results: exists ? snapshot.results.map(item => item.id === result.id ? result : item) : [...snapshot.results, result] });
@@ -56,92 +57,111 @@ function begin(ids?: readonly string[]): Promise<void> {
       return;
     }
     const priorConnections = await fetchConnections();
-    const outcomes: Array<{ after?: SupplierRecord }> = new Array(suppliers.length);
+    const previousConnections = new Map(priorConnections.map(connection => [connection.id, connection]));
+    // Billing has its own bounded queue: a slow account must not occupy a catalog slot.
+    let billingActive = 0;
+    const billingQueue: Array<() => Promise<void>> = [];
+    const billingPending = new Set<Promise<void>>();
+    const pumpBilling = () => {
+      while (billingActive < 2 && billingQueue.length) {
+        billingActive++;
+        const work = billingQueue.shift()!;
+        const task = work().finally(() => { billingActive--; billingPending.delete(task); pumpBilling(); });
+        billingPending.add(task);
+      }
+    };
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(2, suppliers.length) }, async () => {
       while (cursor < suppliers.length) {
-        const index = cursor++;
-        const before = suppliers[index]!;
+        const before = suppliers[cursor++]!;
         publish({ current: before.name, runningIds: [...new Set([...snapshot.runningIds, before.id])] });
+        let after: SupplierRecord | undefined;
+        let failure: SupplierRequestFailure | undefined;
+        try { after = await scanSupplier(before.id, undefined, before.state?.revision ?? 0, { verifyCapabilities: false }); }
+        catch (error) { failure = supplierRequestFailure(error, "scan"); }
+        // Even a failed response can follow a durable Key denial. Late global
+        // reads must join a fresh snapshot before a canvas consumes our event.
+        invalidateConnections();
         try {
-          outcomes[index] = { after: await scanSupplier(before.id, undefined, before.state?.revision ?? 0, { verifyCapabilities: false }) };
-        } catch {
-          // Arbitrary upstream exceptions can contain credentials. Persist only safe classified diagnostics.
-          outcomes[index] = {};
-        }
-      }
-    }));
-    publish({ current: "正在核对模型与接口更新结果" });
-    const finalConnections = await fetchConnections();
-    // Other suppliers may be edited while these scans run. Never re-seed the account
-    // overview with the full list captured before network IO.
-    const currentSuppliers = await fetchSuppliers();
-    seedSupplierBilling(currentSuppliers);
-    const updatedConnectionIds = new Set<string>();
-    const previousConnections = new Map(priorConnections.map(connection => [connection.id, connection]));
-    for (const [index, before] of suppliers.entries()) {
-      const after = outcomes[index]?.after;
-      const current = currentSuppliers.find(supplier => supplier.id === before.id && supplier.state?.visibility !== "deleted");
-      // A deleted/replaced source cannot make an old scan authoritative. Read
-      // the final saved state even after a request failure: a partial write or
-      // a newly denied Key must still invalidate an open canvas's old options.
-      if (!current || current.state?.sourceId !== before.state?.sourceId ||
-          after && current.state?.sourceId !== after.state?.sourceId) continue;
-      const directoryChanged = JSON.stringify([before.catalog, before.scanStatus, before.scanComplete, before.scannedAt, before.scanLastSuccessAt, before.scanError]) !==
-        JSON.stringify([current.catalog, current.scanStatus, current.scanComplete, current.scannedAt, current.scanLastSuccessAt, current.scanError]);
-      for (const connection of finalConnections.filter(connection => supplierOwnsConnection(current, connection))) {
-        invalidateModelCache(connection.id);
-        // Scan status/completeness belongs to the snapshot too; comparing only
-        // model IDs and prices would swallow a successful confirmation update.
-        if (directoryChanged || JSON.stringify(previousConnections.get(connection.id)) !== JSON.stringify(connection))
-          updatedConnectionIds.add(connection.id);
-      }
-    }
-    const reports = suppliers.map((before, index): SupplierRefreshResult => {
-      const after = outcomes[index]?.after;
-      if (!after) return { ...buildSupplierRefreshResult(before, before, priorConnections, priorConnections), status: "failed",
-        message: "刷新未完成，已保留配置；请检查网络或本地服务后重试。",
-        directory: { status: "failed", message: "本次请求未完成，已有目录与分组保留。" } };
-      return buildSupplierRefreshResult(before, after, priorConnections, finalConnections);
-    });
-    reports.forEach(publishResult);
-    if (updatedConnectionIds.size && typeof window !== "undefined")
-      window.dispatchEvent(new CustomEvent("supplier-catalog-upgraded", { detail: { updatedConnectionIds: [...updatedConnectionIds] } }));
-    cursor = 0;
-    await Promise.all(Array.from({ length: Math.min(2, suppliers.length) }, async () => {
-      while (cursor < suppliers.length) {
-        const index = cursor++;
-        const after = outcomes[index]?.after;
-        const report = reports[index]!;
-        publish({ current: `${suppliers[index]!.name} · 账务核对` });
-        if (after?.siteLogin?.configured) {
-          try {
-            const billing = await refreshSupplierAccount(after.id);
-            // Source edits during the request must not attach one account's balance to another account.
-            if (billing.sourceId === after.state?.sourceId) {
-              report.billing = billing;
-              if (["failed", "partial"].includes(billing.status) || billing.todayStatus === "failed") {
-                if (report.status === "updated") report.status = "partial";
-                report.message += `；${billing.status === "live" ? "今日消耗读取失败" : `账务${billing.status === "failed" ? "读取失败" : "部分未读取"}`}`;
-              }
-            } else {
-              report.billing = undefined;
-              if (report.status === "updated") report.status = "partial";
-              report.message += "；账务来源已改变，请重新刷新";
-            }
-          } catch {
-            if (report.status === "updated") report.status = "partial";
-            report.billing = { ...report.billing, sourceId: after.state?.sourceId ?? "", status: "failed", checkedAt: new Date().toISOString(),
-              unit: report.billing?.unit ?? "未确认", sourceUrl: report.billing?.sourceUrl ?? "",
-              error: "本次账务请求未完成，请检查网络或站点权限后重试；已有金额为上次读取的数据。" };
-            report.message += "；账务读取失败";
+          // Reconcile this supplier immediately, including a persisted denial followed
+          // by a failed request. Shared readers coalesce overlapping local reads.
+          const local = await readSupplierRefreshSnapshot(before.id);
+          const finalConnections = local.connections;
+          const current = local.supplier?.state?.visibility === "deleted" ? undefined : local.supplier;
+          const sameSource = current && current.state?.sourceId === before.state?.sourceId &&
+            (!after || current.state?.sourceId === after.state?.sourceId);
+          if (!sameSource) {
+            const changed = supplierRequestFailure(new Error(), "scan");
+            publishResult({ id: before.id, name: before.name, status: "failed", checkedAt: new Date().toISOString(),
+              message: "供应商已删除或地址已变化，本次旧结果未应用；请重新读取配置。", failure: { ...changed, code: "conflict" } });
+            continue;
           }
+          const directoryChanged = JSON.stringify([before.catalog, before.scanStatus, before.scanComplete, before.scannedAt, before.scanLastSuccessAt, before.scanError]) !==
+            JSON.stringify([current.catalog, current.scanStatus, current.scanComplete, current.scannedAt, current.scanLastSuccessAt, current.scanError]);
+          const updatedConnectionIds: string[] = [];
+          for (const connection of finalConnections.filter(connection => supplierOwnsConnection(current, connection))) {
+            invalidateModelCache(connection.id);
+            if (directoryChanged || JSON.stringify(previousConnections.get(connection.id)) !== JSON.stringify(connection)) updatedConnectionIds.push(connection.id);
+          }
+          const result: SupplierRefreshResult & { failure?: SupplierRequestFailure; billingPending?: boolean } = after
+            ? buildSupplierRefreshResult(before, after, priorConnections, finalConnections)
+            : { ...buildSupplierRefreshResult(before, current, priorConnections, finalConnections), status: "failed",
+              message: failure!.message, failure, directory: { status: "failed", message: failure!.message } };
+          result.checkedAt = new Date().toISOString();
+          result.billingPending = Boolean(after?.siteLogin?.configured);
+          publishResult(result);
+          if (updatedConnectionIds.length && typeof window !== "undefined")
+            window.dispatchEvent(new CustomEvent("supplier-catalog-upgraded", { detail: { updatedConnectionIds } }));
+          if (after?.siteLogin?.configured) {
+            const scanned = after;
+            billingQueue.push(async () => {
+              try {
+                const billing = await refreshSupplierAccount(scanned.id);
+                // Also check the current source after network IO, even if billing
+                // returned the expected old source ID.
+                const latest = (await fetchSuppliers()).find(item => item.id === scanned.id && item.state?.visibility !== "deleted");
+                if (latest?.state?.sourceId !== scanned.state?.sourceId || billing.sourceId !== scanned.state?.sourceId) {
+                  result.billing = undefined;
+                  if (result.status === "updated") result.status = "partial";
+                  result.message += "；账务来源已改变，请重新刷新";
+                } else {
+                  result.billing = billing;
+                  if (["failed", "partial"].includes(billing.status) || billing.todayStatus === "failed") {
+                    if (result.status === "updated") result.status = "partial";
+                    result.message += `；${billing.status === "live" ? "今日消耗读取失败" : `账务${billing.status === "failed" ? "读取失败" : "部分未读取"}`}`;
+                  }
+                }
+              } catch (error) {
+                const diagnostic = supplierRequestFailure(error, "billing");
+                if (result.status === "updated") result.status = "partial";
+                result.failure = diagnostic;
+                result.billing = { ...result.billing, sourceId: scanned.state?.sourceId ?? "", status: "failed", checkedAt: new Date().toISOString(),
+                  unit: result.billing?.unit ?? "未确认", sourceUrl: result.billing?.sourceUrl ?? "", error: diagnostic.message };
+                result.message += `；账务读取失败：${diagnostic.message}`;
+              } finally {
+                result.billingPending = false;
+                // A replacement/deletion must not receive the old account's result.
+                const latest = (await fetchSuppliers().catch(() => [])).find(item => item.id === before.id && item.state?.visibility !== "deleted");
+                if (latest?.state?.sourceId === before.state?.sourceId) publishResult({ ...result, checkedAt: new Date().toISOString() });
+                publish({ runningIds: snapshot.runningIds.filter(id => id !== before.id) });
+              }
+            });
+            pumpBilling();
+          } else publish({ runningIds: snapshot.runningIds.filter(id => id !== before.id) });
+        } catch (error) {
+          const diagnostic = supplierRequestFailure(error, "read");
+          publishResult({ id: before.id, name: before.name, status: "failed", checkedAt: new Date().toISOString(),
+            message: diagnostic.message, failure: diagnostic });
+        } finally {
+          // Catalog completion is visible before billing and before slower peers.
+          publish({ completed: snapshot.completed + 1 });
         }
-        report.checkedAt = new Date().toISOString();
-        publishResult(report);
-        publish({ completed: snapshot.completed + 1, runningIds: snapshot.runningIds.filter(id => id !== suppliers[index]!.id) });
       }
     }));
+    while (billingPending.size) await Promise.all([...billingPending]);
+    // Refresh the shared overview once; per-supplier snapshots above never seed
+    // it with a partial list or overwrite unrelated concurrent account edits.
+    seedSupplierBilling(await fetchSuppliers());
     // Restore input order after concurrent completion so rows do not jump.
     const byId = new Map(snapshot.results.map(result => [result.id, result]));
     if (all) publish({ results: suppliers.map(supplier => byId.get(supplier.id)!) });

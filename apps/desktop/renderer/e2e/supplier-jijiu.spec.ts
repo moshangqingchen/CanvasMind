@@ -102,8 +102,6 @@ async function setup(page: Page, request: APIRequestContext, kind: "image" | "vi
   const open = async (expectedGroup = initialGroup) => {
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     await expect(panel).toBeVisible();
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
     await expectSelectedGroup(expectedGroup);
     await openParameterDetails(panel, "价格明细");
   };

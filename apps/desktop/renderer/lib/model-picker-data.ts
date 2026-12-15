@@ -1,7 +1,9 @@
+import { modelPriceNote } from "./model-price-sources";
 import type { ModelDescriptor, ProviderOperation, StructuredModelPricing, StructuredPriceTier } from "@super-canvas/providers";
 import { normalizeTk1688CnyModel } from "@super-canvas/providers/tk1688-catalog";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
 import { selectModelQuote } from "@super-canvas/providers/media-billing";
+import { miaowuInputVideoRates } from "./miaowu-price-context";
 
 const parameterNames: Record<string, string> = {
   duration: "时长", seconds: "时长", duration_seconds: "时长", resolution: "分辨率", size_tier: "档位", image_size: "档位",
@@ -64,6 +66,7 @@ export interface ModelPickerPriceTier {
   conditionMode?: StructuredPriceTier["conditionMode"];
   otherwise: boolean;
   amount: number;
+  referenceVideoUnitAmount?: number;
   historical: boolean;
   checkedAt?: string;
   operations: readonly { value: ProviderOperation; label: string }[];
@@ -141,7 +144,8 @@ function parseModelPrice(input: ModelDescriptor | null | undefined) {
   if (!input) return { data: empty, historical: "", label: "", measuredLabel: false, pricing: undefined };
   const model = applyUserImageSizePresets(normalizeTk1688CnyModel(input)), metadata = model.metadata;
   const rawLabel = typeof metadata?.priceLabel === "string" ? metadata.priceLabel.trim() : "";
-  const historical = historicalPricePrefix(model, rawLabel);
+  const note = modelPriceNote(model);
+  const historical = note ? "" : historicalPricePrefix(model, rawLabel);
   const label = historical ? rawLabel.replace(/（上次价格）$/u, "") : rawLabel;
   const quote = selectModelQuote(model), pricing = quote.pricing;
   const data: ModelPickerStructuredPrice = { ...empty,
@@ -171,13 +175,15 @@ function parseModelPrice(input: ModelDescriptor | null | undefined) {
       return [{ id: tier.id, sourceIndex, label: tier.label,
         conditions: conditions.map(condition => ({ ...condition, label: parameterLabel(model, condition.parameter) })),
         conditionMode: tier.conditionMode, otherwise: !!tier.otherwise, amount: tier.price,
+        ...(validAmount(tier.referenceVideoUnitAmount) ? { referenceVideoUnitAmount: tier.referenceVideoUnitAmount } : {}),
         historical: provenance ? provenance.status === "retained" : !!historical,
         checkedAt: provenance?.checkedAt ?? data.checkedAt, operations: operationsData(provenance?.operations), sourceUrl: provenance?.sourceUrl ?? pricing.sourceUrl,
         matching: ordered ? "ordered" as const : "unique-dimension" as const,
         legacyCondition: priceCondition(tier), legacyRetained: tier.evidence?.status === "retained", legacyCheckedAt: tier.evidence?.checkedAt }];
     });
   }
-  const prose = modelPickerPriceLabelData(label);
+  const prose = note?.label ?? modelPickerPriceLabelData(label);
+  if (note) data.checkedAt = note.checkedAt;
   if (prose !== "—") data.prose = prose;
   return { data, historical, label, measuredLabel: !!measured && !!label, pricing };
 }
@@ -203,7 +209,9 @@ function priceDetailString(parsed: ReturnType<typeof parseModelPrice>): string {
     const rates: string[] = [];
     if (data.fixedAmount !== undefined) rates.push(`${data.fixedAmount} ${data.displayCurrency} / ${data.unit}`);
     for (const rate of data.tokenRates) rates.push(`${rate.label} ${rate.amount} ${data.displayCurrency} / ${data.unit}`);
-    for (const tier of data.tiers) rates.push(`${tier.legacyCondition} · ${tier.amount} ${data.displayCurrency} / ${data.unit}${tier.legacyRetained ? `（上次价格 · 采样时间 ${tier.legacyCheckedAt}）` : ""}`);
+    for (const tier of data.tiers) rates.push(`${tier.legacyCondition} · ${tier.amount} ${data.displayCurrency} / ${data.unit}` +
+      (tier.referenceVideoUnitAmount !== undefined ? ` + 参考视频 ${tier.referenceVideoUnitAmount} ${data.displayCurrency} / 段` : "") +
+      (tier.legacyRetained ? `（上次价格 · 采样时间 ${tier.legacyCheckedAt}）` : ""));
     const times = data.timeMultipliers.map(window => `上海 ${window.weekdaysOnly ? "周一至周五 " : ""}${window.startHour}:00–${window.endHour}:00 ×${window.multiplier}`).join("；");
     if (rates.length) return `${operationScope(pricing)}${historical}${rates.join("；")}${pricing.confidence === "estimate" ? "（参考）" : pricing.confidence === "snapshot" ? "（目录快照）" : ""}${times ? `；时段倍率：${times}` : ""}${data.billingIncludesInputDuration ? "；计费时长：输入 + 输出视频" : ""}`;
   }
@@ -212,23 +220,29 @@ function priceDetailString(parsed: ReturnType<typeof parseModelPrice>): string {
 
 /** Stable plain-text contract for reports, price comparison and evidence. */
 export function modelPickerPriceData(model: ModelDescriptor | null | undefined): string {
-  return priceDetailString(parseModelPrice(model));
+  const extra = miaowuInputVideoRates(model).map(row => `${row.label} ${row.amount}`).join("；");
+  return priceDetailString(parseModelPrice(model)) + (extra ? `；${extra}` : "");
 }
 
-export function modelPickerPriceCompact(model: ModelDescriptor | null | undefined): string {
+export function modelPickerPriceCompact(model: ModelDescriptor | null | undefined, { showTokenRates = false } = {}): string {
   const parsed = parseModelPrice(model), detail = priceDetailString(parsed);
   const { data, historical, pricing } = parsed;
   if (!model || detail === "—") return "—";
   if (parsed.measuredLabel) return detail.replace(/\s*·\s*实测(?:请求)?参数：[\s\S]*$/u, "");
   if (!pricing) return detail;
   const confidence = pricing.confidence === "estimate" ? "（参考）" : pricing.confidence === "snapshot" ? "（目录快照）" : "";
-  const times = data.timeMultipliers.length ? " · 时段倍率" : "";
-  if (pricing.kind === "token") return `${operationScope(pricing)}${historical}Token 计价${confidence}${times}`;
+  const times = (data.timeMultipliers.length ? " · 时段倍率" : "") +
+    (data.tiers.some(tier => tier.referenceVideoUnitAmount !== undefined) || miaowuInputVideoRates(model).length ? " · 另计参考视频" : "");
+  if (pricing.kind === "token") return showTokenRates ? detail : `${operationScope(pricing)}${historical}Token 计价${confidence}${times}`;
   const amounts = data.tiers.map(tier => tier.amount);
   if (data.fixedAmount !== undefined) amounts.unshift(data.fixedAmount);
   if (!amounts.length) return detail;
   const minimum = Math.min(...amounts), maximum = Math.max(...amounts);
-  const scope = amounts.length > 1 ? ` · ${amounts.length} 档` : data.tiers[0] ? ` · ${data.tiers[0].legacyCondition}` : "";
+  // Midjourney can express the same HD/speed tariff through a parameter or prompt flag.
+  const tierCount = model.id === "midjourney" && pricing.sourceUrl === "https://ai.cangyuansuanli.cn/api/pricing"
+    ? new Set(data.tiers.map(tier => JSON.stringify([tier.label, tier.amount]))).size + Number(data.fixedAmount !== undefined)
+    : amounts.length;
+  const scope = tierCount > 1 ? ` · ${tierCount} 档` : data.tiers[0] ? ` · ${data.tiers[0].legacyCondition}` : "";
   return `${operationScope(pricing)}${historical}${minimum === maximum ? minimum : `${minimum}–${maximum}`} ${data.displayCurrency} / ${data.unit}${confidence}${scope}${times}${data.billingIncludesInputDuration ? " · 输入+输出时长" : ""}`;
 }
 

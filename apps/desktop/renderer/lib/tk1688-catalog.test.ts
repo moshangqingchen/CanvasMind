@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 vi.mock("./supplier-service", () => ({ getSupplierRecord: vi.fn(async () => null) }));
 vi.mock("./supplier-site-session", () => ({ openSupplierSiteSession: vi.fn(async () => undefined), supplierSiteLoginCacheIdentity: vi.fn(() => null) }));
-import { applyTk1688CatalogModel, mergeTk1688ModelInventory, tk1688InventoryDefaultModel } from "./tk1688-catalog";
+import { applyTk1688CatalogModel, mergeTk1688ModelInventory } from "./tk1688-catalog";
+import { preferredConnectionModel, runnableConnectionModels } from "./node-connection-selection";
 
 const base = "gpt-image-2.5-sunburst";
 const model: ModelDescriptor = { id: base, name: base, provider: "openai", operations: ["image.generate", "image.edit"], metadata: { canvasRunnable: true } };
@@ -34,8 +35,7 @@ describe("词元 inventory permission join", () => {
     }
     expect(merged[1]?.pricing).toMatchObject({ kind: "token", currency: "CNY" });
     expect(merged[1]?.pricing?.tiers?.map(tier => tier.price)).toEqual([0.100794848, 0.50397424, 0.0100794848, 0]);
-    expect(tk1688InventoryDefaultModel({ provider: "openai", config: { usage: "canvas" } }, merged, id)).toBeUndefined();
-    expect(tk1688InventoryDefaultModel({ provider: "rest", config: { usage: "agent" } }, merged, id)?.id).toBe(id);
+    expect(runnableConnectionModels(merged, "image-generation")).toHaveLength(0);
   });
   it("syncs the new text merchants only through the current Key, account and online market intersection", () => {
     const families = ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.5"];
@@ -64,22 +64,12 @@ describe("词元 inventory permission join", () => {
     expect(narrowed.map(model => model.id)).not.toContain("gpt-6-astra@s1c361");
     expect(mergeTk1688ModelInventory(keys, market(...products), status).some(model => model.id.includes("@"))).toBe(false);
   });
-  it("retains an agent's live text default despite the directory marking it unavailable on the canvas", () => {
-    const text: ModelDescriptor = { id: "gpt-6.1-sol", name: "GPT", operations: [], outputKinds: ["text"],
-      metadata: { canvasRunnable: false, outputKindsSource: "declared" } };
-    const agent = { provider: "rest", config: { usage: "agent" } };
-    expect(tk1688InventoryDefaultModel(agent, [model, text], text.id)?.id).toBe(text.id);
-    const merchant = { ...text, id: "gpt-6.1-sol@s1c66" };
-    expect(tk1688InventoryDefaultModel(agent, [model, text, merchant], merchant.id)?.id).toBe(merchant.id);
-    expect(tk1688InventoryDefaultModel(agent, [model, text], "removed-text-model")?.id).toBe(text.id);
-    expect(tk1688InventoryDefaultModel(agent, [model], "removed-text-model")).toBeUndefined();
-  });
   it("keeps canvas defaults among generation models while ignoring text-only entries", () => {
     const text: ModelDescriptor = { id: "gpt-6.1-sol", name: "GPT", operations: [], outputKinds: ["text"], metadata: { canvasRunnable: false } };
     const merchant = { ...model, id: `${base}@s47c261` };
-    const canvas = { provider: "openai", config: { usage: "canvas" } };
-    expect(tk1688InventoryDefaultModel(canvas, [text, model, merchant], merchant.id)?.id).toBe(merchant.id);
-    expect(tk1688InventoryDefaultModel(canvas, [text, model], text.id)?.id).toBe(model.id);
+    const choices = runnableConnectionModels([text, model, merchant], "image-generation");
+    expect(preferredConnectionModel(choices, merchant.id)?.id).toBe(merchant.id);
+    expect(preferredConnectionModel(choices, text.id)?.id).toBe(model.id);
   });
   it("adds only the Key family's account-visible live merchants and retains bare smart routing", () => {
     const merged = mergeTk1688ModelInventory([model], market(sku(`${base}@s47c261`, "Adobe原生4K(3840*2160)，不支持N。"),

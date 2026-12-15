@@ -1,18 +1,21 @@
 import { modelPriceAmount, selectModelQuote, selectedModelPriceTier, tokenComponentRate, catalogRequestBillingCount } from "@super-canvas/providers/media-billing";
-import { langframePricingParameters } from "@super-canvas/providers/langframe-catalog";
+import { LANGFRAME_CATALOG_URL, langframePricingParameters } from "@super-canvas/providers/langframe-catalog";
 import { normalizeTk1688CnyModel } from "@super-canvas/providers/tk1688-catalog";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
 import { getModelParameterDescriptor, validateModelParameters } from "@super-canvas/providers/cli-contracts";
-import type { ModelDescriptor } from "@super-canvas/providers";
+import type { ModelDescriptor, ProviderOperation } from "@super-canvas/providers";
 import { measuredPriceScopeMatches } from "./supplier-price-evidence";
 import { confirmedVideoParameterDefault, videoDurationControl, videoDurationControlContext } from "./video-duration-control";
 import { modelParameterAliases } from "./model-parameters";
-import { evaluateImageParameters } from "@super-canvas/providers/image-parameter-contract";
+import { evaluateImageParameters, imageParameterPriceIssues } from "@super-canvas/providers/image-parameter-contract";
 import { modelPickerPriceCompact, modelPickerPriceData } from "./model-picker-data";
-import { mikotoImageRatioIssues } from "@super-canvas/providers/supplier-image-constraints";
+import { mikotoImageRatioIssues, mikotoDeclaredImageParameterIssues } from "@super-canvas/providers/supplier-image-constraints";
 import { cyberafeiSeedance25SizePreferenceIssues } from "@super-canvas/providers/cyberafei-seedance25-video-contract";
 import { chuangxiangWanBillingSeconds, isChuangxiangWanVideoModel, normalizeChuangxiangVideoParameters } from "@super-canvas/providers/chuangxiang-video-contract";
-import { jijiuVideoBillingSeconds } from "@super-canvas/providers/jijiu-video-contract";
+import { jijiuVideoBillingSeconds, jijiuVideoPricingParameters } from "@super-canvas/providers/jijiu-video-contract";
+import { secureOmni12BillingSeconds, isExplicitEmptyChatVideoContract } from "@super-canvas/providers/remaining-video-contracts";
+import { chentuCombinedBillingSeconds, isCangyuanCombinedVideoQuote, isChentuCombinedVideoQuote } from "./miaowu-price-context";
+import { isSecureOmni12Contract } from "./secure-omni12-price-context";
 
 /** A missing local quote is not evidence that the supplier never published one. */
 export function displayPriceLabel(label: unknown, status?: unknown): string {
@@ -130,6 +133,8 @@ function videoPriceAliases(model: ModelDescriptor, parameters: Readonly<Record<s
 function videoParameterPriceIssue(model: ModelDescriptor, parameters: Readonly<Record<string, unknown>>): string | undefined {
   if (!model.operations.some(operation => operation.startsWith("video.")) || !model.parameters?.length) return;
   const values = { ...Object.fromEntries(model.parameters.filter(parameter => parameter.default !== undefined).map(parameter => [parameter.key, parameter.default])), ...parameters };
+  const sourceOmni12 = isSecureOmni12Contract(model) && parameters.has_reference_video === true;
+  if (sourceOmni12 && secureOmni12BillingSeconds(model, parameters) === undefined) return "请读取源视频时长并选择跟随源视频";
   for (const [canonical, aliases] of modelParameterAliases(model)) {
     if (aliases.some(alias => parameters[canonical] !== undefined && parameters[alias] !== undefined && parameters[canonical] !== parameters[alias])) return "当前参数不支持，请重新选择";
   }
@@ -152,19 +157,32 @@ function videoParameterPriceIssue(model: ModelDescriptor, parameters: Readonly<R
   if (model.metadata?.resolutionRangeUnverified === true && model.metadata?.videoResolutionAllowsCustom !== true && model.metadata?.videoResolutionValueMode !== "derived-size" && values.resolution !== undefined &&
       values.resolution !== confirmedVideoParameterDefault(model, "resolution")) return "当前分辨率未确认，请选择供应商默认";
   for (const key of ["duration", "seconds"]) {
+    if (sourceOmni12) continue;
     const descriptor = getModelParameterDescriptor(model, key, values);
     if (!descriptor || values[key] === undefined) continue;
     const confirmedUpperBound = descriptor.constraints?.some(constraint => constraint.max !== undefined &&
       constraint.when.every(condition => condition.values.some(value => value === values[condition.parameter]))) ?? false;
     const control = videoDurationControl("video-generation", descriptor, values[key], model.metadata?.durationRangeUnverified === true, confirmedUpperBound, videoDurationControlContext(model, key));
-    if (control?.kind === "unavailable" && values[key] !== control.confirmedDefault) return "当前时长范围未确认，请选择供应商默认";
+    // A dropdown-only presentation does not change an open wire contract or
+    // invalidate an existing explicit value for price calculation.
+    const acceptsExplicitDuration = descriptor.allowCustomValue === true || model.metadata?.durationRangeUnverified !== true &&
+      (model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test");
+    if (control?.kind === "unavailable" && !acceptsExplicitDuration && values[key] !== control.confirmedDefault) return "当前时长范围未确认，请选择供应商默认";
     if (control?.kind === "range" && control.invalidValue !== undefined) return "当前参数不支持，请重新选择";
     if (!validateModelParameters({ parameters: [descriptor] }, { [key]: values[key] }).valid) return "当前参数不支持，请重新选择";
   }
 }
 
-export function modelPriceSummary(model: import("@super-canvas/providers").ModelDescriptor | undefined, parameters: Readonly<Record<string, unknown>>): string {
+function incompletePostProcessingPrice(model: ModelDescriptor | null | undefined): boolean {
+  return model?.metadata?.topazPostProcessing === true && model.metadata.priceConditionsIncomplete === true;
+}
+
+export function modelPriceSummary(model: ModelDescriptor | undefined, parameters: Readonly<Record<string, unknown>>, operation?: ProviderOperation): string {
   if (!model) return "价格未知";
+  if (incompletePostProcessingPrice(model)) return typeof model.metadata?.topazTariffDetails === "string"
+    ? model.metadata.topazTariffDetails : "按" + model.metadata?.priceConditions + "计价";
+  if (model.metadata?.jiasuVideoContract === true && (parameters.routing_order !== undefined || parameters.routing_preference !== undefined))
+    return "按实际成交型号公开价与当前分组倍率结算；门面报价仅供展示";
   model = applyUserImageSizePresets(normalizeTk1688CnyModel(model));
   parameters = videoPriceAliases(model, parameters);
   const parameterIssue = videoParameterPriceIssue(model, parameters);
@@ -175,6 +193,7 @@ export function modelPriceSummary(model: import("@super-canvas/providers").Model
   const pricing = model.pricing;
   // Jijiu classifies custom pixel sizes on its server without a published
   // pixel-to-tier formula. Keep its tariff visible without choosing a rate.
+  if (model.metadata?.miaowuInputVideoPricing) return modelPickerPriceData(model);
   if (model.metadata?.jijiuVideoContract === true && parameters.size !== undefined &&
       pricing?.tiers?.some(tier => tier.conditions?.some(condition => ["resolution", "size_tier", "image_size"].includes(condition.parameter))))
     return modelPickerPriceData(model);
@@ -218,18 +237,20 @@ export function modelPriceSummary(model: import("@super-canvas/providers").Model
   }
   if (pricing) {
     const defaults = Object.fromEntries((model.parameters ?? []).filter(p => p.default !== undefined).map(p => [p.key, p.default]));
-    const priceParameters = image?.pricingParameters ?? { ...defaults, ...parameters, resolution: parameters.resolution ?? (tier || defaults.resolution), quality };
-    const amount = modelPriceAmount(selectModelQuote(model, priceParameters).pricing!, priceParameters);
+    const basePriceParameters = image?.pricingParameters ?? { ...defaults, ...parameters, resolution: parameters.resolution ?? (tier || defaults.resolution), quality };
+    const priceParameters = model.metadata?.jijiuVideoContract === true ? jijiuVideoPricingParameters(model.id, basePriceParameters, model.pricing) : basePriceParameters;
+    const selectedQuote = selectModelQuote(model, priceParameters, { operation });
+    const amount = operation ? selectedQuote.amount : modelPriceAmount(selectedQuote.pricing!, priceParameters);
     const evidence = selectedModelPriceTier(pricing, priceParameters)?.evidence ?? pricing.evidence;
     const historical = evidence ? evidence.status === "retained" : model.metadata?.priceStatus === "partial" ||
       typeof model.metadata?.priceLabel === "string" && model.metadata.priceLabel.endsWith("（上次价格）");
     const unit = pricing.billingUnit === "second" || pricing.kind === "per-second" ? "秒" : pricing.billingUnit === "request" || pricing.kind === "per-request" ? "次" : "张";
     if (amount !== undefined && ["per-image", "per-request", "per-second", "tiered"].includes(pricing.kind)) return `${historical ? "上次 " : ""}${model.metadata?.tk1688Catalog === true && pricing.currency === "CNY" ? `¥${amount}` : `${amount} ${pricing.currency === "credits" ? "额度" : pricing.currency}`} / ${unit}${pricing.confidence === "exact" ? "" : "（参考）"}${historical && evidence?.checkedAt ? ` · 采样时间 ${evidence.checkedAt}` : ""}${pricing.timeMultipliers?.length ? "（上海当前时段价，以提交时刻为准）" : ""}`;
     if (pricing.kind === "token") {
-      if (pricing.sourceUrl === "https://token.secure-skill.com/api/v1/pricing/channels" &&
+      if ((pricing.sourceUrl === "https://token.secure-skill.com/api/v1/pricing/channels" || pricing.sourceUrl === LANGFRAME_CATALOG_URL) &&
         pricing.tiers?.some(tier => tier.conditions?.some(condition => ["resolution", "has_reference_video"].includes(condition.parameter)))) {
         const resolution = String(parameters.resolution ?? defaults.resolution ?? "").toLowerCase();
-        const reference = parameters.has_reference_video;
+        const reference = parameters.has_reference_video ?? parameters.hasReferenceVideo;
         // Connected media is not always present in parameter values. Only an
         // explicit reference-video fact can choose the cheaper/different tier.
         const hasReference = reference === true || reference === "true" ? "true" : reference === false || reference === "false" ? "false" : undefined;
@@ -263,18 +284,33 @@ export function modelPriceSummary(model: import("@super-canvas/providers").Model
 }
 
 /** The estimate and its tariff branch share parameter defaults, aliases and validation. */
-export function modelEstimatedQuote(model: ModelDescriptor | null | undefined, parameters: Readonly<Record<string, unknown>>) {
+export function modelParameterPricing(model: ModelDescriptor | null | undefined, parameters: Readonly<Record<string, unknown>>, operation?: ProviderOperation) {
   if (!model) return undefined;
+  if (incompletePostProcessingPrice(model)) {
+    const rate = model.metadata?.topazPricePer24OutputMp, mp = parameters.output_megapixels;
+    if (model.id === "topaz-upscale-precision" && typeof rate === "number" && Number.isFinite(rate) && rate >= 0 &&
+        typeof mp === "number" && Number.isFinite(mp) && mp >= 0.01 && mp <= 512)
+      return { estimate: { cost: `${Number((Math.ceil(mp / 24) * rate).toPrecision(12))} CNY`, parameters, tierIndex: undefined } };
+    return undefined;
+  }
+  if (isExplicitEmptyChatVideoContract(model) && ["duration", "seconds", "duration_seconds", "resolution", "ratio", "aspect_ratio", "aspectRatio",
+    "size", "n", "count", "fps", "seed", "mode", "width", "height", "quality", "generate_audio"].some(key =>
+    parameters[key] !== undefined && parameters[key] !== null && parameters[key] !== "")) return undefined;
+  if (model.metadata?.jijiuBillingSecondsConflict === true && jijiuVideoPricingParameters(model.id, parameters, model.pricing).has_video_ref !== false) return undefined;
+  if (model.metadata?.jiasuVideoContract === true && (parameters.routing_order !== undefined || parameters.routing_preference !== undefined)) return undefined;
   if (model.metadata?.referenceVideoPricingUnpublished === true && parameters.has_reference_video !== false) return undefined;
   const capabilitySource = model.metadata?.videoCapabilitySource as Record<string, unknown> | undefined;
   const chuangxiangWan = model.metadata?.chuangxiangWanVideoContract === true && isChuangxiangWanVideoModel(model.id) &&
     capabilitySource?.url === "https://vapi.chuangxiangai.asia/api/v1/model-plaza" && capabilitySource.groupId === "27";
   const jijiuInputSeconds = model.metadata?.jijiuVideoContract === true && model.metadata.jijiuReferenceVideoDurationBilling === true &&
     model.metadata.documentationUrl === "https://newapi.jijiucanvas.com/docs/api-docs.md" &&
-    ["SD2.0满血稳定933-线路二", "稳定seedance-2.5全参D"].includes(model.id);
+    ["SD2.0满血稳定933-线路二", "官转seedance-2.5全参"].includes(model.id);
+  const secureOmni12 = isSecureOmni12Contract(model);
+  const combinedDuration = isChentuCombinedVideoQuote(model) || isCangyuanCombinedVideoQuote(model);
   const billedSeconds = chuangxiangWan ? chuangxiangWanBillingSeconds(model.id, parameters)
-    : jijiuInputSeconds ? jijiuVideoBillingSeconds(model.id, parameters) : undefined;
-  if ((chuangxiangWan || jijiuInputSeconds) && billedSeconds === undefined) return undefined;
+    : jijiuInputSeconds ? jijiuVideoBillingSeconds(model.id, parameters) : secureOmni12 ? secureOmni12BillingSeconds(model, parameters)
+    : combinedDuration ? chentuCombinedBillingSeconds(parameters) : undefined;
+  if ((chuangxiangWan || jijiuInputSeconds || secureOmni12 || combinedDuration) && billedSeconds === undefined) return undefined;
   if (chuangxiangWan) parameters = normalizeChuangxiangVideoParameters({ connectionId: "quote-only", idempotencyKey: "quote-only", operation: "video.generate", prompt: "", model: model.id, parameters });
   if (model.metadata?.mikotoImageContract === true && model.metadata.imageResolutionTierParameter === "size_tier" &&
       mikotoImageRatioIssues(parameters).length) return undefined;
@@ -293,29 +329,60 @@ export function modelEstimatedQuote(model: ModelDescriptor | null | undefined, p
   if (model.metadata?.videoCoreEditOnly === true && (model.metadata.videoEffectiveMode === "edit" || parameters.mode === "edit") &&
       pricing.tiers?.some(tier => tier.conditions?.some(condition => ["resolution", "size", "size_tier", "image_size"].includes(condition.parameter)))) return undefined;
   const values = { ...Object.fromEntries((model.parameters ?? []).filter(p => p.default !== undefined).map(p => [p.key, p.default])), ...parameters };
-  const declaredValues = Object.fromEntries(Object.entries(values).filter(([key]) => getModelParameterDescriptor(model, key, values)));
-  if (model.parameters?.length && !validateModelParameters(model, declaredValues).valid) return undefined;
+  const declaredValues = Object.fromEntries(Object.entries(values).filter(([key]) => getModelParameterDescriptor(model, key, values, operation) &&
+    !(secureOmni12 && parameters.has_reference_video === true && ["duration", "seconds"].includes(key))));
+  const validationModel = secureOmni12 && parameters.has_reference_video === true
+    ? { ...model, parameters: model.parameters?.filter(parameter => !["duration", "seconds"].includes(parameter.key)) ?? [] } : model;
+  if (model.parameters?.length && !validateModelParameters(validationModel, declaredValues, operation).valid) return undefined;
   const image = model.operations.some(operation => operation.startsWith("image."))
     ? evaluateImageParameters(model, parameters) : undefined;
   const resolution = values.size_tier ?? values.resolution ?? values.image_size;
-  const priceParameters = image?.pricingParameters ?? { ...values, ...(resolution ? { resolution } : {}) };
+  const basePriceParameters = image?.pricingParameters ?? { ...values, ...(resolution ? { resolution } : {}) };
+  if (image && (imageParameterPriceIssues(model, image.requestParameters).length ||
+      mikotoDeclaredImageParameterIssues(model, image.requestParameters).length)) return undefined;
+  const priceParameters = model.metadata?.jijiuVideoContract === true ? jijiuVideoPricingParameters(model.id, basePriceParameters, model.pricing) : basePriceParameters;
   const quote = selectModelQuote(model, priceParameters,
-    { ...(model.operations.length === 1 ? { operation: model.operations[0] } : {}) });
-  const amount = quote.amount;
-  if (amount === undefined || !Number.isFinite(amount) || amount < 0) return undefined;
+    { operation: operation ?? (model.operations.length === 1 ? model.operations[0] : undefined) });
   const perTask = pricing.billingUnit === "request" || pricing.kind === "per-request" || pricing.billingUnit === "second" || pricing.kind === "per-second";
   const managed = model.metadata?.catalogPriceEvidence && typeof model.metadata.catalogPriceEvidence === "object" &&
     (model.metadata.catalogPriceEvidence as { schemaVersion?: unknown }).schemaVersion === 1;
-  const count = managed && (pricing.billingUnit === "request" || pricing.kind === "per-request")
+  const tkSelfopVideo = model.metadata?.tk1688SelfopVideo === true && model.metadata.supplier === "tk1688" &&
+    model.metadata.documentationUrl === "https://tk1688.com/docs#doc-video";
+  const count = tkSelfopVideo || managed && (pricing.billingUnit === "request" || pricing.kind === "per-request")
     ? catalogRequestBillingCount(model, values) : Number(values.n ?? (perTask ? model.metadata?.fixedRequestCount : model.metadata?.fixedOutputCount) ?? 1);
   if (count === undefined) return undefined;
   if (!Number.isInteger(count) || count < 1) return undefined;
   const perSecond = pricing.billingUnit === "second" || pricing.kind === "per-second";
   const duration = billedSeconds ?? Number(values.duration ?? values.duration_seconds ?? values.seconds);
   if (perSecond && (!Number.isFinite(duration) || duration <= 0 || model.metadata?.approximateVideoDurationSeconds || model.metadata?.billingIncludesInputDuration === true && billedSeconds === undefined)) return undefined;
-  const total = Number((amount * count * (perSecond ? duration : 1)).toPrecision(12));
-  return { cost: `${total} ${pricing.currency === "credits" ? "额度" : pricing.currency}${pricing.confidence === "exact" ? "" : "（参考）"}${pricing.timeMultipliers?.length ? "（上海当前时段价，以提交时刻为准）" : ""}`,
-    tierIndex: quote.tier ? pricing.tiers?.indexOf(quote.tier) : undefined, parameters: priceParameters };
+  const amount = quote.amount;
+  if (amount === undefined) {
+    const last = quote.historicalUnitAmount;
+    const checkedAt = quote.tier?.evidence?.checkedAt ?? pricing.evidence?.checkedAt ?? pricing.checkedAt;
+    if (!image || last === undefined || !Number.isFinite(last) || last < 0 ||
+        pricing.timeMultipliers?.length || quote.tier?.referenceVideoUnitAmount !== undefined ||
+        pricing.tiers?.length && !quote.tier || !pricing.sourceUrl ||
+        !Number.isFinite(Date.parse(checkedAt)) || model.metadata?.publicCatalogOnly === true) return undefined;
+    const unit = perSecond ? "秒" : perTask ? "次" : "张";
+    return { historicalUnitPrice: `上次 ${last} ${pricing.currency === "credits" ? "额度" : pricing.currency} / ${unit} · ${checkedAt}` };
+  }
+  if (!Number.isFinite(amount) || amount < 0) return undefined;
+  if (model.metadata?.cangyuanCurrentContract === "gemini-nano-banana-3" && values.layer === true && pricing.billingUnit === "image") {
+    const maximum = Number(values.layer_max_count ?? 4);
+    if (!Number.isInteger(maximum) || maximum < 1 || maximum > 6) return undefined;
+    const cap = Number((amount * maximum).toPrecision(12));
+    return { estimate: { cost: `${amount} ${pricing.currency}/层，最多 ${cap} ${pricing.currency}`,
+      tierIndex: quote.tier ? pricing.tiers?.indexOf(quote.tier) : undefined, parameters: priceParameters } };
+  }
+  const total = Number(((amount * (perSecond ? duration : 1) + (quote.additionalRequestAmount ?? 0)) * count).toPrecision(12));
+  if (!Number.isFinite(total)) return undefined;
+  return { amounts: { total, rate: amount, unit: perSecond ? "秒" : perTask ? "次" : "张" },
+    estimate: { cost: `${total} ${pricing.currency === "credits" ? "额度" : pricing.currency}${pricing.confidence === "exact" ? "" : "（参考）"}${pricing.timeMultipliers?.length ? "（上海当前时段价，以提交时刻为准）" : ""}`,
+    tierIndex: quote.tier ? pricing.tiers?.indexOf(quote.tier) : undefined, parameters: priceParameters } };
+}
+
+export function modelEstimatedQuote(model: ModelDescriptor | null | undefined, parameters: Readonly<Record<string, unknown>>, operation?: ProviderOperation) {
+  return modelParameterPricing(model, parameters, operation)?.estimate;
 }
 
 /** A preview of the selected request, separate from the supplier's unit price. */
@@ -325,8 +392,19 @@ export function modelEstimatedCost(model: ModelDescriptor | null | undefined, pa
 
 /** The current selection can use its parameters; other candidate menus keep
  * their complete independent tariff summary. */
-export function currentSupplierUnitPrice(model: ModelDescriptor | undefined, parameters: Readonly<Record<string, unknown>>): string {
-  return model?.metadata?.langframeCatalog === true ? modelPriceSummary(model, parameters) : modelPickerPriceCompact(model);
+export function currentSupplierUnitPrice(model: ModelDescriptor | undefined, parameters: Readonly<Record<string, unknown>>, operation?: ProviderOperation): string {
+  if (incompletePostProcessingPrice(model) || model?.metadata?.langframeCatalog === true ||
+      model?.id === "seedance-2.5-s" && model.metadata?.cangyuanVideoPricingSource) return modelPriceSummary(model, parameters, operation);
+  const pricing = model?.pricing;
+  // The selected resolution determines this unit rate even before the user chooses a duration.
+  if (model?.metadata?.jijiuVideoContract === true && pricing?.kind === "tiered" &&
+      pricing.tiers?.length && pricing.tiers.every(tier => tier.dimension === "resolution" && !tier.conditions && !tier.otherwise) &&
+      typeof parameters.resolution === "string" && !parameters.size) {
+    const values = jijiuVideoPricingParameters(model.id, parameters, model.pricing);
+    const quote = selectModelQuote(model, values, { operation });
+    if (quote.tier && quote.amount !== undefined) return modelPriceSummary(model, parameters, operation);
+  }
+  return modelPickerPriceCompact(model);
 }
 
 /** Compare only the exact model and supported parameter combination in this connection. */

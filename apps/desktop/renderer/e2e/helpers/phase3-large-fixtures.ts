@@ -2,14 +2,12 @@ import { test, type Page } from "@playwright/test";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import type { AssetView, CanvasDocument, RunSnapshot } from "../../components/types";
 import type { ProjectFileItem } from "../../components/project-files-modal";
-import type { AgentSession } from "../../lib/agent-contracts";
-import type { AgentModelOption } from "../../lib/agent-models";
 import type { ProviderConnectionView } from "../../lib/client-api";
 import type { SupplierRecord } from "../../lib/client-suppliers";
 import { idleCatalogCheckFixture } from "./catalog-check-fixture";
 
 /** Fixed UI data only. Optional screenshot thumbnails never run in the default performance fixture. */
-export const PHASE3_COUNTS = { assets: 1050, runs: 500, groups: 304, models: 1900, messages: 240 };
+export const PHASE3_COUNTS = { assets: 1050, runs: 500, groups: 304, models: 1900 };
 const now = "2026-10-14T12:00:00.000Z";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
@@ -111,21 +109,12 @@ export async function installPhase3LargeFixture(page: Page, options: { imagePara
         request: { provider: "fake", supplier: "隔离 Fake", model: "fake-image-v1", modelGroup: "展示组", operation: "image.generate" },
         ...(status === "failed" ? { errorJson: { message: "隔离示例：读取生成结果时连接中断，请查看原任务详情。", code: "FAKE_UI_FIXTURE", source: "provider_response" as const } } : {}) }] };
   });
-  const agentModel: AgentModelOption = { supplierId: supplier.id, supplierName: supplier.name, group: "创作组", connectionId: "phase3-agent-connection",
-    connectionName: "隔离对话连接", modelId: "phase3-chat", modelName: "创作对话模型", protocol: "openai-chat-completions", source: "manual", available: true,
-    capabilities: { text: true, imageInput: true, audioInput: false, videoInput: false, structuredOutput: false, toolCalling: false, nativeWebSearch: false, reasoning: false },
-    reasoningOptions: [{ value: "auto", label: "自动" }], inputLimits: { maxImages: 4 } };
-  const session: AgentSession = { id: "phase3-long-conversation", canvasId, title: "城市主视觉讨论", plans: [],
-    messages: Array.from({ length: PHASE3_COUNTS.messages }, (_, index) => ({ id: `phase3-message-${index}`, role: index % 2 ? "assistant" : "user", createdAt: now,
-      metadata: {}, content: index % 2 ? `第 ${index + 1} 条方案建议：以内容为中心，保留清晰的主体与自然光。\n\n标题、正文和操作分成三个层级，控制色彩数量，让设计在不同尺寸下保持易读。${index % 9 === 0 ? '\n\n```css\n.card { padding: 16px; border-radius: 10px; }\n```' : ""}` : `第 ${index + 1} 条创作要求：检查画面的留白、对齐与文字层级。` })) };
   const files: ProjectFileItem[] = assets.slice(0, 80).map((asset, index) => ({ fileId: `phase3-file-${index}`, name: asset.name,
     section: index < 40 ? "finished" : "draft", kind: "image", mimeType: "image/png", canDelete: true, subfolder: "图片", size: asset.size, modifiedAt: now,
     contentUrl: `/api/projects/${canvasId}/files/content?fileId=phase3-file-${index}`,
     previewUrl: `/api/projects/${canvasId}/files/content?fileId=phase3-file-${index}&preview=640` }));
 
-  await page.addInitScript(({ canvasId, sessionId }) => {
-    try { localStorage.setItem(`agent-task:${canvasId}`, sessionId); } catch { /* Isolated preference only. */ }
-    const opens: Array<() => void> = [];
+  await page.addInitScript(() => {    const opens: Array<() => void> = [];
     Object.assign(window, { phase3OpenUpdate: () => opens.forEach(open => open()), phase3UpdateReady: () => opens.length > 0,
       superCanvasDesktop: {
         getUpdate: async () => ({ desktop: true, formatVersion: 1, enabled: true, managerAvailable: true, repository: "fixture/fixture", intervalSeconds: 21600,
@@ -134,7 +123,7 @@ export async function installPhase3LargeFixture(page: Page, options: { imagePara
         onUpdate: () => () => {}, onOpenUpdate: (fn: () => void) => { opens.push(fn); return () => { opens.splice(opens.indexOf(fn), 1); }; },
         onPrepareExit: () => () => {}, onDraining: () => () => {}, completePrepareExit: () => {}, cancelExit: async () => {},
       } });
-  }, { canvasId, sessionId: session.id });
+  });
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (["http:", "https:"].includes(url.protocol) && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
@@ -175,13 +164,10 @@ export async function installPhase3LargeFixture(page: Page, options: { imagePara
     if (path === "/api/runs") return route.fulfill({ json: url.searchParams.has("runIds") || url.searchParams.has("clientRequestIds") ? [] : runs });
     if (/\/api\/runs\/[^/]+\/events$/u.test(path)) return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
     if (/\/api\/runs\/[^/]+$/u.test(path)) return route.fulfill({ json: runs.find(item => path.endsWith(item.run.id)) });
-    if (path === "/api/agent/models") return route.fulfill({ json: [agentModel] });
-    if (path === "/api/agent/sessions") return route.fulfill({ json: [{ id: session.id, title: session.title }] });
-    if (path === `/api/agent/sessions/${session.id}`) return route.fulfill({ json: session });
     if (path === "/api/integrations/material-drops") return route.fulfill({ json: [] });
     unexpected.push(`${method} ${path}`);
     return route.fulfill({ status: 404, json: { error: `Missing phase3 UI fixture: ${method} ${path}` } });
   });
-  return { canvasId, canvas, assets, runs, supplier, session, errors, warnings, unexpected, prohibited, mockedAutomatic,
+  return { canvasId, canvas, assets, runs, supplier, errors, warnings, unexpected, prohibited, mockedAutomatic,
     visualFixture: visual?.evidence };
 }

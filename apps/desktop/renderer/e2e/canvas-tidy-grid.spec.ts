@@ -14,9 +14,6 @@ const sourceIds = Array.from({ length: 10 }, (_, index) => `tidy-asset-${index +
 
 async function fixture(page: Page, origin: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
-  });
   const id = "isolated-tidy-input-grid", now = "2026-10-16T00:00:00.000Z";
   const assets: AssetView[] = sourceIds.map((sourceId, index) => ({ id: `${sourceId}-image`, name: `${index + 1}.png`,
     kind: "image", mimeType: "image/png", size: png.length, storageKey: `isolated/${index + 1}.png`,
@@ -53,17 +50,22 @@ async function fixture(page: Page, origin: string) {
       return route.fulfill({ json: canvas });
     }
     if (path === "/api/projects") return route.fulfill({ json: { projects: [{ id, title: canvas.title, nodeCount: canvas.graph.nodes.length, createdAt: now, updatedAt: now }] } });
-    if (path === "/api/assets") return route.fulfill({ json: assets });
+    if (path === "/api/assets") {
+      if (url.searchParams.get("paged") !== "1") return route.fulfill({ json: assets });
+      const ids = url.searchParams.get("ids")?.split(",");
+      const items = ids ? assets.filter(asset => ids.includes(asset.id)) : assets;
+      return route.fulfill({ json: { items, total: items.length, nextCursor: null } });
+    }
     const asset = assets.find(item => path.startsWith(`/api/assets/${item.id}`));
     if (asset) return path === `/api/assets/${asset.id}`
       ? route.fulfill({ json: { ...asset, actualDimensions: { width: 1, height: 1 } } })
       : route.fulfill({ contentType: "image/png", body: png });
     if (path === "/api/suppliers/catalog-upgrade") return route.fulfill({ json: idleCatalogCheckFixture() });
-    if ((path === "/api/runs" && method !== "GET") || path === "/api/agent/turn") {
+    if ((path === "/api/runs" && method !== "GET")) {
       counts.generation++; return route.abort("blockedbyclient");
     }
     if (method !== "GET" && method !== "HEAD") { counts.unexpectedMutations++; return route.abort("blockedbyclient"); }
-    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
+    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
     if (path.endsWith("/chat")) return route.fulfill({ json: { messages: [] } });
     return route.fulfill({ json: { groups: [], items: [], runs: [], drops: [] } });
   });
@@ -71,6 +73,7 @@ async function fixture(page: Page, origin: string) {
   await expect(page.locator(".react-flow__node")).toHaveCount(11);
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await page.waitForTimeout(1200);
+  await expect(page.locator(".toast-error")).toHaveCount(0);
   return { canvas, counts, errors, tidy: page.getByRole("button", { name: "一键整理画布", exact: true }) };
 }
 
@@ -104,9 +107,27 @@ test("十个扇入素材行优先网格化，切换顺序与快捷键共用偏�
   const before = positions(f.canvas.graph);
   const edges = structuredClone(f.canvas.graph.edges);
   await page.screenshot({ path: `${screenshots}/tidy-grid-before.png` });
-  await page.getByRole("button", { name: "排列顺序", exact: true }).click();
-  await expect(page.getByRole("menuitemradio", { name: /按文件名称$/u })).toHaveAttribute("aria-checked", "true");
+  const orderTrigger = page.getByRole("button", { name: "排列顺序", exact: true });
+  const orderMenu = page.getByRole("menu", { name: "排列顺序", exact: true });
+  const namedOrder = orderMenu.getByRole("menuitemradio", { name: "按文件名称" });
+  const connectedOrder = orderMenu.getByRole("menuitemradio", { name: "按连线顺序" });
+  await orderTrigger.focus();
+  await orderTrigger.press("ArrowDown");
+  await expect(namedOrder).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(connectedOrder).toBeFocused();
+  await expect(namedOrder).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: `${screenshots}/arrangement-desktop.png` });
+  await page.setViewportSize({ width: 390, height: 760 });
+  await expect.poll(() => orderMenu.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth && rect.bottom <= window.innerHeight;
+  })).toBe(true);
   await page.keyboard.press("Escape");
+  await expect(orderTrigger).toBeFocused();
+  await expect(orderMenu).toBeHidden();
+  await page.screenshot({ path: `${screenshots}/toolbar-narrow.png` });
+  await page.setViewportSize({ width: 1800, height: 1100 });
   await f.tidy.click();
   await expect(page.locator(".canvas-wrap")).not.toHaveClass(/is-layout-animating/);
   await expect.poll(() => positions(f.canvas.graph)).not.toEqual(before);
@@ -115,7 +136,9 @@ test("十个扇入素材行优先网格化，切换顺序与快捷键共用偏�
   const named = positions(f.canvas.graph);
   await page.screenshot({ path: `${screenshots}/tidy-grid-after-filename.png` });
   await page.getByRole("button", { name: "排列顺序", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "按连线顺序", exact: true }).click();
+  await namedOrder.press("End");
+  await connectedOrder.press("Enter");
+  await expect(orderTrigger).toBeFocused();
   await expect.poll(() => page.evaluate(key => localStorage.getItem(key), CANVAS_ARRANGEMENT_ORDER_KEY)).toBe("connection");
   await clickBlankCanvas(page);
   await page.keyboard.press("o");

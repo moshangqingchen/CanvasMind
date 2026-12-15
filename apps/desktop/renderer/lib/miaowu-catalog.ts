@@ -1,13 +1,16 @@
 import { catalogScopedValue } from "./catalog-scope-cache";
 import {
   providerFetch,
+  miaowuCatalogMediaPricing,
   MIAOWU_VIDEO_CONTRACT_PENDING_REASON,
   type ModelDescriptor,
   type ModelParameterDescriptor,
   type ModelParameterOption,
   type RestConnectorConfig,
   type StructuredPriceTier,
+  type MiaowuInputVideoPricing,
 } from "@super-canvas/providers";
+import { catalogPriceLabel } from "@super-canvas/providers/catalog-pricing";
 import { remainingVideoModel, remainingVideoTransport } from "@super-canvas/providers/remaining-video-contracts";
 import { modelGenerationMediaKinds } from "@super-canvas/providers/model-media";
 import {
@@ -16,6 +19,7 @@ import {
   MIAOWU_IMAGE_OVERRIDE,
   MIAOWU_DEFAULT_MODEL,
   MIAOWU_MODELS,
+  MIAOWU_BASE_URL,
 } from "./miaowu-presets";
 import { providerPriceUnit } from "./provider-pricing-unit";
 
@@ -136,7 +140,7 @@ export interface MiaowuMarketplaceModel {
   id: string;
   name: string;
   description: string;
-  capability: "chat" | "image" | "video";
+  capability: "chat" | "image" | "video" | "other";
   priceLabel: string;
   billingLabel: string;
   tags: string[];
@@ -146,7 +150,7 @@ export interface MiaowuMarketplaceModel {
 export interface MiaowuMarketplaceGroup {
   id: string;
   description: string;
-  ratio: number;
+  ratio?: number;
   canvasSupported: boolean;
   canvasModelCount: number;
   models: MiaowuMarketplaceModel[];
@@ -326,17 +330,17 @@ function videoParameterOverrides(videoApi: VideoApiRecord): ParameterOverrides {
   };
 }
 
-const GENERIC_DESCRIPTION = "喵呜模型广场的按次计费视频模型。";
-const PER_SECOND_LABEL = "按秒计费·价格以平台为准";
+const GENERIC_DESCRIPTION = "喵呜模型广场的视频模型。";
 
 interface ParsedPricing {
   group: string;
-  ratio: number;
+  ratio?: number;
   priceLabel: string;
   billingLabel: string;
-  unit: "second" | "request";
+  unit: "second" | "request" | "token";
   maximum?: number;
   tiers?: StructuredPriceTier[];
+  inputVideoPricing?: MiaowuInputVideoPricing;
 }
 
 function videoRulePrices(record: PricingRecord): number[] {
@@ -370,11 +374,21 @@ function pricingFor(
   const groups = strings(record.enable_groups);
   const group =
     requestedGroup ??
-    (groups.includes("default") ? "default" : (groups[0] ?? "default"));
-  const ratio = groupRatios[group] ?? 1;
-  const unit =
-    (imageApiRecord(record) ? "request" : providerPriceUnit(record)) ??
-    (record.quota_type === 0 ? "second" : "request");
+    (groups.includes("default") ? "default" : (groups.find(id => groupRatios[id] !== undefined) ?? groups[0] ?? "default"));
+  const ratio = groupRatios[group];
+  const tokenMode = record.quota_type === 0 || record.quota_type === "0";
+  const unit = (imageApiRecord(record) ? "request" : providerPriceUnit(record)) ??
+    (tokenMode ? (videoApiRecord(record) ? "second" : "token") : "request");
+  const billingLabel = unit === "token" ? "按 Token 计费" : unit === "second" ? "按秒计费" : "按次计费";
+  // Group membership does not declare its price multiplier. Never copy the
+  // default tariff into an advertised group whose multiplier was omitted.
+  if (ratio === undefined || !Number.isFinite(ratio) || ratio < 0) return {
+    group, unit, priceLabel: "—", billingLabel,
+  };
+  if (unit === "token") return { group, ratio, unit, billingLabel,
+    priceLabel: catalogPriceLabel(record, { newApi: true, currency: "CNY", multiplier: QUOTA_TO_CNY * ratio }) ?? "—" };
+  const inputVideoPricing = miaowuCatalogMediaPricing(record, { supplierSiteUrl: MIAOWU_CATALOG_SOURCE.replace(/\/api\/pricing$/u, ""),
+    currency: "CNY", multiplier: QUOTA_TO_CNY * ratio, group })?.inputVideoPricing;
   const rulePrices = videoRulePrices(record);
   const modelPrice =
     typeof record.model_price === "number" &&
@@ -399,8 +413,8 @@ function pricingFor(
       group,
       ratio,
       unit,
-      priceLabel: unit === "second" ? PER_SECOND_LABEL : "价格以平台为准",
-      billingLabel: unit === "second" ? "按秒计费" : "按次计费",
+      priceLabel: "—",
+      billingLabel,
     };
   }
   return {
@@ -409,8 +423,9 @@ function pricingFor(
     unit,
     maximum,
     ...(tiers ? { tiers } : {}),
+    ...(inputVideoPricing ? { inputVideoPricing } : {}),
     priceLabel: `¥${yuanRange}/${unit === "second" ? "秒" : "次"}`,
-    billingLabel: unit === "second" ? "按秒计费" : "按次计费",
+    billingLabel,
   };
 }
 
@@ -461,6 +476,7 @@ function descriptorFor(
     metadata: {
       modality: "video",
       marketplaceGroup: pricing.group,
+      ...(pricing.inputVideoPricing ? { miaowuInputVideoPricing: { ...pricing.inputVideoPricing, checkedAt } } : {}),
       pricingGroupRatio: pricing.ratio,
       priceLabel: pricing.priceLabel,
       billingLabel: pricing.billingLabel,
@@ -571,6 +587,22 @@ export function miaowuUnparameterizedVideoDescriptor(
   };
 }
 
+/** Inventory and a generic Chat endpoint do not declare media output or references. */
+export function miaowuDirectoryDescriptor(
+  id: string,
+  options?: Parameters<typeof miaowuUnparameterizedVideoDescriptor>[1],
+): ModelDescriptor {
+  const legacy = miaowuUnparameterizedVideoDescriptor(id, options);
+  const documented = remainingVideoModel("miaowu", id, legacy, { baseUrl: MIAOWU_BASE_URL, group: options?.group ?? "default" });
+  if (documented) return documented;
+  return { id, name: options?.name ?? id, description: options?.description ?? "",
+    operations: [], inputKinds: [], outputKinds: [], parameters: [], limits: {},
+    metadata: { marketplaceGroup: options?.group ?? "default", catalogCapability: "other",
+      parameterSource: options?.parameterSource ?? "key-model-scan", parameterControlsUnavailable: true,
+      canvasRunnable: false, miaowuDirectoryOnly: true,
+      ...(options?.checkedAt ? { pricingCheckedAt: options.checkedAt } : {}) } };
+}
+
 /** 从喵呜 /api/pricing 响应构建目录快照（纯函数，便于测试）。 */
 export function miaowuCatalogFromPricing(
   payload: PricingPayload,
@@ -596,22 +628,24 @@ export function miaowuCatalogFromPricing(
         ? record.description.trim()
         : imageApi ? "喵呜异步图片模型。" : videoApi
           ? GENERIC_DESCRIPTION
-          : "喵呜视频模型；模型广场暂未公开专用视频参数。";
+          : "";
     const descriptor = imageApi ? imageDescriptorFor(id, record, pricing, checkedAt) : videoApi
       ? descriptorFor(id, record, pricing, checkedAt)
-      : miaowuUnparameterizedVideoDescriptor(id, {
+      : miaowuDirectoryDescriptor(id, {
           name: `${id}（${pricing.priceLabel}）`,
           description,
           group: pricing.group,
           checkedAt,
           parameterSource: "pricing.model-detail",
         });
-    models.push(descriptor);
+    models.push({ ...descriptor, metadata: { ...descriptor.metadata, priceLabel: pricing.priceLabel,
+      billingLabel: pricing.billingLabel, pricingGroupRatio: pricing.ratio,
+      ...(pricing.ratio === undefined ? { miaowuCatalogPricingGroupRatioMissing: true } : { officialCatalogPriceGroupVerified: true }) } });
     const marketplaceModel: MiaowuMarketplaceModel = {
       id,
       name: `${displayName}（${pricing.priceLabel}）`,
       description,
-      capability: imageApi ? "image" : "video",
+      capability: imageApi ? "image" : videoApi || descriptor.outputKinds?.includes("video") ? "video" : "other",
       priceLabel: pricing.priceLabel,
       billingLabel: pricing.billingLabel,
       tags: pricing.group === "default" ? [] : [pricing.group],
@@ -649,10 +683,10 @@ export function miaowuCatalogFromPricing(
       description:
         id === "default"
           ? "喵呜 API 默认模型分组；模型与价格来自平台实时价目。"
-          : `喵呜 API ${id} 模型分组；价格已应用该分组倍率。`,
-      ratio: groupRatios[id] ?? 1,
-      canvasSupported: groupModels.length > 0,
-      canvasModelCount: groupModels.length,
+          : groupRatios[id] === undefined ? `喵呜 API ${id} 模型分组。` : `喵呜 API ${id} 模型分组；价格已应用该分组倍率。`,
+      ...(groupRatios[id] !== undefined && groupRatios[id]! >= 0 ? { ratio: groupRatios[id] } : {}),
+      canvasSupported: groupModels.some(model => model.capability === "image" || model.capability === "video"),
+      canvasModelCount: groupModels.filter(model => model.capability === "image" || model.capability === "video").length,
       models: groupModels,
     }));
   return {
@@ -808,15 +842,23 @@ export function miaowuModelsForGroup(
   return group.models.flatMap((marketplaceModel) => {
     const model = byId.get(marketplaceModel.id);
     if (!model) return [];
-    const priceRatio = group.ratio /
-      (typeof model.metadata?.pricingGroupRatio === "number"
-        ? model.metadata.pricingGroupRatio : 1);
+    const baseRatio = model.metadata?.pricingGroupRatio;
+    const priceRatio = typeof group.ratio === "number" && Number.isFinite(group.ratio) && group.ratio >= 0 &&
+      typeof baseRatio === "number" && Number.isFinite(baseRatio) && baseRatio > 0 ? group.ratio / baseRatio :
+      group.ratio === 0 && baseRatio === 0 ? 1 : undefined;
+    const metadata = { ...model.metadata };
+    delete metadata.miaowuInputVideoPricing;
+    delete metadata.officialCatalogPriceGroupVerified;
+    delete metadata.miaowuCatalogPricingGroupRatioMissing;
+    const inputPrice = model.metadata?.miaowuInputVideoPricing as MiaowuInputVideoPricing | undefined;
+    if (priceRatio !== undefined && inputPrice) metadata.miaowuInputVideoPricing = { ...inputPrice, group: group.id,
+      ...(inputPrice.rules ? { rules: inputPrice.rules.map(rule => ({ ...rule, price: Number((rule.price * priceRatio).toPrecision(12)) })) } : {}) };
     return [
       {
         ...structuredClone(model),
         name: marketplaceModel.name,
-        ...(model.pricing?.unitAmount === undefined
-          ? {}
+        ...(priceRatio === undefined || model.pricing?.unitAmount === undefined
+          ? { pricing: undefined }
           : {
               pricing: {
                 ...model.pricing,
@@ -827,12 +869,13 @@ export function miaowuModelsForGroup(
               },
             }),
         metadata: {
-          ...model.metadata,
+          ...metadata,
           marketplaceGroup: group.id,
           priceLabel: marketplaceModel.priceLabel,
           billingLabel: marketplaceModel.billingLabel,
           groupRatio: group.ratio,
           pricingGroupRatio: group.ratio,
+          ...(priceRatio === undefined ? { miaowuCatalogPricingGroupRatioMissing: true } : { officialCatalogPriceGroupVerified: true }),
         },
       },
     ];
@@ -898,7 +941,7 @@ export function miaowuConnectorForModels(
     if ((model.metadata?.marketplaceGroup ?? "default") !== "default" || modelGenerationMediaKinds(model).join("+") !== "video" ||
         model.metadata?.autoInterfaceStatus === "incomplete" || model.metadata?.canvasRunnable === false &&
         ![MIAOWU_VIDEO_CONTRACT_PENDING_REASON, "当前分组列出此型号，但尚未提供其参数与调用合同"].includes(String(model.metadata.canvasUnavailableReason))) return copy;
-    const declared = remainingVideoModel("miaowu", model.id, copy);
+    const declared = remainingVideoModel("miaowu", model.id, copy, { baseUrl: MIAOWU_BASE_URL, group: String(copy.metadata?.marketplaceGroup ?? "default") });
     if (!declared) return copy;
     const operations = model.metadata?.operationsSource === "declared"
       ? declared.operations.filter(operation => model.operations.includes(operation)) : declared.operations;
@@ -917,8 +960,8 @@ export function miaowuConnectorForModels(
         : ["dream.video_schema", "pricing.video_api"].includes(String(model.metadata?.parameterSource))
         ? []
         : (model.metadata?.marketplaceGroup ?? "default") === "default" && modelGenerationMediaKinds(model).join("+") === "video" &&
-          remainingVideoTransport("miaowu", model.id, { model })
-        ? [[model.id, remainingVideoTransport("miaowu", model.id, { model })!]]
+          remainingVideoTransport("miaowu", model.id, { model, baseUrl: MIAOWU_BASE_URL, group: String(model.metadata?.marketplaceGroup ?? "default") })
+        ? [[model.id, remainingVideoTransport("miaowu", model.id, { model, baseUrl: MIAOWU_BASE_URL, group: String(model.metadata?.marketplaceGroup ?? "default") })!]]
         : model.metadata?.parameterControlsUnavailable === true
         ? [[model.id, structuredClone(MIAOWU_CHAT_VIDEO_OVERRIDE)]]
         : [],

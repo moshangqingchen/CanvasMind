@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   GraphCycleError,
+  createConnectionCycleCheck,
   findCycles,
   selectRunNodeIds,
   selectRunSubgraph,
@@ -103,6 +104,14 @@ describe("DAG algorithms", () => {
     expect(wouldCreateCycle(dag, "asset", "asset")).toBe(true);
   });
 
+  it("reuses one connection index for handle drags and batches with the same cycle semantics", () => {
+    const check = createConnectionCycleCheck(dag);
+    for (const node of dag.nodes) {
+      for (const other of dag.nodes) expect(check(node.id, other.id)).toBe(wouldCreateCycle(dag, node.id, other.id));
+      for (const other of dag.nodes) expect(check(other.id, node.id)).toBe(wouldCreateCycle(dag, other.id, node.id));
+    }
+  });
+
   it("does not treat generated result feedback links as workflow cycles", () => {
     const graph: WorkflowGraph = {
       nodes: [
@@ -151,6 +160,9 @@ describe("DAG algorithms", () => {
 
     expect(findCycles(graph)).toEqual([]);
     expect(wouldCreateCycle(graph, "result", "downstream")).toBe(false);
+    const check = createConnectionCycleCheck(graph);
+    expect(check("result", "source")).toBe(false);
+    expect(check("downstream", "result")).toBe(true);
     expect(validateGraph(graph).valid).toBe(true);
   });
 });

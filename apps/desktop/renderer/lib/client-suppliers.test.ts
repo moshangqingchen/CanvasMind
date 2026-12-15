@@ -96,18 +96,15 @@ describe("supplier settings boundaries", () => {
     expect(supplierOwnsConnection({ ...saved, id: "supplier-b" }, connection({ supplierId: saved.id }))).toBe(false);
   });
 
-  it("never reuses a canvas group connection as an agent connection", () => {
+  it("excludes retired text connections from the canvas group without changing their records", () => {
     const canvas = connection();
     const agent = { ...connection({ usage: "agent" }), id: "agent-a" };
-    expect(
-      findSupplierGroupConnection([canvas], "vip", "agent"),
-    ).toBeUndefined();
-    expect(
-      findSupplierGroupConnection([canvas, agent], "vip", "agent")?.id,
-    ).toBe("agent-a");
+    const before = structuredClone(agent);
+    expect(findSupplierGroupConnection([agent], "vip", "canvas")).toBeUndefined();
     expect(
       findSupplierGroupConnection([canvas, agent], "vip", "canvas")?.id,
     ).toBe("connection-a");
+    expect(agent).toEqual(before);
   });
 
   it.each(["rest", "openai"] as const)(
@@ -153,10 +150,9 @@ describe("supplier settings boundaries", () => {
     },
   );
 
-  it("offers model-specific protocols without dividing API Keys by legacy purpose", () => {
-    const chatProtocols = ["chat-completions", "responses", "google-generate-content", "xai-responses", "generic-openai-compatible"];
-    expect(manualModelProtocols("openai", "canvas")).toEqual(["openai-images", ...chatProtocols]);
-    expect(manualModelProtocols("rest", "canvas")).toEqual(chatProtocols);
+  it("offers only image and video protocols supported by the saved connection", () => {
+    expect(manualModelProtocols("openai", "canvas")).toEqual(["openai-images"]);
+    expect(manualModelProtocols("rest", "canvas")).toEqual([]);
     const restConfig = {
       connector: {
         models: [
@@ -169,14 +165,14 @@ describe("supplier settings boundaries", () => {
       },
     };
     expect(manualModelProtocols("rest", "canvas", restConfig)).toEqual([
-      "rest", ...chatProtocols,
+      "rest",
     ]);
     expect(manualModelCapabilities("rest", "canvas", restConfig)).toEqual([
-      "video", "chat",
+      "video",
     ]);
     expect(
-      manualModelProtocols("rest", "agent", { protocol: "responses" }),
-    ).toEqual(chatProtocols);
+      manualModelProtocols("rest", "canvas", { protocol: "responses" }),
+    ).toEqual([]);
     expect(
       manualModelProtocols("weai", "canvas", { protocol: "gemini" }, "image"),
     ).toEqual(["gemini"]);
@@ -184,12 +180,12 @@ describe("supplier settings boundaries", () => {
       "openai-images",
     ]);
     expect(manualModelProtocols("openai", "disabled")).toEqual([]);
-    expect(manualModelProtocols("rest", "canvas", restConfig, "chat")).toEqual(chatProtocols);
-    expect(manualModelProtocols("rest", "agent", restConfig, "video")).toEqual(["rest"]);
-    expect(manualModelProtocols("openai", "agent", {}, "image")).toEqual(["openai-images"]);
+    expect(manualModelCapabilities("openai", "canvas")).toEqual(["image"]);
+    expect(manualModelProtocols("rest", "canvas", restConfig, "video")).toEqual(["rest"]);
+    expect(manualModelProtocols("openai", "canvas", {}, "image")).toEqual(["openai-images"]);
     expect(manualModelProtocols("openai", "canvas", {}, "video")).toEqual([]);
-    expect(manualModelCapabilities("cli", "agent")).toEqual([]);
-    expect(manualModelProtocols("cli", "agent")).toEqual([]);
+    expect(manualModelCapabilities("cli", "canvas")).toEqual([]);
+    expect(manualModelProtocols("cli", "canvas")).toEqual([]);
   });
 
   it("preserves exact manual model aliases", () => {

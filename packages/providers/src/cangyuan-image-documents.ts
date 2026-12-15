@@ -1,23 +1,1207 @@
 /** Exact supplier model documents, each retaining its own checkedAt and SHA.
  *17 size descriptions updated18Oct; other rows retain their original sample.
  * Values and pixel examples remain model-specific; no generic K-to-pixel mapping. */
-export interface CangyuanImageDocument { sourceLastReviewed?: string; sizeSuggestionsOnly?: boolean; parameterRules?: Record<string,{type?: string; description?: string; required?: boolean; enum?: Array<string | number>; suggestions?: Array<string | number>; min?: number; max?: number; default?: string | number | boolean; suggestedDefault?: string | number | boolean}>; dimensionRules?: {step?:number;maxSide?:number;minLongestEdge?:number;maxAspectRatio?:number;minPixels?:number;maxPixels?:number}; sourceUrl: string; checkedAt: string; sha256: string; intro: string; fields: Record<string,string>; ratios: string[]; pixelOptions: string[]; customPixels: boolean; autoSize: boolean; omitSizeAutomatic: boolean; qualityOptions: string[]; maxReferences?: number; editing: boolean; referenceDimensions?: Array<{resolution:string;aspectRatio:string;width:number;height:number}>; }
+export interface CangyuanImageDocument { sizeValues?: string[]; omitCount?: boolean; fixedResultCount?: number; promptMinLength?: number; promptMaxLength?: number; outputKind?: "text"; sourceLastReviewed?: string; sizeSuggestionsOnly?: boolean; parameterRules?: Record<string,{type?: string; description?: string; required?: boolean; enum?: Array<string | number>; suggestions?: Array<string | number>; min?: number; max?: number; maxLength?: number; default?: string | number | boolean; suggestedDefault?: string | number | boolean}>; dimensionRules?: {step?:number;maxSide?:number;minLongestEdge?:number;maxAspectRatio?:number;minPixels?:number;maxPixels?:number}; sourceUrl: string; checkedAt: string; sha256: string; intro: string; fields: Record<string,string>; ratios: string[]; pixelOptions: string[]; customPixels: boolean; autoSize: boolean; omitSizeAutomatic: boolean; qualityOptions: string[]; maxReferences?: number; editing: boolean; referenceDimensions?: Array<{resolution:string;aspectRatio:string;width:number;height:number}>; }
 export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocument>> = {
-  "gpt-image-2": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.json",
-    "checkedAt": "2026-10-13T00:53:23.107Z",
-    "sha256": "1960540e67d4cdeb27678b60f922960c79bdc653a6765101cd827d42c3bd7b83",
-    "intro": "gpt-image-2",
+  "ax-gpt-image-2": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/ax-gpt-image-2.json",
+  "checkedAt": "2026-11-18T08:39:11.484Z",
+  "sha256": "a8fa38581fe77dc4a9d972ce26e749e4f447e2085b962eb9c96d177ebb5ed1ca",
+  "sourceLastReviewed": "2026-11-14",
+  "intro": "文生图和改图。size 写 1K、2K、4K、auto 或自定义宽x高，比例另写 aspect_ratio。画质用 quality：low、medium、high，默认 medium。一次 1 张，最多 14 张参考图，可以带 1 张蒙版。按文本、参考图和出图 token 结算。",
+  "fields": {
+    "model": "固定传 ax-gpt-image-2。",
+    "prompt": "画面描述。必填。带参考图时写清楚要保留什么、改什么。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "清晰度或像素。auto、1K、2K、4K，或宽x高。宽和高都是 16 的倍数，单边不超过 3840，总像素 655360 到 8294400，宽高比不超过 3:1。比例不要写在这里。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：auto / 1K / 2K / 4K / 1024x1024 / 1536x1024 / 1024x1536 / 2048x2048 / 2560x1440 / 1440x2560 / 3840x2160 / 2160x3840 / 2880x2880；推荐值不代表完整允许集合。",
+    "quality": "画质。默认 medium。按实际 token 结算，画质会改变用量。支持值：medium / low / high / auto。无法识别的值按未传处理。",
+    "background": "背景。auto 或 opaque。 这一型号没有透明底。支持值：opaque / auto。无法识别的值按未传处理。",
+    "output_format": "png、jpeg、webp。 不出 GIF。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+    "output_compression": "只对 jpeg 和 webp 有效，0 到 100，不传是 100。最小 0。最大 100。",
+    "moderation": "内容审核敏感度。auto 或 low。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 14 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "aspect_ratio": "画面比例，和 size 分开。可选 1:1、16:9、9:16、4:3、3:4、3:2、2:3、21:9。省略按 1:1。size 已是宽x高时可以不传。不计费。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
+    "seed": "整数种子。不传则每次不同。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "21:9"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1024x1536",
+    "2048x2048",
+    "2560x1440",
+    "1440x2560",
+    "3840x2160",
+    "2160x3840",
+    "2880x2880"
+  ],
+  "sizeValues": [
+    "1K",
+    "2K",
+    "4K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "auto"
+  ],
+  "maxReferences": 14,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1K",
+        "2K",
+        "4K",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536",
+        "2048x2048",
+        "2560x1440",
+        "1440x2560",
+        "3840x2160",
+        "2160x3840",
+        "2880x2880"
+      ],
+      "default": "1K"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "opaque",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "default": "png"
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "21:9"
+      ]
+    },
+    "seed": {
+      "type": "string"
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  },
+  "promptMinLength": 1
+},
+  "ax-gpt-image-2.5-flare": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/ax-gpt-image-2.5-flare.json",
+  "checkedAt": "2026-11-18T08:39:11.497Z",
+  "sha256": "33a58446a929e517e38d993307e1e9848b32e085c3e2aa58847f54c1c4039315",
+  "sourceLastReviewed": "2026-11-14",
+  "intro": "GPT Image 2.5 的 flare，适合海报和商品图的版式。size 写 1K、2K、4K、auto 或自定义宽x高，比例另写 aspect_ratio。画质还可以选 xhigh 和 max，背景可以透明。一次 1 张，最多 16 张参考图，可以带 1 张蒙版。",
+  "fields": {
+    "model": "固定传 ax-gpt-image-2.5-flare。",
+    "prompt": "画面描述。必填。带参考图时写清楚要保留什么、改什么。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "清晰度或像素。auto、1K、2K、4K，或宽x高。宽和高都是 16 的倍数，单边不超过 3840，总像素 655360 到 8294400，宽高比不超过 3:1。比例不要写在这里。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：auto / 1K / 2K / 4K / 1024x1024 / 1536x1024 / 1024x1536 / 2048x2048 / 2560x1440 / 1440x2560 / 3840x2160 / 2160x3840 / 2880x2880；推荐值不代表完整允许集合。",
+    "quality": "画质。默认 medium。按实际 token 结算，画质会改变用量。支持值：medium / low / high / xhigh / max / auto。无法识别的值按未传处理。",
+    "background": "背景。auto 或 opaque。 还可以 transparent，透明底请配 png 或 webp。支持值：transparent / opaque / auto。无法识别的值按未传处理。",
+    "output_format": "png、jpeg、webp。 不出 GIF。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+    "output_compression": "只对 jpeg 和 webp 有效，0 到 100，不传是 100。最小 0。最大 100。",
+    "moderation": "内容审核敏感度。auto 或 low。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "aspect_ratio": "画面比例，和 size 分开。可选 1:1、16:9、9:16、4:3、3:4、3:2、2:3、21:9。省略按 1:1。size 已是宽x高时可以不传。不计费。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
+    "seed": "整数种子。不传则每次不同。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "21:9"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1024x1536",
+    "2048x2048",
+    "2560x1440",
+    "1440x2560",
+    "3840x2160",
+    "2160x3840",
+    "2880x2880"
+  ],
+  "sizeValues": [
+    "1K",
+    "2K",
+    "4K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max",
+    "auto"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1K",
+        "2K",
+        "4K",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536",
+        "2048x2048",
+        "2560x1440",
+        "1440x2560",
+        "3840x2160",
+        "2160x3840",
+        "2880x2880"
+      ],
+      "default": "1K"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "transparent",
+        "opaque",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "default": "png"
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "21:9"
+      ]
+    },
+    "seed": {
+      "type": "string"
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  },
+  "promptMinLength": 1
+},
+  "ax-gpt-image-2.5-sunburst": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/ax-gpt-image-2.5-sunburst.json",
+  "checkedAt": "2026-11-18T08:39:11.498Z",
+  "sha256": "ce8168e49992d45599a69da847d84132e248a9f62389ff728fdc2e18c9f01560",
+  "sourceLastReviewed": "2026-11-14",
+  "intro": "GPT Image 2.5 的 sunburst，适合按参考图做精确修改。size 写 1K、2K、4K、auto 或自定义宽x高，比例另写 aspect_ratio。画质还可以选 xhigh 和 max，背景可以透明。一次 1 张，最多 16 张参考图，可以带 1 张蒙版。",
+  "fields": {
+    "model": "固定传 ax-gpt-image-2.5-sunburst。",
+    "prompt": "画面描述。必填。带参考图时写清楚要保留什么、改什么。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "清晰度或像素。auto、1K、2K、4K，或宽x高。宽和高都是 16 的倍数，单边不超过 3840，总像素 655360 到 8294400，宽高比不超过 3:1。比例不要写在这里。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：auto / 1K / 2K / 4K / 1024x1024 / 1536x1024 / 1024x1536 / 2048x2048 / 2560x1440 / 1440x2560 / 3840x2160 / 2160x3840 / 2880x2880；推荐值不代表完整允许集合。",
+    "quality": "画质。默认 medium。按实际 token 结算，画质会改变用量。支持值：medium / low / high / xhigh / max / auto。无法识别的值按未传处理。",
+    "background": "背景。auto 或 opaque。 还可以 transparent，透明底请配 png 或 webp。支持值：transparent / opaque / auto。无法识别的值按未传处理。",
+    "output_format": "png、jpeg、webp。 不出 GIF。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+    "output_compression": "只对 jpeg 和 webp 有效，0 到 100，不传是 100。最小 0。最大 100。",
+    "moderation": "内容审核敏感度。auto 或 low。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "aspect_ratio": "画面比例，和 size 分开。可选 1:1、16:9、9:16、4:3、3:4、3:2、2:3、21:9。省略按 1:1。size 已是宽x高时可以不传。不计费。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
+    "seed": "整数种子。不传则每次不同。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "21:9"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1024x1536",
+    "2048x2048",
+    "2560x1440",
+    "1440x2560",
+    "3840x2160",
+    "2160x3840",
+    "2880x2880"
+  ],
+  "sizeValues": [
+    "1K",
+    "2K",
+    "4K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max",
+    "auto"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1K",
+        "2K",
+        "4K",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536",
+        "2048x2048",
+        "2560x1440",
+        "1440x2560",
+        "3840x2160",
+        "2160x3840",
+        "2880x2880"
+      ],
+      "default": "1K"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "transparent",
+        "opaque",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "default": "png"
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "21:9"
+      ]
+    },
+    "seed": {
+      "type": "string"
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  },
+  "promptMinLength": 1
+},
+  "ax-gpt-image-2.6-flare": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/ax-gpt-image-2.6-flare.json",
+  "checkedAt": "2026-11-18T08:39:11.499Z",
+  "sha256": "f3786f95fff3f3a5e97e475d12e48264d72b1da3795200f0c525e2c9e4cecdde",
+  "sourceLastReviewed": "2026-11-14",
+  "intro": "GPT Image 2.6 的 flare，适合海报和商品图的版式。size 写 1K、2K、4K、auto 或自定义宽x高，比例另写 aspect_ratio。画质还可以选 xhigh 和 max。可以出 PNG、JPEG、WebP 和 GIF。一次 1 张，最多 16 张参考图，可以带 1 张蒙版。",
+  "fields": {
+    "model": "固定传 ax-gpt-image-2.6-flare。",
+    "prompt": "画面描述。必填。带参考图时写清楚要保留什么、改什么。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "清晰度或像素。auto、1K、2K、4K，或宽x高。宽和高都是 16 的倍数，单边不超过 3840，总像素 655360 到 8294400，宽高比不超过 3:1。比例不要写在这里。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：auto / 1K / 2K / 4K / 1024x1024 / 1536x1024 / 1024x1536 / 2048x2048 / 2560x1440 / 1440x2560 / 3840x2160 / 2160x3840 / 2880x2880；推荐值不代表完整允许集合。",
+    "quality": "画质。默认 medium。按实际 token 结算，画质会改变用量。支持值：medium / low / high / xhigh / max / auto。无法识别的值按未传处理。",
+    "background": "背景。auto 或 opaque。 还可以 transparent，透明底请配 png 或 webp。支持值：transparent / opaque / auto。无法识别的值按未传处理。",
+    "output_format": "png、jpeg、webp。 2.6 还可以 gif。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+    "output_compression": "只对 jpeg 和 webp 有效，0 到 100，不传是 100。最小 0。最大 100。",
+    "moderation": "内容审核敏感度。auto 或 low。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "aspect_ratio": "画面比例，和 size 分开。可选 1:1、16:9、9:16、4:3、3:4、3:2、2:3、21:9。省略按 1:1。size 已是宽x高时可以不传。不计费。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
+    "frame_count": "仅 gif。帧数 2 到 16，不传是 9。",
+    "frame_duration_ms": "仅 gif。每帧毫秒，20 到 2000，按 10 毫秒取整，不传是 200。",
+    "seed": "整数种子。不传则每次不同。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "21:9"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1024x1536",
+    "2048x2048",
+    "2560x1440",
+    "1440x2560",
+    "3840x2160",
+    "2160x3840",
+    "2880x2880"
+  ],
+  "sizeValues": [
+    "1K",
+    "2K",
+    "4K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max",
+    "auto"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1K",
+        "2K",
+        "4K",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536",
+        "2048x2048",
+        "2560x1440",
+        "1440x2560",
+        "3840x2160",
+        "2160x3840",
+        "2880x2880"
+      ],
+      "default": "1K"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "transparent",
+        "opaque",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "default": "png"
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "21:9"
+      ]
+    },
+    "frame_count": {
+      "type": "number",
+      "min": 2,
+      "max": 16
+    },
+    "frame_duration_ms": {
+      "type": "number",
+      "min": 20,
+      "max": 2000
+    },
+    "seed": {
+      "type": "string"
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  },
+  "promptMinLength": 1
+},
+  "ax-gpt-image-2.6-sunburst": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/ax-gpt-image-2.6-sunburst.json",
+  "checkedAt": "2026-11-18T08:39:11.510Z",
+  "sha256": "5ad3cb75b1c30915e500a6f0bb802746f551c4ffd8b596ac97099865a3349933",
+  "sourceLastReviewed": "2026-11-14",
+  "intro": "GPT Image 2.6 的 sunburst，适合按参考图做精确修改。size 写 1K、2K、4K、auto 或自定义宽x高，比例另写 aspect_ratio。画质还可以选 xhigh 和 max。可以出 PNG、JPEG、WebP 和 GIF。一次 1 张，最多 16 张参考图，可以带 1 张蒙版。",
+  "fields": {
+    "model": "固定传 ax-gpt-image-2.6-sunburst。",
+    "prompt": "画面描述。必填。带参考图时写清楚要保留什么、改什么。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "清晰度或像素。auto、1K、2K、4K，或宽x高。宽和高都是 16 的倍数，单边不超过 3840，总像素 655360 到 8294400，宽高比不超过 3:1。比例不要写在这里。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：auto / 1K / 2K / 4K / 1024x1024 / 1536x1024 / 1024x1536 / 2048x2048 / 2560x1440 / 1440x2560 / 3840x2160 / 2160x3840 / 2880x2880；推荐值不代表完整允许集合。",
+    "quality": "画质。默认 medium。按实际 token 结算，画质会改变用量。支持值：medium / low / high / xhigh / max / auto。无法识别的值按未传处理。",
+    "background": "背景。auto 或 opaque。 还可以 transparent，透明底请配 png 或 webp。支持值：transparent / opaque / auto。无法识别的值按未传处理。",
+    "output_format": "png、jpeg、webp。 2.6 还可以 gif。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+    "output_compression": "只对 jpeg 和 webp 有效，0 到 100，不传是 100。最小 0。最大 100。",
+    "moderation": "内容审核敏感度。auto 或 low。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "aspect_ratio": "画面比例，和 size 分开。可选 1:1、16:9、9:16、4:3、3:4、3:2、2:3、21:9。省略按 1:1。size 已是宽x高时可以不传。不计费。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
+    "frame_count": "仅 gif。帧数 2 到 16，不传是 9。",
+    "frame_duration_ms": "仅 gif。每帧毫秒，20 到 2000，按 10 毫秒取整，不传是 200。",
+    "seed": "整数种子。不传则每次不同。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "21:9"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1024x1536",
+    "2048x2048",
+    "2560x1440",
+    "1440x2560",
+    "3840x2160",
+    "2160x3840",
+    "2880x2880"
+  ],
+  "sizeValues": [
+    "1K",
+    "2K",
+    "4K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max",
+    "auto"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1K",
+        "2K",
+        "4K",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536",
+        "2048x2048",
+        "2560x1440",
+        "1440x2560",
+        "3840x2160",
+        "2160x3840",
+        "2880x2880"
+      ],
+      "default": "1K"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "transparent",
+        "opaque",
+        "auto"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "default": "png"
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "21:9"
+      ]
+    },
+    "frame_count": {
+      "type": "number",
+      "min": 2,
+      "max": 16
+    },
+    "frame_duration_ms": {
+      "type": "number",
+      "min": 20,
+      "max": 2000
+    },
+    "seed": {
+      "type": "string"
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  },
+  "promptMinLength": 1
+},
+  "doubao-seedream-5-5": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-5.json",
+  "checkedAt": "2026-11-18T08:39:11.608Z",
+  "sha256": "3ee6d29b04461e4fd69f8b9f9595894cad46c4e8398452fb1536d9fa711069d7",
+  "sourceLastReviewed": "2026-11-11",
+  "intro": "Seedream 5.5。分辨率 1k 或 2k，默认 1k。九种画幅，一次一张，按张计价。",
+  "fields": {
+    "model": "固定传 doubao-seedream-5-5。",
+    "prompt": "画面描述或编辑指令。至少 1 个字符。最少 1 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "九种比例或 auto。省略或 auto 按 1:1。不收宽x高。推荐值：auto / 1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 16:9 / 9:16 / 21:9 / 9:21；推荐值不代表完整允许集合。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 10 个。",
+    "resolution": "1k 或 2k，默认 1k。各档同价。支持值：1k / 2k。不在列表中的值会被拒绝。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "2:3",
+    "4:3",
+    "3:4",
+    "16:9",
+    "9:16",
+    "21:9",
+    "9:21"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": false,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": false,
+  "qualityOptions": [],
+  "maxReferences": 10,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9",
+        "9:21"
+      ],
+      "default": "auto"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "resolution": {
+      "type": "string",
+      "enum": [
+        "1k",
+        "2k"
+      ],
+      "default": "1k"
+    }
+  },
+  "promptMinLength": 1
+},
+  "gpt-image-2.6-x": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-x.json",
+  "checkedAt": "2026-11-18T08:39:11.511Z",
+  "sha256": "13d9bf83058064bd246460c0afc3ec3e51bf08eab518dbd0d7531236dc0ce400",
+  "sourceLastReviewed": "2026-11-12",
+  "intro": "gpt-image-2.6-x",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-x。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+    "tier": "选择生成档位。支持值：web / 1k / 2k / 4k。无法识别的值按未传处理。",
+    "series": "选择生成档位。支持值：flare / sunburst。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 9 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "16:9",
+    "4:3",
+    "3:4",
+    "5:4",
+    "4:5",
+    "21:9",
+    "9:21",
+    "2:3",
+    "9:16"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1536x864",
+    "1536x1152",
+    "1152x1536",
+    "1280x1024",
+    "1024x1280",
+    "1536x656",
+    "656x1536",
+    "1024x1536"
+  ],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 9,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "1024x1024",
+        "3:2",
+        "1536x1024",
+        "16:9",
+        "1536x864",
+        "4:3",
+        "1536x1152",
+        "3:4",
+        "1152x1536",
+        "5:4",
+        "1280x1024",
+        "4:5",
+        "1024x1280",
+        "21:9",
+        "1536x656",
+        "9:21",
+        "656x1536",
+        "2:3",
+        "1024x1536",
+        "auto",
+        "9:16"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ]
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "web",
+        "1k",
+        "2k",
+        "4k"
+      ]
+    },
+    "series": {
+      "type": "string",
+      "required": true,
+      "enum": [
+        "flare",
+        "sunburst"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    }
+  }
+},
+  "nano-banana2.1": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/nano-banana2.1.json",
+  "checkedAt": "2026-11-18T08:39:11.537Z",
+  "sha256": "e3a611e3ffe3426a5115201d5c590fa52baba5ee8c716b5b618d77ea11839382",
+  "sourceLastReviewed": "2026-11-15",
+  "intro": "nano-banana2.1",
+  "fields": {
+    "model": "固定传 nano-banana2.1。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 10。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1:1 / 16:9 / 16:9 / 9:16 / 9:16 / 4:3 / 4:3 / 3:4 / 3:4 / 3:2 / 3:2 / 2:3 / 2:3 / 4:1 / 4:1 / 1:4 / 1:4 / 8:1 / 8:1 / 1:8 / 1:8 / 5:4 / 5:4 / 4:5 / 4:5 / 21:9 / 21:9 / auto；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：1k / 2k / 4k。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 7 个。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+    "4:1",
+    "1:4",
+    "8:1",
+    "1:8",
+    "5:4",
+    "4:5",
+    "21:9"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "1k",
+    "2k",
+    "4k"
+  ],
+  "maxReferences": 7,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 10
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "3:2",
+        "2:3",
+        "4:1",
+        "1:4",
+        "8:1",
+        "1:8",
+        "5:4",
+        "4:5",
+        "21:9",
+        "auto"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "1k",
+        "2k",
+        "4k"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    }
+  }
+},
+  "gpt-image-2.6-flare": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare.json",
+    "checkedAt": "2026-12-14T23:27:23Z",
+    "sha256": "328b2cc58604268769e910676439a4cef0ed4b580cba846d5e10de59203b58b9",
+    "sourceLastReviewed": "2026-11-09",
+    "intro": "gpt-image-2.6-flare",
     "fields": {
-      "model": "固定传 gpt-image-2。",
+      "model": "固定传 gpt-image-2.6-flare。",
       "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "n": "生成张数。最小 1。最大 1。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16 / 1:3 / 3:1；推荐值不代表完整允许集合。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+      "output_format": "此线路为静图，输出 PNG、JPEG 或 WEBP。透明背景仅限 PNG 或 WEBP。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
       "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
     },
     "ratios": [
       "1:1",
@@ -28,6 +1212,2456 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
+      "2:3",
+      "9:16",
+      "1:3",
+      "3:1"
+    ],
+    "pixelOptions": [
+      "1024x1024",
+      "1536x1024",
+      "1536x864",
+      "1536x1152",
+      "1152x1536",
+      "1280x1024",
+      "1024x1280",
+      "1536x656",
+      "656x1536",
+      "1024x1536"
+    ],
+    "sizeValues": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 9,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "1:1",
+          "1024x1024",
+          "3:2",
+          "1536x1024",
+          "16:9",
+          "1536x864",
+          "4:3",
+          "1536x1152",
+          "3:4",
+          "1152x1536",
+          "5:4",
+          "1280x1024",
+          "4:5",
+          "1024x1280",
+          "21:9",
+          "1536x656",
+          "9:21",
+          "656x1536",
+          "2:3",
+          "1024x1536",
+          "auto",
+          "9:16",
+          "1:3",
+          "3:1"
+        ]
+      },
+      "background": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "opaque",
+          "transparent"
+        ]
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean"
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
+      }
+    }
+  },
+  "gpt-image-2.6-sunburst-4k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-4k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "eee24d1e5db3b95a5794308a7a129e831823cd7c4d336654c245b0f15b1adc34",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-sunburst-4k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-sunburst-4k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  }
+},
+  "gpt-image-2.6-sunburst": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst.json",
+    "checkedAt": "2026-12-14T23:27:23Z",
+    "sha256": "d5c0b9c28d6c7fa86c01347e758d9b3658e48cb09c3f108473e2f275d4fb43e2",
+    "sourceLastReviewed": "2026-11-09",
+    "intro": "gpt-image-2.6-sunburst",
+    "fields": {
+      "model": "固定传 gpt-image-2.6-sunburst。",
+      "prompt": "生成内容的描述。",
+      "n": "生成张数。最小 1。最大 1。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+      "output_format": "此线路为静图，输出 PNG、JPEG 或 WEBP。透明背景仅限 PNG 或 WEBP。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 9 个。",
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
+    },
+    "ratios": [
+      "1:1",
+      "3:2",
+      "16:9",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "21:9",
+      "9:21",
+      "2:3",
+      "9:16",
+      "1:3",
+      "3:1"
+    ],
+    "pixelOptions": [
+      "1024x1024",
+      "1536x1024",
+      "1536x864",
+      "1536x1152",
+      "1152x1536",
+      "1280x1024",
+      "1024x1280",
+      "1536x656",
+      "656x1536",
+      "1024x1536"
+    ],
+    "sizeValues": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 9,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "1:1",
+          "1024x1024",
+          "3:2",
+          "1536x1024",
+          "16:9",
+          "1536x864",
+          "4:3",
+          "1536x1152",
+          "3:4",
+          "1152x1536",
+          "5:4",
+          "1280x1024",
+          "4:5",
+          "1024x1280",
+          "21:9",
+          "1536x656",
+          "9:21",
+          "656x1536",
+          "2:3",
+          "1024x1536",
+          "auto",
+          "9:16",
+          "1:3",
+          "3:1"
+        ]
+      },
+      "background": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "opaque",
+          "transparent"
+        ]
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean"
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
+      }
+    }
+  },
+  "gpt-image-2.6-sunburst-2k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-2k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "10cc31860670f041ad5e934f8a115161bfa58c350d81ff50de02e6ac25406c47",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-sunburst-2k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-sunburst-2k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 4194304
+  }
+},
+  "gpt-image-2.6-flare-4k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-4k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "fffdf04efe50f387ae00032e3aca2ae7232e05ce8f6e80ebf85ec21015433dc6",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-flare-4k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-flare-4k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  }
+},
+  "gpt-image-2.6-flare-2k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-2k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "d9bcbb183db1c0907f0c3e9f6fe0665f56fd20db22e3e48419a0078a698e3dae",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-flare-2k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-flare-2k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 4194304
+  }
+},
+  "Midjourney-v8.1": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/Midjourney-v8.1.json",
+  "checkedAt": "2026-11-11T08:45:42.887Z",
+  "sha256": "e6c8c08b362f91e0109f310b75bef95041aa2f553e9567e2fab14b20f916849e",
+  "sourceLastReviewed": "2026-11-09",
+  "intro": "Midjourney-v8.1",
+  "fields": {
+    "model": "固定传 Midjourney-v8.1。",
+    "prompt": "生成内容的描述。最少 1 字符。最多 1024 字符。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 2:3 / 3:2 / 21:9 / 9:21 / auto；推荐值不代表完整允许集合。",
+    "quality": "质量档。1 或 4，不传是 1。支持值：1 / 4。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 8 个。",
+    "chaos": "同一组图的变化幅度。最小 0。最大 100。",
+    "exp": "实验性风格强度。最小 0。最大 100。",
+    "hd": "原生 2K。true 开启，按 2K 档计费。false 关闭，按标准档计费。不传按开启，也按 2K 档计费。",
+    "iw": "内容槽 image_1 到 image_4 的强度。0 到 3，步长 0.1，不传是 1。",
+    "no": "希望排除的元素。最多 32000 字符。",
+    "raw": "Raw 模式。开启后少做默认风格修饰。不传按开启。",
+    "reference_slots": "按参考图顺序写槽位。内容是 image_1 到 image_4，风格是 sref_1 到 sref_4。超过 4 张时必填。",
+    "seed": "随机种子。最小 0。最大 4294967295。",
+    "stylize": "模型自己的艺术发挥，不指向某一张参考图。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+    "sw": "风格槽 sref_1 到 sref_4 的强度。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "2:3",
+    "3:2",
+    "21:9",
+    "9:21"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": false,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": false,
+  "qualityOptions": [
+    "1",
+    "4"
+  ],
+  "maxReferences": 8,
+  "editing": true,
+  "parameterRules": {
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "2:3",
+        "3:2",
+        "21:9",
+        "9:21",
+        "auto"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "1",
+        "4"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "chaos": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    "exp": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    "hd": {
+      "type": "boolean",
+      "default": true
+    },
+    "iw": {
+      "type": "number",
+      "min": 0,
+      "max": 3,
+      "default": 1
+    },
+    "no": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "raw": {
+      "type": "boolean",
+      "default": true
+    },
+    "reference_slots": {
+      "type": "number",
+      "max": 8
+    },
+    "seed": {
+      "type": "integer",
+      "min": 0,
+      "max": 4294967295,
+      "default": 0
+    },
+    "stylize": {
+      "type": "integer",
+      "min": 0,
+      "max": 1000,
+      "default": 100
+    },
+    "sw": {
+      "type": "integer",
+      "min": 0,
+      "max": 1000,
+      "default": 100
+    }
+  },
+  "omitCount": true,
+  "fixedResultCount": 4,
+  "promptMinLength": 1,
+  "promptMaxLength": 1024
+},
+  "Midjourney-v8.2": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/Midjourney-v8.2.json",
+  "checkedAt": "2026-11-11T08:45:42.996Z",
+  "sha256": "2620b006675970fe8bd9084d7da5a6dfc2b49f43bee7ce7840ab13464ed94b63",
+  "sourceLastReviewed": "2026-11-09",
+  "intro": "Midjourney-v8.2",
+  "fields": {
+    "model": "固定传 Midjourney-v8.2。",
+    "prompt": "生成内容的描述。最少 1 字符。最多 1024 字符。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 2:3 / 3:2 / 21:9 / 9:21 / auto；推荐值不代表完整允许集合。",
+    "quality": "质量档。1 或 4，不传是 1。支持值：1 / 4。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 8 个。",
+    "chaos": "同一组图的变化幅度。最小 0。最大 100。",
+    "exp": "实验性风格强度。最小 0。最大 100。",
+    "hd": "原生 2K。true 开启，按 2K 档计费。false 关闭，按标准档计费。不传按开启，也按 2K 档计费。",
+    "iw": "内容槽 image_1 到 image_4 的强度。0 到 3，步长 0.1，不传是 1。",
+    "no": "希望排除的元素。最多 32000 字符。",
+    "raw": "Raw 模式。开启后少做默认风格修饰。不传按开启。",
+    "reference_slots": "按参考图顺序写槽位。内容是 image_1 到 image_4，风格是 sref_1 到 sref_4。超过 4 张时必填。",
+    "seed": "随机种子。最小 0。最大 4294967295。",
+    "stylize": "模型自己的艺术发挥，不指向某一张参考图。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+    "sw": "风格槽 sref_1 到 sref_4 的强度。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+    "weird": "非常规风格强度。只在 v8.2。步长 50。最小 0。最大 3000。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "2:3",
+    "3:2",
+    "21:9",
+    "9:21"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": false,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": false,
+  "qualityOptions": [
+    "1",
+    "4"
+  ],
+  "maxReferences": 8,
+  "editing": true,
+  "parameterRules": {
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "16:9",
+        "9:16",
+        "4:3",
+        "3:4",
+        "2:3",
+        "3:2",
+        "21:9",
+        "9:21",
+        "auto"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "1",
+        "4"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "chaos": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    "exp": {
+      "type": "integer",
+      "min": 0,
+      "max": 100,
+      "default": 0
+    },
+    "hd": {
+      "type": "boolean",
+      "default": true
+    },
+    "iw": {
+      "type": "number",
+      "min": 0,
+      "max": 3,
+      "default": 1
+    },
+    "no": {
+      "type": "string",
+      "maxLength": 32000
+    },
+    "raw": {
+      "type": "boolean",
+      "default": true
+    },
+    "reference_slots": {
+      "type": "number",
+      "max": 8
+    },
+    "seed": {
+      "type": "integer",
+      "min": 0,
+      "max": 4294967295,
+      "default": 0
+    },
+    "stylize": {
+      "type": "integer",
+      "min": 0,
+      "max": 1000,
+      "default": 100
+    },
+    "sw": {
+      "type": "integer",
+      "min": 0,
+      "max": 1000,
+      "default": 100
+    },
+    "weird": {
+      "type": "integer",
+      "min": 0,
+      "max": 3000,
+      "default": 0
+    }
+  },
+  "omitCount": true,
+  "fixedResultCount": 4,
+  "promptMinLength": 1,
+  "promptMaxLength": 1024
+},
+  "doubao-seedream-5-5-261028": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-5-261028.json",
+  "checkedAt": "2026-11-18T08:26:31.585Z",
+  "sha256": "1628cbfbb2d9e4f9f6dbedfa4a4d342f50c7297c418ef8c5912145ec295f43a1",
+  "sourceLastReviewed": "2026-11-11",
+  "intro": "Seedream 5.5。参数和同章其他型号不同。可以透明背景和拆图层。预扣按参考图和高像素张数，结束后按回包尺寸结算。",
+  "fields": {
+    "model": "固定传 doubao-seedream-5-5-261028。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "1K、1.5K、2K、auto，或宽x高。总像素 921600–4624220，长短边比不超过 16。图层拆分只用 1K、1.5K、2K、auto。像素尺寸最大宽高比 16。最少像素 921600。最多像素 4624220。推荐值：1K / 1.5K / 2K / auto；推荐值不代表完整允许集合。",
+    "background": "auto、transparent、opaque。transparent 要配 png，并且不能和图层拆分一起用。支持值：auto / transparent / opaque。无法识别的值按未传处理。",
+    "output_format": "png 或 jpeg。图层拆分结果固定 png。支持值：png / jpeg。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 10 个。",
+    "layer_decomposition": "拆图层。为 true 时 images 只能有 1 张。不传则不送。",
+    "layer_decomposition_options": "子字段都空则不送。max_images 为 2–100。text_recognition 为是否识别文字。",
+    "optimize_prompt_options": "mode 只接受 standard。不传则不送。",
+    "safety_identifier": "最多 64 个字符。最多 64 字符。",
+    "watermark": "是否加水印。不传则不送该字段。"
+  },
+  "ratios": [],
+  "pixelOptions": [],
+  "sizeValues": [
+    "1K",
+    "1.5K",
+    "2K"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [],
+  "maxReferences": 10,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1K",
+        "1.5K",
+        "2K",
+        "auto"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "transparent",
+        "opaque"
+      ]
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "layer_decomposition": {
+      "type": "boolean"
+    },
+    "layer_decomposition_options": {
+      "type": "object"
+    },
+    "optimize_prompt_options": {
+      "type": "object"
+    },
+    "safety_identifier": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "watermark": {
+      "type": "boolean"
+    }
+  },
+  "dimensionRules": {
+    "maxAspectRatio": 16,
+    "minPixels": 921600,
+    "maxPixels": 4624220
+  }
+},
+  "doubao-seedream-5-5-x": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-5-x.json",
+  "checkedAt": "2026-11-11T08:45:43.016Z",
+  "sha256": "4c171fa145f619ab52cef6d443a99fb8e42dae58be74765c8fe7c969355727d7",
+  "sourceLastReviewed": "2026-11-11",
+  "intro": "Seedream 5.5 图像生成与编辑。分辨率 1K、1.5K、2K，默认 1K。",
+  "fields": {
+    "model": "固定传 doubao-seedream-5-5-x。",
+    "prompt": "画面描述或编辑指令。1 到 8000 个字符。最少 1 字符。最多 8000 字符。",
+    "n": "一次只出 1 张。最小 1。最大 1。",
+    "size": "画面比例。可选 auto、1:1、1:2、1:3、2:1、2:3、3:1、3:2、3:4、4:3、4:5、5:4、9:16、9:21、16:9、21:9。省略或 auto 按 1:1。不收宽x高。推荐值：auto / 1:1 / 1:2 / 1:3 / 2:1 / 2:3 / 3:1 / 3:2 / 3:4 / 4:3 / 4:5 / 5:4 / 9:16 / 9:21 / 16:9 / 21:9；推荐值不代表完整允许集合。",
+    "background": "auto（默认）、transparent 或 opaque。transparent 要配 png。支持值：auto / transparent / opaque。无法识别的值按未传处理。",
+    "output_format": "png（默认）或 jpeg。transparent 背景要配 png。支持值：png / jpeg。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 10 个。",
+    "resolution": "输出分辨率。1K、1.5K 或 2K，默认 1K。各档同价。支持值：1K / 1.5K / 2K。不在列表中的值会被拒绝。"
+  },
+  "ratios": [
+    "1:1",
+    "1:2",
+    "1:3",
+    "2:1",
+    "2:3",
+    "3:1",
+    "3:2",
+    "3:4",
+    "4:3",
+    "4:5",
+    "5:4",
+    "9:16",
+    "9:21",
+    "16:9",
+    "21:9"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": false,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": false,
+  "qualityOptions": [],
+  "maxReferences": 10,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "auto",
+        "1:1",
+        "1:2",
+        "1:3",
+        "2:1",
+        "2:3",
+        "3:1",
+        "3:2",
+        "3:4",
+        "4:3",
+        "4:5",
+        "5:4",
+        "9:16",
+        "9:21",
+        "16:9",
+        "21:9"
+      ],
+      "default": "auto"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "transparent",
+        "opaque"
+      ],
+      "default": "auto"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg"
+      ],
+      "default": "png"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "resolution": {
+      "type": "string",
+      "enum": [
+        "1K",
+        "1.5K",
+        "2K"
+      ],
+      "default": "1K"
+    }
+  },
+  "promptMinLength": 1,
+  "promptMaxLength": 8000
+},
+  "gpt-image-2.6-sunburst-1k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-1k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "97981b7f25cbdf3cc2ee24fc6a9c566c7eac41af06bdffea52e6f075c0f21f2a",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-sunburst-1k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-sunburst-1k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 1048576
+  }
+},
+  "gpt-image-2.6-flare-1k": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-1k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "e70485434ac8266efe84d25c3b20fc94cb63993d5bb1ae65be8b6a375683df00",
+  "sourceLastReviewed": "2026-11-07",
+  "intro": "gpt-image-2.6-flare-1k",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-flare-1k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+    "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1",
+    "3:1",
+    "1:3"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1",
+        "3:1",
+        "1:3"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 3:1 / 1:3；推荐值不代表完整允许集合。"
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp） / GIF（gif）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 64,
+      "default": 9,
+      "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "suggestedDefault": 9
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 2000,
+      "default": 200,
+      "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+      "suggestedDefault": 200
+    }
+  },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 1048576
+  }
+},
+
+  "gpt-image-2.6": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6.json",
+    "checkedAt": "2026-11-07T01:59:33.083Z",
+    "sha256": "9b4d36ee5f177fe6b57a9dd19573b3afc858296b88ceb295fc26786d028fca80",
+    "sourceLastReviewed": "2026-11-05",
+    "intro": "gpt-image-2.6",
+    "fields": {
+      "model": "固定传 gpt-image-2.6。",
+      "prompt": "生成内容的描述。",
+      "n": "生成张数。最小 1。最大 1。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+      "output_format": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 9 个。",
+      "frame_count": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+      "frame_duration_ms": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。"
+    },
+    "ratios": [
+      "1:1",
+      "3:2",
+      "16:9",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "21:9",
+      "9:21",
+      "2:3",
+      "9:16",
+      "1:3",
+      "3:1"
+    ],
+    "pixelOptions": [
+      "1024x1024",
+      "1536x1024",
+      "1536x864",
+      "1536x1152",
+      "1152x1536",
+      "1280x1024",
+      "1024x1280",
+      "1536x656",
+      "656x1536",
+      "1024x1536"
+    ],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 9,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "1:1",
+          "1024x1024",
+          "3:2",
+          "1536x1024",
+          "16:9",
+          "1536x864",
+          "4:3",
+          "1536x1152",
+          "3:4",
+          "1152x1536",
+          "5:4",
+          "1280x1024",
+          "4:5",
+          "1024x1280",
+          "21:9",
+          "1536x656",
+          "9:21",
+          "656x1536",
+          "2:3",
+          "1024x1536",
+          "auto",
+          "9:16",
+          "1:3",
+          "3:1"
+        ]
+      },
+      "background": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "opaque",
+          "transparent"
+        ]
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp",
+          "gif"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean"
+      },
+      "frame_count": {
+        "type": "integer",
+        "min": 2,
+        "max": 64
+      },
+      "frame_duration_ms": {
+        "type": "integer",
+        "min": 20,
+        "max": 2000
+      }
+    }
+  },
+  "gpt-image-2.6-flare-o": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-o.json",
+  "checkedAt": "2026-11-18T08:26:29.751Z",
+  "sha256": "eb5f46751e757586c2f0ee77670bd3db446d03c55b0619dbdaf21979a55d5eb6",
+  "sourceLastReviewed": "2026-11-05",
+  "intro": "gpt-image-2.6-flare-o",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-flare-o。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 10。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：png / jpeg / webp / gif / svg。无法识别的值按未传处理。",
+    "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+    "moderation": "内容审核级别。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：low / medium / high。不在列表中的值会被拒绝。",
+    "frame_count": "GIF 帧数。2–16，省略为 9。只在 output_format 为 gif 时送出。最小 2。最大 16。",
+    "frame_duration_ms": "GIF 每帧毫秒。最小 20，编码上限 655350，按 10 毫秒取整，省略为 200。只在 output_format 为 gif 时送出。最小 20。最大 655350。",
+    "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+    "partial_images": "流式时先返回的局部图张数，0–3。省略为 0。gif 与 svg 不支持，这两种格式不会送出。最小 0。最大 3。",
+    "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。",
+    "stream": "是否流式返回。gif 与 svg 不支持，这两种格式不会送出。",
+    "svg": "output_format 为 svg 时可选。n 必须为 1。不支持编辑、流式、局部图和压缩。返回的 b64_json 是 SVG 文本的 base64，响应另有 svg_usage。",
+    "user": "已废弃。请改用 safety_identifier。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "16:9",
+    "4:3",
+    "3:4",
+    "5:4",
+    "4:5",
+    "21:9",
+    "9:21",
+    "2:3",
+    "9:16"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1536x864",
+    "1536x1152",
+    "1152x1536",
+    "1280x1024",
+    "1024x1280",
+    "1536x656",
+    "656x1536",
+    "1024x1536"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "auto",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 10
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "1024x1024",
+        "3:2",
+        "1536x1024",
+        "16:9",
+        "1536x864",
+        "4:3",
+        "1536x1152",
+        "3:4",
+        "1152x1536",
+        "5:4",
+        "1280x1024",
+        "4:5",
+        "1024x1280",
+        "21:9",
+        "1536x656",
+        "9:21",
+        "656x1536",
+        "2:3",
+        "1024x1536",
+        "auto",
+        "9:16"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ]
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif",
+        "svg"
+      ]
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "complexity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 16
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 655350
+    },
+    "markup": {
+      "type": "string"
+    },
+    "partial_images": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "default": 0
+    },
+    "safety_identifier": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "stream": {
+      "type": "boolean"
+    },
+    "svg": {
+      "type": "object"
+    },
+    "user": {
+      "type": "string"
+    }
+  },
+  "sizeValues": []
+},
+  "gpt-image-2.6-sunburst-o": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-o.json",
+  "checkedAt": "2026-11-18T08:26:29.742Z",
+  "sha256": "797bbd35d283475839654c71df3f0fc28fb45052e69b327997825d48767c1f20",
+  "sourceLastReviewed": "2026-11-05",
+  "intro": "gpt-image-2.6-sunburst-o",
+  "fields": {
+    "model": "固定传 gpt-image-2.6-sunburst-o。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 10。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：png / jpeg / webp / gif / svg。无法识别的值按未传处理。",
+    "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+    "moderation": "内容审核级别。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：low / medium / high。不在列表中的值会被拒绝。",
+    "frame_count": "GIF 帧数。2–16，省略为 9。只在 output_format 为 gif 时送出。最小 2。最大 16。",
+    "frame_duration_ms": "GIF 每帧毫秒。最小 20，编码上限 655350，按 10 毫秒取整，省略为 200。只在 output_format 为 gif 时送出。最小 20。最大 655350。",
+    "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+    "partial_images": "流式时先返回的局部图张数，0–3。省略为 0。gif 与 svg 不支持，这两种格式不会送出。最小 0。最大 3。",
+    "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。",
+    "stream": "是否流式返回。gif 与 svg 不支持，这两种格式不会送出。",
+    "svg": "output_format 为 svg 时可选。n 必须为 1。不支持编辑、流式、局部图和压缩。返回的 b64_json 是 SVG 文本的 base64，响应另有 svg_usage。",
+    "user": "已废弃。请改用 safety_identifier。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "16:9",
+    "4:3",
+    "3:4",
+    "5:4",
+    "4:5",
+    "21:9",
+    "9:21",
+    "2:3",
+    "9:16"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1536x864",
+    "1536x1152",
+    "1152x1536",
+    "1280x1024",
+    "1024x1280",
+    "1536x656",
+    "656x1536",
+    "1024x1536"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "auto",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 10
+    },
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "1024x1024",
+        "3:2",
+        "1536x1024",
+        "16:9",
+        "1536x864",
+        "4:3",
+        "1536x1152",
+        "3:4",
+        "1152x1536",
+        "5:4",
+        "1280x1024",
+        "4:5",
+        "1024x1280",
+        "21:9",
+        "1536x656",
+        "9:21",
+        "656x1536",
+        "2:3",
+        "1024x1536",
+        "auto",
+        "9:16"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ]
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp",
+        "gif",
+        "svg"
+      ]
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "complexity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "frame_count": {
+      "type": "integer",
+      "min": 2,
+      "max": 16
+    },
+    "frame_duration_ms": {
+      "type": "integer",
+      "min": 20,
+      "max": 655350
+    },
+    "markup": {
+      "type": "string"
+    },
+    "partial_images": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "default": 0
+    },
+    "safety_identifier": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "stream": {
+      "type": "boolean"
+    },
+    "svg": {
+      "type": "object"
+    },
+    "user": {
+      "type": "string"
+    }
+  },
+  "sizeValues": []
+},
+  "doubao-seedream-5-0-lite-x": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-0-lite-x.json",
+    "checkedAt": "2026-11-07T01:59:33.362Z",
+    "sha256": "88821bb16552caa10931c7ce45689750336bab397d4fffa2d036fe2a851f1688",
+    "sourceLastReviewed": "2026-11-03",
+    "intro": "Seedream 5.0 Lite 图像生成与编辑，可选 2K、3K、4K。",
+    "fields": {
+      "model": "固定传 doubao-seedream-5-0-lite-x。",
+      "prompt": "画面描述或编辑指令。1 到 32000 个字符。最少 1 字符。最多 32000 字符。",
+      "n": "一次只出 1 张。最小 1。最大 1。",
+      "size": "画面比例，或 WIDTHxHEIGHT。可选 auto、1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9。省略或 auto 按 1:1。像素会收成这些比例，不保证精确像素。推荐值：auto / 1:1 / 2:3 / 3:2 / 3:4 / 4:3 / 9:16 / 16:9 / 21:9；推荐值不代表完整允许集合。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 14 个。",
+      "resolution": "输出分辨率。2K、3K 或 4K，默认 2K。各档同价。支持值：2K / 3K / 4K。不在列表中的值会被拒绝。"
+    },
+    "ratios": [
+      "1:1",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:3",
+      "9:16",
+      "16:9",
+      "21:9"
+    ],
+    "pixelOptions": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 14,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "auto",
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "9:16",
+          "16:9",
+          "21:9"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean"
+      },
+      "resolution": {
+        "type": "string",
+        "enum": [
+          "2K",
+          "3K",
+          "4K"
+        ],
+        "default": "2K"
+      }
+    },
+    "promptMinLength": 1,
+    "promptMaxLength": 32000
+  },
+  "doubao-seedream-5-0-pro-x": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-0-pro-x.json",
+    "checkedAt": "2026-11-07T01:59:33.086Z",
+    "sha256": "eb01a3b336c714d9004b8094cc8159c9b31aad43ba2b34800ae0220907374519",
+    "sourceLastReviewed": "2026-11-03",
+    "intro": "Seedream 5.0 Pro 图像生成与编辑，可选 1K、2K。",
+    "fields": {
+      "model": "固定传 doubao-seedream-5-0-pro-x。",
+      "prompt": "画面描述或编辑指令。1 到 32000 个字符。最少 1 字符。最多 32000 字符。",
+      "n": "一次只出 1 张。最小 1。最大 1。",
+      "size": "画面比例，或 WIDTHxHEIGHT。可选 auto、1:1、2:3、3:2、3:4、4:3、9:16、16:9、21:9。省略或 auto 按 1:1。像素会收成这些比例，不保证精确像素。推荐值：auto / 1:1 / 2:3 / 3:2 / 3:4 / 4:3 / 9:16 / 16:9 / 21:9；推荐值不代表完整允许集合。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 10 个。",
+      "resolution": "输出分辨率。1K 或 2K，默认 2K。各档同价。支持值：1K / 2K。不在列表中的值会被拒绝。"
+    },
+    "ratios": [
+      "1:1",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:3",
+      "9:16",
+      "16:9",
+      "21:9"
+    ],
+    "pixelOptions": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 10,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "auto",
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "9:16",
+          "16:9",
+          "21:9"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean"
+      },
+      "resolution": {
+        "type": "string",
+        "enum": [
+          "1K",
+          "2K"
+        ],
+        "default": "2K"
+      }
+    },
+    "promptMinLength": 1,
+    "promptMaxLength": 32000
+  },
+  "mu1-muse-image": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-image.json",
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "313b9ddc1ec85b917c8e4d6982319e8a8182c18bb62e1463c7a806f875c4a99d",
+    "sourceLastReviewed": "2026-11-01",
+    "intro": "文生图或用最多 4 张参考图改图。每次 1 张，size 填比例，返回原生尺寸。",
+    "fields": {
+      "model": "固定传 mu1-muse-image。",
+      "prompt": "生成内容的描述。",
+      "n": "一次一张。不传也是 1。最小 1。最大 1。",
+      "size": "画幅比例，填 1:1 这种比例，不要填像素。1:1 约 1600×1600，16:9 约 2048×1152，9:16 约 1152×2048。按原生尺寸返回，不会再放大。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3；推荐值不代表完整允许集合。",
+      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 4 个。",
+      "negative_prompt": "不要出现在画面里的内容，和 prompt 分开写。例如 blurry, watermark, extra fingers, text。",
+      "seed": "整数。相同提示词、画幅和种子更容易得到接近的构图。不传则每次重新随机。",
+      "style": "风格指令，自由文本，不是封闭列表。例如 photorealistic 写实、anime 动漫、cinematic 电影、3d、vivid 鲜艳、natural 自然。不传则只按提示词。"
+    },
+    "ratios": [
+      "1:1",
+      "16:9",
+      "9:16",
+      "4:3",
+      "3:4",
+      "3:2",
+      "2:3"
+    ],
+    "pixelOptions": [],
+    "customPixels": false,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "sizeSuggestionsOnly": true,
+    "qualityOptions": [],
+    "maxReferences": 4,
+    "editing": true,
+    "parameterRules": {
+      "n": {
+        "type": "integer",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "suggestions": [
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3"
+        ]
+      },
+      "output_format": {
+        "type": "string",
+        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "description": "url 返回结果地址，b64_json 返回 Base64。",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean",
+        "description": "true 创建异步任务；省略或 false 为同步等待。"
+      },
+      "negative_prompt": {
+        "type": "string"
+      },
+      "seed": {
+        "type": "integer"
+      },
+      "style": {
+        "type": "string"
+      }
+    }
+  },
+  "gpt-image-2": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.json",
+    "checkedAt": "2026-12-14T23:27:22Z",
+    "sha256": "2e0ac1e7f5c051380e8199c8ad8290f7de2100cceab4d56a81cc751281b0f25a",
+    "intro": "gpt-image-2",
+    "fields": {
+      "model": "固定传 gpt-image-2。",
+      "prompt": "生成内容的描述。",
+      "n": "生成张数。最小 1。最大 10。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 9 个。",
+      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
+    },
+    "ratios": [
+      "1:1",
+      "3:2",
+      "16:9",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -40,6 +3674,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -48,7 +3683,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     "qualityOptions": [],
     "maxReferences": 9,
     "editing": true,
-    "sourceLastReviewed": "2026-09-15",
+    "sourceLastReviewed": "2026-09-02",
     "sizeSuggestionsOnly": true,
     "parameterRules": {
       "n": {
@@ -60,7 +3695,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -79,6 +3714,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -108,26 +3745,59 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "type": "boolean",
         "description": "true 创建异步任务；省略或 false 为同步等待。",
         "required": false
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
       }
     }
   },
   "gpt-image-2-1k": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2-1k.json",
-    "checkedAt": "2026-10-18T00:34:31.871Z",
-    "sha256": "fa8d9de65b41d98888582347794b0c994d5817b6b73e30efd4fc3ab03d7141ca",
+    "checkedAt": "2026-12-06T08:00:00Z",
+    "sha256": "0ce1e434005713043961a7d4d34dd53c41204fc2985a4c649a11f910af86862a",
     "intro": "gpt-image-2-1k",
     "fields": {
       "model": "固定传 gpt-image-2-1k。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+      "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "images": "参考图 HTTPS URL 数组，最多 9 个。"
     },
     "ratios": [
       "1:1",
@@ -135,12 +3805,17 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "7:6",
       "9:16",
       "21:9",
+      "9:21",
       "16:9",
       "3:2",
       "4:3",
       "4:5",
       "3:4",
-      "2:3"
+      "2:3",
+      "1:2",
+      "2:1",
+      "1:3",
+      "3:1"
     ],
     "pixelOptions": [],
     "customPixels": true,
@@ -167,7 +3842,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -175,17 +3850,22 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "7:6",
           "9:16",
           "21:9",
+          "9:21",
           "16:9",
           "3:2",
           "4:3",
           "4:5",
           "3:4",
-          "2:3"
+          "2:3",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1"
         ]
       },
       "quality": {
         "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+        "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "medium",
@@ -195,19 +3875,9 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "max"
         ]
       },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
       "output_format": {
         "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+        "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "png",
@@ -240,34 +3910,37 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "gpt-image-2-2k": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2-2k.json",
-    "checkedAt": "2026-10-18T00:34:31.915Z",
-    "sha256": "3b43de71d2696eab78ebcb76e092faf68446ce59e86c8f856204d34bdf08c0ec",
+    "checkedAt": "2026-12-06T08:00:00Z",
+    "sha256": "425bd760c5c429a922f34d348963e050141c2226c541578b1f77f3c1ffe0ab34",
     "intro": "gpt-image-2-2k",
     "fields": {
       "model": "固定传 gpt-image-2-2k。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1 / 21:9；推荐值不代表完整允许集合。",
+      "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "images": "参考图 HTTPS URL 数组，最多 9 个。"
     },
     "ratios": [
       "1:1",
       "5:4",
       "7:6",
       "9:16",
-      "21:9",
+      "9:21",
       "16:9",
       "3:2",
       "4:3",
       "4:5",
       "3:4",
-      "2:3"
+      "2:3",
+      "1:2",
+      "2:1",
+      "1:3",
+      "3:1",
+      "21:9"
     ],
     "pixelOptions": [],
     "customPixels": true,
@@ -294,25 +3967,30 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1 / 21:9；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
           "5:4",
           "7:6",
           "9:16",
-          "21:9",
+          "9:21",
           "16:9",
           "3:2",
           "4:3",
           "4:5",
           "3:4",
-          "2:3"
+          "2:3",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1",
+          "21:9"
         ]
       },
       "quality": {
         "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+        "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "medium",
@@ -322,19 +4000,9 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "max"
         ]
       },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
       "output_format": {
         "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+        "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "png",
@@ -367,21 +4035,19 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "gpt-image-2-4k": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2-4k.json",
-    "checkedAt": "2026-10-18T00:34:31.965Z",
-    "sha256": "b52f38f59b80e7b12a4eda5b84f5e17917c3733d806c51fb120dd4894d7a4e63",
+    "checkedAt": "2026-12-06T08:00:00Z",
+    "sha256": "693235c3425599d71f2db0d65b14f35b294249d8656365531bd96234b1e2ed5d",
     "intro": "gpt-image-2-4k",
     "fields": {
       "model": "固定传 gpt-image-2-4k。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+      "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "images": "参考图 HTTPS URL 数组，最多 9 个。"
     },
     "ratios": [
       "1:1",
@@ -389,12 +4055,17 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "7:6",
       "9:16",
       "21:9",
+      "9:21",
       "16:9",
       "3:2",
       "4:3",
       "4:5",
       "3:4",
-      "2:3"
+      "2:3",
+      "1:2",
+      "2:1",
+      "1:3",
+      "3:1"
     ],
     "pixelOptions": [],
     "customPixels": true,
@@ -421,7 +4092,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1 / 1:3 / 3:1；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -429,17 +4100,22 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "7:6",
           "9:16",
           "21:9",
+          "9:21",
           "16:9",
           "3:2",
           "4:3",
           "4:5",
           "3:4",
-          "2:3"
+          "2:3",
+          "1:2",
+          "2:1",
+          "1:3",
+          "3:1"
         ]
       },
       "quality": {
         "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+        "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "medium",
@@ -449,19 +4125,9 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "max"
         ]
       },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
       "output_format": {
         "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+        "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
         "required": false,
         "enum": [
           "png",
@@ -494,14 +4160,14 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "gpt-image-2-x": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2-x.json",
-    "checkedAt": "2026-10-13T00:53:24.642Z",
-    "sha256": "55835fd13f82cb4aebbd4f8b3f536bbf05df2af9576ac9fd29c2a10f1061b2f0",
+    "checkedAt": "2026-10-28T06:15:37.441Z",
+    "sha256": "f18a5e9539fd0337b115150f352790de5627bfa08857b1d3cd8317e1a5612924",
     "intro": "gpt-image-2-x",
     "fields": {
       "model": "固定传 gpt-image-2-x。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "tier": "选择生成档位。支持值：web / 1k / 2k / 4k。无法识别的值按未传处理。",
@@ -519,6 +4185,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -531,6 +4198,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -557,7 +4225,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -576,6 +4244,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -633,19 +4303,25 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "gpt-image-2.5": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5.json",
-    "checkedAt": "2026-10-13T00:53:30.787Z",
-    "sha256": "287b06ff5b304612d72d01e74de54eddd74c89d2280f50b5343452fd0e232deb",
+    "checkedAt": "2026-12-14T23:27:22Z",
+    "sha256": "359f4e64b950f78622851edaaa844ca52547d4dad1fec030e0b12106d80644a6",
     "intro": "gpt-image-2.5",
     "fields": {
       "model": "固定传 gpt-image-2.5。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
       "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
     },
     "ratios": [
       "1:1",
@@ -656,6 +4332,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -668,6 +4345,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -676,7 +4354,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     "qualityOptions": [],
     "maxReferences": 9,
     "editing": true,
-    "sourceLastReviewed": "2026-09-15",
+    "sourceLastReviewed": "2026-09-09",
     "sizeSuggestionsOnly": true,
     "parameterRules": {
       "n": {
@@ -688,7 +4366,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -707,6 +4385,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -736,24 +4416,65 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "type": "boolean",
         "description": "true 创建异步任务；省略或 false 为同步等待。",
         "required": false
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
       }
     }
   },
   "gpt-image-2.5-flare": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare.json",
-    "checkedAt": "2026-10-13T00:53:33.853Z",
-    "sha256": "afe3bf2c61c37757d684fb2d17a82cd334fab7cb7be0e595bf62f0e7c1b2867d",
+    "checkedAt": "2026-12-14T23:27:22Z",
+    "sha256": "598392f3eb6cfa7ac1223f637a6549bb73420c4a3a30912b36fd31003bf16936",
     "intro": "gpt-image-2.5-flare",
     "fields": {
       "model": "固定传 gpt-image-2.5-flare。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
       "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
     },
     "ratios": [
       "1:1",
@@ -764,6 +4485,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -776,6 +4498,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -784,7 +4507,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     "qualityOptions": [],
     "maxReferences": 9,
     "editing": true,
-    "sourceLastReviewed": "2026-09-15",
+    "sourceLastReviewed": "2026-09-09",
     "sizeSuggestionsOnly": true,
     "parameterRules": {
       "n": {
@@ -796,7 +4519,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -815,6 +4538,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -844,402 +4569,443 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "type": "boolean",
         "description": "true 创建异步任务；省略或 false 为同步等待。",
         "required": false
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
       }
     }
   },
   "gpt-image-2.5-flare-1k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-1k.json",
-    "checkedAt": "2026-10-18T00:34:32.203Z",
-    "sha256": "37c268a2e55daf66c204603e2a5dcacb9b77d1b8e53fa96157b2b475dbddcecd",
-    "intro": "gpt-image-2.5-flare-1k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-flare-1k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-1k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "95fece9f982b6911a8cf29ae67fe57b263981d834c93a5ca1e07c4ab6f57b461",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-flare-1k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-flare-1k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 1048576
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 1048576
+  }
+},
   "gpt-image-2.5-flare-2k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-2k.json",
-    "checkedAt": "2026-10-18T00:34:32.309Z",
-    "sha256": "f88459c5793f8cb501749eead8a0832b1aaf3a57d5ffce58995e621f91f13daa",
-    "intro": "gpt-image-2.5-flare-2k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-flare-2k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-2k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "4f6c2ab40077f4d68f03edc855678d0d7d53c88fe272cd2213bf7a412f3dc73d",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-flare-2k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-flare-2k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 4194304
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 4194304
+  }
+},
   "gpt-image-2.5-flare-4k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-4k.json",
-    "checkedAt": "2026-10-18T00:34:32.348Z",
-    "sha256": "d6ab9fb4cf3df064dfd05984aff71d10393d18908b0dbef0132350b15e616ad7",
-    "intro": "gpt-image-2.5-flare-4k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-flare-4k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-4k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "c32cd2a6f43b35dffa39f81f050425a151a3a4e78eebe65f26be9c6494325874",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-flare-4k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-flare-4k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 8294400
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  }
+},
   "gpt-image-2.5-sunburst": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst.json",
-    "checkedAt": "2026-10-13T00:53:36.927Z",
-    "sha256": "9e0740aa05b8ee7c8ce4c5d4686a18abdf892bb9db6d6bd4464dab7c2eedfefa",
+    "checkedAt": "2026-12-14T23:27:23Z",
+    "sha256": "e1b0493bd374ae1644c72d6bf0a261c3bd583e41afcbcf29ac84e3f3e44742be",
     "intro": "gpt-image-2.5-sunburst",
     "fields": {
       "model": "固定传 gpt-image-2.5-sunburst。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
       "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+      "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+      "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+      "moderation": "内容审核级别。支持值：自动（auto） / 低（low）。无法识别的值按未传处理。",
+      "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：低（low） / 中（medium） / 高（high）。不在列表中的值会被拒绝。",
+      "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+      "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。"
     },
     "ratios": [
       "1:1",
@@ -1250,6 +5016,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -1262,6 +5029,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -1270,7 +5038,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     "qualityOptions": [],
     "maxReferences": 9,
     "editing": true,
-    "sourceLastReviewed": "2026-09-15",
+    "sourceLastReviewed": "2026-09-09",
     "sizeSuggestionsOnly": true,
     "parameterRules": {
       "n": {
@@ -1282,7 +5050,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -1301,6 +5069,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -1330,397 +5100,432 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "type": "boolean",
         "description": "true 创建异步任务；省略或 false 为同步等待。",
         "required": false
+      },
+      "output_format": {
+        "type": "string",
+        "enum": [
+          "png",
+          "jpeg",
+          "webp"
+        ]
+      },
+      "output_compression": {
+        "type": "integer",
+        "min": 0,
+        "max": 100
+      },
+      "moderation": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "low"
+        ]
+      },
+      "complexity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "markup": {
+        "type": "string"
+      },
+      "safety_identifier": {
+        "type": "string",
+        "maxLength": 128
       }
     }
   },
   "gpt-image-2.5-sunburst-1k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-1k.json",
-    "checkedAt": "2026-10-18T00:34:32.433Z",
-    "sha256": "20b0c438c8d9d658765fdf1a31f643f70f5e8b174eba44f9e2d0b517112682d8",
-    "intro": "gpt-image-2.5-sunburst-1k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-sunburst-1k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-1k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "8b3257e413003415c4451eb28178e73c33c122abdc49f98753596df9bd912313",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-sunburst-1k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-sunburst-1k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 1048576
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 1048576
+  }
+},
   "gpt-image-2.5-sunburst-2k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-2k.json",
-    "checkedAt": "2026-10-18T00:34:32.535Z",
-    "sha256": "55971f3195b10db5105f87e9bb994e93685bbbd7ce4e95455084ddf6033a4ca8",
-    "intro": "gpt-image-2.5-sunburst-2k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-sunburst-2k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-2k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "7407370b64377609d1505350e9415280467a0bd648d792d4a254b223a79a3847",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-sunburst-2k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-sunburst-2k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 4194304
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 4194304
+  }
+},
   "gpt-image-2.5-sunburst-4k": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-4k.json",
-    "checkedAt": "2026-10-18T00:34:32.582Z",
-    "sha256": "b1eae3b2df44861eb71ba45f9fcf6097ce3db4c541a256ea980083fed1cce25e",
-    "intro": "gpt-image-2.5-sunburst-4k",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-sunburst-4k。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-4k.json",
+  "checkedAt": "2026-12-06T08:00:00Z",
+  "sha256": "dbfe569da4336e054df187e37f0e81e55727785f0ad43eff4a8af3e45c1cb1b8",
+  "sourceLastReviewed": "2026-09-29",
+  "intro": "gpt-image-2.5-sunburst-4k",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-sunburst-4k。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。"
+  },
+  "ratios": [
+    "1:1",
+    "5:4",
+    "7:6",
+    "9:16",
+    "21:9",
+    "9:21",
+    "16:9",
+    "3:2",
+    "4:3",
+    "4:5",
+    "3:4",
+    "2:3",
+    "1:2",
+    "2:1"
+  ],
+  "pixelOptions": [],
+  "sizeValues": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "sizeSuggestionsOnly": true,
+  "qualityOptions": [
+    "medium",
+    "low",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1,
+      "description": "生成张数。最小 1。最大 1。"
     },
-    "ratios": [
-      "1:1",
-      "5:4",
-      "7:6",
-      "9:16",
-      "21:9",
-      "16:9",
-      "3:2",
-      "4:3",
-      "4:5",
-      "3:4",
-      "2:3"
-    ],
-    "pixelOptions": [],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "medium",
-      "low",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 16,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-29",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "5:4",
-          "7:6",
-          "9:16",
-          "21:9",
-          "16:9",
-          "3:2",
-          "4:3",
-          "4:5",
-          "3:4",
-          "2:3"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "medium",
-          "low",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "output_format": {
-        "type": "string",
-        "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "png",
-          "jpeg",
-          "webp"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "5:4",
+        "7:6",
+        "9:16",
+        "21:9",
+        "9:21",
+        "16:9",
+        "3:2",
+        "4:3",
+        "4:5",
+        "3:4",
+        "2:3",
+        "1:2",
+        "2:1"
+      ],
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3 / 1:2 / 2:1；推荐值不代表完整允许集合。"
     },
-    "dimensionRules": {
-      "step": 16,
-      "maxSide": 3840,
-      "maxAspectRatio": 3,
-      "minPixels": 655360,
-      "maxPixels": 8294400
+    "quality": {
+      "type": "string",
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "description": "输出质量。支持值：中（默认）（medium） / 低（low） / 高（high） / 超高（xhigh） / 最高（max）。无法识别的值按未传处理。"
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ],
+      "description": "背景类型。支持值：自动（auto） / 不透明（opaque） / 透明（transparent）。无法识别的值按未传处理。"
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "description": "输出图片格式。支持值：PNG（png） / JPEG（jpeg） / WEBP（webp）。无法识别的值按未传处理。"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ],
+      "description": "url 返回结果地址，b64_json 返回 Base64。"
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
     }
   },
+  "dimensionRules": {
+    "step": 16,
+    "maxSide": 3840,
+    "maxAspectRatio": 3,
+    "minPixels": 655360,
+    "maxPixels": 8294400
+  }
+},
   "gpt-image-2.5-x": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-x.json",
-    "checkedAt": "2026-10-13T00:53:44.611Z",
-    "sha256": "9f223c6fe76aca562ad5289374415758383367aca234addee305c42202b6b1b3",
+    "checkedAt": "2026-10-28T06:15:37.649Z",
+    "sha256": "709f40934ea87f86cae2bf716928952e5c27aa73c39c796797466bcb7d0c736f",
     "intro": "gpt-image-2.5-x",
     "fields": {
       "model": "固定传 gpt-image-2.5-x。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "quality": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "tier": "选择生成档位。支持值：web / 1k / 2k / 4k。无法识别的值按未传处理。",
@@ -1739,6 +5544,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -1751,6 +5557,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -1777,7 +5584,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -1796,6 +5603,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -1862,14 +5671,14 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "gpt-image-2-o": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2-o.json",
-    "checkedAt": "2026-10-13T00:53:53.803Z",
-    "sha256": "b5e22e20ea899a6708157829c422ee7bd3c818b444fd260c39b0c1dae6296924",
+    "checkedAt": "2026-10-28T06:15:56.913Z",
+    "sha256": "a92089b826e3f84898a7c42b6d20245f8e3ece45008728e1fc5152be7b88b54f",
     "intro": "gpt-image-2-o",
     "fields": {
       "model": "固定传 gpt-image-2-o。",
       "prompt": "生成内容的描述。",
       "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
       "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
       "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
@@ -1886,6 +5695,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "5:4",
       "4:5",
       "21:9",
+      "9:21",
       "2:3",
       "9:16"
     ],
@@ -1898,6 +5708,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "1280x1024",
       "1024x1280",
       "1536x656",
+      "656x1536",
       "1024x1536"
     ],
     "customPixels": true,
@@ -1925,7 +5736,7 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       },
       "size": {
         "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
         "required": false,
         "suggestions": [
           "1:1",
@@ -1944,6 +5755,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
           "1024x1280",
           "21:9",
           "1536x656",
+          "9:21",
+          "656x1536",
           "2:3",
           "1024x1536",
           "auto",
@@ -1990,263 +5803,367 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     }
   },
   "gpt-image-2.5-flare-o": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-o.json",
-    "checkedAt": "2026-10-13T00:53:47.684Z",
-    "sha256": "5072d33ab5605d4972f5d261ee0b700c8b5cac3da081798258e0dd39c8e9be3e",
-    "intro": "gpt-image-2.5-flare-o",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-flare-o。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-o.json",
+  "checkedAt": "2026-11-18T08:26:25.447Z",
+  "sha256": "478eb352a5ae366015675fa7f1ebcb132ac16a19e76d1de373b7c0cfff600111",
+  "intro": "gpt-image-2.5-flare-o",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-flare-o。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 10。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+    "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+    "moderation": "内容审核级别。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：low / medium / high。不在列表中的值会被拒绝。",
+    "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+    "partial_images": "流式时先返回的局部图张数，0–3。省略为 0。gif 与 svg 不支持，这两种格式不会送出。最小 0。最大 3。",
+    "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。",
+    "stream": "是否流式返回。gif 与 svg 不支持，这两种格式不会送出。",
+    "user": "已废弃。请改用 safety_identifier。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "16:9",
+    "4:3",
+    "3:4",
+    "5:4",
+    "4:5",
+    "21:9",
+    "9:21",
+    "2:3",
+    "9:16"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1536x864",
+    "1536x1152",
+    "1152x1536",
+    "1280x1024",
+    "1024x1280",
+    "1536x656",
+    "656x1536",
+    "1024x1536"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [
+    "auto",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "sourceLastReviewed": "2026-09-21",
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 10
     },
-    "ratios": [
-      "1:1",
-      "3:2",
-      "16:9",
-      "4:3",
-      "3:4",
-      "5:4",
-      "4:5",
-      "21:9",
-      "2:3",
-      "9:16"
-    ],
-    "pixelOptions": [
-      "1024x1024",
-      "1536x1024",
-      "1536x864",
-      "1536x1152",
-      "1152x1536",
-      "1280x1024",
-      "1024x1280",
-      "1536x656",
-      "1024x1536"
-    ],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "auto",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 9,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-21",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 10。",
-        "required": false,
-        "min": 1,
-        "max": 10
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "1024x1024",
-          "3:2",
-          "1536x1024",
-          "16:9",
-          "1536x864",
-          "4:3",
-          "1536x1152",
-          "3:4",
-          "1152x1536",
-          "5:4",
-          "1280x1024",
-          "4:5",
-          "1024x1280",
-          "21:9",
-          "1536x656",
-          "2:3",
-          "1024x1536",
-          "auto",
-          "9:16"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "1024x1024",
+        "3:2",
+        "1536x1024",
+        "16:9",
+        "1536x864",
+        "4:3",
+        "1536x1152",
+        "3:4",
+        "1152x1536",
+        "5:4",
+        "1280x1024",
+        "4:5",
+        "1024x1280",
+        "21:9",
+        "1536x656",
+        "9:21",
+        "656x1536",
+        "2:3",
+        "1024x1536",
+        "auto",
+        "9:16"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ]
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ]
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "complexity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "markup": {
+      "type": "string"
+    },
+    "partial_images": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "default": 0
+    },
+    "safety_identifier": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "stream": {
+      "type": "boolean"
+    },
+    "user": {
+      "type": "string"
     }
   },
+  "sizeValues": []
+},
   "gpt-image-2.5-sunburst-o": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-o.json",
-    "checkedAt": "2026-10-13T00:53:46.139Z",
-    "sha256": "db2ae5ff8598a16e3c209f094e62ff888d54e14284a2f8648b713a946e9f7c9e",
-    "intro": "gpt-image-2.5-sunburst-o",
-    "fields": {
-      "model": "固定传 gpt-image-2.5-sunburst-o。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 10。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
-      "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
-      "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 9 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-o.json",
+  "checkedAt": "2026-11-18T08:26:25.416Z",
+  "sha256": "76f273b0d68c4d59e2bc2ac7df6e752ef269d4ac1687dacf1cafa93c33caaed5",
+  "intro": "gpt-image-2.5-sunburst-o",
+  "fields": {
+    "model": "固定传 gpt-image-2.5-sunburst-o。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 10。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
+    "quality": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
+    "background": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+    "output_format": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+    "output_compression": "仅 jpeg / webp 可低于 100。png 必须为 100。最小 0。最大 100。",
+    "moderation": "内容审核级别。支持值：auto / low。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 16 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    "complexity": "构图规划，不另收费。省略时用该模型默认。画面细节仍由 quality 管。SVG 时这项管参考图，与作者 reasoning.effort 分开。支持值：low / medium / high。不在列表中的值会被拒绝。",
+    "markup": "编辑时叠在第一张参考图上的透明 PNG，尺寸须相同。传 HTTPS URL，或用 multipart 文件字段 markup。不能和蒙版同时使用。只在编辑请求送出。",
+    "partial_images": "流式时先返回的局部图张数，0–3。省略为 0。gif 与 svg 不支持，这两种格式不会送出。最小 0。最大 3。",
+    "safety_identifier": "终端用户标识，最长 128 字符。最多 128 字符。",
+    "stream": "是否流式返回。gif 与 svg 不支持，这两种格式不会送出。",
+    "user": "已废弃。请改用 safety_identifier。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "16:9",
+    "4:3",
+    "3:4",
+    "5:4",
+    "4:5",
+    "21:9",
+    "9:21",
+    "2:3",
+    "9:16"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1536x1024",
+    "1536x864",
+    "1536x1152",
+    "1152x1536",
+    "1280x1024",
+    "1024x1280",
+    "1536x656",
+    "656x1536",
+    "1024x1536"
+  ],
+  "customPixels": true,
+  "autoSize": true,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [
+    "auto",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max"
+  ],
+  "maxReferences": 16,
+  "editing": true,
+  "sourceLastReviewed": "2026-09-21",
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 10
     },
-    "ratios": [
-      "1:1",
-      "3:2",
-      "16:9",
-      "4:3",
-      "3:4",
-      "5:4",
-      "4:5",
-      "21:9",
-      "2:3",
-      "9:16"
-    ],
-    "pixelOptions": [
-      "1024x1024",
-      "1536x1024",
-      "1536x864",
-      "1536x1152",
-      "1152x1536",
-      "1280x1024",
-      "1024x1280",
-      "1536x656",
-      "1024x1536"
-    ],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [
-      "auto",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max"
-    ],
-    "maxReferences": 9,
-    "editing": true,
-    "sourceLastReviewed": "2026-09-21",
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 10。",
-        "required": false,
-        "min": 1,
-        "max": 10
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 2:3 / 1024x1536 / auto / 9:16；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1:1",
-          "1024x1024",
-          "3:2",
-          "1536x1024",
-          "16:9",
-          "1536x864",
-          "4:3",
-          "1536x1152",
-          "3:4",
-          "1152x1536",
-          "5:4",
-          "1280x1024",
-          "4:5",
-          "1024x1280",
-          "21:9",
-          "1536x656",
-          "2:3",
-          "1024x1536",
-          "auto",
-          "9:16"
-        ]
-      },
-      "quality": {
-        "type": "string",
-        "description": "输出质量。支持值：auto / low / medium / high / xhigh / max。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ]
-      },
-      "background": {
-        "type": "string",
-        "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
-        "required": false,
-        "enum": [
-          "auto",
-          "opaque",
-          "transparent"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1:1",
+        "1024x1024",
+        "3:2",
+        "1536x1024",
+        "16:9",
+        "1536x864",
+        "4:3",
+        "1536x1152",
+        "3:4",
+        "1152x1536",
+        "5:4",
+        "1280x1024",
+        "4:5",
+        "1024x1280",
+        "21:9",
+        "1536x656",
+        "9:21",
+        "656x1536",
+        "2:3",
+        "1024x1536",
+        "auto",
+        "9:16"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "background": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "opaque",
+        "transparent"
+      ]
+    },
+    "output_format": {
+      "type": "string",
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ]
+    },
+    "output_compression": {
+      "type": "integer",
+      "min": 0,
+      "max": 100
+    },
+    "moderation": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "low"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
+    },
+    "complexity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "markup": {
+      "type": "string"
+    },
+    "partial_images": {
+      "type": "integer",
+      "min": 0,
+      "max": 3,
+      "default": 0
+    },
+    "safety_identifier": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "stream": {
+      "type": "boolean"
+    },
+    "user": {
+      "type": "string"
     }
   },
+  "sizeValues": []
+},
   "nano-banana-pro": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/nano-banana-pro.json",
     "checkedAt": "2026-10-10T00:16:08.337Z",
@@ -2937,6 +6854,32 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       }
     }
   },
+  "gemini-nano-banana-3": {
+    sourceUrl: "https://direct-api.cangyuansuanli.cn/docs-static/models/gemini-nano-banana-3.json",
+    checkedAt: "2026-12-14T23:27:25Z", sourceLastReviewed: "2026-12-15",
+    sha256: "64510d31e518d3e259615f40a9902ecd27ec82cb22f6492f54d208fba3ced7b3",
+    intro: "Banana 3 支持生成、参考图编辑、透明背景和图层拆分。开启拆分后按实际交付的层数计费。",
+    fields: {
+      model: "gemini-nano-banana-3", prompt: "描述画面。", n: "一次只生成 1 张。",
+      size: "可填写宽高比、宽x高或 auto。",
+      quality: "1k、2k、4k 或 8k。",
+      background: "透明背景返回带 alpha 通道的 PNG。",
+      layer: "按提示词拆分图层，按实际交付层数计费。", layer_max_count: "最多交付 1 至 6 层，默认 4 层。",
+      thinking_level: "建议使用 minimal、medium 或 high，默认 minimal。也可以填写其他强度。",
+      response_format: "url 返回链接，b64_json 返回 Base64。", async: "开启后返回任务编号，关闭后同步等待。",
+      images: "最多 14 张 HTTPS 参考图，PNG、JPEG 或 WebP，每张不超过 35 MB。",
+    },
+    ratios: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "8:1", "4:1", "1:4", "1:8"],
+    sizeSuggestionsOnly: true, pixelOptions: [], customPixels: true, autoSize: true, omitSizeAutomatic: false,
+    qualityOptions: ["1k", "2k", "4k", "8k"], maxReferences: 14, editing: true,
+    parameterRules: {
+      n: { type: "integer", min: 1, max: 1 }, quality: { type: "string", enum: ["1k", "2k", "4k", "8k"] },
+      background: { type: "string", enum: ["auto", "opaque", "transparent"] }, layer: { type: "boolean", default: false },
+      layer_max_count: { type: "integer", min: 1, max: 6, default: 4 },
+      thinking_level: { type: "string", suggestions: ["minimal", "medium", "high"], default: "minimal" },
+      response_format: { type: "string", enum: ["url", "b64_json"] }, async: { type: "boolean" },
+    },
+  },
   "gemini-nano-banana-2.1": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/gemini-nano-banana-2.1.json",
     "checkedAt": "2026-10-13T00:54:04.553Z",
@@ -3512,165 +7455,161 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     }
   },
   "grok-imagine-image": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/grok-imagine-image.json",
-    "checkedAt": "2026-10-13T00:54:06.092Z",
-    "sha256": "932f84b5b4bdae1465f36ad725f7355289402d1ad5918295c09040b7edd2789c",
-    "intro": "grok-imagine-image",
-    "fields": {
-      "model": "固定传 grok-imagine-image。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 8 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/grok-imagine-image.json",
+  "checkedAt": "2026-11-18T08:26:25.402Z",
+  "sha256": "6c28982518e362b4d1596d2309e6c111a7c85deb132c567013e58a783145719b",
+  "intro": "grok-imagine-image",
+  "fields": {
+    "model": "固定传 grok-imagine-image。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1280x720 / 1280x720 / 720x1280 / 720x1280 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 3:2 / 2:3 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 8 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "3:2",
+    "2:3",
+    "4:3",
+    "3:4"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1280x720",
+    "720x1280",
+    "1792x1024",
+    "1024x1792"
+  ],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [],
+  "editing": true,
+  "sourceLastReviewed": "2026-09-20",
+  "maxReferences": 8,
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
     },
-    "ratios": [
-      "1:1",
-      "16:9",
-      "9:16",
-      "4:3",
-      "3:4",
-      "3:2",
-      "2:3",
-      "21:9"
-    ],
-    "pixelOptions": [
-      "1024x1024",
-      "1792x1024",
-      "1024x1792"
-    ],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [],
-    "editing": true,
-    "sourceLastReviewed": "2026-09-20",
-    "maxReferences": 8,
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1024x1024",
-          "1792x1024",
-          "1024x1792",
-          "1:1",
-          "16:9",
-          "9:16",
-          "4:3",
-          "3:4",
-          "3:2",
-          "2:3",
-          "21:9"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1024x1024",
+        "1280x720",
+        "720x1280",
+        "1792x1024",
+        "1024x1792",
+        "1:1",
+        "16:9",
+        "9:16",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
     }
   },
+  "sizeValues": []
+},
   "grok-imagine-image-2.0": {
-    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/grok-imagine-image-2.0.json",
-    "checkedAt": "2026-10-13T00:54:13.748Z",
-    "sha256": "ebd68d391f4bf95feb78e3b1505502d36c90ca08d637121f7ef87289fb6df77f",
-    "intro": "grok-imagine-image-2.0",
-    "fields": {
-      "model": "固定传 grok-imagine-image-2.0。",
-      "prompt": "生成内容的描述。",
-      "n": "生成张数。最小 1。最大 1。",
-      "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
-      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
-      "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 8 个。",
-      "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/grok-imagine-image-2.0.json",
+  "checkedAt": "2026-11-18T08:26:25.171Z",
+  "sha256": "7e4cf6c662109483b6cec70ba7012d47afda568046666df545bad2ceca57262c",
+  "intro": "grok-imagine-image-2.0",
+  "fields": {
+    "model": "固定传 grok-imagine-image-2.0。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1280x720 / 1280x720 / 720x1280 / 720x1280 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 3:2 / 2:3 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 8 个。",
+    "mask": "编辑请求的蒙版 HTTPS URL，最多 1 张。"
+  },
+  "ratios": [
+    "1:1",
+    "16:9",
+    "9:16",
+    "3:2",
+    "2:3",
+    "4:3",
+    "3:4"
+  ],
+  "pixelOptions": [
+    "1024x1024",
+    "1280x720",
+    "720x1280",
+    "1792x1024",
+    "1024x1792"
+  ],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [],
+  "editing": true,
+  "sourceLastReviewed": "2026-09-20",
+  "maxReferences": 8,
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
     },
-    "ratios": [
-      "1:1",
-      "16:9",
-      "9:16",
-      "4:3",
-      "3:4",
-      "3:2",
-      "2:3",
-      "21:9"
-    ],
-    "pixelOptions": [
-      "1024x1024",
-      "1792x1024",
-      "1024x1792"
-    ],
-    "customPixels": true,
-    "autoSize": true,
-    "omitSizeAutomatic": false,
-    "qualityOptions": [],
-    "editing": true,
-    "sourceLastReviewed": "2026-09-20",
-    "maxReferences": 8,
-    "sizeSuggestionsOnly": true,
-    "parameterRules": {
-      "n": {
-        "type": "integer",
-        "description": "生成张数。最小 1。最大 1。",
-        "required": false,
-        "min": 1,
-        "max": 1
-      },
-      "size": {
-        "type": "string",
-        "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1024x1024 / 1024x1024 / 1792x1024 / 1792x1024 / 1024x1792 / 1024x1792 / 1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3 / 21:9；推荐值不代表完整允许集合。",
-        "required": false,
-        "suggestions": [
-          "1024x1024",
-          "1792x1024",
-          "1024x1792",
-          "1:1",
-          "16:9",
-          "9:16",
-          "4:3",
-          "3:4",
-          "3:2",
-          "2:3",
-          "21:9"
-        ]
-      },
-      "response_format": {
-        "type": "string",
-        "description": "url 返回结果地址，b64_json 返回 Base64。",
-        "required": false,
-        "enum": [
-          "url",
-          "b64_json"
-        ]
-      },
-      "async": {
-        "type": "boolean",
-        "description": "true 创建异步任务；省略或 false 为同步等待。",
-        "required": false
-      }
+    "size": {
+      "type": "string",
+      "suggestions": [
+        "1024x1024",
+        "1280x720",
+        "720x1280",
+        "1792x1024",
+        "1024x1792",
+        "1:1",
+        "16:9",
+        "9:16",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    },
+    "mask": {
+      "type": "string"
     }
   },
+  "sizeValues": []
+},
   "grok-imagine-image-lite": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/grok-imagine-image-lite.json",
     "checkedAt": "2026-10-13T00:54:18.347Z",
@@ -3805,9 +7744,9 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
   },
   "doubao-seedream-5-0-pro": {
     "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-0-pro.json",
-    "checkedAt": "2026-10-13T00:54:12.223Z",
-    "sha256": "ca78d55e38d61fd075d517ba0d16ca065034ac7095f30dc109a194ac7cd88ef8",
-    "intro": "doubao-seedream-5-0-pro",
+    "checkedAt": "2026-12-14T23:27:26Z",
+    "sha256": "94f1c19f7ed09efbe63ba9f56e8bef9d6ebb8d72488e9a8fe3905e5753de926c",
+    "intro": "清晰度使用 quality，1k 和 2k 同价。每次 1 张，可选 JPEG 或 PNG。",
     "fields": {
       "model": "固定传 doubao-seedream-5-0-pro。",
       "prompt": "生成内容的描述。",
@@ -3816,7 +7755,8 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
       "output_format": "输出图片格式。支持值：jpeg / png。无法识别的值按未传处理。",
       "response_format": "url 返回结果地址，b64_json 返回 Base64。",
       "async": "true 创建异步任务；省略或 false 为同步等待。",
-      "images": "参考图 HTTPS URL 数组，最多 10 个。"
+      "images": "参考图 HTTPS URL 数组，最多 10 个。",
+      "quality": "输出清晰度。可选 1k 或 2k，默认 2k。各清晰度同价。支持值：1k / 2k。无法识别的值按未传处理。"
     },
     "ratios": [
       "1:1",
@@ -3832,10 +7772,13 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
     "customPixels": true,
     "autoSize": true,
     "omitSizeAutomatic": false,
-    "qualityOptions": [],
+    "qualityOptions": [
+      "1k",
+      "2k"
+    ],
     "maxReferences": 10,
     "editing": true,
-    "sourceLastReviewed": "2026-09-15",
+    "sourceLastReviewed": "2026-09-11",
     "sizeSuggestionsOnly": true,
     "parameterRules": {
       "n": {
@@ -3882,6 +7825,14 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "type": "boolean",
         "description": "true 创建异步任务；省略或 false 为同步等待。",
         "required": false
+      },
+      "quality": {
+        "type": "string",
+        "enum": [
+          "1k",
+          "2k"
+        ],
+        "default": "2k"
       }
     }
   },
@@ -4605,5 +8556,471 @@ export const CANGYUAN_IMAGE_DOCUMENTS: Readonly<Record<string,CangyuanImageDocum
         "description": "随机种子。相同提示和种子便于复现。不填则每次不同。"
       }
     }
+  },
+  "mj2-midjourney": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/mj2-midjourney.json",
+    "checkedAt": "2026-10-26T03:54:43.216Z",
+    "sha256": "3e7575377c0ddb954bc1aa86ea2d6c736fde856012f0aa588f815659e622585e",
+    "sourceLastReviewed": "2026-10-24",
+    "intro": "mj2-midjourney",
+    "fields": {
+      "model": "固定传 mj2-midjourney。",
+      "prompt": "画面描述，必填。参考图放在 images。比例用 size。最少 1 字符。",
+      "n": "请求次数固定 1。一次结果里可能返回多张图。最小 1。最大 1。",
+      "size": "画面比例。也可以直接填宽x高。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 5:4 / 4:5 / 16:9 / 9:16 / 21:9 / auto；推荐值不代表完整允许集合。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 5 个。"
+    },
+    "parameterRules": {
+      "model": {
+        "type": "string",
+        "description": "固定传 mj2-midjourney。",
+        "required": true
+      },
+      "prompt": {
+        "type": "string",
+        "description": "画面描述，必填。参考图放在 images。比例用 size。最少 1 字符。",
+        "required": true
+      },
+      "n": {
+        "type": "integer",
+        "description": "请求次数固定 1。一次结果里可能返回多张图。最小 1。最大 1。",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "description": "画面比例。也可以直接填宽x高。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 5:4 / 4:5 / 16:9 / 9:16 / 21:9 / auto；推荐值不代表完整允许集合。",
+        "suggestions": [
+          "1:1",
+          "3:2",
+          "2:3",
+          "4:3",
+          "3:4",
+          "5:4",
+          "4:5",
+          "16:9",
+          "9:16",
+          "21:9",
+          "auto"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "description": "url 返回结果地址，b64_json 返回 Base64。",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean",
+        "description": "true 创建异步任务；省略或 false 为同步等待。"
+      },
+      "images": {
+        "type": "array",
+        "description": "参考图 HTTPS URL 数组，最多 5 个。"
+      }
+    },
+    "ratios": [
+      "1:1",
+      "3:2",
+      "2:3",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "16:9",
+      "9:16",
+      "21:9"
+    ],
+    "pixelOptions": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "qualityOptions": [],
+    "sizeSuggestionsOnly": true,
+    "maxReferences": 5,
+    "editing": true
+  },
+  "mj2-midjourney-blend": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/mj2-midjourney-blend.json",
+    "checkedAt": "2026-10-26T03:54:43.216Z",
+    "sha256": "ab1e5799e25c37fd48feea48715465bb128c6269a3d2562e143dc0dcbc322462",
+    "sourceLastReviewed": "2026-10-24",
+    "intro": "mj2-midjourney-blend",
+    "fields": {
+      "model": "固定传 mj2-midjourney-blend。",
+      "prompt": "融合不用提示词，留空。",
+      "n": "请求次数固定 1。一次结果里可能返回多张图。最小 1。最大 1。",
+      "size": "画面比例。也可以直接填宽x高。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 5:4 / 4:5 / 16:9 / 9:16 / 21:9 / auto；推荐值不代表完整允许集合。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 2 个。"
+    },
+    "parameterRules": {
+      "model": {
+        "type": "string",
+        "description": "固定传 mj2-midjourney-blend。",
+        "required": true
+      },
+      "prompt": {
+        "type": "string",
+        "description": "融合不用提示词，留空。",
+        "required": true
+      },
+      "n": {
+        "type": "integer",
+        "description": "请求次数固定 1。一次结果里可能返回多张图。最小 1。最大 1。",
+        "min": 1,
+        "max": 1
+      },
+      "size": {
+        "type": "string",
+        "description": "画面比例。也可以直接填宽x高。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 5:4 / 4:5 / 16:9 / 9:16 / 21:9 / auto；推荐值不代表完整允许集合。",
+        "suggestions": [
+          "1:1",
+          "3:2",
+          "2:3",
+          "4:3",
+          "3:4",
+          "5:4",
+          "4:5",
+          "16:9",
+          "9:16",
+          "21:9",
+          "auto"
+        ]
+      },
+      "response_format": {
+        "type": "string",
+        "description": "url 返回结果地址，b64_json 返回 Base64。",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean",
+        "description": "true 创建异步任务；省略或 false 为同步等待。"
+      },
+      "images": {
+        "type": "array",
+        "description": "参考图 HTTPS URL 数组，最多 2 个。"
+      }
+    },
+    "ratios": [
+      "1:1",
+      "3:2",
+      "2:3",
+      "4:3",
+      "3:4",
+      "5:4",
+      "4:5",
+      "16:9",
+      "9:16",
+      "21:9"
+    ],
+    "pixelOptions": [],
+    "customPixels": true,
+    "autoSize": true,
+    "omitSizeAutomatic": true,
+    "qualityOptions": [],
+    "sizeSuggestionsOnly": true,
+    "maxReferences": 2,
+    "editing": true
+  },
+  "mj2-midjourney-describe": {
+    "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/mj2-midjourney-describe.json",
+    "checkedAt": "2026-10-26T03:54:43.216Z",
+    "sha256": "97b9379caf8999e2d613e2a391f675b33bf615a5e22fa9f93021f84fec8207e9",
+    "sourceLastReviewed": "2026-10-24",
+    "intro": "mj2-midjourney-describe",
+    "fields": {
+      "model": "固定传 mj2-midjourney-describe。",
+      "prompt": "反推不用提示词，留空。结果是一段文字。",
+      "n": "不按张出图。结果在返回文字里。最小 1。最大 1。",
+      "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+      "async": "true 创建异步任务；省略或 false 为同步等待。",
+      "images": "参考图 HTTPS URL 数组，最多 1 个。"
+    },
+    "parameterRules": {
+      "model": {
+        "type": "string",
+        "description": "固定传 mj2-midjourney-describe。",
+        "required": true
+      },
+      "prompt": {
+        "type": "string",
+        "description": "反推不用提示词，留空。结果是一段文字。",
+        "required": true
+      },
+      "n": {
+        "type": "integer",
+        "description": "不按张出图。结果在返回文字里。最小 1。最大 1。",
+        "min": 1,
+        "max": 1
+      },
+      "response_format": {
+        "type": "string",
+        "description": "url 返回结果地址，b64_json 返回 Base64。",
+        "enum": [
+          "url",
+          "b64_json"
+        ]
+      },
+      "async": {
+        "type": "boolean",
+        "description": "true 创建异步任务；省略或 false 为同步等待。"
+      },
+      "images": {
+        "type": "array",
+        "description": "参考图 HTTPS URL 数组，最多 1 个。"
+      }
+    },
+    "ratios": [],
+    "pixelOptions": [],
+    "customPixels": false,
+    "autoSize": false,
+    "omitSizeAutomatic": true,
+    "qualityOptions": [],
+    "sizeSuggestionsOnly": true,
+    "maxReferences": 1,
+    "editing": true,
+    "outputKind": "text"
+  },
+"midjourney": {
+  "sourceUrl": "https://direct-api.cangyuansuanli.cn/docs-static/models/midjourney.json",
+  "checkedAt": "2026-12-07T00:12:37+00:00",
+  "sha256": "f87f0fb449d434fa726bc6590b14373465672a138a566421de335979e567ae4c",
+  "sourceLastReviewed": "2026-12-06",
+  "intro": "每次生成四张图。速度可选 Relax、Fast、Turbo；比例、版本、高清和风格写在提示词末尾。参考图最多四张。",
+  "fields": {
+    "model": "固定传 midjourney。",
+    "prompt": "生成内容的描述。最多 10000 字符。",
+    "n": "生成张数。最小 1。最大 1。",
+    "speed": "生成速度。支持值：Relax（relax） / Fast（fast） / Turbo（turbo）。无法识别的值按未传处理。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 4 个。"
+  },
+  "ratios": [],
+  "pixelOptions": [],
+  "customPixels": false,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [],
+  "maxReferences": 4,
+  "editing": true,
+  "fixedResultCount": 4,
+  "promptMinLength": 1,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "min": 1,
+      "max": 1
+    },
+    "speed": {
+      "type": "string",
+      "enum": [
+        "relax",
+        "fast",
+        "turbo"
+      ],
+      "default": "relax"
+    },
+    "response_format": {
+      "type": "string",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean"
+    }
+  },
+  "promptMaxLength": 10000
+},
+"Z-Image-Turbo": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/Z-Image-Turbo.json",
+  "checkedAt": "2026-10-29T07:59:39.852Z",
+  "sha256": "b6f83bcc757747a2f17d1d02d90874149088bb2ec2c8251c080d7169f129e944",
+  "sourceLastReviewed": "2026-10-28",
+  "intro": "Z-Image Turbo 图像生成。",
+  "fields": {
+    "model": "固定传 Z-Image-Turbo。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 4:3 / 3:4 / 16:9 / 9:16；推荐值不代表完整允许集合。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。"
+  },
+  "ratios": [
+    "1:1",
+    "4:3",
+    "3:4",
+    "16:9",
+    "9:16"
+  ],
+  "pixelOptions": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [],
+  "maxReferences": 0,
+  "editing": false,
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "description": "生成张数。最小 1。最大 1。",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 4:3 / 3:4 / 16:9 / 9:16；推荐值不代表完整允许集合。",
+      "suggestions": [
+        "1:1",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "description": "url 返回结果地址，b64_json 返回 Base64。",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    }
   }
+},
+"doubao-seedream-5-0-lite": {
+  "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-0-lite.json",
+  "checkedAt": "2026-10-29T07:59:39.967Z",
+  "sha256": "1a34d92a3edb45a15b64adfca55c45ed734eeb2fd7e2ef0199047df453d95678",
+  "sourceLastReviewed": "2026-10-28",
+  "intro": "Seedream 5.0 Lite 图像生成与编辑。",
+  "fields": {
+    "model": "固定传 doubao-seedream-5-0-lite。",
+    "prompt": "生成内容的描述。",
+    "n": "生成张数。最小 1。最大 1。",
+    "size": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 16:9 / 9:16 / 21:9；推荐值不代表完整允许集合。",
+    "response_format": "url 返回结果地址，b64_json 返回 Base64。",
+    "async": "true 创建异步任务；省略或 false 为同步等待。",
+    "images": "参考图 HTTPS URL 数组，最多 1 个。"
+  },
+  "ratios": [
+    "1:1",
+    "3:2",
+    "2:3",
+    "4:3",
+    "3:4",
+    "16:9",
+    "9:16",
+    "21:9"
+  ],
+  "pixelOptions": [],
+  "customPixels": true,
+  "autoSize": false,
+  "omitSizeAutomatic": true,
+  "qualityOptions": [],
+  "maxReferences": 1,
+  "editing": true,
+  "sizeSuggestionsOnly": true,
+  "parameterRules": {
+    "n": {
+      "type": "integer",
+      "description": "生成张数。最小 1。最大 1。",
+      "min": 1,
+      "max": 1
+    },
+    "size": {
+      "type": "string",
+      "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 16:9 / 9:16 / 21:9；推荐值不代表完整允许集合。",
+      "suggestions": [
+        "1:1",
+        "3:2",
+        "2:3",
+        "4:3",
+        "3:4",
+        "16:9",
+        "9:16",
+        "21:9"
+      ]
+    },
+    "response_format": {
+      "type": "string",
+      "description": "url 返回结果地址，b64_json 返回 Base64。",
+      "enum": [
+        "url",
+        "b64_json"
+      ]
+    },
+    "async": {
+      "type": "boolean",
+      "description": "true 创建异步任务；省略或 false 为同步等待。"
+    }
+  }
+}
 };
+
+// Exact October contracts retained for the two legacy group bindings.
+const archivedGpt2Receipts: Record<string, { checkedAt: string; sha256: string; maxPixels: number }> = {
+  "gpt-image-2-1k": { checkedAt: "2026-10-28T06:15:37.543Z", sha256: "39bd2e149384a9fdf179113582f06b12d20b58ac1b715c0c569282005c52df2b", maxPixels: 1048576 },
+  "gpt-image-2-2k": { checkedAt: "2026-10-28T06:15:36.117Z", sha256: "091030d46622efb7c03b63cb86af0b1c98446e928faf3b58852a9931ec09036d", maxPixels: 4194304 },
+  "gpt-image-2-4k": { checkedAt: "2026-10-28T06:15:37.259Z", sha256: "12de0b85a592d04686c1a55734909844493a1d9bd0366beffd57a2a0bbcaffbb", maxPixels: 8294400 },
+};
+
+export function cangyuanImageDocument(id: string, group?: unknown): CangyuanImageDocument | undefined {
+  const receipt = archivedGpt2Receipts[id];
+  if (!receipt || !["default", "IMAGE-备用分组"].includes(String(group))) return CANGYUAN_IMAGE_DOCUMENTS[id];
+  return {
+    sourceUrl: `https://ai.cangyuansuanli.cn/docs-static/models/${id}.json`,
+    checkedAt: receipt.checkedAt,
+    sha256: receipt.sha256,
+    intro: `${id}`,
+    fields: {
+      model: `固定传 ${id}。`,
+      prompt: "生成内容的描述。",
+      n: "生成张数。最小 1。最大 1。",
+      size: `画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 ${receipt.maxPixels}。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。`,
+      quality: "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+      background: "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+      output_format: "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+      response_format: "url 返回结果地址，b64_json 返回 Base64。",
+      async: "true 创建异步任务；省略或 false 为同步等待。",
+      images: "参考图 HTTPS URL 数组，最多 9 个。",
+      mask: "编辑请求的蒙版 HTTPS URL，最多 1 张。",
+    },
+    ratios: ["1:1", "5:4", "7:6", "9:16", "21:9", "9:21", "16:9", "3:2", "4:3", "4:5", "3:4", "2:3"],
+    pixelOptions: [],
+    customPixels: true,
+    autoSize: true,
+    omitSizeAutomatic: false,
+    qualityOptions: ["medium", "low", "high", "xhigh", "max"],
+    maxReferences: 9,
+    editing: true,
+    sourceLastReviewed: "2026-09-15",
+    sizeSuggestionsOnly: true,
+    parameterRules: {
+      n: { type: "integer", description: "生成张数。最小 1。最大 1。", required: false, min: 1, max: 1 },
+      size: { type: "string", description: `画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 ${receipt.maxPixels}。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。`, required: false, suggestions: ["1:1", "5:4", "7:6", "9:16", "21:9", "9:21", "16:9", "3:2", "4:3", "4:5", "3:4", "2:3"] },
+      quality: { type: "string", description: "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。", required: false, enum: ["medium", "low", "high", "xhigh", "max"] },
+      background: { type: "string", description: "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。", required: false, enum: ["auto", "opaque", "transparent"] },
+      output_format: { type: "string", description: "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。", required: false, enum: ["png", "jpeg", "webp"] },
+      response_format: { type: "string", description: "url 返回结果地址，b64_json 返回 Base64。", required: false, enum: ["url", "b64_json"] },
+      async: { type: "boolean", description: "true 创建异步任务；省略或 false 为同步等待。", required: false },
+    },
+    dimensionRules: { step: 16, maxSide: 3840, maxAspectRatio: 3, minPixels: 655360, maxPixels: receipt.maxPixels },
+  };
+}

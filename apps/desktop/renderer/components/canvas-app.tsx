@@ -1,74 +1,146 @@
 "use client";
 
+import {
+  port,
+  createNode,
+  createAssetInputNode,
+  verifiedWeAiModelDescriptorsForConnection,
+  modelDescriptorsForConnection,
+  modelForConnectionAndNode,
+  connectionIsConfigured,
+  configureNewGenerationNode,
+  generationInputsForModel,
+} from "../lib/canvas-node-factory";
 import { savedModelAvailabilityError } from "../lib/model-availability";
+import { fetchAssetPage, fetchAssetsByIds, mergeAssetPage } from "../lib/asset-pages";
+import { createUpstreamAssetIndexCache } from "../lib/upstream-assets";
+import { resolveGenerationSchemeForApply, type GenerationScheme } from "../lib/generation-schemes";
+import { mergeGenerationSchemeParameters } from "../lib/generation-scheme-parameters";
 import { getImageEditingCapabilities } from "@super-canvas/providers/image-editing-capabilities";
 import { createModelImageCapabilityCache } from "../lib/model-image-capability-cache";
+import { findOperationAlternatives, operationProblem } from "../lib/generation-operation-presentation";
+import { createOperationInputs, generationOperationHasImageInput, indexOperationInputs } from "../lib/generation-operation-inputs";
+import { generationParameterProblem } from "../lib/generation-node-actions";
+import { indexCanvasGraph, indexLinkedAssets } from "../features/canvas/document/graph-index";
+import { modelInventoryIdentity } from "../features/models/inventory-identity";
+import { applyImageResolutionModelSelection } from "../features/canvas/parameters/image-resolution-action";
+import { type ImageResolutionModelSelection } from "../features/canvas/parameters/image-tier-selection";
 import { createPresentationModelCache } from "../lib/presentation-model-cache";
 import { selectMaskEditModel } from "../lib/mask-edit-model-selection";
 import { retainedImageModelForDisplay } from "../lib/image-model-presentation";
-import { ensureMaskNodeSize, hasImageMask, MASK_EDIT_NODE_MIN_HEIGHT, MASK_EDIT_NODE_DEFAULT_HEIGHT } from "../lib/generation-node-layout";
+import { ensureMaskNodeSize, hasImageMask, MASK_EDIT_NODE_DEFAULT_HEIGHT } from "../lib/generation-node-layout";
 import { imageModeParameters, preserveImageMaskParameters } from "../lib/image-editing";
 import { assetDownloadPath } from "../lib/asset-download";
 import { downloadBlob } from "../lib/blob-download";
 import { ImageMaskEditor } from "./image-mask-editor";
 import { ProjectFilesModal, type ProjectFileItem } from "./project-files-modal";
-import { generationDetailsFromRun, resultGenerationConfiguration, resultPrompt } from "../lib/result-provenance";
+import { resultGenerationConfiguration, resultPrompt } from "../lib/result-provenance";
 import { reconcileRunSnapshot } from "../lib/run-snapshot-version";
+import { updateCanvasReadings, type CanvasReadings } from "../lib/response-progress";
 import { cliConnectionReady, cliStatusLabel } from "../lib/cli-connections";
 import { resolveModelParameters, validateModelParameters } from "@super-canvas/providers/cli-contracts";
 import { withoutLocalExecutionConfig } from "../lib/project-local-config";
-import { cliInputPorts, cliOperationForNode } from "../lib/cli-input-ports";
-import feedbackStyles from "./blocking-feedback.module.css";
+import {
+  decodeNodeClipboard,
+  encodeNodeClipboard,
+  NODE_CLIPBOARD_TEXT_PREFIX,
+  readNodeClipboard,
+  rememberedNodeClipboard,
+  rememberNodeClipboard,
+  writeNodeClipboard,
+  type CanvasNodeClipboard,
+} from "../lib/node-clipboard";
+import { cliOperationForNode } from "../lib/cli-input-ports";
 import { useContextMenu } from "./use-context-menu";
 import { CanvasLoading } from "./canvas-loading";
-import { CanvasParameterDeck } from "./canvas-parameter-deck";
+import { CanvasViewportControls } from "../features/canvas/shell/canvas-viewport-controls";
+import { LiuguangOverlay } from "../features/canvas/effects/liuguang-overlay";
+import { LiuguangEffectsProvider } from "../features/canvas/effects/liuguang-provider";
+import { CanvasBottomToolbar } from "../features/canvas/shell/canvas-bottom-toolbar";
+import { CanvasShellFrame } from "../features/canvas/shell/canvas-shell-frame";
+import { CanvasLeftRail } from "../features/canvas/shell/canvas-left-rail";
+import { CanvasAssetSidebar } from "../features/canvas/shell/canvas-asset-sidebar";
+import { CanvasParameterDeck } from "../features/canvas/shell/canvas-parameter-deck";
+import { buildCanvasModelSearchCandidates, type CanvasModelSearchCandidate } from "../lib/canvas-model-search";
 import { restoreHistoryWithTransientNodes } from "../lib/history-transient-graph";
-import { CanvasEdgePalette } from "./canvas-edge-palette";
-import { AddNodeMenu, CanvasChrome, isDraggableNodeType, NODE_CARD_DRAG_TYPE } from "./canvas-chrome";
-import { DynamicIsland } from "./dynamic-island";
+import { CanvasChrome, isDraggableNodeType, NODE_CARD_DRAG_TYPE } from "../features/canvas/shell/canvas-chrome";
+import { DynamicIsland } from "../features/canvas/shell/dynamic-island";
+import { sourceFailureResult } from "../features/canvas/nodes/source-failure";
 import { ThemeControl } from "./theme-control";
 import { collectIslandTasks, failedIslandStatuses, islandCanvasBounds, type IslandTask } from "../lib/dynamic-island";
-
 import { useRouter } from "next/navigation";
 import { CanvasInteractionFeedback, canvasMotionEnabled, useCanvasMotion } from "./canvas-motion";
 import { CanvasPortLabels } from "./canvas-port-labels";
-import { CanvasAmbientEffects } from "./canvas-ambient-effects";
 import { CanvasBatchOutput } from "./canvas-batch-output";
-import batchStyles from "./canvas-batch-output.module.css";
-import { batchOutputPresentation, batchConnectionSummary, checkCanvasConnection, planBatchConnections, type BatchConnectionSource } from "../lib/batch-connections";
-import { orderedIncomingCanvasEdges, readCanvasArrangementOrder, writeCanvasArrangementOrder, type CanvasArrangementOrder } from "../lib/canvas-arrangement";
+import {
+  batchOutputPresentation,
+  batchConnectionSummary,
+  createCanvasConnectionChecker,
+  planBatchConnections,
+  type BatchConnectionSource,
+} from "../lib/batch-connections";
+import { readCanvasArrangementOrder, type CanvasArrangementOrder } from "../lib/canvas-arrangement";
 import { createNodePresentationCache, useStableNodeContent, useStableNodeDefinitions } from "../lib/stable-node-content";
 import { useStableNodePresentationData } from "../lib/stable-node-presentation";
 import { createLazySnapshot } from "../lib/lazy-snapshot";
 import { CanvasCheckpointBuffer } from "../lib/canvas-checkpoint-buffer";
+import { reduceEdit, configurationFields, type EditSession, type FieldPatchEntry } from "../features/canvas/document/transactions";
+import { dispatchEdit } from "../features/canvas/document/edit-adapter";
+import {
+  CANCEL_PARAMETER_EDIT,
+  parameterFocus,
+  sameParameterFocus,
+  ownsParameterPortal,
+  type ParameterFocus,
+} from "../features/canvas/document/parameter-session";
+import { emptyHistory, recordHistory, stepHistory, sanitizeHistory } from "../features/canvas/document/history";
+import { projectRunSnapshot, restoreRunFacts } from "../features/canvas/document/run-facts";
 import { createNodePortLayoutCache } from "../lib/node-port-layout-cache";
 import { canvasUsableArea } from "../lib/canvas-usable-area";
 import { createCanvasViewportHydration } from "../lib/canvas-viewport-hydration";
 import { newNodePlacement } from "../lib/new-node-placement";
-import { placeCanvasBatch, repairCanvasBatch } from "../lib/canvas-placement";
+import { placeCanvasBatch } from "../lib/canvas-placement";
 import { sortCanvasArrangementItems } from "../lib/canvas-arrangement";
-import { acknowledgeSubmissions, forgetSubmission, hiddenResult, hideRemovedResults, readSubmissions, linkSubmission, needsTaskReconciliation, rememberSubmission, restoreSubmissions } from "../lib/submission-journal";
-import { acknowledgeCanvasDraft, canvasDraftRecovery, discardCanvasDraft, discardRejectedCanvasDraft, readCanvasDraft, writeCanvasDraft } from "../lib/canvas-drafts";
-import { trackCanvasSave, waitForCanvasSaves } from "../lib/canvas-save-barrier";
+import {
+  acknowledgeSubmissions,
+  forgetSubmission,
+  hideRemovedResults,
+  readSubmissions,
+  linkSubmission,
+  needsTaskReconciliation,
+  rememberSubmission,
+  restoreSubmissions,
+} from "../lib/submission-journal";
+import {
+  acknowledgeCanvasDraft,
+  acquireCanvasDraftLease,
+  canvasDraftRecovery,
+  canvasDraftSessionId,
+  discardCanvasDraft,
+  discardRejectedCanvasDraft,
+  recoverCanvasDraft,
+  writeCanvasDraft,
+} from "../lib/canvas-drafts";
+import { afterCurrentCanvasSaves, trackCanvasSave, waitForCanvasSaves } from "../lib/canvas-save-barrier";
+import { captureViewportTime, persistCanvasSaveRequest, persistCanvasViewport } from "../lib/client-api-canvas";
 import { flushPendingEditorEdits } from "../lib/pending-editor-edits";
-import { isNodeConfigRunChord, nodeConfigOwnerElement } from "../lib/node-config-interaction";
+import { isNodeConfigRunChord, nodeConfigOwnerElement, nodeConfigChildLayerOpen } from "../lib/node-config-interaction";
 import { registerDesktopSave } from "../lib/desktop-client";
 import { useSupplierVerificationRevision } from "../lib/use-supplier-verification-revision";
-import { isGenimageNativeImageContractModel } from "./node-parameter-fields";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type DragEvent as ReactDragEvent,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { createPortal } from "react-dom";
 import {
-  Controls,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
@@ -89,50 +161,39 @@ import {
 import {
   Archive,
   ArrowLeft,
-  ArrowUpRight,
   CircleAlert,
   CircleCheck,
-  Circle,
   Combine,
   Copy,
   CopyPlus,
   Download,
   FolderOpen,
-  Hand,
   History,
   Info,
   Image as ImageIcon,
   Keyboard,
   KeyRound,
   LayoutGrid,
-  Map as MapIcon,
   Maximize,
-  GitBranch,
-  MessageSquarePlus,
-  MousePointer2,
   Palette,
   MoreHorizontal,
-  Music,
-  Minus,
-  Pencil,
   Play,
   RefreshCw,
   Search,
   ScanLine,
-  Square,
   Trash2,
   Type,
   Undo2,
   Upload,
   Redo2,
   Video,
-  WandSparkles,
   X,
 } from "lucide-react";
 import {
   arePortKindsCompatible,
   renderPromptParts,
   runFingerprint,
+  selectRunNodeIds,
   readImageDesignReview,
   type NodeRunStatus,
   type PortKind,
@@ -143,15 +204,20 @@ import {
 import { createImageEditDraft, imageDesignSourceForAsset, mergeDesignReviewAssets } from "../lib/image-design";
 import { ImageReviewConflictError, saveImageDesignReview } from "../lib/image-design-client";
 import { GraphicDesignStudio } from "./graphic-design-studio";
-import { createDefaultGraphicDesignBrief, createGraphicDesignDraft, graphicDesignModelAllowed, type GraphicDesignBrief } from "../lib/graphic-design";
-import type { ModelDescriptor } from "@super-canvas/providers";
+import {
+  createDefaultGraphicDesignBrief,
+  createGraphicDesignDraft,
+  graphicDesignModelAllowed,
+  type GraphicDesignBrief,
+} from "../lib/graphic-design";
+import { type ModelDescriptor } from "@super-canvas/providers";
 import {
   createRun,
+  notifyTaskHistoryChanged,
   cleanupProjectDraft,
   openProjectFolder,
   renameProject,
   claimMaterialDrop,
-  canvasErrorMessage,
   deleteAssets,
   deleteProject,
   fetchProjects,
@@ -159,54 +225,32 @@ import {
   archiveProjectAssets,
   discardMaterialDrop,
   fetchAsset,
-  fetchAssets,
   fetchCanvas,
   fetchConnections,
-  fetchAppUpdate,
   getCachedModels,
   getCachedModelInventoryStatus,
   invalidateModelCache,
   fetchModels,
-  refreshModels,
+  prepareModelsForRun,
   fetchMaterialDrops,
   fetchRun,
   fetchVisibleRuns,
   importDroppedMediaSources,
   resumeRun,
   recoverRunOutputs,
-  saveCanvas,
   uploadAsset,
   CanvasSaveConflictError,
   CanvasSaveRejectedError,
   type CanvasResponse,
   type ProviderConnectionView,
-  requestAppUpdate,
-  type AppUpdateView,
   type ProjectSummaryView,
   type RenameProjectResult,
 } from "../lib/client-api";
 import { fetchSuppliers, type SupplierRecord } from "../lib/client-suppliers";
 import { catalogPickerDirectory } from "../lib/supplier-model-directory-diff";
-import {
-  ProjectActionDialog,
-  type ProjectActionDialogState,
-} from "./project-action-dialog";
-import {
-  CANGYUAN_ALL_MODELS_GROUP,
-  CANGYUAN_IMAGE_4K_MODEL,
-  isCangyuanImageGroup,
-  isCangyuanImagePreset,
-} from "../lib/provider-presets";
-import { chentuFallbackImageDescriptor } from "../lib/chentu-catalog";
-import {
-  CHENTU_PRESET_ID,
-  isChentuOfficialImageGroup,
-} from "../lib/chentu-presets";
-import { requiresAuthoritativeModelScan } from "../lib/model-inventory-identity";
-import {
-  FRIMODEL_PRESET_ID,
-  friModelFallbackImageDescriptor,
-} from "../lib/frimodel-presets";
+import { ProjectActionDialog, type ProjectActionDialogState } from "./project-action-dialog";
+import { CHENTU_PRESET_ID } from "../lib/chentu-presets";
+import { FRIMODEL_PRESET_ID } from "../lib/frimodel-presets";
 import {
   providerConnectionGroup,
   providerConnectionGroupDisplayLabel,
@@ -215,13 +259,17 @@ import {
   providerSupplierLabel,
 } from "../lib/provider-connection-options";
 import { LatestTaskQueue } from "../lib/latest-task-queue";
-import { canvasChangedBeforeRunMessage, isUnacceptedRunResult, saveCanvasForRun } from "../lib/canvas-run-save";
+import { canvasChangedBeforeRunMessage, saveCanvasForRun } from "../lib/canvas-run-save";
 import { confirmImportedCanvasSave, importSaveDefinitelyRejected } from "../lib/project-import-save";
 import { projectImportTitle } from "../lib/project-import-title";
 import {
   applyPendingNodeConfigurations,
+  acknowledgeNodeConfigurations,
+  adoptPendingNodeConfigurations,
   clearPersistedNodeConfigurations,
   journalNodeConfiguration,
+  nodeConfigurationRecoveryConflicts,
+  nodeConfigurationMatches,
   readPendingNodeConfigurations,
   synchronizePendingNodeConfigurations,
   type PendingNodeConfiguration,
@@ -235,15 +283,12 @@ import {
   prepareImportableMediaFile,
   preferNamedClipboardImages,
 } from "../lib/dropped-media";
-import {
-  filterEdgesToKnownPorts,
-  hasEdgeForNodePair,
-  keepLatestEdgePerNodePair,
-} from "../lib/canvas-connections";
+import { filterEdgesToKnownPorts, hasEdgeForNodePair, keepLatestEdgePerNodePair } from "../lib/canvas-connections";
 import { canvasPickerConnections } from "../lib/canvas-provider-picker";
 import {
   CANVAS_MAX_ZOOM,
   CANVAS_MIN_ZOOM,
+  drawingBounds,
   drawingShapePoints,
   drawingStrokeIntersectsRect,
   hitTestDrawingStrokes,
@@ -253,12 +298,9 @@ import {
   type DrawingTool,
   zoomViewportAtPoint,
 } from "../lib/drawing";
-import { localizeRunError } from "../lib/error-localization";
-import { weAiImageGenerationDefault } from "../lib/new-image-generation-default";
 import { withCurrentImageRequestParameters } from "../lib/image-request-parameters";
 import { rememberModelParameters, savedModelParameters } from "../lib/saved-model-parameters";
 import { nodeConnectionSelection, preferredConnectionModel, runnableConnectionModels } from "../lib/node-connection-selection";
-import { removeUnreturnedGeneratedResults } from "../lib/generated-result-sync";
 import {
   collectReferencedAssetIds,
   createPortableProjectPackage,
@@ -269,10 +311,7 @@ import {
   type PreparedProjectImport,
 } from "../lib/project-transfer";
 import { removeDeletedAssetsFromGraph } from "../lib/generation-history";
-import {
-  isPendingGeneratedResultStatus,
-  shouldMarkPendingRunMissing,
-} from "../lib/pending-run-reconciliation";
+import { isPendingGeneratedResultStatus, shouldMarkPendingRunMissing } from "../lib/pending-run-reconciliation";
 import {
   directLinkedAssetsForNode,
   linkedMediaLimitText,
@@ -282,7 +321,6 @@ import {
 } from "../lib/linked-media";
 import {
   alignedCanvasRectPositions,
-  closestAvailableResultPosition,
   closestAvailableVerticalPosition,
   getAutoConnectionOptions,
   getAutoConnectionTargetHandle,
@@ -301,7 +339,6 @@ import { fallbackNodePortY } from "../lib/node-port-layout";
 import {
   modelDescriptorForSavedSelection,
   modelDescriptorForSavedSelectionOrDefault,
-  modelDescriptorsFromConnectionConfig,
   normalizedParametersForModel,
   parameterDescriptorsFor,
   parametersWithDefaults,
@@ -313,55 +350,92 @@ import {
   settledConnectionModelScan,
   type ConnectionModelSnapshot,
 } from "../lib/connection-model-snapshot";
-import {
-  weAiCanvasModelDescriptors,
-  weAiCanvasModelDescriptorsFromSavedScan,
-  weAiSizePresetForTier,
-} from "../lib/weai-catalog";
-import { AgentPanel, preloadAgentPanel } from "./lazy-agent-panel";
-import { MiniLightCore } from "./mini-light-core";
-import { schedulePanelPreload } from "../lib/panel-preload";
-import { AgentCanvasContext, type AgentCanvasBridge } from "./agent-canvas-context";
+import { weAiCanvasModelDescriptorsFromSavedScan } from "../lib/weai-catalog";
 import { CanvasSaveConflictModal } from "./canvas-save-conflict-modal";
 import { CanvasCommandMenu, type CanvasCommand } from "./canvas-command-menu";
-import { DrawingLayer } from "./drawing-layer";
+import { DrawingLayer, type DrawingPreviewHandle } from "./drawing-layer";
 import { parametersForResolutionModelChange } from "../lib/model-resolution-family";
 import { refreshSupplierAccountAfterRun } from "../lib/client-supplier-billing";
-import { modelPickerPriceData } from "../lib/model-picker-data";
+import { createModelPickerPriceDataCache } from "../lib/model-picker-price-cache";
 import { ProjectImportModal } from "./project-import-modal";
 import { ShortcutsModal } from "./shortcuts-modal";
-import { AppUpdateModal } from "./app-update-modal";
+import { appUpdates } from "../lib/app-update-session";
 import { useCanvasStore } from "./canvas-store";
 import { WorkflowNode } from "./workflow-node";
 import { ReadableName } from "./result-information";
 import { StudioEdge } from "./studio-edge";
 import { CanvasDotGrid } from "./canvas-background";
 import { CanvasLevelOfDetail } from "./canvas-level-of-detail";
-
 import { legacyCanvasCullingRequested, shouldCullCanvasNodes } from "../lib/canvas-render-policy";
 import { animateLayout, type LayoutAnimation } from "../lib/layout-animation";
 import { reflectedPendingSourceStatus } from "../lib/node-state-presentation";
 import { presentCanvasEdges } from "../lib/canvas-edge-presentation";
-import { readUiPreference, writeUiPreference } from "../lib/ui-preferences";
+import { AssetPreviewModal, GenerationHistoryModal, RunHistoryModal, SettingsModal } from "./workspace-modals";
 import {
-  AssetPreviewModal,
-  GenerationHistoryModal,
-  RunHistoryModal,
-  SettingsModal,
-} from "./workspace-modals";
-import type {
-  AssetView,
-  CanvasDocument,
-  CanvasDrawingPoint,
-  CanvasDrawingStroke,
-  CanvasEdge,
-  CanvasNode,
-  CanvasNodeData,
-  RunErrorDetails,
-  RunSnapshot,
+  type AssetView,
+  type CanvasDocument,
+  type CanvasDrawingPoint,
+  type CanvasDrawingStroke,
+  type CanvasEdge,
+  type CanvasNode,
+  type CanvasNodeData,
+  type RunErrorDetails,
+  type RunSnapshot,
 } from "./types";
+import {
+  ensureGeneratedResultInputs,
+  syncGeneratedResultEdges,
+  createGeneratedResultNode,
+  generationPromptParts,
+  indexedGenerationPromptParts,
+  nodeDimensions,
+  GENERATED_RESULT_EDGE_PREFIX,
+  nodeGroupBounds,
+  generationNodesForRun,
+  type RunScope,
+  type RunRequestKey,
+  pendingAssetReferencesForRun,
+  runRequestKey,
+  createPendingGeneratedResults,
+  generatedResultPosition,
+} from "../features/canvas/document/result-graph";
+import {
+  ensureGenerationNodeInputs,
+  migrateSavedWeAiAdobeNodes,
+  modelOptionsForNode,
+  connectionRequiresAuthoritativeModelScan,
+  normalizeGenerationNodeForRun,
+  modelDiscoveryMigrationPatch,
+} from "../features/canvas/parameters/model-resolution";
+import {
+  type PendingNativeDrop,
+  type CanvasImportBatch,
+  placeImportedNodeBatch,
+  repairImportedNodes,
+  importFileAspectRatios,
+  type PendingAssetImport,
+  createPendingAssetInputNode,
+  nativeDropContentKey,
+  NATIVE_DROP_DEDUPE_WINDOW_MS,
+  availablePendingNativeDrop,
+  filesFromNativeDrop,
+} from "../features/canvas/document/asset-import";
+import { serializableGraph, copyableCanvasNode, serializableNode } from "../features/canvas/document/serialization";
+import { ProjectSidebar } from "../features/canvas/shell/project-sidebar";
+
+export { createNode, createAssetInputNode, creativeModelChoices, configureNewGenerationNode } from "../lib/canvas-node-factory";
+export { persistCanvasSaveRequest } from "../lib/client-api-canvas";
+export {
+  type PendingNativeDrop,
+  nativeDropContentKey,
+  filesForNativeDrop,
+  filesFromNativeDrop,
+  availablePendingNativeDrop,
+} from "../features/canvas/document/asset-import";
+export { modelDiscoveryMigrationPatch, normalizeGenerationNodeForRun } from "../features/canvas/parameters/model-resolution";
 
 const reactFlowProOptions = { hideAttribution: true };
+const selectionPanButtons = [1];
 const emptyIslandRunSnapshots = new Map<string, RunSnapshot>();
 
 type ToastTone = "info" | "success" | "error";
@@ -381,9 +455,6 @@ type CanvasInitializationState =
   | { status: "ready" }
   | { status: "error"; message: string };
 
-type AgentDraftRequest = { id: string; text: string; assetId?: string };
-type LeftSidebarMode = "projects" | "agent";
-
 const SAVE_STATE_LABEL: Record<SaveState, string> = {
   saved: "已保存",
   pending: "待保存",
@@ -398,7 +469,6 @@ const connectionLineStyle = { stroke: "var(--connection-color, var(--accent))", 
 const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? "超级画布";
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0";
 const ASSET_DRAG_TYPE = "application/x-super-canvas-asset";
-const NODE_CLIPBOARD_TYPE = "application/x-super-canvas-nodes";
 const CANVAS_INITIALIZATION_TIMEOUT_MS = 20_000;
 const terminalRunStatuses = new Set([
   "succeeded",
@@ -406,23 +476,7 @@ const terminalRunStatuses = new Set([
   "cancelled",
   "needs_attention",
 ]);
-const terminalGeneratedResultStatuses = new Set<NodeRunStatus>([
-  "blocked",
-  "succeeded",
-  "failed",
-  "cancelled",
-  "needs_attention",
-]);
-const GENERATED_RESULT_INPUT_HANDLE = "generated";
-const GENERATED_RESULT_EDGE_PREFIX = "edge-generated-";
-// Failed and unknown-result cards have a 280px CSS minimum. Reserve that
-// footprint while a result is empty so a later failure cannot cover its neighbor.
-const GENERATED_RESULT_ERROR_MIN_HEIGHT = 280;
 const MATERIAL_DROP_LEASE_STORAGE_KEY = "super-canvas:material-drop-consumer";
-const INSPECTOR_MIN_WIDTH = 360;
-const INSPECTOR_DEFAULT_WIDTH = 440;
-const INSPECTOR_MAX_WIDTH = 640;
-const INSPECTOR_WIDTH_STORAGE_KEY = "super-canvas:inspector-width";
 
 type CanvasInteractionMode = "pan" | "select" | "draw" | "select-drawing";
 
@@ -433,29 +487,6 @@ const DRAWING_TOOL_LABEL: Record<DrawingTool, string> = {
   line: "直线绘制",
   arrow: "箭头绘制",
 };
-
-type RunScope = "node" | "downstream" | "all";
-
-interface RunRequestKey {
-  nodeId: string | undefined;
-  scope: RunScope;
-}
-
-function runRequestKey(request: RunRequestKey): string {
-  return `${request.scope}:${request.nodeId ?? "all"}`;
-}
-
-function clampInspectorWidth(width: number): number {
-  const viewportLimit =
-    typeof window === "undefined"
-      ? INSPECTOR_MAX_WIDTH
-      : Math.max(INSPECTOR_MIN_WIDTH, window.innerWidth - 420);
-  return Math.min(
-    INSPECTOR_MAX_WIDTH,
-    viewportLimit,
-    Math.max(INSPECTOR_MIN_WIDTH, Math.round(width)),
-  );
-}
 
 interface ConnectionMenuState {
   x: number;
@@ -521,1695 +552,8 @@ export function canvasViewportsEqual(
   );
 }
 
-export async function persistCanvasSaveRequest(
-  request: CanvasSaveRequest,
-): Promise<CanvasResponse> {
-  if (!request.keepalive) {
-    return saveCanvas(
-      request.canvasId,
-      request.graph,
-      request.title,
-      request.expectedRevision,
-    );
-  }
-
-  const response = await fetch(
-    `/api/canvas/${encodeURIComponent(request.canvasId)}`,
-    {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        graph: request.graph,
-        title: request.title,
-        expectedRevision: request.expectedRevision,
-      }),
-      keepalive: true,
-    },
-  );
-  const payload = (await response.json().catch(() => null)) as
-    | (Partial<CanvasResponse> & {
-        error?: string;
-        code?: string;
-        currentRevision?: number;
-        issues?: unknown;
-      })
-    | null;
-  if (response.status === 409 && payload?.code === "CANVAS_REVISION_CONFLICT") {
-    throw new CanvasSaveConflictError(
-      payload.currentRevision ?? request.expectedRevision ?? 0,
-      payload.error,
-    );
-  }
-  if (!response.ok)
-    throw new Error(canvasErrorMessage(payload, "画布保存失败"));
-  return payload as CanvasResponse;
-}
-
-const port = (
-  id: string,
-  kind: PortKind,
-  label: string,
-  required = false,
-  multiple = false,
-) => ({ id, kind, label, required, multiple });
-
-function createNode(
-  type: string,
-  position: { x: number; y: number },
-  index = 0,
-): CanvasNode {
-  const base: CanvasNodeData = {
-    nodeType: type,
-    label:
-      type === "asset-input"
-        ? "素材输入"
-        : type === "prompt"
-          ? "Prompt"
-          : type === "image-generation"
-            ? "图片生成"
-            : type === "video-generation"
-              ? "视频生成"
-              : type === "music-generation" ? "音乐生成" : "结果预览",
-  };
-  if (type === "asset-input")
-    Object.assign(base, {
-      description: "选择一个图片、视频或音频素材",
-      assetKind: "image",
-      outputs: [port("asset", "image", "素材")],
-    });
-  if (type === "prompt")
-    Object.assign(base, {
-      parts: [
-        {
-          type: "text",
-          text:
-            index === 0
-              ? "一张电影感的未来城市海报，柔和光线，高细节"
-              : "延续上一镜头的视觉风格",
-        } satisfies PromptPart,
-      ],
-      outputs: [port("prompt", "text", "提示词")],
-    });
-  if (type === "image-generation")
-    Object.assign(base, {
-      provider: "fake",
-      model: "fake-image-v1",
-      parts: [{ type: "text", text: "" } satisfies PromptPart],
-      inputs: [
-        port("prompt", "text", "Prompt", false),
-        port("references", "image[]", "参考图", false, true),
-      ],
-      outputs: [port("images", "image", "图片")],
-      parameters: { size: "1024x1024", quality: "high", n: 1 },
-    });
-  if (type === "video-generation")
-    Object.assign(base, {
-      provider: "fake",
-      model: "fake-video-v1",
-      parts: [{ type: "text", text: "" } satisfies PromptPart],
-      inputs: [
-        port("prompt", "text", "Prompt", false),
-        port("firstFrame", "image", "首帧", false),
-        port("lastFrame", "image", "尾帧", false),
-        port("references", "image[]", "参考图", false, true),
-        port("referenceVideos", "video[]", "参考视频", false, true),
-        port("referenceAudios", "audio[]", "参考音频", false, true),
-      ],
-      outputs: [port("video", "video", "视频")],
-      parameters: { duration: 5, ratio: "1280:720" },
-    });
-  if (type === "music-generation") Object.assign(base, {
-    provider: "fake", model: "fake-music-v1", parts: [{ type: "text", text: "" } satisfies PromptPart],
-    inputs: [port("prompt", "text", "音乐描述")], outputs: [port("audio", "audio", "音乐")], parameters: {},
-  });
-  if (type === "preview")
-    Object.assign(base, {
-      inputs: [
-        // Preview accepts both a single artifact and an artifact array. The
-        // core port rules coerce single outputs into these array inputs, while
-        // keeping fan-in available for multi-output providers.
-        port("image", "image[]", "图片", false, true),
-        port("video", "video[]", "视频", false, true),
-        port("audio", "audio[]", "音频", false, true),
-      ],
-    });
-  return {
-    id: `${type}-${crypto.randomUUID().slice(0, 8)}`,
-    type: "workflow",
-    position,
-    style:
-      type === "image-generation" || type === "video-generation" || type === "music-generation"
-        ? { width: 420, height: 210 }
-        : type === "prompt"
-          ? { width: 360, height: 210 }
-          : type === "asset-input" || type === "preview"
-            ? { width: 300, height: 230 }
-            : undefined,
-    data: base,
-  };
-}
-
-function createAssetInputNode(
-  asset: AssetView,
-  position: { x: number; y: number },
-  index = 0,
-): CanvasNode {
-  const node = createNode("asset-input", position, index);
-  node.data = {
-    ...node.data,
-    label: asset.name,
-    description: "固定引用素材库中的不可变素材 ID",
-    assetId: asset.id,
-    assetKind:
-      asset.kind === "video"
-        ? "video"
-        : asset.kind === "audio"
-          ? "audio"
-          : "image",
-    outputs: [
-      port(
-        "asset",
-        asset.kind === "video"
-          ? "video"
-          : asset.kind === "audio"
-            ? "audio"
-            : "image",
-        asset.kind === "video"
-          ? "视频"
-          : asset.kind === "audio"
-            ? "音频"
-            : "图片",
-      ),
-    ],
-  };
-  const width = positiveDimension(asset.metadata.width, asset.metadata.originalWidth);
-  const height = positiveDimension(asset.metadata.height, asset.metadata.originalHeight);
-  if (width && height && asset.kind !== "audio") setImportedNodeAspectRatio(node, width / height);
-  return node;
-}
-
-const importFileAspectRatios = new WeakMap<File, number>();
-interface CanvasImportBatch {
-  nodeIds: string[];
-  positions: Map<string, { x: number; y: number }>;
-  anchor: { x: number; y: number };
-  lastAt?: number;
-  projectId: string | null;
-}
-
-function setImportedNodeAspectRatio(node: CanvasNode, ratio: number) {
-  node.style = { ...node.style, width: 300, height: Math.min(760, Math.max(230, 300 / ratio + 82)) };
-  node.data = { ...node.data, mediaAspectRatio: ratio };
-}
-
-function repairImportedNodes(nodes: CanvasNode[], batches: ReadonlyMap<string, CanvasImportBatch>, nodeId: string): CanvasNode[] {
-  const batch = batches.get(nodeId);
-  if (!batch) return nodes;
-  const ids = new Set(batch.nodeIds);
-  const rect = (node: CanvasNode) => ({ id: node.id, position: node.position,
-    width: positiveDimension(node.style?.width) ?? nodeDimensions(node).width,
-    height: positiveDimension(node.style?.height) ?? nodeDimensions(node).height });
-  const positions = repairCanvasBatch(nodes.filter(node => ids.has(node.id)).map(rect), batch.positions,
-    nodes.filter(node => !ids.has(node.id) && !node.hidden).map(rect));
-  const next = nodes.map(node => {
-    const position = positions.get(node.id);
-    if (!position || (position.x === node.position.x && position.y === node.position.y)) return node;
-    batch.positions.set(node.id, position);
-    return { ...node, position };
-  });
-  return next;
-}
-
-function placeImportedNodeBatch(
-  added: CanvasNode[], occupied: readonly CanvasNode[], anchor: { x: number; y: number },
-  batches: Map<string, CanvasImportBatch>, projectId: string | null,
-): CanvasNode[] {
-  const positions = placeCanvasBatch(added.map(node => ({ id: node.id, ...nodeDimensions(node) })), anchor,
-    occupied.filter(node => !node.hidden).map(node => ({ id: node.id, position: node.position, ...nodeDimensions(node) })));
-  const batch: CanvasImportBatch = { nodeIds: added.map(node => node.id), positions, anchor, projectId };
-  return added.map(node => {
-    batches.set(node.id, batch);
-    return { ...node, selected: true, position: positions.get(node.id)! };
-  });
-}
-
-interface PendingAssetImport {
-  file: File;
-  node: CanvasNode;
-  nodeId: string;
-  previewUrl?: string;
-}
-
-export interface PendingNativeDrop {
-  nodeId: string;
-  createdAt: number;
-}
-
-const NATIVE_DROP_DEDUPE_WINDOW_MS = 8_000;
-
-export function nativeDropContentKey(input: {
-  name: string;
-  size: number;
-}): string {
-  return JSON.stringify([input.name, input.size]);
-}
-
-export function filesForNativeDrop(
-  fileListFiles: readonly File[],
-  itemFiles: readonly File[],
-): File[] {
-  // `DataTransfer.files` and `DataTransfer.items` usually expose the same
-  // files as separate File objects. Prefer the canonical file list so two
-  // genuinely distinct files with identical metadata are not collapsed.
-  return [...(fileListFiles.length > 0 ? fileListFiles : itemFiles)];
-}
-
-interface NativeDropFileHandle {
-  kind: string;
-  getFile?: () => Promise<File>;
-}
-
-interface NativeDropFileEntry {
-  isFile: boolean;
-  file: (
-    success: (file: File) => void,
-    failure?: (error: DOMException) => void,
-  ) => void;
-}
-
-type ExtendedNativeDropItem = DataTransferItem & {
-  getAsFileSystemHandle?: () => Promise<NativeDropFileHandle | null>;
-  webkitGetAsEntry?: () => NativeDropFileEntry | null;
-};
-
-function fileFromNativeDropEntry(
-  entry: NativeDropFileEntry | null,
-): Promise<File | null> {
-  if (!entry?.isFile) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    try {
-      entry.file(resolve, () => resolve(null));
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-/**
- * Chromium can expose files dragged from desktop applications through three
- * different surfaces. WeChat and other Electron apps sometimes leave the
- * classic FileList empty while still exposing a File System Access handle or
- * a legacy FileEntry, so try all of them while the drop permission is active.
- */
-export async function filesFromNativeDrop(
-  fileListFiles: readonly File[],
-  transferItems: readonly DataTransferItem[],
-): Promise<File[]> {
-  if (fileListFiles.length > 0) return [...fileListFiles];
-
-  const fileItems = transferItems.filter((item) => item.kind === "file");
-  const pending = fileItems.map((rawItem) => {
-    const item = rawItem as ExtendedNativeDropItem;
-    const direct = item.getAsFile();
-    if (direct) return { direct, handle: null, entry: null };
-
-    let handle: Promise<NativeDropFileHandle | null> | null = null;
-    try {
-      handle = item.getAsFileSystemHandle?.() ?? null;
-    } catch {
-      handle = null;
-    }
-
-    let entry: NativeDropFileEntry | null = null;
-    try {
-      entry =
-        (
-          rawItem as unknown as {
-            webkitGetAsEntry?: () => NativeDropFileEntry | null;
-          }
-        ).webkitGetAsEntry?.() ?? null;
-    } catch {
-      entry = null;
-    }
-    return { direct: null, handle, entry };
-  });
-
-  const files = await Promise.all(
-    pending.map(async ({ direct, handle, entry }) => {
-      if (direct) return direct;
-      if (handle) {
-        try {
-          const resolved = await handle;
-          if (resolved?.kind === "file" && resolved.getFile)
-            return await resolved.getFile();
-        } catch {
-          // Fall through to the older FileEntry API below.
-        }
-      }
-      return fileFromNativeDropEntry(entry);
-    }),
-  );
-  return files.filter((file): file is File => Boolean(file));
-}
-
-export function availablePendingNativeDrop(
-  entries: readonly PendingNativeDrop[],
-  unavailableNodeIds: ReadonlySet<string>,
-  now: number,
-): PendingNativeDrop | undefined {
-  return entries.find(
-    (entry) =>
-      now - entry.createdAt < NATIVE_DROP_DEDUPE_WINDOW_MS &&
-      !unavailableNodeIds.has(entry.nodeId),
-  );
-}
-
-function createPendingAssetInputNode(
-  file: File,
-  position: { x: number; y: number },
-  index: number,
-): { node: CanvasNode; previewUrl?: string } {
-  const kind = file.type.startsWith("video/")
-    ? "video"
-    : file.type.startsWith("audio/")
-      ? "audio"
-      : "image";
-  const previewUrl =
-    (kind === "image" || kind === "video" || kind === "audio") &&
-    typeof URL.createObjectURL === "function"
-      ? URL.createObjectURL(file)
-      : undefined;
-  const node = createNode("asset-input", position, index);
-  node.id = `pending-import-${crypto.randomUUID()}`;
-  node.data = {
-    ...node.data,
-    label: file.name || "剪贴板素材",
-    description: "素材已放入画布，正在后台导入…",
-    assetKind: kind,
-    pendingImport: true,
-    ...(previewUrl ? { pendingPreviewUrl: previewUrl } : {}),
-    outputs: [
-      port(
-        "asset",
-        kind,
-        kind === "video" ? "视频" : kind === "audio" ? "音频" : "图片",
-      ),
-    ],
-  };
-  const ratio = importFileAspectRatios.get(file);
-  if (ratio) setImportedNodeAspectRatio(node, ratio);
-  return { node, ...(previewUrl ? { previewUrl } : {}) };
-}
-
-function positiveDimension(...values: unknown[]): number | undefined {
-  for (const value of values) {
-    const parsed = typeof value === "number" ? value : Number(value);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  return undefined;
-}
-
-function parseAspectRatio(value: unknown): number | undefined {
-  if (typeof value === "number") {
-    return Number.isFinite(value) && value > 0 ? value : undefined;
-  }
-  if (typeof value !== "string") return undefined;
-  const match = value
-    .trim()
-    .match(/^(\d+(?:\.\d+)?)\s*(?:x|:|\/)\s*(\d+(?:\.\d+)?)$/iu);
-  if (!match) return undefined;
-  const width = Number(match[1]);
-  const height = Number(match[2]);
-  return width > 0 && height > 0 ? width / height : undefined;
-}
-
-function generatedMediaAspectRatio(source: CanvasNode): number {
-  if (source.data.nodeType === "music-generation") return 2.5;
-  const parameters = source.data.parameters ?? {};
-  const candidates =
-    source.data.nodeType === "video-generation"
-      ? [parameters.ratio, parameters.size, parameters.aspect_ratio]
-      : [parameters.size, parameters.aspect_ratio];
-  for (const candidate of candidates) {
-    const ratio = parseAspectRatio(candidate);
-    if (ratio) return Math.min(4, Math.max(0.25, ratio));
-  }
-  return 1;
-}
-
-function nodeDimensions(node: CanvasNode): { width: number; height: number } {
-  const unmeasuredResultMinimum = node.data.generatedResult === true &&
-    (node.data.generatedStatus === "failed" || node.data.generatedStatus === "needs_attention")
-    ? GENERATED_RESULT_ERROR_MIN_HEIGHT : 0;
-  return {
-    width:
-      positiveDimension(node.measured?.width, node.width, node.style?.width) ??
-      300,
-    height:
-      Math.max(node.data.nodeType === "image-generation" && hasImageMask(node.data.parameters) ? MASK_EDIT_NODE_MIN_HEIGHT : 0,
-        positiveDimension(node.measured?.height) ?? Math.max(unmeasuredResultMinimum,
-          positiveDimension(node.height, node.style?.height) ?? 230)),
-  };
-}
-
-function nodeGroupBounds(nodes: readonly CanvasNode[]): {
-  position: { x: number; y: number };
-  width: number;
-  height: number;
-} {
-  const left = Math.min(...nodes.map((node) => node.position.x));
-  const top = Math.min(...nodes.map((node) => node.position.y));
-  const right = Math.max(
-    ...nodes.map((node) => node.position.x + nodeDimensions(node).width),
-  );
-  const bottom = Math.max(
-    ...nodes.map((node) => node.position.y + nodeDimensions(node).height),
-  );
-  return {
-    position: { x: left, y: top },
-    width: right - left,
-    height: bottom - top,
-  };
-}
-
-function generatedResultPosition(
-  source: CanvasNode,
-  width: number,
-  height: number,
-  occupiedNodes: readonly CanvasNode[],
-): { x: number; y: number } {
-  const sourceSize = nodeDimensions(source);
-  return closestAvailableResultPosition(
-    {
-      id: source.id,
-      position: source.position,
-      ...sourceSize,
-    },
-    { width, height },
-    occupiedNodes.map((node) => {
-      const dimensions = nodeDimensions(node);
-      return {
-        id: node.id,
-        position: node.position,
-        ...dimensions,
-        height: node.data.generatedResult === true && !node.data.assetId
-          ? Math.max(dimensions.height, GENERATED_RESULT_ERROR_MIN_HEIGHT)
-          : dimensions.height,
-      };
-    }),
-  );
-}
-
-function createGeneratedResultNode(
-  source: CanvasNode,
-  runId: string,
-  kind: "image" | "video" | "audio",
-  outputIndex: number,
-  status: NodeRunStatus,
-  assetId: string | undefined,
-  error: string | RunErrorDetails | undefined,
-  occupiedNodes: readonly CanvasNode[],
-  generatedPromptParts: PromptPart[] = [],
-): CanvasNode {
-  const aspectRatio = generatedMediaAspectRatio(source);
-  const width = 320;
-  const height = width / aspectRatio;
-  return {
-    id: `generated-result-${runId}-${source.id}-${outputIndex}`,
-    type: "workflow",
-    position: generatedResultPosition(source, width,
-      assetId ? height : Math.max(height, GENERATED_RESULT_ERROR_MIN_HEIGHT), occupiedNodes),
-    style: { width, height },
-    data: {
-      nodeType: "asset-input",
-      label:
-        kind === "video"
-          ? `生成视频 ${outputIndex + 1}`
-          : kind === "audio" ? `生成音乐 ${outputIndex + 1}` : `生成图片 ${outputIndex + 1}`,
-      assetId,
-      assetKind: kind,
-      generatedResult: true,
-      generatedStatus: status,
-      generatedError: error,
-      generatedFromNodeId: source.id,
-      generatedFromRunId: runId,
-      generatedPromptParts: structuredClone(generatedPromptParts),
-      ...(typeof source.data.provider === "string"
-        ? { generatedProvider: source.data.provider }
-        : {}),
-      generatedOutputIndex: outputIndex,
-      mediaAspectRatio: aspectRatio,
-      inputs: [port(GENERATED_RESULT_INPUT_HANDLE, kind, "生成来源")],
-      outputs: [port("asset", kind, kind === "video" ? "视频" : kind === "audio" ? "音乐" : "图片")],
-    },
-  };
-}
-
-function generatedResultEdgeId(resultNodeId: string): string {
-  return `${GENERATED_RESULT_EDGE_PREFIX}${resultNodeId}`;
-}
-
-function generatedResultSourceHandle(
-  source: CanvasNode,
-  kind: "image" | "video" | "audio",
-): string {
-  const compatibleKinds =
-    kind === "video"
-      ? new Set(["video", "video[]"])
-      : kind === "audio" ? new Set(["audio", "audio[]"]) : new Set(["image", "image[]"]);
-  return (
-    source.data.outputs?.find((output) => compatibleKinds.has(output.kind))
-      ?.id ?? (kind === "video" ? "video" : kind === "audio" ? "audio" : "images")
-  );
-}
-
-function ensureGeneratedResultInputs(nodes: CanvasNode[]): CanvasNode[] {
-  let changed = false;
-  const next = nodes.map((node) => {
-    if (node.data.generatedResult !== true) return node;
-    const kind = node.data.assetKind === "video" ? "video" : node.data.assetKind === "audio" ? "audio" : "image";
-    const input = node.data.inputs?.find(
-      (candidate) => candidate.id === GENERATED_RESULT_INPUT_HANDLE,
-    );
-    if (
-      input?.kind === kind &&
-      input.label === "生成来源" &&
-      input.required !== true &&
-      input.multiple !== true
-    ) {
-      return node;
-    }
-    changed = true;
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        inputs: [port(GENERATED_RESULT_INPUT_HANDLE, kind, "生成来源")],
-      },
-    };
-  });
-  return changed ? next : nodes;
-}
-
-function generatedResultEdge(
-  source: CanvasNode,
-  result: CanvasNode,
-): CanvasEdge {
-  const kind = result.data.assetKind === "video" ? "video" : result.data.assetKind === "audio" ? "audio" : "image";
-  const status = result.data.generatedStatus;
-  const animated = status
-    ? !terminalGeneratedResultStatuses.has(status)
-    : !result.data.assetId;
-  return {
-    id: generatedResultEdgeId(result.id),
-    source: source.id,
-    sourceHandle: generatedResultSourceHandle(source, kind),
-    target: result.id,
-    targetHandle: GENERATED_RESULT_INPUT_HANDLE,
-    type: "smoothstep",
-    animated,
-    selectable: false,
-    deletable: false,
-    focusable: false,
-  };
-}
-
-function sameGeneratedResultEdge(
-  current: CanvasEdge,
-  expected: CanvasEdge,
-): boolean {
-  return (
-    current.id === expected.id &&
-    current.source === expected.source &&
-    current.sourceHandle === expected.sourceHandle &&
-    current.target === expected.target &&
-    current.targetHandle === expected.targetHandle &&
-    current.type === expected.type &&
-    current.animated === expected.animated &&
-    current.selectable === expected.selectable &&
-    current.deletable === expected.deletable &&
-    current.focusable === expected.focusable
-  );
-}
-
-function syncGeneratedResultEdges(
-  nodes: readonly CanvasNode[],
-  edges: CanvasEdge[],
-): CanvasEdge[] {
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const expectedById = new Map<string, CanvasEdge>();
-  const resultById = new Map<string, CanvasNode>();
-
-  for (const result of nodes) {
-    if (result.data.generatedResult !== true) continue;
-    resultById.set(result.id, result);
-    const sourceId = result.data.generatedFromNodeId;
-    const source = sourceId ? nodeById.get(sourceId) : undefined;
-    if (!source) continue;
-    const expected = generatedResultEdge(source, result);
-    expectedById.set(expected.id, expected);
-  }
-
-  const seen = new Set<string>();
-  const next: CanvasEdge[] = [];
-  for (const edge of edges) {
-    const expected = expectedById.get(edge.id);
-    if (expected) {
-      if (seen.has(expected.id)) continue;
-      next.push(sameGeneratedResultEdge(edge, expected) ? edge : expected);
-      seen.add(expected.id);
-      continue;
-    }
-
-    const result = resultById.get(edge.target);
-    const expectedForTarget = result
-      ? expectedById.get(generatedResultEdgeId(result.id))
-      : undefined;
-    if (
-      expectedForTarget &&
-      (edge.targetHandle === GENERATED_RESULT_INPUT_HANDLE ||
-        edge.id.startsWith(GENERATED_RESULT_EDGE_PREFIX))
-    ) {
-      continue;
-    }
-    next.push(edge);
-  }
-
-  for (const [id, expected] of expectedById) {
-    if (!seen.has(id)) next.push(expected);
-  }
-
-  return next.length === edges.length &&
-    next.every((edge, index) => edge === edges[index])
-    ? edges
-    : next;
-}
-
-function generatedOutputCount(
-  source: CanvasNode,
-  archivedOutputCount: number,
-  frozenRequestedCount?: unknown,
-): number {
-  const configured = Number(
-    frozenRequestedCount ?? source.data.parameters?.n ?? 1,
-  );
-  const requested =
-    Number.isFinite(configured) && configured > 0
-      ? Math.min(10, Math.max(1, Math.trunc(configured)))
-      : 1;
-  return Math.min(10, Math.max(requested, archivedOutputCount));
-}
-
-function generatedResultError(
-  status: NodeRunStatus,
-  error: RunErrorDetails | null | undefined,
-  provider?: string,
-  supplier?: string,
-): string | RunErrorDetails | undefined {
-  const localized = localizeRunError(error, { provider, supplier, status });
-  if (localized) return localized;
-  if (status === "failed") return "生成失败";
-  if (status === "cancelled") return "生成已取消";
-  if (status === "needs_attention") return "生成需要人工处理";
-  return undefined;
-}
-
-function sameRunError(
-  left: CanvasNodeData["generatedError"],
-  right: CanvasNodeData["generatedError"],
-): boolean {
-  if (left === right) return true;
-  if (typeof left === "string" || typeof right === "string") return false;
-  if (!left || !right) return false;
-  return (
-    left.message === right.message &&
-    left.type === right.type &&
-    left.code === right.code &&
-    left.api === right.api &&
-    left.statusCode === right.statusCode &&
-    left.source === right.source &&
-    left.localMessage === right.localMessage &&
-    left.providerMessage === right.providerMessage &&
-    left.docsUrl === right.docsUrl &&
-    left.actionUrl === right.actionUrl &&
-    left.actionLabel === right.actionLabel &&
-    left.phase === right.phase &&
-    left.retryable === right.retryable &&
-    left.submissionMayHaveOccurred === right.submissionMayHaveOccurred &&
-    left.failureCategory === right.failureCategory &&
-    left.charge?.status === right.charge?.status &&
-    left.charge?.amount === right.charge?.amount &&
-    left.charge?.currency === right.charge?.currency &&
-    left.charge?.source === right.charge?.source
-  );
-}
-
-function generationNodesForRun(
-  nodes: readonly CanvasNode[],
-  edges: readonly CanvasEdge[],
-  nodeId: string | undefined,
-  scope: "node" | "downstream" | "all",
-): CanvasNode[] {
-  if (scope === "all") {
-    return nodes.filter(
-      (node) =>
-        node.data.nodeType === "image-generation" ||
-        node.data.nodeType === "video-generation" || node.data.nodeType === "music-generation",
-    );
-  }
-  if (!nodeId) return [];
-
-  const selected = new Set<string>([nodeId]);
-  if (scope === "downstream") {
-    const pending = [nodeId];
-    while (pending.length > 0) {
-      const sourceId = pending.pop()!;
-      for (const edge of edges) {
-        if (edge.source !== sourceId || selected.has(edge.target)) continue;
-        selected.add(edge.target);
-        pending.push(edge.target);
-      }
-    }
-  }
-  return nodes.filter(
-    (node) =>
-      selected.has(node.id) &&
-      (node.data.nodeType === "image-generation" ||
-        node.data.nodeType === "video-generation" || node.data.nodeType === "music-generation"),
-  );
-}
-
-function pendingAssetReferencesForRun(
-  nodes: readonly CanvasNode[],
-  edges: readonly CanvasEdge[],
-  nodeId: string | undefined,
-  scope: "node" | "downstream" | "all",
-): CanvasNode[] {
-  const generationIds = new Set(
-    generationNodesForRun(nodes, edges, nodeId, scope).map((node) => node.id),
-  );
-  if (generationIds.size === 0) return [];
-  const pendingIds = new Set(
-    nodes
-      .filter(
-        (node) =>
-          node.data.nodeType === "asset-input" &&
-          node.data.pendingImport === true,
-      )
-      .map((node) => node.id),
-  );
-  if (pendingIds.size === 0) return [];
-  const sourceIds = new Set(
-    edges
-      .filter(
-        (edge) =>
-          generationIds.has(edge.target) && pendingIds.has(edge.source),
-      )
-      .map((edge) => edge.source),
-  );
-  return nodes.filter((node) => sourceIds.has(node.id));
-}
-
-function promptPartsFromNode(node: CanvasNode | undefined): PromptPart[] {
-  return Array.isArray(node?.data.parts)
-    ? structuredClone(node.data.parts)
-    : [{ type: "text", text: "" }];
-}
-
-function hasPromptText(parts: readonly PromptPart[]): boolean {
-  return parts.some(
-    (part) => part.type === "text" && part.text.trim().length > 0,
-  );
-}
-
-function generationPromptParts(
-  source: CanvasNode,
-  nodes: readonly CanvasNode[],
-  edges: readonly CanvasEdge[],
-): PromptPart[] {
-  const inlineParts = promptPartsFromNode(source);
-  const connectedParts = edges
-    .filter((edge) => edge.target === source.id)
-    .map((edge) => nodes.find((node) => node.id === edge.source))
-    .filter((node) => node?.data.nodeType === "prompt")
-    .flatMap((node, index) => [
-      ...(index > 0 ? ([{ type: "text", text: " " }] as PromptPart[]) : []),
-      ...promptPartsFromNode(node),
-    ]);
-  return hasPromptText(inlineParts) || connectedParts.length === 0
-    ? inlineParts
-    : connectedParts;
-}
-
-function createPendingGeneratedResults(
-  nodes: CanvasNode[],
-  edges: CanvasEdge[],
-  nodeId: string | undefined,
-  scope: "node" | "downstream" | "all",
-  requestId: string,
-  retryResultNodeId?: string,
-): CanvasNode[] {
-  const additions: CanvasNode[] = [];
-  let changed = false;
-  let nextNodes = [...nodes];
-  const sources = generationNodesForRun(nodes, edges, nodeId, scope);
-  const retryTarget = retryResultNodeId
-    ? nodes.find(
-        (node) =>
-          node.id === retryResultNodeId &&
-          node.data.generatedResult === true &&
-          node.data.generatedStatus === "failed",
-      )
-    : undefined;
-  const retryRunId = retryTarget?.data.generatedFromRunId;
-
-  if (!retryTarget) {
-    const sourceIds = new Set(sources.map((source) => source.id));
-    const outputCounts = new Map(
-      sources.map((source) => [source.id, generatedOutputCount(source, 0)]),
-    );
-    const retained = nextNodes.filter((node) => {
-      if (
-        node.data.generatedResult !== true ||
-        node.data.generatedStatus !== "failed" ||
-        node.data.assetId !== undefined ||
-        !sourceIds.has(node.data.generatedFromNodeId ?? "") ||
-        typeof node.data.generatedOutputIndex !== "number"
-      )
-        return true;
-      const outputCount = outputCounts.get(node.data.generatedFromNodeId!);
-      return (
-        outputCount === undefined ||
-        node.data.generatedOutputIndex < outputCount
-      );
-    });
-    if (retained.length !== nextNodes.length) {
-      nextNodes = retained;
-      changed = true;
-    }
-  }
-
-  for (const source of sources) {
-    const kind =
-      source.data.nodeType === "video-generation" ? "video" : source.data.nodeType === "music-generation" ? "audio" : "image";
-    const outputCount = generatedOutputCount(source, 0);
-    for (let outputIndex = 0; outputIndex < outputCount; outputIndex += 1) {
-      const matchesPendingOutput = (node: CanvasNode) =>
-        node.data.generatedResult === true &&
-        node.data.generatedPendingRequestId === requestId &&
-        node.data.generatedFromNodeId === source.id &&
-        node.data.generatedOutputIndex === outputIndex;
-      const existingIndex = nextNodes.findIndex(matchesPendingOutput);
-      if (existingIndex >= 0) {
-        const existing = nextNodes[existingIndex]!;
-        if (
-          existing.data.generatedStatus !== "queued" ||
-          existing.data.generatedError !== undefined
-        ) {
-          nextNodes[existingIndex] = {
-            ...existing,
-            data: {
-              ...existing.data,
-              generatedStatus: "queued",
-              generatedError: undefined,
-            },
-          };
-          changed = true;
-        }
-        continue;
-      }
-
-      const reusableIndex = retryTarget
-        ? nextNodes.findIndex(
-            (node) =>
-              node.data.generatedResult === true &&
-              node.data.generatedStatus === "failed" &&
-              node.data.generatedFromNodeId === source.id &&
-              node.data.generatedOutputIndex === outputIndex &&
-              (node.id === retryTarget.id ||
-                (retryRunId !== undefined &&
-                  node.data.generatedFromRunId === retryRunId)),
-          )
-        : -1;
-      if (reusableIndex >= 0) {
-        const reusable = nextNodes[reusableIndex]!;
-        nextNodes[reusableIndex] = {
-          ...reusable,
-          data: {
-            ...reusable.data,
-            assetId: undefined,
-            generatedStatus: "queued",
-            generatedError: undefined,
-            generatedFromRunId: undefined,
-            generatedPendingRequestId: requestId,
-            generatedCreatedAt: new Date().toISOString(),
-            generatedPromptParts: structuredClone(
-              generationPromptParts(source, nodes, edges),
-            ),
-          },
-        };
-        changed = true;
-        continue;
-      }
-
-      const pendingNode = createGeneratedResultNode(
-        source,
-        `pending-${requestId}`,
-        kind,
-        outputIndex,
-        "queued",
-        undefined,
-        undefined,
-        [...nextNodes, ...additions],
-        generationPromptParts(source, nodes, edges),
-      );
-      pendingNode.data.generatedFromRunId = undefined;
-      pendingNode.data.generatedPendingRequestId = requestId;
-      pendingNode.data.generatedCreatedAt = new Date().toISOString();
-      additions.push(pendingNode);
-      changed = true;
-    }
-  }
-
-  return changed ? [...nextNodes, ...additions] : nodes;
-}
-
-function defaultModelForConnection(
-  connection: ProviderConnectionView | undefined,
-): string | undefined {
-  const direct = connection?.config.defaultModel;
-  return typeof direct === "string" && direct.trim()
-    ? direct.trim()
-    : undefined;
-}
-
-function verifiedWeAiModelDescriptorsForConnection(
-  connection: ProviderConnectionView,
-): ModelDescriptor[] {
-  if (
-    connection.provider === "weai" &&
-    providerConnectionSupplierKey(connection) === "weai"
-  ) {
-    return weAiCanvasModelDescriptors(
-      providerConnectionGroup(connection),
-      connection.config.protocol,
-      connection.config.defaultModel,
-    );
-  }
-  return [];
-}
-
-function connectionRequiresAuthoritativeModelScan(
-  connection: ProviderConnectionView,
-): boolean {
-  return requiresAuthoritativeModelScan(connection, verifiedWeAiModelDescriptorsForConnection(connection).length > 0);
-}
-
-function modelDescriptorsForConnection(
-  connection: ProviderConnectionView,
-): ModelDescriptor[] {
-  if (connection.config.supplierArchived === true || ["empty", "unauthorized"].includes(String(connection.config.modelScanStatus))) return [];
-  if (Array.isArray(connection.config.modelCatalogModels)) return withCurrentImageRequestParameters(connection, connection.config.modelCatalogModels as unknown as ModelDescriptor[]);
-  if (
-    connection.provider === "weai" &&
-    providerConnectionSupplierKey(connection) === "weai"
-  ) {
-    const saved = weAiCanvasModelDescriptorsFromSavedScan(connection.config);
-    if (saved) return withCurrentImageRequestParameters(connection, saved);
-  }
-  const verified = verifiedWeAiModelDescriptorsForConnection(connection);
-  if (verified.length > 0) return verified;
-  return withCurrentImageRequestParameters(connection, modelDescriptorsFromConnectionConfig(connection.config));
-}
-
-function modelForConnectionAndNode(
-  connection: ProviderConnectionView,
-  nodeType: "image-generation" | "video-generation" | "music-generation",
-  preferredId?: string,
-): ModelDescriptor | null {
-  return preferredConnectionModel(runnableConnectionModels(modelDescriptorsForConnection(connection), nodeType), preferredId);
-}
-
-function connectionIsConfigured(connection: ProviderConnectionView): boolean {
-  if (connection.provider === "cli") return cliConnectionReady(connection);
-  if (connection.apiKeyUsable ?? connection.apiKeySet) return true;
-  const connector = connection.config.connector;
-  if (!connector || typeof connector !== "object" || Array.isArray(connector))
-    return false;
-  const auth = (connector as Record<string, unknown>).auth;
-  return Boolean(
-    auth &&
-    typeof auth === "object" &&
-    !Array.isArray(auth) &&
-    (auth as Record<string, unknown>).type === "none",
-  );
-}
-
-function newGenerationConnectionPriority(
-  connection: ProviderConnectionView,
-  nodeType: "image-generation" | "video-generation" | "music-generation",
-): number {
-  if (providerConnectionUsage(connection) === "disabled") return -1;
-  if (!connectionIsConfigured(connection)) return -1;
-  if (
-    nodeType === "image-generation" &&
-    isCangyuanImagePreset(connection.config.preset)
-  ) {
-    if (connection.config.modelGroup === CANGYUAN_ALL_MODELS_GROUP) return 100;
-    if (connection.config.modelGroup === "IMAGE") return 80;
-    return 60;
-  }
-  return 0;
-}
-
-export function configureNewGenerationNode(
-  node: CanvasNode,
-  connections: readonly ProviderConnectionView[],
-): CanvasNode | null {
-  const nodeType = node.data.nodeType;
-  if (nodeType !== "image-generation" && nodeType !== "video-generation" && nodeType !== "music-generation")
-    return node;
-  const rankedConnections = connections
-    .map((connection, index) => ({
-      connection,
-      index,
-      priority: newGenerationConnectionPriority(connection, nodeType),
-    }))
-    .filter((candidate) => candidate.priority >= 0)
-    .sort(
-      (left, right) =>
-        right.priority - left.priority || left.index - right.index,
-    );
-  let fallback: CanvasNode | null = null;
-  for (const { connection } of rankedConnections) {
-    if (providerConnectionUsage(connection) === "disabled") continue;
-    if (!connectionIsConfigured(connection)) continue;
-    const preferredModel =
-      nodeType === "image-generation" &&
-      isCangyuanImagePreset(connection.config.preset) &&
-      connection.config.modelGroup === CANGYUAN_ALL_MODELS_GROUP
-        ? CANGYUAN_IMAGE_4K_MODEL
-        : defaultModelForConnection(connection);
-    const model = modelForConnectionAndNode(
-      connection,
-      nodeType,
-      preferredModel,
-    );
-    if (!model) continue;
-    const configure = (selectedModel: ModelDescriptor, parameters: Record<string, unknown>): CanvasNode => ({
-      ...node,
-      data: {
-        ...node.data,
-        provider: connection.provider,
-        connectionId: connection.id,
-        model: selectedModel.id,
-        qualityMode: connection.provider === "cli" ? undefined : "highest",
-        inputs: generationInputsForModel(nodeType, selectedModel, node.data.inputs),
-        parameters,
-      },
-    });
-    const defaultParameters = connection.provider === "cli" ? resolveModelParameters(model, {}, cliOperationForNode(nodeType, false)).parameters : parametersWithDefaults(
-      parameterDescriptorsFor(nodeType, connection.provider, model),
-      {},
-      connection.provider === "cli",
-    );
-    const configuredNode = configure(model, defaultParameters);
-    if (nodeType === "video-generation" || nodeType === "music-generation") return configuredNode;
-    fallback ??= configuredNode;
-    const preferred = weAiImageGenerationDefault(connection, modelDescriptorsForConnection(connection));
-    if (preferred) return configure(preferred.model, preferred.parameters);
-  }
-  return fallback;
-}
-
-function generationInputsForModel(
-  nodeType: "image-generation" | "video-generation" | "music-generation",
-  model: ModelDescriptor | null | undefined,
-  fallback: CanvasNodeData["inputs"],
-): CanvasNodeData["inputs"] {
-  if (nodeType === "music-generation") return [port("prompt", "text", "音乐描述")];
-  if (model?.provider === "cli") return cliInputPorts(model);
-  if (nodeType === "image-generation") {
-    const existing = [...(fallback ?? [])];
-    // Image nodes created by older canvas versions may have only a Prompt
-    // input. Restore the canonical reference port whenever the selected model
-    // advertises image editing/reference support, so old edges remain usable.
-    const supportsReferences =
-      !model ||
-      (model.limits?.maxInputImages !== undefined
-        ? model.limits.maxInputImages > 0
-        : model.operations?.includes("image.edit") === true ||
-          model.inputKinds?.some(
-            (kind) => kind === "image" || kind === "image[]",
-          ) === true);
-    if (!supportsReferences)
-      return existing.filter((input) => input.id !== "references");
-    if (existing.length === 0)
-      return [
-        port("prompt", "text", "Prompt", false),
-        port("references", "image[]", "参考图", false, true),
-      ];
-    if (!existing.some((input) => input.id === "references"))
-      existing.push(port("references", "image[]", "参考图", false, true));
-    return existing;
-  }
-  if (!model) return fallback;
-  const hasDeclaredMediaLimits = [
-    model.limits?.maxInputImages,
-    model.limits?.maxInputVideos,
-    model.limits?.maxInputAudios,
-  ].some((value) => value !== undefined);
-  const hasDeclaredReferenceMode =
-    model.metadata?.referenceMode !== undefined ||
-    model.metadata?.supportsFirstLastFrames !== undefined;
-  // Some built-in and legacy model descriptors intentionally omit media
-  // capability metadata. In that case the saved ports are the authoritative
-  // contract; treating an unknown limit as zero would silently remove existing
-  // first-frame/reference connections from the canvas.
-  if (!hasDeclaredMediaLimits && !hasDeclaredReferenceMode) return fallback;
-  const inputs = [port("prompt", "text", "Prompt", false)];
-  const maxImages = model.limits?.maxInputImages ?? 0;
-  const maxVideos = model.limits?.maxInputVideos ?? 0;
-  const maxAudios = model.limits?.maxInputAudios ?? 0;
-  const metadata = model.metadata ?? {};
-  const referenceMode = metadata.referenceMode;
-  const firstLast = metadata.supportsFirstLastFrames === true;
-  if (maxImages > 0 && (referenceMode === "frame" || firstLast)) {
-    inputs.push(
-      port("firstFrame", "image", maxImages === 1 ? "参考帧" : "首帧", false),
-    );
-    if (maxImages > 1) inputs.push(port("lastFrame", "image", "尾帧", false));
-  }
-  if (maxImages > 0 && (referenceMode !== "frame" || firstLast)) {
-    inputs.push(port("references", "image[]", "参考图", false, true));
-  }
-  if (maxVideos > 0) {
-    inputs.push(port("referenceVideos", "video[]", "参考视频", false, true));
-  }
-  if (maxAudios > 0) {
-    inputs.push(port("referenceAudios", "audio[]", "参考音频", false, true));
-  }
-  return inputs;
-}
-
-function generationInputsEqual(
-  left: CanvasNodeData["inputs"],
-  right: CanvasNodeData["inputs"],
-): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  return left.every((input, index) => {
-    const other = right[index];
-    return (
-      input.id === other?.id &&
-      input.kind === other.kind &&
-      input.label === other.label &&
-      input.required === other.required &&
-      input.multiple === other.multiple
-    );
-  });
-}
-
-function ensureGenerationNodeInputs(nodes: CanvasNode[]): CanvasNode[] {
-  let changed = false;
-  const next = nodes.map((original) => {
-    const node = ensureMaskNodeSize(original);
-    if (node !== original) changed = true;
-    const nodeType = node.data.nodeType;
-    if (nodeType !== "image-generation" && nodeType !== "video-generation" && nodeType !== "music-generation")
-      return node;
-    const inputs = generationInputsForModel(nodeType, null, node.data.inputs);
-    if (generationInputsEqual(node.data.inputs, inputs)) return node;
-    changed = true;
-    return { ...node, data: { ...node.data, inputs } };
-  });
-  return changed ? next : nodes;
-}
-
-/**
- * Model discovery is allowed to migrate an obsolete model ID, but it must not
- * rewrite an explicit, still-valid selection. A catalog refresh can change
- * defaults or temporarily return a different parameter schema; applying those
- * defaults here made a saved node change merely because it was selected after
- * a page reload.
- */
-export function modelDiscoveryMigrationPatch(
-  nodeType: "image-generation" | "video-generation" | "music-generation",
-  data: CanvasNodeData,
-  provider: string,
-  model: ModelDescriptor,
-  connectedInputIds: ReadonlySet<string> = new Set(),
-): Partial<CanvasNodeData> | null {
-  let normalizedInputs = generationInputsForModel(
-    nodeType,
-    model,
-    data.inputs,
-  );
-  // Discovery may add ports, but must not silently disconnect the user's
-  // references. Unsupported linked inputs remain visible to run validation.
-  const preserved = (data.inputs ?? []).filter((input) => connectedInputIds.has(input.id) && !normalizedInputs?.some((next) => next.id === input.id));
-  if (preserved.length) normalizedInputs = [...(normalizedInputs ?? []), ...preserved];
-  if (data.model === model.id && data.provider === provider) {
-    if (provider !== "cli" && data.qualityMode === "highest" && model.metadata?.mikotoImageContract !== true) {
-      const parameters = { ...data.parameters };
-      for (const descriptor of parameterDescriptorsFor(nodeType, provider, model)) {
-        if (/^(quality|image_quality|output_quality)$/u.test(descriptor.key) && descriptor.default !== undefined)
-          parameters[descriptor.key] = descriptor.default;
-      }
-      if (!parameterValuesEqual(data.parameters ?? {}, parameters)) return { inputs: normalizedInputs, parameters };
-    }
-    if (nodeType === "image-generation" && model.metadata?.bananaProtocolVersion === 1) {
-      const current = (data.parameters as Readonly<Record<string, unknown>> | undefined) ?? {};
-      const parameters = isGenimageNativeImageContractModel(model)
-        ? normalizedParametersForModel(nodeType, provider, model, current)
-        : parametersWithDefaults(parameterDescriptorsFor(nodeType, provider, model), current);
-      if (!parameterValuesEqual(current, parameters)) return { inputs: normalizedInputs, parameters };
-    }
-    return generationInputsEqual(data.inputs, normalizedInputs)
-      ? null
-      : { inputs: normalizedInputs };
-  }
-
-  const currentParameters =
-    (data.parameters as Readonly<Record<string, unknown>> | undefined) ?? {};
-  if (provider === "cli") return { provider, model: model.id, inputs: normalizedInputs, parameters: { ...currentParameters } };
-  const migratedParameters = { ...currentParameters };
-  if (data.qualityMode === "highest") {
-    delete migratedParameters.quality;
-    delete migratedParameters.image_quality;
-    delete migratedParameters.output_quality;
-  }
-  const isFixedQualityAdobeModel =
-    model.metadata?.modelGroup === "生图-openai-adobe-按次" &&
-    typeof model.metadata?.fixedQuality === "string";
-  if (isFixedQualityAdobeModel) delete migratedParameters.quality;
-
-  return {
-    provider,
-    model: model.id,
-    inputs: normalizedInputs,
-    parameters: parametersWithDefaults(
-      parameterDescriptorsFor(nodeType, provider, model),
-      migratedParameters,
-    ),
-  };
-}
-
-function parameterValuesEqual(
-  left: Readonly<Record<string, unknown>>,
-  right: Readonly<Record<string, unknown>>,
-): boolean {
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  return (
-    leftKeys.length === rightKeys.length &&
-    leftKeys.every(
-      (key) =>
-        Object.prototype.hasOwnProperty.call(right, key) &&
-        Object.is(left[key], right[key]),
-    )
-  );
-}
-
-/** Migrates obsolete Adobe virtual-resolution IDs to real We-AI model IDs. */
-function migrateSavedWeAiAdobeNodes(
-  nodes: CanvasNode[],
-  connections: readonly ProviderConnectionView[],
-): CanvasNode[] {
-  const connectionsById = new Map(
-    connections.map((connection) => [connection.id, connection] as const),
-  );
-  let changed = false;
-  const migrated = nodes.map((node) => {
-    const nodeType = node.data.nodeType;
-    if (nodeType !== "image-generation" && nodeType !== "video-generation" && nodeType !== "music-generation")
-      return node;
-    const connectionId = node.data.connectionId;
-    const connection =
-      typeof connectionId === "string"
-        ? connectionsById.get(connectionId)
-        : undefined;
-    if (
-      !connection ||
-      connection.provider !== "weai" ||
-      providerConnectionSupplierKey(connection) !== "weai" ||
-      providerConnectionGroup(connection) !== "生图-openai-adobe-按次"
-    ) {
-      return node;
-    }
-    const compatible = modelDescriptorsForConnection(connection).filter(
-      (model) => modelSupportsNodeType(model, nodeType),
-    );
-    if (compatible.length === 0) return node;
-    const currentParameters =
-      (node.data.parameters as Readonly<Record<string, unknown>> | undefined) ??
-      {};
-    const savedModel = node.data.model;
-    const legacyVariant =
-      typeof savedModel === "string"
-        ? /^gpt-image-2(?:-(low|medium|high))?::(1k|2k|4k)$/iu.exec(
-            savedModel.trim(),
-          )
-        : null;
-    const alreadyReal = compatible.some(
-      (candidate) => candidate.id === savedModel,
-    );
-    if (alreadyReal && currentParameters.quality === undefined) return node;
-
-    const model =
-      modelDescriptorForSavedSelection(
-        compatible,
-        savedModel,
-        currentParameters,
-      ) ??
-      compatible.find((candidate) => candidate.isDefault) ??
-      compatible[0]!;
-
-    const migratedParameters = { ...currentParameters };
-    // The fixed quality now lives exclusively in the real model ID.
-    delete migratedParameters.quality;
-    const savedSize = migratedParameters.size;
-    if (
-      legacyVariant?.[2] &&
-      (typeof savedSize !== "string" || savedSize.trim() === "auto")
-    ) {
-      const size = weAiSizePresetForTier(
-        model,
-        legacyVariant[2].toLowerCase() as "1k" | "2k" | "4k",
-        migratedParameters.aspect_ratio,
-      );
-      if (size) {
-        migratedParameters.size = size;
-        // `size` is the documented Images API request parameter.  Keeping an
-        // old UI-only aspect ratio beside it can produce conflicting output.
-        delete migratedParameters.aspect_ratio;
-      }
-    }
-
-    const normalizedParameters = parametersWithDefaults(
-      parameterDescriptorsFor(nodeType, connection.provider, model),
-      migratedParameters,
-    );
-    if (
-      typeof migratedParameters.size === "string" &&
-      migratedParameters.size !== "auto"
-    ) {
-      delete normalizedParameters.aspect_ratio;
-    }
-    if (
-      node.data.provider === connection.provider &&
-      node.data.model === model.id &&
-      parameterValuesEqual(currentParameters, normalizedParameters)
-    ) {
-      return node;
-    }
-    changed = true;
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        provider: connection.provider,
-        model: model.id,
-        inputs: generationInputsForModel(nodeType, model, node.data.inputs),
-        parameters: normalizedParameters,
-      },
-    };
-  });
-  return changed ? migrated : nodes;
-}
-
-function modelOptionsForNode(
-  node: CanvasNode,
-  connections: readonly ProviderConnectionView[],
-  listed: {
-    connectionId: string;
-    items: readonly ModelDescriptor[];
-    authoritative?: boolean;
-    loading?: boolean;
-  },
-  resolveDescriptors: typeof modelDescriptorsForConnection = modelDescriptorsForConnection,
-): ModelDescriptor[] {
-  const nodeType = node.data.nodeType;
-  if (nodeType !== "image-generation" && nodeType !== "video-generation" && nodeType !== "music-generation")
-    return [];
-  if (node.data.provider === "fake") {
-    return [
-      {
-        id: nodeType === "video-generation" ? "fake-video-v1" : nodeType === "music-generation" ? "fake-music-v1" : "fake-image-v1",
-        name: "Fake",
-        operations:
-          nodeType === "video-generation"
-            ? ["video.generate", "video.image-to-video"]
-            : nodeType === "music-generation" ? ["music.generate"] : ["image.generate", "image.edit"],
-      },
-    ];
-  }
-  const connection = connections.find(
-    (candidate) => candidate.id === node.data.connectionId,
-  );
-  const configured = connection
-    ? resolveDescriptors(connection).filter((model) =>
-        modelSupportsNodeType(model, nodeType),
-      )
-    : [];
-  // CLI catalogs change only through explicit settings actions. A node focus
-  // must not introduce an HTTP live-scan loading gap before its first run.
-  if (connection?.provider === "cli") return configured;
-  const requiresAuthoritativeScan = Boolean(
-    connection && connectionRequiresAuthoritativeModelScan(connection),
-  );
-  const hasSavedWeAiScan = Boolean(
-    connection &&
-    connection.provider === "weai" &&
-    weAiCanvasModelDescriptorsFromSavedScan(connection.config) !== null,
-  );
-  if (listed.connectionId === node.data.connectionId) {
-    const compatible = (connection ? withCurrentImageRequestParameters(connection, listed.items) : listed.items).filter((model) =>
-      modelSupportsNodeType(model, nodeType),
-    );
-    if (
-      compatible.length > 0 ||
-      (listed.authoritative &&
-        !(
-          listed.loading &&
-          (connection?.config.preset === CHENTU_PRESET_ID ||
-            connection?.config.preset === FRIMODEL_PRESET_ID)
-        )) ||
-      (connection &&
-        verifiedWeAiModelDescriptorsForConnection(connection).length > 0)
-    )
-      return [...compatible];
-  }
-  if (requiresAuthoritativeScan) {
-    if (hasSavedWeAiScan || (connection?.config.modelScanStatus === "live" && Array.isArray(connection.config.modelCatalogModels))) return configured;
-    const keyedImageScanPending = Boolean(
-      connection &&
-      (connection.config.preset === CHENTU_PRESET_ID ||
-        connection.config.preset === FRIMODEL_PRESET_ID) &&
-      (listed.connectionId !== node.data.connectionId || listed.loading),
-    );
-    if (keyedImageScanPending && nodeType === "image-generation" && connection) {
-      const selectedModel =
-        typeof node.data.model === "string" && node.data.model.trim()
-          ? node.data.model.trim()
-          : defaultModelForConnection(connection);
-      const fallback =
-        connection.config.preset === CHENTU_PRESET_ID
-          ? selectedModel
-            ? chentuFallbackImageDescriptor(
-                selectedModel,
-                providerConnectionGroup(connection),
-              )
-            : undefined
-          : selectedModel
-            ? friModelFallbackImageDescriptor(
-                selectedModel,
-                providerConnectionGroup(connection),
-              )
-            : undefined;
-      return fallback ? [fallback] : [];
-    }
-    return [];
-  }
-  return configured;
-}
-
-export function normalizeGenerationNodeForRun(
-  node: CanvasNode,
-  connections: readonly ProviderConnectionView[],
-  listed: {
-    connectionId: string;
-    items: readonly ModelDescriptor[];
-    authoritative?: boolean;
-    loading?: boolean;
-  },
-): CanvasNode {
-  if (node.data.provider === "cli") return node;
-  const nodeType = node.data.nodeType;
-  if (nodeType !== "image-generation" && nodeType !== "video-generation" && nodeType !== "music-generation")
-    return node;
-  const connection = connections.find(
-    (candidate) => candidate.id === node.data.connectionId,
-  );
-  const options = modelOptionsForNode(node, connections, listed);
-  const model = options.find((candidate) => candidate.id === node.data.model);
-  const current =
-    (node.data.parameters as Readonly<Record<string, unknown>> | undefined) ??
-    {};
-  const normalized = normalizedParametersForModel(
-    nodeType,
-    node.data.provider ?? "fake",
-    model,
-    current,
-  );
-  // Keep the pending-result count aligned with supplier capabilities even
-  // while a live model scan is still loading. Without this fallback an old
-  // node can briefly retain `n > 1` and render phantom failed slots before
-  // the server has a chance to normalize or reject it.
-  if (nodeType === "image-generation") {
-    const supplier = connection
-      ? providerConnectionSupplierKey(connection)
-      : undefined;
-    const group = connection ? providerConnectionGroup(connection) : undefined;
-    const singleOutput =
-      supplier === "frimodel" ||
-      supplier === "cyberafei" ||
-      (supplier === "mikoto" && model?.metadata?.mikotoImageContract !== true) ||
-      (supplier === "chentu" && !isChentuOfficialImageGroup(group));
-    if (singleOutput) delete normalized.n;
-  }
-  if (parameterValuesEqual(current, normalized)) return node;
-  return {
-    ...node,
-    data: {
-      ...node.data,
-      parameters: normalized,
-    },
-  };
-}
-
-const transientNodeDataKeys = new Set([
-  "cancelTaskLabel",
-  "onRun",
-  "onRegenerate",
-  "onRecoverResult",
-  "onSelect",
-  "onOpenPreview",
-  "onEditMask",
-  "imageEditingCapabilities",
-  "modelImageCapabilities",
-  "onPrepareReversePrompt",
-  "onReusePrompt",
-  "onDelete",
-  "onResizeStart",
-  "selectionAlignmentVisible",
-  "selectionCount",
-  "onAlignSelection",
-  "onPromptPartsChange",
-  "onConnectionChange",
-  "onConfigurationFocus",
-  "onConfigurationOpenChange",
-  "onRequestConfiguration",
-  "onModelChange",
-  "onParametersChange",
-  "onMediaAspectRatio",
-  "onLinkedAssetDuration",
-  "onRemoveLinkedAsset",
-  "onOpenApiSettings",
-  "generatedPromptText",
-  "connectionOptions",
-  "modelOptions",
-  "catalogPickerDirectory",
-  "assets",
-  "mentionAssets",
-  "linkedAssets",
-  "linkedAssetDurations",
-  "linkedAssetWarnings",
-  "linkedAssetLimitText",
-  "connectionPreviewActive",
-  "connectionHighlight",
-  "compatibleInputIds",
-  "status",
-  "runStartedAt",
-  "runError",
-  "portConnectionCounts",
-]);
-
-function serializableNode(node: CanvasNode): CanvasNode {
-  return withoutLocalExecutionConfig({
-    ...node,
-    data: Object.fromEntries(
-      Object.entries(node.data).filter(
-        ([key, value]) =>
-          !transientNodeDataKeys.has(key) && typeof value !== "function",
-      ),
-    ) as CanvasNodeData,
-  });
-}
-
-const generatedResultIdentityKeys: readonly (keyof CanvasNodeData)[] = [
-  "generatedResult",
-  "generatedStatus",
-  "generatedError",
-  "generatedFromNodeId",
-  "generatedFromRunId",
-  "generatedProvider",
-  "generatedSupplier",
-  "generatedConnectionId",
-  "generatedConnectionName",
-  "generatedGroup",
-  "generatedModel",
-  "generatedParameters",
-  "generatedDetails",
-  "generatedCreatedAt",
-  "generatedPromptParts",
-  "generatedPromptText",
-  "generatedPendingRequestId",
-  "generatedOutputIndex",
-  "generatedRecoveryAction",
-];
-
-function copyableCanvasNode(node: CanvasNode): CanvasNode | null {
-  const copy = serializableNode(node);
-  if (copy.data.generatedResult !== true) return copy;
-  if (!copy.data.assetId) return null;
-
-  const data = { ...copy.data };
-  for (const key of generatedResultIdentityKeys) delete data[key];
-  data.inputs = [];
-  data.label = data.assetKind === "video" ? "固定视频" : data.assetKind === "audio" ? "固定音乐" : "固定图片";
-  return { ...copy, data };
-}
-
-function serializableGraph(
-  nodes: readonly CanvasNode[],
-  edges: readonly CanvasEdge[],
-  viewport?: { x: number; y: number; zoom: number },
-  drawings: readonly CanvasDrawingStroke[] = useCanvasStore.getState().drawings,
-): CanvasDocument {
-  const persistedNodes = nodes.filter(
-    (node) =>
-      node.data.pendingImport !== true && node.data.directorDraft !== true && !isUnacceptedRunResult(node),
-  );
-  const persistedNodeIds = new Set(persistedNodes.map((node) => node.id));
-  const persistedEdges = filterEdgesToKnownPorts(
-    persistedNodes,
-    edges.filter(
-      (edge) =>
-        persistedNodeIds.has(edge.source) && persistedNodeIds.has(edge.target),
-    ),
-  );
-  return {
-    schemaVersion: 1,
-    nodes: persistedNodes.map(serializableNode),
-    edges: persistedEdges,
-    viewport,
-    drawings: drawings.map((stroke) => ({
-      ...stroke,
-      points: stroke.points.map((point) => ({ ...point })),
-    })),
-  };
-}
+const runProjectionRules = { ensureGeneratedResultInputs, ensureGenerationNodeInputs, syncGeneratedResultEdges,
+  createGeneratedResultNode, generationPromptParts };
 
 function safeDownloadBaseName(value: string): string {
   return (
@@ -2245,322 +589,6 @@ interface CanvasShellProps {
     title: string,
   ) => Promise<RenameProjectResult>;
   onDeleteProject: (projectId: string) => Promise<string | undefined>;
-}
-
-interface ProjectContextMenuState {
-  project: ProjectSummaryView;
-  returnFocus: HTMLElement | null;
-  x: number;
-  y: number;
-}
-
-function ProjectSidebar({
-  projects,
-  activeProjectId,
-  mobileOpen = false,
-  leftMode,
-  onLeftModeChange,
-  connections,
-  assets,
-  nodes,
-  canvasId,
-  selectedNode,
-  selectedPrompt,
-  draftRequest,
-  onManageApi,
-  onSelectProject,
-  onCreateProject,
-  onCleanupProject,
-  onOpenProjectFolder,
-  onRenameProject,
-  onDeleteProject,
-}: {
-  projects: ProjectSummaryView[];
-  activeProjectId: string;
-  mobileOpen?: boolean;
-  leftMode: LeftSidebarMode;
-  onLeftModeChange: (mode: LeftSidebarMode) => void;
-  connections: ProviderConnectionView[];
-  assets: AssetView[];
-  nodes: CanvasNode[];
-  canvasId: string;
-  selectedNode: CanvasNode | null;
-  selectedPrompt: string;
-  draftRequest: AgentDraftRequest | null;
-  onManageApi: (group?: string, connectionId?: string) => void;
-  onSelectProject: (projectId: string) => void;
-  onCreateProject: (title: string) => Promise<void>;
-  onCleanupProject: (projectId: string) => Promise<void>;
-  onOpenProjectFolder: (projectId: string) => Promise<void>;
-  onRenameProject: (
-    projectId: string,
-    title: string,
-  ) => Promise<RenameProjectResult>;
-  onDeleteProject: (projectId: string) => Promise<string | undefined>;
-}) {
-  const [creating, setCreating] = useState(false);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [contextMenu, setContextMenu] =
-    useState<ProjectContextMenuState | null>(null);
-  const [dialogAction, setDialogAction] =
-    useState<ProjectActionDialogState | null>(null);
-
-  useEffect(() => {
-    if (!contextMenu) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      event.preventDefault();
-      setContextMenu(null);
-      contextMenu.returnFocus?.focus({ preventScroll: true });
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [contextMenu]);
-
-  const submit = async () => {
-    const title = draftTitle.trim();
-    if (!title || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onCreateProject(title);
-      setDraftTitle("");
-      setCreating(false);
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "项目创建失败");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <aside
-        className={`project-sidebar ${mobileOpen ? "mobile-open" : ""} ${leftMode === "agent" ? "is-agent" : ""}`}
-        aria-label={leftMode === "agent" ? "左侧智能体" : "项目对话"}
-      >
-      <div className="project-sidebar-head">
-        <div className="project-sidebar-mode-tabs" role="tablist" aria-label="左侧面板">
-          <button
-            className={`project-sidebar-mode-tab ${leftMode === "projects" ? "active" : ""}`}
-            type="button"
-            role="tab"
-            aria-selected={leftMode === "projects"}
-            onClick={() => onLeftModeChange("projects")}
-          >
-            <MessageSquarePlus size={14} />
-            <span>项目</span>
-            <small>{projects.length}</small>
-          </button>
-          <button
-            className={`project-sidebar-mode-tab ${leftMode === "agent" ? "active" : ""}`}
-            type="button"
-            role="tab"
-            aria-selected={leftMode === "agent"}
-            onClick={() => onLeftModeChange("agent")}
-          >
-            <MiniLightCore size={14} />
-            <span>智能体</span>
-          </button>
-        </div>
-        {leftMode === "projects" ? (
-          <button
-            className="icon-button"
-            type="button"
-            onClick={() => {
-              setCreating((current) => !current);
-              setError("");
-            }}
-            aria-label="新建对话"
-            title="新建项目对话"
-          >
-            <MessageSquarePlus size={16} />
-          </button>
-        ) : null}
-      </div>
-      {leftMode === "agent" ? (
-        <div className="project-sidebar-agent">
-          <AgentPanel
-            connections={connections}
-            assets={assets}
-            nodes={nodes}
-            canvasId={canvasId}
-            selectedNode={selectedNode}
-            selectedPrompt={selectedPrompt}
-            draftRequest={draftRequest}
-            placement="left"
-            onManageApi={onManageApi}
-          />
-        </div>
-      ) : null}
-      {leftMode === "projects" && creating ? (
-        <form
-          className="project-create-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <input
-            autoFocus
-            value={draftTitle}
-            onChange={(event) => setDraftTitle(event.target.value)}
-            placeholder="项目名称"
-            maxLength={160}
-            disabled={busy}
-          />
-          <div>
-            <button className="button primary small" type="submit" disabled={!draftTitle.trim() || busy}>
-              创建
-            </button>
-            <button
-              className="button small"
-              type="button"
-              onClick={() => setCreating(false)}
-              disabled={busy}
-            >
-              取消
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {leftMode === "projects" ? <div className="project-list" role="list">
-        {projects.map((project) => (
-          <div
-            className={`project-row ${project.id === activeProjectId ? "active" : ""}`}
-            key={project.id}
-            role="listitem"
-            onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setContextMenu({
-                project,
-                returnFocus: event.currentTarget.querySelector<HTMLButtonElement>(".project-row-main"),
-                x: Math.min(event.clientX, Math.max(8, window.innerWidth - 232)),
-                y: Math.min(event.clientY, Math.max(8, window.innerHeight - 160)),
-              });
-            }}
-          >
-            <button
-              className="project-row-main"
-              type="button"
-              onClick={() => onSelectProject(project.id)}
-              aria-current={project.id === activeProjectId ? "page" : undefined}
-              title={project.title}
-            >
-              <span className="project-row-icon"><MessageSquarePlus size={14} /></span>
-              <span className="project-row-copy">
-                <strong>{project.title}</strong>
-                <small>{new Date(project.updatedAt).toLocaleDateString("zh-CN")}</small>
-              </span>
-            </button>
-          </div>
-        ))}
-      </div> : null}
-      {leftMode === "projects" && contextMenu ? (
-        <>
-          <button
-            className="project-context-menu-backdrop"
-            type="button"
-            aria-label="关闭项目菜单"
-            onClick={() => setContextMenu(null)}
-          />
-          <div
-            className="project-context-menu"
-            role="menu"
-            aria-label={`${contextMenu.project.title} 的项目操作`}
-            style={{ left: contextMenu.x, top: contextMenu.y }}
-          >
-            <span>{contextMenu.project.title}</span>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={busy}
-              onClick={() => {
-                setDialogAction({
-                  mode: "rename",
-                  project: contextMenu.project,
-                  returnFocus: contextMenu.returnFocus,
-                });
-                setContextMenu(null);
-                setError("");
-              }}
-            >
-              <Pencil size={14} /> 重命名项目
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={busy}
-              onClick={() => {
-                const projectId = contextMenu.project.id;
-                setContextMenu(null);
-                setBusy(true);
-                setError("");
-                void onOpenProjectFolder(projectId)
-                  .catch((nextError) => {
-                    setError(
-                      nextError instanceof Error
-                        ? nextError.message
-                        : "项目文件夹打开失败",
-                    );
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            >
-              <FolderOpen size={14} /> 查看项目文件夹
-            </button>
-            <div className="project-context-menu-divider" />
-            <button
-              className="danger"
-              type="button"
-              role="menuitem"
-              disabled={busy}
-              onClick={() => {
-                const project = contextMenu.project;
-                setContextMenu(null);
-                setDialogAction({ mode: "delete", project, returnFocus: contextMenu.returnFocus });
-                setError("");
-              }}
-            >
-              <Trash2 size={14} /> 删除项目
-            </button>
-          </div>
-        </>
-      ) : null}
-      {leftMode === "projects" ? <div className="project-sidebar-foot">
-        <button
-          className="button danger small"
-          type="button"
-          onClick={(event) => {
-            const project = projects.find((item) => item.id === activeProjectId);
-            if (project) setDialogAction({ mode: "cleanup", project, returnFocus: event.currentTarget });
-          }}
-          disabled={busy || !activeProjectId}
-        >
-          <Trash2 size={13} /> 清理本项目草稿
-        </button>
-        {error ? <span className="field-note" role="alert">{error}</span> : null}
-      </div> : null}
-      </aside>
-      {dialogAction ? (
-        <ProjectActionDialog
-          key={`${dialogAction.mode}:${dialogAction.project.id}:${dialogAction.project.title}`}
-          action={dialogAction}
-          onClose={() => setDialogAction(null)}
-          onRename={async (projectId, title) => {
-            await onRenameProject(projectId, title);
-          }}
-          onDelete={async (projectId) => {
-            await onDeleteProject(projectId);
-          }}
-          onCleanup={onCleanupProject}
-        />
-      ) : null}
-    </>
-  );
 }
 
 function CanvasShell({
@@ -2661,6 +689,11 @@ function CanvasShell({
   const contentNodes = useStableNodeContent(nodes);
   const nodeDefinitions = useStableNodeDefinitions(nodes);
   const [assets, setAssets] = useState<AssetView[]>([]);
+  const canvasImportInput = useRef<HTMLInputElement>(null);
+  const [assetNextCursor, setAssetNextCursor] = useState<string | null>(null);
+  const [assetTotal, setAssetTotal] = useState(0);
+  const [loadingAssetPage, setLoadingAssetPage] = useState(false);
+  const receiveAssets = useCallback((incoming: AssetView[]) => setAssets(current => mergeAssetPage(current, incoming)), []);
   const [linkedAssetDurations, setLinkedAssetDurations] = useState<
     Record<string, number>
   >({});
@@ -2685,15 +718,17 @@ function CanvasShell({
   }, []);
   const [openParameterIds, setOpenParameterIds] = useState<string[]>([]);
   const [activeParameterId, setActiveParameterId] = useState<string | null>(null);
-  const [wideParameterDeck, setWideParameterDeck] = useState(false);
-  const [narrowParameterDeck, setNarrowParameterDeck] = useState(false);
+  const [parameterDockCollapsed, setParameterDockCollapsed] = useState(false);
+
   const parameterElements = useRef(new Map<string, HTMLElement>());
   const parameterTriggers = useRef(new Map<string, WeakRef<HTMLElement>>());
+  const finishEditRef = useRef<(cancel?: boolean) => void>(() => undefined);
   const blurParameterInput = useCallback((exceptNodeId?: string) => {
     const input = document.activeElement;
     const card = input instanceof HTMLElement ? input.closest<HTMLElement>(".canvas-parameter-dock") : null;
     if (input instanceof HTMLElement && card && card.dataset.parameterNodeId !== exceptNodeId) input.blur();
     flushPendingEditorEdits();
+    finishEditRef.current();
   }, []);
   const registerParameterElement = useCallback((id: string, element: HTMLElement | null) => {
     if (element) parameterElements.current.set(id, element);
@@ -2702,7 +737,12 @@ function CanvasShell({
   const focusParameter = useCallback((id: string) => {
     blurParameterInput(id);
     setActiveParameterId(id);
+    setParameterDockCollapsed(false);
     setModelEditorNodeId(id);
+  }, [blurParameterInput]);
+  const collapseParameterDock = useCallback((collapsed: boolean) => {
+    blurParameterInput();
+    setParameterDockCollapsed(collapsed);
   }, [blurParameterInput]);
   const closeParameter = useCallback((id: string) => {
     blurParameterInput();
@@ -2748,18 +788,15 @@ function CanvasShell({
   const [nodeRunStatuses, setNodeRunStatuses] = useState<
     Map<string, NodeRunStatus>
   >(new Map());
-  const [nodeRunPresentation, setNodeRunPresentation] = useState(new Map<string, { startedAt: string; error?: RunErrorDetails }>());
+  const [nodeRunPresentation, setNodeRunPresentation] = useState(new Map<string, { startedAt: string; error?: RunErrorDetails;
+    identity: { runId: string; requestId?: string }; evidence: { taskId?: string; providerTaskStatus?: string; recoveryAction?: string } }>());
   const latestNodeRunAt = useRef(new Map<string, string>());
+  const [runReadings, setRunReadings] = useState<CanvasReadings>(() => new Map());
   const [busy, setBusy] = useState(false);
   const [runSyncError, setRunSyncError] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastMessages = useRef<ToastMessage[]>([]);
-  const [appUpdateStatus, setAppUpdateStatus] = useState<AppUpdateView | null>(
-    null,
-  );
-  const [appUpdateOpen, setAppUpdateOpen] = useState(false);
-  const [appUpdateBusy, setAppUpdateBusy] = useState(false);
-  const [appUpdateReloadReady, setAppUpdateReloadReady] = useState(false);
+  const availableVersion = useSyncExternalStore(appUpdates.subscribe, appUpdates.getLatestVersion, () => undefined);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [saveConflict, setSaveConflict] =
     useState<CanvasSaveConflictState | null>(null);
@@ -2815,44 +852,29 @@ function CanvasShell({
   }, [projectId, cancelPendingPreview]);
   const [previewReturnsToHistory, setPreviewReturnsToHistory] = useState(false);
   const [previewSequence, setPreviewSequence] = useState<readonly AssetView[]>([]);
-  const [agentDraftRequest, setAgentDraftRequest] =
-    useState<AgentDraftRequest | null>(null);
-  const [leftSidebarMode, setLeftSidebarMode] =
-    useState<LeftSidebarMode>("projects");
+
   const [mobileLibraryOpen, setMobileLibraryOpen] = useState(false);
   const [mobileProjectsOpen, setMobileProjectsOpen] = useState(false);
-  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const closeSidePanel = useCallback(() => {
+    document.querySelector<HTMLButtonElement>('.editor-rail [aria-pressed="true"]')?.focus({ preventScroll: true });
+    setMobileLibraryOpen(false);
+    setMobileProjectsOpen(false);
+  }, []);
+
   const requestParameter = useCallback((id: string, trigger: HTMLElement | null) => {
     blurParameterInput();
+    setParameterDockCollapsed(false);
     if (trigger) parameterTriggers.current.set(id, new WeakRef(trigger));
     setOpenParameterIds(current => current.includes(id) ? current : [...current, id]);
     setActiveParameterId(id);
     // Selection and opening are one click; do not clear its explicit model editor on this render.
     setModelEditorSelectionId(useCanvasStore.getState().selectedId);
     setModelEditorNodeId(id);
-    if (window.matchMedia("(max-width:1199px)").matches) setMobileInspectorOpen(false);
   }, [blurParameterInput]);
-  useEffect(() => {
-    const wide = window.matchMedia("(min-width:1600px)");
-    const narrow = window.matchMedia("(max-width:1199px)");
-    const update = () => { setWideParameterDeck(wide.matches); setNarrowParameterDeck(narrow.matches); };
-    update(); wide.addEventListener("change", update); narrow.addEventListener("change", update);
-    return () => { wide.removeEventListener("change", update); narrow.removeEventListener("change", update); };
-  }, []);
   const [showMinimap, setShowMinimap] = useState(false);
   const [showConnections, setShowConnections] = useState(true);
   const [showEffects, toggleEffects] = useCanvasMotion();
-  const [inspectorWidth, setInspectorWidth] = useState(INSPECTOR_DEFAULT_WIDTH);
-  // Match the live cards used by the deck, including deletion during this render.
-  const liveParameterCount = openParameterIds.filter(id => nodeDefinitions.some(node => node.id === id)).length;
-  const canvasOccludedRight = (mobileInspectorOpen ? inspectorWidth + 24 : 0) +
-    (liveParameterCount && !(narrowParameterDeck && mobileInspectorOpen)
-      ? (wideParameterDeck && !mobileInspectorOpen && liveParameterCount > 1 ? 784 : 392) : 0);
-  const canvasOcclusionStyle = useMemo(() => ({
-    "--canvas-occluded-right": `${canvasOccludedRight}px`,
-  } as CSSProperties), [canvasOccludedRight]);
-  const inspectorPreferencesReady = useRef(false);
-  const [inspectorResizing, setInspectorResizing] = useState(false);
+
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [pendingProjectImport, setPendingProjectImport] =
     useState<PreparedProjectImport | null>(null);
@@ -2883,16 +905,10 @@ function CanvasShell({
   const [drawingTool, setDrawingTool] = useState<DrawingTool>("freehand");
   const [brushColor, setBrushColor] = useState("#4f46e5");
   const [brushSize, setBrushSize] = useState(8);
-  const [activeStroke, setActiveStroke] = useState<CanvasDrawingStroke | null>(
-    null,
-  );
+  const drawingPreview = useRef<DrawingPreviewHandle>(null);
   const [selectedDrawingIds, setSelectedDrawingIds] = useState<Set<string>>(
     new Set(),
   );
-  const [drawingSelectionStart, setDrawingSelectionStart] =
-    useState<CanvasDrawingPoint | null>(null);
-  const [drawingSelectionEnd, setDrawingSelectionEnd] =
-    useState<CanvasDrawingPoint | null>(null);
   const [mergingDrawings, setMergingDrawings] = useState(false);
   const [connectingFrom, setConnectingFrom] = useState<{
     nodeId: string;
@@ -2919,18 +935,6 @@ function CanvasShell({
   const [arrangementOrder, setArrangementOrder] = useState<CanvasArrangementOrder>(readCanvasArrangementOrder);
   const arrangementOrderRef = useRef(arrangementOrder);
   useEffect(() => { arrangementOrderRef.current = arrangementOrder; }, [arrangementOrder]);
-  const [arrangementMenuOpen, setArrangementMenuOpen] = useState(false);
-  const arrangementMenuRef = useRef<HTMLDivElement | null>(null);
-  const arrangementPopupRef = useRef<HTMLDivElement | null>(null);
-  const [arrangementMenuPosition, setArrangementMenuPosition] = useState<{ x: number; y: number; host: HTMLElement | null }>({ x: 0, y: 0, host: null });
-  useEffect(() => {
-    if (!arrangementMenuOpen) return;
-    const dismiss = (event: PointerEvent) => { if (!arrangementMenuRef.current?.contains(event.target as Node) && !arrangementPopupRef.current?.contains(event.target as Node)) setArrangementMenuOpen(false); };
-    const keydown = (event: KeyboardEvent) => { if (event.key === "Escape") setArrangementMenuOpen(false); };
-    window.addEventListener("pointerdown", dismiss);
-    window.addEventListener("keydown", keydown);
-    return () => { window.removeEventListener("pointerdown", dismiss); window.removeEventListener("keydown", keydown); };
-  }, [arrangementMenuOpen]);
   const updateNodeInternals = useUpdateNodeInternals();
   const portLayoutSignatureRef = useRef<ReadonlyMap<string, string>>(new Map());
   const [getPortLayoutSignature] = useState(createNodePortLayoutCache);
@@ -2954,8 +958,6 @@ function CanvasShell({
   const toastTimers = useRef(new Map<number, number>());
   const toastSeq = useRef(0);
   const historyUndoToastId = useRef<number | null>(null);
-  const appUpdateVersionRef = useRef<string | null>(null);
-  const appUpdateNoticeVersionRef = useRef<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [geometryCheckpoints] = useState(() => new CanvasCheckpointBuffer<CanvasGeometryCheckpoint>());
   const pendingSave = useRef<CanvasSaveRequest | null>(null);
@@ -2970,20 +972,16 @@ function CanvasShell({
   const submittingRequestIds = useRef(new Set<string>());
   const activeRunSources = useRef(new Map<string, Set<string>>());
   const runSubmissionKeys = useRef(new Map<string, string>());
-  const inspectorResizeRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startWidth: number;
-  } | null>(null);
+
   const drawingInteractionRef = useRef<{
     pointerId: number;
     mode: "draw" | "select-drawing" | "move-drawing";
     start: CanvasDrawingPoint;
     additive: boolean;
     tool?: DrawingTool;
-    originalDrawings?: CanvasDrawingStroke[];
+    selectionEnd?: CanvasDrawingPoint;
     movingIds?: Set<string>;
-    moved?: boolean;
+    offset?: CanvasDrawingPoint;
   } | null>(null);
   const activeStrokeRef = useRef<CanvasDrawingStroke | null>(null);
   const linkedAssetDurationsRef = useRef<Record<string, number>>({});
@@ -2997,22 +995,19 @@ function CanvasShell({
   });
   const groupSelectedNodesRef = useRef<(() => void) | null>(null);
   const ungroupSelectedNodesRef = useRef<(() => void) | null>(null);
-  const nodeClipboardRef = useRef<{
-    nodes: CanvasNode[];
-    edges: CanvasEdge[];
-  } | null>(null);
-  const historyRef = useRef<{
-    past: CanvasDocument[];
-    future: CanvasDocument[];
-    lastAt: number;
-  }>({ past: [], future: [], lastAt: 0 });
+  const historyRef = useRef(emptyHistory());
+  const editSession = useRef<EditSession | null>(null);
+  const editEpoch = useRef(0);
+  const editSequence = useRef(0);
+  const parameterFocusRef = useRef<ParameterFocus | null>(null);
+  const suppressedDrag = useRef(false);
+  const deletedHistoryAssets = useRef(new Set<string>());
   const [historyAvailability, setHistoryAvailability] = useState({ undo: false, redo: false });
   const saveQueue = useRef<LatestTaskQueue<CanvasSaveRequest, CanvasResponse | undefined> | null>(null);
   const instanceActive = useRef(true);
-  const drawingWheelFlushRef = useRef<(() => void) | null>(null);
+  const drawingWheelFlushRef = useRef<((savingContent?: boolean) => void) | null>(null);
   const saveSuspended = useRef(false);
-  const [agentMutation, setAgentMutation] = useState(false);
-  const agentMutationRef = useRef(false);
+
   const draftVersion = useRef(0);
   const activeProjectIdRef = useRef(projectId);
   const canvasProjectIsReady = useCallback(() => (
@@ -3020,7 +1015,7 @@ function CanvasShell({
     editableCanvasProjectRef.current === projectId && activeProjectIdRef.current === projectId
   ), [projectId]);
   const canEditCanvas = useCallback(() => (
-    canvasProjectIsReady() && !leavingRef.current && !agentMutationRef.current
+    canvasProjectIsReady() && !leavingRef.current
   ), [canvasProjectIsReady]);
   useEffect(() => {
     instanceActive.current = true;
@@ -3030,6 +1025,7 @@ function CanvasShell({
       // Prompt editors buffer keystrokes briefly. Flush while their callbacks
       // still belong to this canvas, before allowing another instance to load.
       flushPendingEditorEdits();
+      finishEditRef.current();
       instanceActive.current = false;
     };
   }, []);
@@ -3045,6 +1041,8 @@ function CanvasShell({
       pendingNodeConfigurations: synchronizePendingNodeConfigurations(
         request.canvasId,
         request.graph.nodes,
+        undefined,
+        canvasRevision.current,
       ),
     };
     void writeCanvasDraft({
@@ -3053,6 +1051,7 @@ function CanvasShell({
       graph: request.graph,
       baseRevision: canvasRevision.current,
       version,
+      recoveryConflict: Boolean(saveConflictRef.current),
     }).catch(() => setDraftStorageError(true));
     return next;
   }, []);
@@ -3086,7 +1085,7 @@ function CanvasShell({
           await acknowledgeCanvasDraft(request.canvasId, request.draftVersion, saved.revision)
             .catch(() => setDraftStorageError(true));
         }
-        clearPersistedNodeConfigurations(request.pendingNodeConfigurations);
+        acknowledgeNodeConfigurations(request.pendingNodeConfigurations, request.canvasId, expectedRevision, saved.revision);
         return saved;
       } catch (error) {
         if (error instanceof CanvasSaveRejectedError && error.code === "CANVAS_ASSET_ROLLBACK_CLEANED" && request.draftVersion !== undefined) {
@@ -3136,9 +1135,8 @@ function CanvasShell({
       const canvasBounds = canvas.getBoundingClientRect();
       const controlRight = controls ? controls.getBoundingClientRect().right - canvasBounds.left : 236;
       const toolbarWidth = toolbar ? Math.max(toolbar.offsetWidth, toolbar.scrollWidth) : 0;
-      // Floating panels reserve space without resizing the canvas element.
-      // Match the toolbar's CSS center, including that reserved area.
-      const centeredSpace = canvas.clientWidth - canvasOccludedRight + 76;
+      // The dock occupies a real grid column; this is the actual canvas width.
+      const centeredSpace = canvas.clientWidth;
       canvas.toggleAttribute("data-compact-tools", centeredSpace < toolbarWidth + 2 * (controlRight + 8));
     };
     updateTools();
@@ -3147,7 +1145,7 @@ function CanvasShell({
     if (toolbar) observer.observe(toolbar);
     if (controls) observer.observe(controls);
     return () => observer.disconnect();
-  }, [canvasOccludedRight, mobileInspectorOpen, inspectorWidth, openParameterIds.length, narrowParameterDeck, wideParameterDeck]);
+  }, []);
 
   useEffect(
     () => () => {
@@ -3157,66 +1155,6 @@ function CanvasShell({
     },
     [],
   );
-
-  useEffect(() => {
-    const storedWidth = readUiPreference(INSPECTOR_WIDTH_STORAGE_KEY);
-    const stored = storedWidth ? Number(storedWidth) : INSPECTOR_DEFAULT_WIDTH;
-    const frame = window.requestAnimationFrame(() => {
-      setInspectorWidth(clampInspectorWidth(Number.isFinite(stored) ? stored : INSPECTOR_DEFAULT_WIDTH));
-      const savedOpen = readUiPreference("super-canvas:inspector-open");
-      inspectorPreferencesReady.current = true;
-      setMobileInspectorOpen(savedOpen === null ? window.matchMedia("(min-width: 1101px)").matches : savedOpen === "true");
-    });
-    const handleResize = () =>
-      setInspectorWidth((current) => clampInspectorWidth(current));
-    window.addEventListener("resize", handleResize);
-    return () => {
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (inspectorPreferencesReady.current) writeUiPreference("super-canvas:inspector-open", String(mobileInspectorOpen));
-  }, [mobileInspectorOpen]);
-
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      const resize = inspectorResizeRef.current;
-      if (!resize || resize.pointerId !== event.pointerId) return;
-      setInspectorWidth(
-        clampInspectorWidth(resize.startWidth + resize.startX - event.clientX),
-      );
-    };
-    const finishPointerResize = (event: PointerEvent) => {
-      const resize = inspectorResizeRef.current;
-      if (!resize || resize.pointerId !== event.pointerId) return;
-      const finalWidth = clampInspectorWidth(
-        resize.startWidth + resize.startX - event.clientX,
-      );
-      inspectorResizeRef.current = null;
-      setInspectorResizing(false);
-      setInspectorWidth(finalWidth);
-      writeUiPreference(
-        INSPECTOR_WIDTH_STORAGE_KEY,
-        String(finalWidth),
-      );
-    };
-    const cancelPointerResize = (event: PointerEvent) => {
-      if (inspectorResizeRef.current?.pointerId !== event.pointerId) return;
-      inspectorResizeRef.current = null;
-      setInspectorResizing(false);
-    };
-
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", finishPointerResize);
-    window.addEventListener("pointercancel", cancelPointerResize);
-    return () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", finishPointerResize);
-      window.removeEventListener("pointercancel", cancelPointerResize);
-    };
-  }, []);
 
   // A new React Flow instance can initialize while the shared store still
   // contains the preceding graph or its reset viewport. Only apply the target
@@ -3236,7 +1174,6 @@ function CanvasShell({
       if (!hasSelectedNodes && state.selectedId === null) return {};
       return { selectedId: null, nodes: state.nodes.map(node => node.selected ? { ...node, selected: false } : node) };
     });
-    if (window.matchMedia("(max-width: 1100px)").matches) setMobileInspectorOpen(false);
     setConnectionMenu(null);
     setCanvasMenu(null);
     setNodeMenu(null);
@@ -3245,11 +1182,6 @@ function CanvasShell({
     if (!canvasId || initialization.status !== "ready" || !reactFlowRef.current) return;
     applyInitialViewport(reactFlowRef.current);
   }, [applyInitialViewport, canvasId, initialization.status, nodes.length]);
-
-  useEffect(() => {
-    if (initialization.status !== "ready") return;
-    return schedulePanelPreload(preloadAgentPanel);
-  }, [initialization.status]);
 
   const selectedNode = useMemo(() => selectedId
     ? (contentNodes.find((node) => node.id === selectedId) ?? null)
@@ -3300,79 +1232,6 @@ function CanvasShell({
     },
     [],
   );
-
-  const refreshAppUpdate = useCallback(async (announce = true) => {
-    try {
-      const next = await fetchAppUpdate();
-      const previousCurrent = appUpdateVersionRef.current;
-      if (
-        previousCurrent &&
-        previousCurrent !== next.currentVersion &&
-        next.phase === "idle"
-      ) {
-        setAppUpdateReloadReady(true);
-        setAppUpdateOpen(true);
-      }
-      appUpdateVersionRef.current = next.currentVersion;
-      if (
-        announce &&
-        next.phase === "available" &&
-        next.latest &&
-        next.latest.version !== appUpdateNoticeVersionRef.current
-      ) {
-        appUpdateNoticeVersionRef.current = next.latest.version;
-        setAppUpdateOpen(true);
-      }
-      setAppUpdateStatus(next);
-    } catch {
-      // A disconnected updater must never make the canvas unavailable.
-    }
-  }, []);
-
-  const waitForAppUpdateCheck = useCallback(
-    async (previousLastCheckedAt?: string) => {
-      const deadline = Date.now() + 12_000;
-      let latest = await fetchAppUpdate();
-      while (Date.now() < deadline) {
-        if (
-          latest.phase === "available" ||
-          latest.phase === "failed" ||
-          (latest.phase === "idle" &&
-            latest.lastCheckedAt !== previousLastCheckedAt)
-        )
-          break;
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        latest = await fetchAppUpdate();
-      }
-      appUpdateVersionRef.current = latest.currentVersion;
-      setAppUpdateStatus(latest);
-      return latest;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const initialCheck = window.setTimeout(
-      () => void refreshAppUpdate(),
-      0,
-    );
-    const phase = appUpdateStatus?.phase;
-    const isActiveUpdate =
-      phase === "downloading" ||
-      phase === "ready" ||
-      phase === "waiting_for_idle" ||
-      phase === "applying";
-    const interval = window.setInterval(
-      () => void refreshAppUpdate(),
-      isActiveUpdate
-        ? 2_000
-        : Math.max(60, appUpdateStatus?.intervalSeconds ?? 600) * 1_000,
-    );
-    return () => {
-      window.clearTimeout(initialCheck);
-      window.clearInterval(interval);
-    };
-  }, [appUpdateStatus?.intervalSeconds, appUpdateStatus?.phase, refreshAppUpdate]);
 
   const recordLinkedAssetDuration = useCallback(
     (assetId: string, seconds: number) => {
@@ -3437,17 +1296,30 @@ function CanvasShell({
     [recordLinkedAssetDuration],
   );
 
-  const refreshAssets = useCallback(async () => {
+  const refreshAssets = useCallback(async (ids?: readonly string[]) => {
+    const owner = activeProjectIdRef.current;
     try {
-      const refreshed = await fetchAssets();
-      setAssets((current) => mergeDesignReviewAssets(current, refreshed));
+      const refreshed = await fetchAssetsByIds(ids ?? collectReferencedAssetIds(graphRef.current));
+      if (instanceActive.current && activeProjectIdRef.current === owner) receiveAssets(refreshed);
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "素材库读取失败",
         "error",
       );
     }
-  }, [showToast]);
+  }, [showToast, receiveAssets]);
+
+  const loadMoreAssets = useCallback(async () => {
+    if (loadingAssetPage || !assetNextCursor) return;
+    const owner = activeProjectIdRef.current;
+    setLoadingAssetPage(true);
+    try {
+      const page = await fetchAssetPage({ limit: 80, cursor: assetNextCursor });
+      if (!instanceActive.current || owner !== activeProjectIdRef.current) return;
+      receiveAssets(page.items); setAssetNextCursor(page.nextCursor); setAssetTotal(page.total);
+    } catch { if (owner === activeProjectIdRef.current) showToast("素材读取失败，请重试", "error"); }
+    finally { if (owner === activeProjectIdRef.current) setLoadingAssetPage(false); }
+  }, [assetNextCursor, loadingAssetPage, receiveAssets, showToast]);
 
   const openAssetPreview = useCallback(async (assetId: string) => {
     cancelPendingPreview();
@@ -3487,6 +1359,15 @@ function CanvasShell({
     const streams = eventSources.current;
     let active = true;
     let initializationSettled = false;
+    let releaseDraftLease: (() => void) | undefined;
+    const releaseLeaseAfterSaves = () => {
+      // Other cleanup/pagehide handlers enqueue their final save synchronously.
+      queueMicrotask(() => { void waitForCanvasSaves(projectId).finally(() => {
+        releaseDraftLease?.();
+        releaseDraftLease = undefined;
+      }); });
+    };
+    window.addEventListener("pagehide", releaseLeaseAfterSaves);
     editableCanvasProjectRef.current = null;
     connectionsSettledRef.current = false;
     // Switching projects keeps the page shell mounted, so clear only the
@@ -3503,6 +1384,10 @@ function CanvasShell({
     setInitialization({ status: "loading" });
     setConnectionsSettled(false);
     setCanvasId(projectId);
+    setAssets([]);
+    setAssetNextCursor(null);
+    setAssetTotal(0);
+    setLoadingAssetPage(false);
     setNodes([]);
     setEdges([]);
     setDrawings([]);
@@ -3516,8 +1401,16 @@ function CanvasShell({
     viewportHydration.reset();
     setNodeRunStatuses(new Map());
     setNodeRunPresentation(new Map());
+    setRunReadings(new Map());
     latestNodeRunAt.current.clear();
     latestRunSnapshots.current.clear();
+    editEpoch.current += 1;
+    editSession.current = null;
+    parameterFocusRef.current = null;
+    suppressedDrag.current = false;
+    deletedHistoryAssets.current.clear();
+    historyRef.current = emptyHistory();
+    setHistoryAvailability({ undo: false, redo: false });
     setBusy(false);
     setSaveState("saved");
     canvasRevision.current = null;
@@ -3552,7 +1445,7 @@ function CanvasShell({
       try {
         // Loading optional catalogs must not hold the canvas behind a permanent
         // loading screen when one provider or the asset store is unavailable.
-        const assetsPromise = fetchAssets();
+        const assetsPromise = fetchAssetPage({ limit: 80 });
         const connectionsPromise = fetchConnections();
         // Attach rejection handlers before waiting for the critical canvas
         // request so an unavailable optional endpoint cannot become an
@@ -3563,6 +1456,8 @@ function CanvasShell({
         // pagehide save. Read both server and draft only after that settles.
         await waitForCanvasSaves(projectId);
         if (!active || initializationSettled) return;
+        releaseDraftLease = await acquireCanvasDraftLease(projectId).catch(() => () => undefined);
+        if (!active || initializationSettled) { releaseDraftLease(); return; }
         const canvasResult = await Promise.allSettled([fetchCanvas(projectId)]);
         if (!active || initializationSettled) return;
 
@@ -3577,10 +1472,18 @@ function CanvasShell({
         if (!canvas) {
           throw new Error("无法读取画布");
         }
-        const localDraft = await readCanvasDraft(canvas.id).catch(() => {
+        const serverNodesById = new Map(canvas.graph.nodes.map(node => [node.id, node]));
+        const journalBeforeRecovery = readPendingNodeConfigurations().filter(entry => entry.canvasId === canvas.id);
+        const discovered = await recoverCanvasDraft(canvas.id,
+          [...new Set(journalBeforeRecovery.sort((a, b) => b.savedAt - a.savedAt).map(entry => entry.sessionId ?? ""))],
+          owner => adoptPendingNodeConfigurations(canvas.id, owner),
+          canvas,
+          [...new Set(journalBeforeRecovery.filter(entry => !nodeConfigurationMatches(serverNodesById.get(entry.nodeId), entry)).map(entry => entry.sessionId ?? ""))],
+        ).catch(() => {
           if (active) setDraftStorageError(true);
           throw new Error("无法读取浏览器中的画布草稿。为保护未保存内容，已暂停加载，请重新加载后重试。");
         });
+        const localDraft = discovered.draft;
         if (!active || initializationSettled) return;
         const recovery = canvasDraftRecovery(localDraft, canvas);
         const recoveredDraft = recovery === "recover" || recovery === "conflict" ? localDraft : undefined;
@@ -3609,14 +1512,28 @@ function CanvasShell({
           typedNodes,
           providerConnections,
         );
-        const pendingNodeConfigurations =
+        const ownedNodeConfigurations =
           readPendingNodeConfigurations().filter(
-            (entry) => entry.canvasId === canvas.id,
+            (entry) => entry.canvasId === canvas.id && entry.sessionId === canvasDraftSessionId(),
           );
+        const alreadyPersistedConfigurations = ownedNodeConfigurations.filter(entry => nodeConfigurationMatches(serverNodesById.get(entry.nodeId), entry));
+        clearPersistedNodeConfigurations(alreadyPersistedConfigurations);
+        const persistedTokens = new Set(alreadyPersistedConfigurations.map(entry => entry.token));
+        const pendingNodeConfigurations = ownedNodeConfigurations.filter(entry => !persistedTokens.has(entry.token));
+        // A complete draft includes earlier configuration edits and undo/redo.
+        // Only a newer synchronous journal can supersede that full snapshot.
+        const configurationsToRecover = recoveredDraft
+          ? pendingNodeConfigurations.filter(entry => entry.savedAt > recoveredDraft.version)
+          : pendingNodeConfigurations;
+        const configurationRevision = recoveredDraft?.baseRevision ?? canvas.revision;
+        const configurationConflict = nodeConfigurationRecoveryConflicts(configurationsToRecover, configurationRevision);
+        const recoveryConflict = recovery === "conflict" || discovered.conflict || configurationConflict;
         const journaledNodes = applyPendingNodeConfigurations(
           migratedNodes,
           canvas.id,
-          pendingNodeConfigurations,
+          configurationsToRecover,
+          configurationRevision,
+          configurationConflict,
         );
         const graphNodes = ensureGeneratedResultInputs(
           ensureGenerationNodeInputs(journaledNodes),
@@ -3644,24 +1561,28 @@ function CanvasShell({
         window.clearTimeout(initializationTimeout);
         editableCanvasProjectRef.current = canvas.id;
         setInitialization({ status: "ready" });
-        if (recovery === "conflict" && recoveredDraft) {
+        if (recoveryConflict) {
           const conflict = {
-            expectedRevision: recoveredDraft.baseRevision,
+            expectedRevision: configurationRevision,
             currentRevision: canvas.revision,
-            message: "已找回本地草稿，但服务器有较新版本，请先处理保存冲突",
+            message: "已找回本地编辑，但存在其他版本或无法确认保存版本，请先导出副本并处理保存冲突",
           };
-          canvasRevision.current = recoveredDraft.baseRevision;
+          canvasRevision.current = configurationRevision;
           saveConflictRef.current = conflict;
           setSaveConflict(conflict);
           setSaveConflictOpen(true);
           setSaveState("conflict");
         } else if (recovery === "recover") {
           showToast("已恢复上次未完成保存的画布草稿", "success");
+        } else if (discovered.otherSessionActive) {
+          showToast("另一个窗口正在编辑此画布，其未保存草稿已保留，未在本窗口接管");
+        } else if (discovered.recoveryUnavailable && journalBeforeRecovery.length > 0) {
+          showToast("浏览器未允许安全检查其他会话，本地恢复记录已保留，请在原窗口继续处理", "error");
         }
 
         void assetsPromise
-          .then((loadedAssets) => {
-            if (active) setAssets(loadedAssets);
+          .then((page) => {
+            if (active) { receiveAssets(page.items); setAssetNextCursor(page.nextCursor); setAssetTotal(page.total); }
           })
           .catch((error: unknown) => {
             if (active)
@@ -3670,6 +1591,9 @@ function CanvasShell({
                 "error",
               );
           });
+        void fetchAssetsByIds(collectReferencedAssetIds({ nodes: graphNodes, edges: graphEdges })).then(items => {
+          if (active) receiveAssets(items);
+        }).catch(() => { if (active) showToast("画布引用素材读取失败，可重开画布重试", "error"); });
         void connectionsPromise
           .then((loadedConnections) => {
             if (!active) return;
@@ -3707,7 +1631,7 @@ function CanvasShell({
             }
           });
 
-        if (recovery !== "conflict" && (recoveredDraft || graphWasReconciled)) {
+        if (!recoveryConflict && (recoveredDraft || graphWasReconciled)) {
           const initialSaveAttempt = (latestSaveAttempt.current += 1);
           pendingSave.current = rememberDraft({
             canvasId: canvas.id,
@@ -3763,6 +1687,8 @@ function CanvasShell({
     })();
     return () => {
       active = false;
+      window.removeEventListener("pagehide", releaseLeaseAfterSaves);
+      releaseLeaseAfterSaves();
       viewportHydration.reset();
       editableCanvasProjectRef.current = null;
       window.clearTimeout(initializationTimeout);
@@ -3810,6 +1736,29 @@ function CanvasShell({
     },
     [showToast, rememberDraft],
   );
+
+  const viewSequence = useRef(0);
+  const saveViewport = useCallback((viewport: CanvasViewport) => {
+    if (!canvasProjectIsReady() || saveConflictRef.current) return;
+    const sequence = viewSequence.current = captureViewportTime();
+    const pending = pendingSave.current;
+    if (pending?.canvasId === projectId) {
+      // Fold the position into the existing edit without delaying its timer,
+      // copying its nodes or writing a second content draft.
+      pendingSave.current = { ...pending, graph: { ...pending.graph, viewport } };
+      return;
+    }
+    void afterCurrentCanvasSaves(projectId, async () => {
+      // Earlier content saves own the next revision. Wait for their receipt
+      // before issuing a lightweight, revision-guarded position patch.
+      if (sequence !== viewSequence.current || activeProjectIdRef.current !== projectId ||
+          saveConflictRef.current || saveSuspended.current || canvasRevision.current === null) return;
+      await persistCanvasViewport(projectId, viewport, canvasRevision.current, sequence);
+    }).catch(() => {
+      if (sequence === viewSequence.current && canvasProjectIsReady())
+        showToast("未能保存画布视图位置，请按 Ctrl+S 再试", "error");
+    });
+  }, [canvasProjectIsReady, projectId, showToast]);
 
   const saveGraph = useCallback(
     async (
@@ -3895,12 +1844,13 @@ function CanvasShell({
 
   /** Flushes the debounced autosave immediately (Ctrl/Cmd+S, project menu). */
   const saveNow = useCallback(async () => {
-    drawingWheelFlushRef.current?.();
+    drawingWheelFlushRef.current?.(true);
     const field = document.activeElement;
     if (field instanceof HTMLElement && field.closest(".canvas-parameter-dock")) field.blur();
     layoutAnimationRef.current?.finish();
     if (!canvasId) return;
     flushPendingEditorEdits();
+    finishEditRef.current();
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -3931,63 +1881,16 @@ function CanvasShell({
     }
   }, [initialization.status, saveNow, showToast]);
 
-  useEffect(() => registerDesktopSave(async () => {
-    if (initialization.status !== "ready" || saveConflictRef.current || saveSuspended.current || !instanceActive.current) throw new Error("画布尚未就绪或存在保存冲突，请先处理再退出");
-    await saveNow();
-  }), [initialization.status, saveNow]);
-
-  useEffect(() => window.superCanvasDesktop?.onUpdate((next) => {
-    setAppUpdateStatus(next);
-    if (next.phase === "available" && next.latest?.version !== appUpdateNoticeVersionRef.current) {
-      appUpdateNoticeVersionRef.current = next.latest?.version ?? null;
-      setAppUpdateOpen(true);
-    }
-  }), []);
-
-  useEffect(() => window.superCanvasDesktop?.onOpenUpdate(() => {
-    setAppUpdateOpen(true);
-    void refreshAppUpdate(false);
-  }), [refreshAppUpdate]);
-
-  const runAppUpdateAction = useCallback(
-    async (action: "check" | "download" | "apply" | "defer") => {
-      if (appUpdateBusy) return;
-      setAppUpdateBusy(true);
-      try {
-        if (action === "apply") await saveNow();
-        const previousLastCheckedAt = appUpdateStatus?.lastCheckedAt;
-        await requestAppUpdate(action);
-        if (action === "defer") {
-          setAppUpdateOpen(false);
-          showToast("已延后此版本更新");
-        } else if (action === "check") {
-          showToast("正在检查 GitHub Release");
-        } else if (action === "download") {
-          showToast("更新包开始后台下载", "success");
-        } else {
-          showToast("更新已提交，服务将在空闲后切换", "success");
-        }
-        if (action === "check")
-          await waitForAppUpdateCheck(previousLastCheckedAt);
-        else {
-          await new Promise((resolve) => window.setTimeout(resolve, 700));
-          await refreshAppUpdate(false);
-        }
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : "更新操作失败", "error");
-      } finally {
-        setAppUpdateBusy(false);
-      }
-    },
-    [
-      appUpdateBusy,
-      appUpdateStatus,
-      refreshAppUpdate,
-      saveNow,
-      showToast,
-      waitForAppUpdateCheck,
-    ],
-  );
+  useEffect(() => {
+    const save = async () => {
+      if (initialization.status !== "ready" || saveConflictRef.current || saveSuspended.current || !instanceActive.current)
+        throw new Error("画布尚未就绪或存在保存冲突，请先处理再退出");
+      await saveNow();
+    };
+    const unregister = registerDesktopSave(save);
+    const detach = appUpdates.attachCanvas({ save, notify: showToast });
+    return () => { unregister(); detach(); };
+  }, [initialization.status, saveNow, showToast]);
 
   useEffect(() => {
     const flushPendingSave = () => {
@@ -4030,40 +1933,112 @@ function CanvasShell({
     };
   }, [saveRequest, rememberDraft, geometryCheckpoints]);
 
+  const currentDocument = useCallback((): CanvasDocument => {
+    const state = useCanvasStore.getState();
+    return { schemaVersion: 1, nodes: state.nodes, edges: state.edges, viewport: state.viewport, drawings: state.drawings };
+  }, []);
+  const refreshHistoryAvailability = useCallback(() => {
+    setHistoryAvailability({ undo: historyRef.current.past.length > 0, redo: historyRef.current.future.length > 0 });
+  }, []);
+  const recordEdit = useCallback((entry: FieldPatchEntry) => {
+    invalidateHistoryUndoToast();
+    historyRef.current = recordHistory(historyRef.current, entry, Date.now());
+    refreshHistoryAvailability();
+  }, [invalidateHistoryUndoToast, refreshHistoryAvailability]);
+  const finishEdit = useCallback((cancel = false) => {
+    const session = editSession.current;
+    if (!session || session.epoch !== editEpoch.current || session.canvasId !== activeProjectIdRef.current) {
+      editSession.current = null;
+      return;
+    }
+    editSession.current = dispatchEdit(session, { ...session, type: cancel ? "cancel" : "commit" }, currentDocument(), {
+      write: graph => {
+        useCanvasStore.setState({ nodes: graph.nodes, edges: graph.edges });
+        graphRef.current = { nodes: graph.nodes, edges: graph.edges };
+      },
+      persist: graph => scheduleSave(graph.nodes, graph.edges, graph.viewport, graph.drawings),
+      record: recordEdit,
+    });
+  }, [currentDocument, recordEdit, scheduleSave]);
+  useLayoutEffect(() => { finishEditRef.current = finishEdit; }, [finishEdit]);
+  const beginEdit = useCallback((operation: FieldPatchEntry["operation"], nodeIds: readonly string[]) => {
+    finishEdit();
+    editSession.current = reduceEdit(null, { type: "begin", operation, nodeIds, canvasId: activeProjectIdRef.current,
+      epoch: editEpoch.current, transactionId: `${editEpoch.current}:${++editSequence.current}` }, currentDocument()).session;
+  }, [currentDocument, finishEdit]);
+
+  useEffect(() => {
+    const focus = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const next = parameterFocus(target);
+      if (sameParameterFocus(parameterFocusRef.current, next) || ownsParameterPortal(parameterFocusRef.current, target)) return;
+      finishEdit();
+      parameterFocusRef.current = next;
+      if (next) beginEdit("EditNodeConfiguration", [next.nodeId]);
+    };
+    const blur = () => {
+      const epoch = editEpoch.current;
+      queueMicrotask(() => {
+        if (epoch !== editEpoch.current) return;
+        const target = document.activeElement;
+        if (sameParameterFocus(parameterFocusRef.current, parameterFocus(target)) || ownsParameterPortal(parameterFocusRef.current, target)) return;
+        finishEdit(); parameterFocusRef.current = null;
+      });
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing || !parameterFocusRef.current || nodeConfigChildLayerOpen(event.target instanceof Element ? event.target : null)) return;
+      if (event.key === "Escape") {
+        // Buffered controls also receive Escape so they can discard local text.
+        // The card's existing defaultPrevented guard prevents closing it.
+        event.preventDefault();
+        finishEdit(true); parameterFocusRef.current = null;
+      } else if (event.key === "Enter") {
+        const epoch = editEpoch.current;
+        queueMicrotask(() => { if (epoch === editEpoch.current) { flushPendingEditorEdits(); finishEdit(); parameterFocusRef.current = null; } });
+      }
+    };
+    const cancel = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const focus = parameterFocusRef.current;
+      if (!focus || editSession.current?.operation !== "EditNodeConfiguration" ||
+          nodeConfigOwnerElement(target)?.getAttribute("data-config-node-id") !== focus.nodeId) return;
+      event.preventDefault();
+      finishEdit(true); parameterFocusRef.current = null;
+    };
+    document.addEventListener(CANCEL_PARAMETER_EDIT, cancel);
+    document.addEventListener("focusin", focus, true);
+    document.addEventListener("focusout", blur, true);
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener(CANCEL_PARAMETER_EDIT, cancel); document.removeEventListener("focusin", focus, true); document.removeEventListener("focusout", blur, true); document.removeEventListener("keydown", key, true); };
+  }, [beginEdit, finishEdit]);
+
   const checkpoint = useCallback(
     (force = false) => {
-      // Keep a toast's discrete action separate from the next edit, even when
-      // typing starts inside the usual 450ms coalescing window.
+      finishEdit();
       const followsUndoableAction = historyUndoToastId.current !== null;
       invalidateHistoryUndoToast();
       const history = historyRef.current;
       const now = Date.now();
-      if (!force && !followsUndoableAction && history.future.length === 0 && now - history.lastAt < 450) return;
-      history.past.push(
-        serializableGraph(
-          graphRef.current.nodes,
-          graphRef.current.edges,
-          useCanvasStore.getState().viewport,
-        ),
-      );
-      if (history.past.length > 50) history.past.shift();
-      history.future = [];
-      history.lastAt = now;
-      setHistoryAvailability((current) => current.undo && !current.redo
-        ? current
-        : { undo: true, redo: false });
-    },
-    [invalidateHistoryUndoToast],
+      // Coalescing applies only to adjacent legacy edits, never across a command.
+      if (!force && !followsUndoableAction && history.past.at(-1)?.kind === "legacy" && history.future.length === 0 && now - history.lastAt < 450) return;
+      const state = useCanvasStore.getState();
+      historyRef.current = recordHistory(history, { kind: "legacy", snapshot: serializableGraph(
+        state.nodes, state.edges, state.viewport, state.drawings) }, now);
+      refreshHistoryAvailability();
+    }, [finishEdit, invalidateHistoryUndoToast, refreshHistoryAvailability],
   );
 
   const restoreSnapshot = useCallback(
     (snapshot: CanvasDocument) => {
-      const restored = restoreHistoryWithTransientNodes(snapshot, useCanvasStore.getState());
+      const restoredTransient = restoreHistoryWithTransientNodes(snapshot, useCanvasStore.getState());
+      const restored = restoreRunFacts({ ...snapshot, ...restoredTransient }, currentDocument(), latestRunSnapshots.current.values(),
+        connections, runProjectionRules, deletedHistoryAssets.current);
       const nextNodes = ensureGeneratedResultInputs(
         ensureGenerationNodeInputs(
           restored.nodes.map((node) => ({
             ...node,
             type: "workflow" as const,
+            dragging: false,
           })),
         ),
       );
@@ -4071,48 +2046,42 @@ function CanvasShell({
         nextNodes,
         syncGeneratedResultEdges(nextNodes, restored.edges),
       );
-      setNodes(nextNodes);
-      setEdges(nextEdges);
       const nextDrawings = snapshot.drawings ?? [];
-      setDrawings(nextDrawings);
-      setViewport(snapshot.viewport ?? viewport);
+      const nextViewport = snapshot.viewport ?? viewport;
+      useCanvasStore.setState({ nodes: nextNodes, edges: nextEdges, drawings: nextDrawings, viewport: nextViewport, selectedId: null });
+      graphRef.current = { nodes: nextNodes, edges: nextEdges };
+      // Flow owns the live transform; updating the saved store alone leaves
+      // history at a different view until the user reloads the canvas.
+      void reactFlowRef.current?.setViewport(nextViewport, { duration: 0 });
       setSelectedId(null);
       setSelectedDrawingIds(new Set());
       scheduleSave(
         nextNodes,
         nextEdges,
-        snapshot.viewport ?? viewport,
+        nextViewport,
         nextDrawings,
       );
     },
     [
+      currentDocument, connections,
       scheduleSave,
-      setDrawings,
-      setEdges,
-      setNodes,
       setSelectedId,
-      setViewport,
       viewport,
     ],
   );
 
   const undo = useCallback(() => {
     layoutAnimationRef.current?.finish();
+    flushPendingEditorEdits();
+    if (editSession.current?.operation === "MoveNodes") suppressedDrag.current = true;
+    finishEdit();
     invalidateHistoryUndoToast();
-    const history = historyRef.current;
-    const previous = history.past.pop();
-    if (!previous) return;
-    history.future.push(
-      serializableGraph(
-        graphRef.current.nodes,
-        graphRef.current.edges,
-        viewport,
-      ),
-    );
-    setHistoryAvailability({ undo: history.past.length > 0, redo: true });
-    history.lastAt = 0;
-    restoreSnapshot(previous);
-  }, [invalidateHistoryUndoToast, restoreSnapshot, viewport]);
+    const next = stepHistory(historyRef.current, currentDocument(), "undo", graph => serializableGraph(graph.nodes, graph.edges, graph.viewport, graph.drawings));
+    if (!next.restored) return;
+    historyRef.current = next.history;
+    refreshHistoryAvailability();
+    restoreSnapshot(next.document);
+  }, [currentDocument, finishEdit, invalidateHistoryUndoToast, refreshHistoryAvailability, restoreSnapshot]);
 
   const undoFromToast = useRef(undo);
   useEffect(() => { undoFromToast.current = undo; }, [undo]);
@@ -4125,35 +2094,22 @@ function CanvasShell({
 
   const redo = useCallback(() => {
     layoutAnimationRef.current?.finish();
+    flushPendingEditorEdits();
+    if (editSession.current?.operation === "MoveNodes") suppressedDrag.current = true;
+    finishEdit();
     invalidateHistoryUndoToast();
-    const history = historyRef.current;
-    const next = history.future.pop();
-    if (!next) return;
-    history.past.push(
-      serializableGraph(
-        graphRef.current.nodes,
-        graphRef.current.edges,
-        viewport,
-      ),
-    );
-    setHistoryAvailability({ undo: true, redo: history.future.length > 0 });
-    history.lastAt = 0;
-    restoreSnapshot(next);
-  }, [invalidateHistoryUndoToast, restoreSnapshot, viewport]);
+    const next = stepHistory(historyRef.current, currentDocument(), "redo", graph => serializableGraph(graph.nodes, graph.edges, graph.viewport, graph.drawings));
+    if (!next.restored) return;
+    historyRef.current = next.history;
+    refreshHistoryAvailability();
+    restoreSnapshot(next.document);
+  }, [currentDocument, finishEdit, invalidateHistoryUndoToast, refreshHistoryAvailability, restoreSnapshot]);
 
   const changeCanvasMode = useCallback((mode: CanvasInteractionMode) => {
-    const interaction = drawingInteractionRef.current;
-    if (
-      interaction?.mode === "move-drawing" &&
-      interaction.moved &&
-      interaction.originalDrawings
-    )
-      useCanvasStore.setState({ drawings: interaction.originalDrawings });
     drawingInteractionRef.current = null;
     activeStrokeRef.current = null;
-    setActiveStroke(null);
-    setDrawingSelectionStart(null);
-    setDrawingSelectionEnd(null);
+    drawingPreview.current?.update(null);
+    if (mode !== "select-drawing") setSelectedDrawingIds(current => current.size ? new Set() : current);
     setCanvasMode(mode);
     if (mode !== "pan") {
       useCanvasStore.setState((state) => ({
@@ -4161,6 +2117,7 @@ function CanvasShell({
         nodes: state.nodes.map((node) =>
           node.selected ? { ...node, selected: false } : node,
         ),
+        edges: mode === "select" ? state.edges : state.edges.map(edge => edge.selected ? { ...edge, selected: false } : edge),
       }));
     }
   }, []);
@@ -4217,14 +2174,13 @@ function CanvasShell({
       void instance.setViewport(nextViewport, { duration: 0 });
       changed = true;
     };
-    const flush = () => {
+    const flush = (savingContent?: boolean | Event) => {
       window.clearTimeout(timer);
       if (frame) window.cancelAnimationFrame(frame);
       applyPending();
       if (!changed) return;
       changed = false;
-      const state = useCanvasStore.getState();
-      scheduleSave(state.nodes, state.edges, state.viewport, state.drawings);
+      if (savingContent !== true) saveViewport(useCanvasStore.getState().viewport);
     };
     const onDrawingWheel = (event: WheelEvent) => {
       if (event.deltaY === 0 || !currentProject()) return;
@@ -4252,7 +2208,7 @@ function CanvasShell({
       if (drawingWheelFlushRef.current === flush) drawingWheelFlushRef.current = null;
       flush();
     };
-  }, [canvasId, canvasMode, projectId, scheduleSave, setViewport]);
+  }, [canvasId, canvasMode, projectId, saveViewport, setViewport]);
 
   const onDrawingPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -4280,8 +2236,8 @@ function CanvasShell({
           points: [point],
         };
         activeStrokeRef.current = stroke;
-        setActiveStroke(stroke);
-        setSelectedDrawingIds(new Set());
+        drawingPreview.current?.update({ stroke });
+        setSelectedDrawingIds(current => current.size ? new Set() : current);
         return;
       }
       const zoom = reactFlowRef.current?.getViewport().zoom ?? 1;
@@ -4310,15 +2266,12 @@ function CanvasShell({
           mode: "move-drawing",
           start: point,
           additive,
-          originalDrawings: useCanvasStore.getState().drawings,
           movingIds: nextSelection,
-          moved: false,
         };
         return;
       }
-      if (!additive) setSelectedDrawingIds(new Set());
-      setDrawingSelectionStart(point);
-      setDrawingSelectionEnd(point);
+      if (!additive) setSelectedDrawingIds(current => current.size ? new Set() : current);
+      drawingPreview.current?.update({ start: point, end: point });
     },
     [
       brushColor,
@@ -4339,24 +2292,17 @@ function CanvasShell({
       if (!point) return;
       event.preventDefault();
       if (interaction.mode === "move-drawing") {
-        const originalDrawings = interaction.originalDrawings;
-        const movingIds = interaction.movingIds;
-        if (!originalDrawings || !movingIds) return;
         const deltaX = point.x - interaction.start.x;
         const deltaY = point.y - interaction.start.y;
         const zoom = reactFlowRef.current?.getViewport().zoom ?? 1;
-        if (!interaction.moved && Math.hypot(deltaX, deltaY) < 2 / zoom) return;
-        if (!interaction.moved) {
-          checkpoint(true);
-          interaction.moved = true;
-        }
-        setDrawings(
-          translateDrawingStrokes(originalDrawings, movingIds, deltaX, deltaY),
-        );
+        if (!interaction.offset && Math.hypot(deltaX, deltaY) < 2 / zoom) return;
+        interaction.offset = { x: deltaX, y: deltaY };
+        drawingPreview.current?.update({ offset: interaction.offset });
         return;
       }
       if (interaction.mode === "select-drawing") {
-        setDrawingSelectionEnd(point);
+        interaction.selectionEnd = point;
+        drawingPreview.current?.update({ start: interaction.start, end: point });
         return;
       }
       const current = activeStrokeRef.current;
@@ -4371,7 +2317,7 @@ function CanvasShell({
           ),
         };
         activeStrokeRef.current = next;
-        setActiveStroke(next);
+        drawingPreview.current?.update({ stroke: next });
         return;
       }
       if (current.points.length >= 4_000) return;
@@ -4381,9 +2327,9 @@ function CanvasShell({
         return;
       const next = { ...current, points: [...current.points, point] };
       activeStrokeRef.current = next;
-      setActiveStroke(next);
+      drawingPreview.current?.update({ stroke: next });
     },
-    [checkpoint, drawingPointForEvent, setDrawings],
+    [drawingPointForEvent],
   );
 
   const finishDrawingInteraction = useCallback(
@@ -4391,28 +2337,24 @@ function CanvasShell({
       const interaction = drawingInteractionRef.current;
       if (!interaction || interaction.pointerId !== event.pointerId) return;
       drawingInteractionRef.current = null;
+      drawingPreview.current?.update(null);
       if (event.currentTarget.hasPointerCapture(event.pointerId))
         event.currentTarget.releasePointerCapture(event.pointerId);
       if (interaction.mode === "move-drawing") {
-        if (cancelled && interaction.originalDrawings) {
-          setDrawings(interaction.originalDrawings);
-          return;
-        }
-        if (interaction.moved) {
-          const state = useCanvasStore.getState();
-          scheduleSave(
-            state.nodes,
-            state.edges,
-            state.viewport,
-            state.drawings,
-          );
-        }
+        const { offset, movingIds } = interaction;
+        if (cancelled || !movingIds || !offset || (offset.x === 0 && offset.y === 0)) return;
+        const state = useCanvasStore.getState();
+        if (!state.drawings.some(stroke => movingIds.has(stroke.id))) return;
+        // Commit once. Autosave and undo never see a transient drag preview.
+        checkpoint(true);
+        const next = translateDrawingStrokes(state.drawings, movingIds, offset.x, offset.y);
+        setDrawings(next);
+        scheduleSave(state.nodes, state.edges, state.viewport, next);
         return;
       }
       if (interaction.mode === "draw") {
         const stroke = activeStrokeRef.current;
         activeStrokeRef.current = null;
-        setActiveStroke(null);
         const end = drawingPointForEvent(event) ?? interaction.start;
         const zoom = reactFlowRef.current?.getViewport().zoom ?? 1;
         const shapeTooSmall =
@@ -4430,9 +2372,7 @@ function CanvasShell({
         return;
       }
       const end =
-        drawingPointForEvent(event) ?? drawingSelectionEnd ?? interaction.start;
-      setDrawingSelectionStart(null);
-      setDrawingSelectionEnd(null);
+        drawingPointForEvent(event) ?? interaction.selectionEnd ?? interaction.start;
       if (cancelled) return;
       const zoom = reactFlowRef.current?.getViewport().zoom ?? 1;
       if (
@@ -4451,7 +2391,7 @@ function CanvasShell({
           : new Set(matched),
       );
     },
-    [checkpoint, drawingPointForEvent, drawingSelectionEnd, scheduleSave, setDrawings],
+    [checkpoint, drawingPointForEvent, scheduleSave, setDrawings],
   );
 
   const deleteSelectedDrawings = useCallback(() => {
@@ -4485,14 +2425,12 @@ function CanvasShell({
     [connectionModels, connections],
   );
 
-  const connectionCheck = useCallback(
-    (connection: Connection) => {
-      const target = nodeDefinitions.find(node => node.id === connection.target);
-      const effectiveNodes = target ? nodeDefinitions.map(node => node.id === target.id
-        ? { ...node, data: { ...node.data, inputs: effectiveInputsForNode(node) } } : node) : nodeDefinitions;
-      return checkCanvasConnection(effectiveNodes, edges, connection);
-    },
-    [edges, effectiveInputsForNode, nodeDefinitions],
+  const graphIndex = useMemo(() => indexCanvasGraph(nodeDefinitions, edges), [nodeDefinitions, edges]);
+  const assetById = useMemo(() => new Map(assets.map(asset => [asset.id, asset])), [assets]);
+  const directAssetsForNode = useMemo(() => indexLinkedAssets(graphIndex, assetById), [graphIndex, assetById]);
+  const operationInputs = useMemo(() => createOperationInputs(graphIndex, assetById), [graphIndex, assetById]);
+  const { check: connectionCheck, inputs: previewInputs } = useMemo(
+    () => createCanvasConnectionChecker(graphIndex, effectiveInputsForNode), [graphIndex, effectiveInputsForNode],
   );
 
   const onConnect: OnConnect = useCallback(
@@ -4652,12 +2590,30 @@ function CanvasShell({
     } else showToast("请拖到节点输入或空白画布");
   }, [batchPlanForTarget, canEditCanvas, checkpoint, effectiveInputsForNode, scheduleSave, setEdges, showToast]);
 
+  // Commands use the selected flags first, then selectedId. Publish both in
+  // the same update so copy/delete cannot act on the previous selection.
+  const appendSelectedNode = useCallback((node: CanvasNode, connections: CanvasEdge[] = []) => {
+    checkpoint(true);
+    const state = useCanvasStore.getState();
+    const nextNodes = [
+      ...state.nodes.map(previous => previous.selected ? { ...previous, selected: false } : previous),
+      { ...node, selected: true },
+    ];
+    const nextEdges = [
+      ...state.edges.map(edge => edge.selected ? { ...edge, selected: false } : edge),
+      ...connections,
+    ];
+    setSelectedDrawingIds(current => current.size ? new Set() : current);
+    useCanvasStore.setState({ nodes: nextNodes, edges: nextEdges, selectedId: node.id });
+    scheduleSave(nextNodes, nextEdges);
+  }, [checkpoint, scheduleSave]);
+
   const addConnectedNode = useCallback(
     (targetType: AutoConnectNodeType) => {
       if (!connectionMenu || !canEditCanvas()) return;
       const state = useCanvasStore.getState();
       const position = reactFlowRef.current?.screenToFlowPosition({ x: connectionMenu.x, y: connectionMenu.y }) ?? { x: 400, y: 240 };
-      const node = configureNewGenerationNode(createNode(targetType, position, state.nodes.length), connections);
+      const node = configureNewGenerationNode(createNode(targetType, position), connections);
       if (!node) {
         showToast("没有可用的 API 连接，请先配置并测试 API"); setSettingsOpen(true); setConnectionMenu(null); return;
       }
@@ -4670,23 +2626,21 @@ function CanvasShell({
       const nextNodes = [...state.nodes, node];
       const plan = batchPlanForTarget(connectionMenu.sources, node, targetPort.id, nextNodes, state.edges);
       if (!plan.edges.length) { showToast(batchConnectionSummary(0, node.data.label, plan.skipped, plan.maxInputImages)); setConnectionMenu(null); return; }
-      checkpoint(true);
-      const nextEdges = [...state.edges, ...plan.edges];
-      setNodes(nextNodes); setEdges(nextEdges); setSelectedId(node.id); setConnectionMenu(null);
-      scheduleSave(nextNodes, nextEdges);
+      appendSelectedNode(node, plan.edges);
+      setConnectionMenu(null);
       if (connectionMenu.sources.length > 1) showToast(batchConnectionSummary(plan.edges.length, node.data.label, plan.skipped, plan.maxInputImages));
     },
-    [batchPlanForTarget, canEditCanvas, checkpoint, connectionMenu, connections, effectiveInputsForNode, scheduleSave, setEdges, setNodes, setSelectedId, showToast],
+    [appendSelectedNode, batchPlanForTarget, canEditCanvas, connectionMenu, connections, effectiveInputsForNode, showToast],
   );
 
   const insertNodeAt = useCallback(
-    (type: string, position: { x: number; y: number }) => {
-      if (!canEditCanvas()) return null;
+    (type: string, position: { x: number; y: number }, selection?: CanvasModelSearchCandidate) => {
+      if (!canEditCanvas() || type === "music-generation") return null;
       if (!connectionsSettledRef.current && ["image-generation", "video-generation", "music-generation"].includes(type)) return null;
-      const state = useCanvasStore.getState();
       const node = configureNewGenerationNode(
-        createNode(type, position, state.nodes.length),
+        createNode(type, position),
         connections,
+        selection,
       );
       if (!node) {
         showToast("没有可用的 API 连接，请先配置并测试 API");
@@ -4694,18 +2648,12 @@ function CanvasShell({
         setCanvasMenu(null);
         return null;
       }
-      checkpoint(true);
-      setNodes((current) => {
-        const next = [...current, node];
-        scheduleSave(next, useCanvasStore.getState().edges);
-        return next;
-      });
-      setSelectedId(node.id);
+      appendSelectedNode(node);
       setCanvasMenu(null);
       setConnectionMenu(null);
       return node;
     },
-    [canEditCanvas, checkpoint, connections, scheduleSave, setNodes, setSelectedId, showToast],
+    [appendSelectedNode, canEditCanvas, connections, showToast],
   );
 
   const getGraphicDesignModels = useMemo(
@@ -4732,6 +2680,7 @@ function CanvasShell({
   const openGraphicDesign = useCallback(() => {
     if (initialization.status !== "ready") return;
     flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
     const selected = state.nodes.find((node) => node.id === state.selectedId);
     let initialBrief: GraphicDesignBrief | undefined;
@@ -4755,21 +2704,6 @@ function CanvasShell({
   }, [assets, canvasId, getGraphicDesignModels, initialization.status, projectId]);
 
   const consumedDesignEntry = useRef(false);
-  const consumedChatEntry = useRef(false);
-  useEffect(() => {
-    if (initialization.status !== "ready" || consumedChatEntry.current) return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("agent") !== "chat") return;
-    const frame = requestAnimationFrame(() => {
-      consumedChatEntry.current = true;
-      setMobileInspectorOpen(true);
-      setMobileProjectsOpen(false);
-      setMobileLibraryOpen(false);
-      url.searchParams.delete("agent");
-      window.history.replaceState(window.history.state, "", url.toString());
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [initialization.status]);
 
   useEffect(() => {
     if (initialization.status !== "ready" || consumedDesignEntry.current) return;
@@ -4792,13 +2726,13 @@ function CanvasShell({
     const canvas = canvasWrapRef.current;
     const bounds = canvas?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
     const chrome = canvas?.closest(".canvas-editor");
-    const obstacles = [...(chrome?.querySelectorAll<HTMLElement>('[data-canvas-island], .editor-rail, .canvas-toolbar, .react-flow__controls, .workspace > .inspector.mobile-open, .canvas-parameter-deck:not([hidden])') ?? [])]
+    const obstacles = [...(chrome?.querySelectorAll<HTMLElement>('[data-canvas-island], .editor-rail, .canvas-parameter-deck, .canvas-toolbar, .react-flow__controls, .workspace > .inspector.mobile-open') ?? [])]
       .map(element => { const rect = element.getBoundingClientRect(); return element.hasAttribute("data-dynamic-island") ? islandCanvasBounds(rect) : rect; });
     return canvasUsableArea(bounds, obstacles);
   }, []);
 
   const addNewNode = useCallback(
-    (type: string) => {
+    (type: string, selection?: CanvasModelSearchCandidate) => {
       if (!canEditCanvas()) return;
       const instance = reactFlowRef.current;
       if (!instance) return;
@@ -4808,11 +2742,11 @@ function CanvasShell({
       const topLeft = instance.screenToFlowPosition({ x: screen.left + area.x, y: screen.top + area.y });
       const bottomRight = instance.screenToFlowPosition({ x: screen.left + area.x + area.width, y: screen.top + area.y + area.height });
       const state = useCanvasStore.getState();
-      const size = nodeDimensions(createNode(type, { x: 0, y: 0 }, state.nodes.length));
+      const size = nodeDimensions(createNode(type, { x: 0, y: 0 }));
       const placement = newNodePlacement(size, {
         x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y,
       }, state.nodes.filter(node => !node.hidden).map(node => ({ id: node.id, position: node.position, ...nodeDimensions(node) })), state.selectedId);
-      const node = insertNodeAt(type, placement.position);
+      const node = insertNodeAt(type, placement.position, selection);
       if (node && placement.requiresReveal) void instance.setCenter(
         placement.position.x + size.width / 2, placement.position.y + size.height / 2,
         { zoom: instance.getViewport().zoom, duration: 0 },
@@ -4829,34 +2763,24 @@ function CanvasShell({
         showToast("历史输出素材不存在或类型不受支持");
         return;
       }
-      checkpoint(true);
       const position = reactFlowRef.current?.screenToFlowPosition({
         x: window.innerWidth / 2,
         y: window.innerHeight / 2,
       }) ?? { x: 360, y: 220 };
-      const node = createAssetInputNode(asset, { x: position.x + offset * 280, y: position.y }, nodes.length + offset);
+      const node = createAssetInputNode(asset, { x: position.x + offset * 280, y: position.y });
       node.data = {
         ...node.data,
         label: `固定输出 · ${asset.name}`,
         description: "固定引用某次历史运行的不可变素材 ID",
         outputs: [port("asset", asset.kind, "固定素材")],
       };
-      setNodes((current) => {
-        const next = [...current, node];
-        scheduleSave(next, useCanvasStore.getState().edges);
-        return next;
-      });
-      setSelectedId(node.id);
+      appendSelectedNode(node);
       setHistoryOpen(false);
     },
     [
       assets,
       canEditCanvas,
-      checkpoint,
-      nodes.length,
-      scheduleSave,
-      setNodes,
-      setSelectedId,
+      appendSelectedNode,
       showToast,
     ],
   );
@@ -4955,6 +2879,7 @@ function CanvasShell({
             "原模型不支持参考图编辑，请将图片放入画布后选择支持改图的模型",
           );
         flushPendingEditorEdits();
+        finishEditRef.current();
         const state = useCanvasStore.getState();
         const center = reactFlowRef.current?.screenToFlowPosition({
           x: window.innerWidth / 2 - 300,
@@ -5050,10 +2975,11 @@ function CanvasShell({
       const prepared = [...new Map(imported.map(asset => [asset.id, asset])).values()];
       if (!prepared.length) throw new Error("所选文件已移动或无法读取，请刷新文件列表后重试");
       flushPendingEditorEdits();
+      finishEditRef.current();
       const state = useCanvasStore.getState();
       const center = reactFlowRef.current?.screenToFlowPosition({ x: window.innerWidth / 2 - 180, y: window.innerHeight / 2 - 120 }) ?? { x: 360, y: 220 };
       const ordered = sortCanvasArrangementItems(prepared, arrangementOrder, asset => asset.name, asset => asset.id);
-      const added = placeImportedNodeBatch(ordered.map((asset, index) => createAssetInputNode(asset, center, state.nodes.length + index)),
+      const added = placeImportedNodeBatch(ordered.map(asset => createAssetInputNode(asset, center)),
         state.nodes, center, importBatchesRef.current, targetProjectId);
       checkpoint(true);
       setAssets(existing => [...prepared, ...existing.filter(asset => !prepared.some(item => item.id === asset.id))]);
@@ -5096,8 +3022,9 @@ function CanvasShell({
           const cleaned = removeDeletedAssetsFromGraph(hideRemovedResults(graph.nodes, removed), graph.edges, deletedIds);
           return {...graph, nodes: cleaned.nodes, edges: cleaned.edges};
         };
-        historyRef.current.past = historyRef.current.past.map(sanitize);
-        historyRef.current.future = historyRef.current.future.map(sanitize);
+        finishEditRef.current();
+        for (const id of deletedIds) deletedHistoryAssets.current.add(id);
+        historyRef.current = sanitizeHistory(historyRef.current, sanitize, deletedIds);
         const state = useCanvasStore.getState();
         const removed = new Set(state.nodes.filter((node) => node.data.assetId && deletedIds.has(node.data.assetId)).map((node) => node.id));
         const cleaned = removeDeletedAssetsFromGraph(hideRemovedResults(state.nodes, removed), state.edges, deletedIds);
@@ -5128,18 +3055,20 @@ function CanvasShell({
   );
 
   const deleteNode = useCallback(
-    (ids: string | readonly string[]) => {
+    (ids: string | readonly string[], edgeIds: readonly string[] = []) => {
       const removedIds = new Set(Array.isArray(ids) ? ids : [ids]);
-      if (removedIds.size === 0) return;
+      const removedEdgeIds = new Set(edgeIds);
+      if (removedIds.size === 0 && removedEdgeIds.size === 0) return;
       checkpoint(true);
       const state = useCanvasStore.getState();
       const remainingNodes = hideRemovedResults(state.nodes, removedIds).filter((node) => !removedIds.has(node.id));
       const nextEdges = state.edges.filter(
-        (edge) => !removedIds.has(edge.source) && !removedIds.has(edge.target),
+        (edge) => !removedIds.has(edge.source) && !removedIds.has(edge.target) && !removedEdgeIds.has(edge.id),
       );
       const nextNodes = removeUnavailableAssetMentions(
         remainingNodes,
         nextEdges,
+        state,
       );
       setNodes(nextNodes);
       setEdges(nextEdges);
@@ -5147,12 +3076,17 @@ function CanvasShell({
       setSelectedId((current) =>
         current && removedIds.has(current) ? null : current,
       );
-      showUndoToast(`已删除 ${state.nodes.length - nextNodes.length} 个节点`);
+      showUndoToast(removedIds.size > 0
+        ? `已删除 ${state.nodes.length - nextNodes.length} 个节点`
+        : `已断开 ${state.edges.length - nextEdges.length} 条连线`);
     },
     [scheduleSave, setEdges, setNodes, setSelectedId, checkpoint, showUndoToast],
   );
 
-  const copySelectedNodes = useCallback((): boolean => {
+  const copySelectedNodes = useCallback((writeToSystemClipboard = false): boolean => {
+    if (!canEditCanvas()) return false;
+    flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
     const explicitlySelected = state.nodes.filter((node) => node.selected);
     const selected =
@@ -5175,7 +3109,7 @@ function CanvasShell({
         .filter((node) => node.data.generatedResult === true)
         .map((node) => node.id),
     );
-    nodeClipboardRef.current = {
+    const payload = encodeNodeClipboard({
       nodes: structuredClone(copyable),
       edges: structuredClone(
         state.edges.filter(
@@ -5186,7 +3120,20 @@ function CanvasShell({
             !edge.id.startsWith(GENERATED_RESULT_EDGE_PREFIX),
         ),
       ),
-    };
+    });
+    const clipboard = payload ? decodeNodeClipboard(payload) : null;
+    if (!clipboard || !payload) {
+      showToast("节点内容无法复制，请减少所选节点后重试", "error");
+      return false;
+    }
+    rememberNodeClipboard(clipboard);
+    if (writeToSystemClipboard) {
+      const unavailable = () => {
+        showToast("系统剪贴板写入失败，请选中节点后按 Ctrl+C 重试", "error");
+      };
+      if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(NODE_CLIPBOARD_TEXT_PREFIX + payload).catch(unavailable);
+      else unavailable();
+    }
     const fixedCount = detachedResultIds.size;
     showToast(
       fixedCount > 0
@@ -5195,41 +3142,39 @@ function CanvasShell({
       "success",
     );
     return true;
-  }, [showToast]);
+  }, [canEditCanvas, showToast]);
 
   const pasteCopiedNodes = useCallback((options?: {
-    clipboard: { nodes: CanvasNode[]; edges: CanvasEdge[] };
-    targetNodeId: string;
-    incomingEdges: CanvasEdge[];
+    clipboard: CanvasNodeClipboard;
+    targetNodeId?: string;
+    incomingEdges?: CanvasEdge[];
   }): boolean => {
-    const clipboard = options?.clipboard ?? nodeClipboardRef.current;
+    if (!canEditCanvas()) return false;
+    const clipboard = options?.clipboard ?? rememberedNodeClipboard();
     if (!clipboard || clipboard.nodes.length === 0) return false;
+    flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
-    const targetNodes = state.nodes.filter((node) => options
+    const targetNodes = state.nodes.filter((node) => options?.targetNodeId
       ? node.id === options.targetNodeId
       : node.selected);
-    if (targetNodes.length === 0) {
-      showToast("请先选择一个节点作为粘贴位置", "error");
-      return false;
-    }
     // Editor flushes update the store before React can refresh graphRef.
     // Undo must retain those edits and remove only the new copy.
     graphRef.current = { nodes: state.nodes, edges: state.edges };
     checkpoint(true);
     const copiedBounds = nodeGroupBounds(clipboard.nodes);
-    const targetBounds = nodeGroupBounds(targetNodes);
-    const pastePosition = closestAvailableVerticalPosition(
-      {
-        id: "clipboard-target-group",
-        ...targetBounds,
-      },
-      { width: copiedBounds.width, height: copiedBounds.height },
-      state.nodes.map((node) => ({
-        id: node.id,
-        position: node.position,
-        ...nodeDimensions(node),
-      })),
-    );
+    const occupied = state.nodes.map(node => ({ id: node.id, position: node.position, ...nodeDimensions(node) }));
+    const area = readUsableCanvas();
+    const screen = canvasWrapRef.current?.getBoundingClientRect() ?? { left: 0, top: 0 };
+    const center = reactFlowRef.current?.screenToFlowPosition({ x: screen.left + area.x + area.width / 2, y: screen.top + area.y + area.height / 2 }) ?? {
+      x: (area.x + area.width / 2 - state.viewport.x) / state.viewport.zoom,
+      y: (area.y + area.height / 2 - state.viewport.y) / state.viewport.zoom,
+    };
+    const anchor = { x: center.x - copiedBounds.width / 2, y: center.y - copiedBounds.height / 2 };
+    const pastePosition = targetNodes.length > 0
+      ? closestAvailableVerticalPosition({ id: "clipboard-target-group", ...nodeGroupBounds(targetNodes) },
+        { width: copiedBounds.width, height: copiedBounds.height }, occupied)
+      : placeCanvasBatch([{ id: "clipboard-group", width: copiedBounds.width, height: copiedBounds.height }], anchor, occupied).get("clipboard-group")!;
     const offset = {
       x: pastePosition.x - copiedBounds.position.x,
       y: pastePosition.y - copiedBounds.position.y,
@@ -5308,6 +3253,8 @@ function CanvasShell({
     });
     graphRef.current = { nodes: nextNodes, edges: nextEdges };
     scheduleSave(nextNodes, nextEdges, state.viewport);
+    const assetIds = collectReferencedAssetIds({ nodes: pastedNodes, edges: pastedEdges });
+    if (assetIds.length) void refreshAssets(assetIds);
     window.requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(".react-flow")
@@ -5315,19 +3262,20 @@ function CanvasShell({
     });
     showToast(`已粘贴 ${pastedNodes.length} 个节点`, "success");
     return true;
-  }, [checkpoint, scheduleSave, showToast]);
+  }, [canEditCanvas, checkpoint, readUsableCanvas, refreshAssets, scheduleSave, showToast]);
 
   /** Ctrl/Cmd+D — copy and paste in one step, keeping the clipboard untouched. */
   const duplicateSelectedNodes = useCallback((): boolean => {
-    const preserved = nodeClipboardRef.current;
+    const preserved = rememberedNodeClipboard();
     if (!copySelectedNodes()) return false;
     const duplicated = pasteCopiedNodes();
-    nodeClipboardRef.current = preserved;
+    rememberNodeClipboard(preserved);
     return duplicated;
   }, [copySelectedNodes, pasteCopiedNodes]);
 
   const duplicateNodeWithMaterials = useCallback((nodeId: string): boolean => {
     flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
     const source = state.nodes.find((node) => node.id === nodeId);
     if (!source) return false;
@@ -5364,26 +3312,40 @@ function CanvasShell({
   const fitViewToCanvas = useCallback(() => {
     const instance = reactFlowRef.current;
     if (!instance) return;
-    const visible = useCanvasStore.getState().nodes.filter(node => !node.hidden);
-    if (!visible.length) { showToast("画布还没有节点"); return; }
+    const state = useCanvasStore.getState();
+    const visible = state.nodes.filter(node => !node.hidden);
+    const ink = drawingBounds(state.drawings);
+    let bounds = visible.length ? instance.getNodesBounds(visible) : null;
+    if (ink) {
+      const x = Math.min(bounds?.x ?? ink.minX, ink.minX);
+      const y = Math.min(bounds?.y ?? ink.minY, ink.minY);
+      const right = bounds ? Math.max(bounds.x + bounds.width, ink.maxX) : ink.maxX;
+      const bottom = bounds ? Math.max(bounds.y + bounds.height, ink.maxY) : ink.maxY;
+      bounds = { x, y, width: right - x, height: bottom - y };
+    }
+    if (!bounds) { showToast("画布还没有内容"); return; }
     const area = readUsableCanvas();
-    const fitted = getViewportForBounds(instance.getNodesBounds(visible), area.width, area.height, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, .08);
+    const fitted = getViewportForBounds(bounds, area.width, area.height, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, .08);
     void instance.setViewport({ ...fitted, x: fitted.x + area.x, y: fitted.y + area.y }, { duration: canvasMotionEnabled() ? 300 : 0 });
   }, [readUsableCanvas, showToast]);
 
   const locateCanvasNode = useCallback((id: string) => {
     flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
-    if (!state.nodes.some((node) => node.id === id)) return;
+    const node = state.nodes.find(item => item.id === id);
+    if (!node) return;
     useCanvasStore.setState({
-      nodes: state.nodes.map((node) => ({ ...node, selected: node.id === id })),
+      nodes: state.nodes.map(item => {
+        const selected = item.id === id;
+        return Boolean(item.selected) === selected ? item : { ...item, selected };
+      }),
       selectedId: id,
     });
     setMobileLibraryOpen(false);
     setMobileProjectsOpen(false);
     const instance = reactFlowRef.current;
-    const node = state.nodes.find(item => item.id === id);
-    if (instance && node) {
+    if (instance) {
       const area = readUsableCanvas();
       const fitted = getViewportForBounds(instance.getNodesBounds([node]), area.width, area.height, CANVAS_MIN_ZOOM, 1, .18);
       void instance.setViewport({ ...fitted, x: fitted.x + area.x, y: fitted.y + area.y }, { duration: canvasMotionEnabled() ? 300 : 0 });
@@ -5394,17 +3356,31 @@ function CanvasShell({
     (
       id: string,
       patch: Partial<CanvasNodeData>,
-      options?: { persistImmediately?: boolean },
+      options?: { persistImmediately?: boolean; origin?: "user" | "metadata" },
     ) => {
-      if (!instanceActive.current || saveSuspended.current) return;
-      checkpoint();
+      if (!canvasProjectIsReady()) return;
+      const configuration = Object.keys(patch).some(key => configurationFields.includes(key as typeof configurationFields[number]));
+      const userConfiguration = configuration && options?.origin !== "metadata";
+      // Enter/Escape ends a transaction without necessarily moving DOM focus.
+      if (!parameterFocusRef.current) parameterFocusRef.current = parameterFocus(document.activeElement);
+      const continuous = userConfiguration && !options?.persistImmediately && parameterFocusRef.current?.nodeId === id;
+      if (userConfiguration) {
+        if (!continuous || editSession.current?.operation !== "EditNodeConfiguration" || !editSession.current.nodeIds.includes(id))
+          beginEdit("EditNodeConfiguration", [id]);
+      } else if (options?.origin !== "metadata") checkpoint();
       const state = useCanvasStore.getState();
       const next = state.nodes.map((node) =>
         node.id === id ? ensureMaskNodeSize({ ...node, data: { ...node.data, ...patch } }) : node,
       );
       const nextEdges = filterEdgesToKnownPorts(next, state.edges);
-      setNodes(next);
-      if (nextEdges.length !== state.edges.length) setEdges(nextEdges);
+      if (userConfiguration && editSession.current) {
+        const before = currentDocument();
+        editSession.current = reduceEdit(editSession.current, { ...editSession.current, type: "update",
+          next: { ...before, nodes: next, edges: nextEdges } }, before).session;
+      }
+      useCanvasStore.setState({ nodes: next, edges: nextEdges });
+      graphRef.current = { nodes: next, edges: nextEdges };
+      if (userConfiguration && !continuous) finishEdit();
       // Async model discovery can finish after an edge was added. Always pair
       // the node patch with the store's latest edges so that save cannot erase
       // a newer connection through a stale React closure.
@@ -5414,7 +3390,7 @@ function CanvasShell({
       if (options?.persistImmediately && canvasId) {
         const updatedNode = next.find((node) => node.id === id);
         const pendingNodeConfigurations = updatedNode
-          ? journalNodeConfiguration(canvasId, updatedNode)
+          ? journalNodeConfiguration(canvasId, updatedNode, undefined, canvasRevision.current ?? undefined)
           : undefined;
         void saveGraph(
           canvasId,
@@ -5428,7 +3404,7 @@ function CanvasShell({
       }
       scheduleSave(next, nextEdges);
     },
-    [canvasId, checkpoint, saveGraph, scheduleSave, setEdges, setNodes],
+    [canvasId, canvasProjectIsReady, beginEdit, checkpoint, currentDocument, finishEdit, saveGraph, scheduleSave],
   );
 
   const changeNodeConnection = useCallback(
@@ -5480,7 +3456,7 @@ function CanvasShell({
         getImageEditingCapabilities(connection, configuredModel?.id ?? "", nextParameters, imageOperation).transparent;
       const selectedParameters = nodeType === "image-generation" && connection.provider !== "cli"
         ? imageModeParameters(nextParameters, transparentSupported,
-          restoredSelection ? undefined : transparentSupported && nextParameters.background === "transparent" ? "transparent" : "normal")
+          restoredSelection ? undefined : transparentSupported && nextParameters.background === "transparent" ? "transparent" : "normal", configuredModel)
         : nextParameters;
       updateNodeData(
         nodeId,
@@ -5502,6 +3478,68 @@ function CanvasShell({
     },
     [connections, updateNodeData, assets],
   );
+
+  const changeOperationAlternative = useCallback((nodeId: string, connectionId: string, modelId: string) => {
+    const state = useCanvasStore.getState();
+    const node = state.nodes.find(candidate => candidate.id === nodeId);
+    const nodeType = node?.data.nodeType;
+    if (!node || (nodeType !== "image-generation" && nodeType !== "video-generation")) return;
+    const connection = connections.find(candidate => candidate.id === connectionId);
+    const currentConnection = connections.find(candidate => candidate.id === node.data.connectionId);
+    if (!connection || !currentConnection) return;
+    const models = connectionModels.connectionId === connectionId
+      ? connectionModelItemsForDisplay(connectionModels) : modelDescriptorsForConnection(connection);
+    const selected = models.find(model => model.id === modelId);
+    const alternatives = findOperationAlternatives({ nodeType,
+      hasImageInput: generationOperationHasImageInput(node, state, assets),
+      currentConnection, currentModelId: node.data.model,
+      candidates: [{ connection, models: selected ? [selected] : [] }],
+    });
+    if (!selected || alternatives.length === 0) {
+      showToast("素材或目录已变化，请重新选择型号或线路", "error");
+      return;
+    }
+    // One explicit document edit. Keep every saved parameter, including mask
+    // identity; the existing parameter/adapter checks still validate the result.
+    updateNodeData(nodeId, { provider: connection.provider, connectionId, model: modelId,
+      modelParameterSelections: rememberModelParameters(node.data),
+      inputs: [...(node.data.inputs ?? []), ...(generationInputsForModel(nodeType, selected, node.data.inputs) ?? [])
+        .filter(input => !node.data.inputs?.some(existing => existing.id === input.id))],
+    }, { persistImmediately: true });
+    showToast("已切换型号或线路，原参数已保留");
+  }, [assets, connectionModels, connections, showToast, updateNodeData]);
+
+  const changeImageResolutionModel = useCallback((nodeId: string, selection: ImageResolutionModelSelection) => {
+    let sourceNode: CanvasNode | undefined;
+    let targetModel: ModelDescriptor | undefined;
+    applyImageResolutionModelSelection(selection, {
+      finishEdits: blurParameterInput,
+      readCurrent: () => {
+        const state = useCanvasStore.getState();
+        sourceNode = state.nodes.find(node => node.id === nodeId);
+        if (!sourceNode || sourceNode.data.nodeType !== "image-generation") return null;
+        const connection = connections.find(item => item.id === sourceNode?.data.connectionId);
+        if (!connection) return null;
+        const identity = modelInventoryIdentity(connection);
+        // A pending directory from an earlier credential/group cannot supply the target contract.
+        const listed = connectionModels.identity && connectionModels.identity !== identity
+          ? { connectionId: "", items: [] }
+          : { ...connectionModels, items: connectionModelItemsForDisplay(connectionModels) };
+        const models = modelOptionsForNode(sourceNode, connections, listed);
+        targetModel = models.find(model => model.id === selection.targetModelId);
+        return { connectionIdentity: identity, provider: connection.provider,
+          models,
+          currentModelId: sourceNode.data.model ?? "", parameters: sourceNode.data.parameters ?? {},
+          operation: generationOperationHasImageInput(sourceNode, state, assets) ? "image.edit" : "image.generate" };
+      },
+      commit: patch => {
+        if (!sourceNode || !targetModel) return;
+        updateNodeData(nodeId, { ...patch, modelParameterSelections: rememberModelParameters(sourceNode.data),
+          inputs: generationInputsForModel("image-generation", targetModel, sourceNode.data.inputs),
+        }, { persistImmediately: true });
+      },
+    });
+  }, [assets, blurParameterInput, connectionModels, connections, updateNodeData]);
 
   const changeNodeModel = useCallback(
     (nodeId: string, modelId: string) => {
@@ -5577,7 +3615,7 @@ function CanvasShell({
         getImageEditingCapabilities(connection, modelId, nextParameters, imageOperation).transparent;
       const selectedParameters = nodeType === "image-generation" && connection
         ? imageModeParameters(nextParameters, Boolean(transparentSupported),
-          restoredSelection ? undefined : transparentSupported && nextParameters.background === "transparent" ? "transparent" : "normal")
+          restoredSelection ? undefined : transparentSupported && nextParameters.background === "transparent" ? "transparent" : "normal", nextModel)
         : nextParameters;
       updateNodeData(
         nodeId,
@@ -5597,6 +3635,47 @@ function CanvasShell({
     },
     [connectionModels, connections, updateNodeData, showToast, assets],
   );
+
+  const applyGenerationScheme = useCallback(async (nodeId: string, scheme: GenerationScheme) => {
+    const owner = activeProjectIdRef.current;
+    const node = useCanvasStore.getState().nodes.find(item => item.id === nodeId);
+    const nodeType = node?.data.nodeType;
+    if (!node || !canvasId || owner !== canvasId || saveSuspended.current || saveConflictRef.current ||
+      !["image-generation", "video-generation", "music-generation"].includes(nodeType ?? "")) throw new Error("当前节点尚未就绪，请先处理画布保存状态");
+    flushPendingEditorEdits();
+    finishEditRef.current();
+    const lease = JSON.stringify(serializableNode(useCanvasStore.getState().nodes.find(item => item.id === nodeId)!));
+    const originalState = useCanvasStore.getState();
+    const inputLease = JSON.stringify(originalState.edges.filter(edge => edge.target === nodeId));
+    const imageOperation = directLinkedAssetsForNode(nodeId, originalState.nodes, originalState.edges, assets).some(asset => asset.kind === "image") ? "image.edit" : "image.generate";
+    const resolved = await resolveGenerationSchemeForApply(scheme, nodeType as "image-generation" | "video-generation" | "music-generation", nodeType === "image-generation" ? imageOperation : undefined);
+    const state = useCanvasStore.getState();
+    const current = state.nodes.find(item => item.id === nodeId);
+    if (!instanceActive.current || activeProjectIdRef.current !== owner || !current ||
+      JSON.stringify(serializableNode(current)) !== lease || JSON.stringify(state.edges.filter(edge => edge.target === nodeId)) !== inputLease || saveSuspended.current || saveConflictRef.current)
+      throw new Error("核对期间画布或节点已变化，请重新应用方案");
+    const inputs = generationInputsForModel(resolved.scheme.nodeType, resolved.model, current.data.inputs);
+    const data: CanvasNodeData = { ...current.data,
+      connectionId: resolved.connection.id, provider: resolved.connection.provider, model: resolved.scheme.model,
+      qualityMode: resolved.scheme.qualityMode, inputs,
+      parameters: mergeGenerationSchemeParameters(resolved.scheme.parameters, current.data.parameters ?? {}),
+      modelParameterSelections: rememberModelParameters(current.data),
+    };
+    if (nodeType === "image-generation" && hasImageMask(data.parameters ?? {}) &&
+      !getImageEditingCapabilities(resolved.connection, resolved.scheme.model, data.parameters, imageOperation).mask)
+      throw new Error("方案型号不支持当前蒙版操作，蒙版和原参数已保留");
+    const next = state.nodes.map(item => item.id === nodeId ? ensureMaskNodeSize({ ...item, data }) : item);
+    if (filterEdgesToKnownPorts(next, state.edges).length !== state.edges.length)
+      throw new Error("方案与当前素材连线不兼容，请先核对素材；现有连线和参数已保留");
+    beginEdit("EditNodeConfiguration", [nodeId]);
+    const before = currentDocument();
+    editSession.current = reduceEdit(editSession.current, { ...editSession.current!, type: "update", next: { ...before, nodes: next } }, before).session;
+    setConnections(items => items.map(item => item.id === resolved.connection.id ? resolved.connection : item));
+    setNodes(next); graphRef.current = { nodes: next, edges: state.edges };
+    finishEdit();
+    const updated = next.find(item => item.id === nodeId)!;
+    await saveGraph(canvasId, next, state.edges, state.viewport, state.drawings, journalNodeConfiguration(canvasId, updated, undefined, canvasRevision.current ?? undefined));
+  }, [canvasId, beginEdit, currentDocument, finishEdit, saveGraph, setNodes, assets]);
 
   const saveImageMask = useCallback(async (file: File) => {
     const session = maskSession;
@@ -5619,6 +3698,7 @@ function CanvasShell({
       updateNodeData(live.id, { parameters }, { persistImmediately: true });
     } else {
       flushPendingEditorEdits();
+      finishEditRef.current();
       const state = useCanvasStore.getState();
       const original = state.nodes.find(node => node.data.assetId === session.asset.id);
       const preferredId = original?.data.generatedConnectionId;
@@ -5695,6 +3775,7 @@ function CanvasShell({
       if (!instanceActive.current || saveSuspended.current || snapshot.run.canvasId !== activeProjectIdRef.current) return;
       snapshot = reconcileRunSnapshot(latestRunSnapshots.current.get(snapshot.run.id), snapshot);
       latestRunSnapshots.current.set(snapshot.run.id, snapshot);
+      setRunReadings(current => updateCanvasReadings(current, snapshot));
       if (terminalRunStatuses.has(snapshot.run.status)) {
         const supplierIds = new Set(snapshot.nodes.flatMap(node => {
           const connection = connections.find(item => item.id === node.request?.connectionId);
@@ -5731,274 +3812,16 @@ function CanvasShell({
         const next = new Map(current);
         for (const node of snapshot.nodes) {
           if ((current.get(node.nodeId)?.startedAt ?? "") > snapshot.run.createdAt) continue;
-          next.set(node.nodeId, { startedAt: snapshot.run.createdAt, error: node.errorJson ?? undefined });
+          next.set(node.nodeId, { startedAt: snapshot.run.createdAt, error: node.errorJson ?? undefined,
+            identity: { runId: snapshot.run.id, requestId: snapshot.run.clientRequestId ?? pendingRequestId },
+            evidence: { taskId: node.taskEvidence?.taskId, providerTaskStatus: node.taskEvidence?.status, recoveryAction: node.recoveryAction } });
         }
         return next;
       });
       const state = useCanvasStore.getState();
-      const normalizedNodes = ensureGeneratedResultInputs(
-        ensureGenerationNodeInputs(state.nodes),
-      );
-      let changed = normalizedNodes !== state.nodes;
-      let nextNodes = normalizedNodes.map((node) => {
-        const nodeRun = snapshot.nodes.find((item) => item.nodeId === node.id);
-        if (!nodeRun?.outputAssetIds.length) return node;
-        if (
-          node.data.lastOutputCreatedAt &&
-          node.data.lastOutputCreatedAt > snapshot.run.createdAt
-        ) {
-          return node;
-        }
-        const outputIdsChanged =
-          node.data.lastOutputAssetIds?.length !==
-            nodeRun.outputAssetIds.length ||
-          nodeRun.outputAssetIds.some(
-            (assetId, index) =>
-              node.data.lastOutputAssetIds?.[index] !== assetId,
-          );
-        const nextAssetKind =
-          node.data.nodeType === "video-generation"
-            ? "video"
-            : node.data.nodeType === "image-generation"
-              ? "image"
-              : node.data.nodeType === "music-generation" ? "audio" : node.data.assetKind;
-        if (
-          !outputIdsChanged &&
-          node.data.assetKind === nextAssetKind &&
-          node.data.lastOutputRunId === snapshot.run.id &&
-          node.data.lastOutputCreatedAt === snapshot.run.createdAt
-        )
-          return node;
-        changed = true;
-        return {
-          ...node,
-          data: {
-            ...node.data,
-            lastOutputAssetIds: nodeRun.outputAssetIds,
-            lastOutputRunId: snapshot.run.id,
-            lastOutputCreatedAt: snapshot.run.createdAt,
-            assetKind: nextAssetKind,
-          },
-        };
-      });
-
-      const additions: CanvasNode[] = [];
-      const materializedBySource = new Map<string, string[]>();
-      for (const nodeRun of snapshot.nodes) {
-        const source = nextNodes.find((node) => node.id === nodeRun.nodeId);
-        const kind =
-          source?.data.nodeType === "image-generation"
-            ? "image"
-            : source?.data.nodeType === "video-generation"
-              ? "video"
-              : source?.data.nodeType === "music-generation" ? "audio" : null;
-        if (!source || !kind) continue;
-        const status = nodeRun.status as NodeRunStatus;
-        const runRequest = nodeRun.request;
-        const sourceConnectionId =
-          runRequest?.connectionId ?? source.data.connectionId;
-        const sourceConnection = connections.find(
-          (connection) => connection.id === sourceConnectionId,
-        );
-        const sourceProvider = runRequest?.provider ?? source.data.provider;
-        const sourceSupplier =
-          runRequest?.supplier ??
-          (sourceConnection
-            ? providerConnectionSupplierKey(sourceConnection)
-            : undefined);
-        const provenance = {
-          generatedProvider: sourceProvider,
-          generatedSupplier: sourceSupplier,
-          generatedConnectionId: sourceConnectionId,
-          generatedConnectionName:
-            runRequest?.connectionName ?? sourceConnection?.name,
-          generatedGroup:
-            runRequest?.modelGroup ??
-            (sourceConnection
-              ? providerConnectionGroup(sourceConnection)
-              : undefined),
-          generatedModel: runRequest?.model,
-          generatedParameters: runRequest?.parameters
-            ? structuredClone(runRequest.parameters)
-            : undefined,
-          generatedDetails: generationDetailsFromRun(nodeRun),
-          generatedCreatedAt: snapshot.run.createdAt,
-          generatedRecoveryAction: nodeRun.recoveryAction,
-          generatedCliCancelSupported: nodeRun.cliCancelSupported,
-        };
-        const serializedProvenanceParameters = JSON.stringify(
-          provenance.generatedParameters ?? null,
-        );
-        const trackedOutputCount = nextNodes.reduce((count, node) => {
-          const belongsToRun =
-            node.data.generatedResult === true &&
-            node.data.generatedFromNodeId === source.id &&
-            (node.data.generatedFromRunId === snapshot.run.id ||
-              (pendingRequestId !== undefined &&
-                node.data.generatedPendingRequestId === pendingRequestId));
-          return belongsToRun &&
-            typeof node.data.generatedOutputIndex === "number"
-            ? Math.max(count, node.data.generatedOutputIndex + 1)
-            : count;
-        }, 0);
-        const outputCount =
-          trackedOutputCount > 0
-            ? Math.max(trackedOutputCount, nodeRun.outputAssetIds.length)
-            : generatedOutputCount(
-                source,
-                nodeRun.outputAssetIds.length,
-                runRequest?.parameters?.n,
-              );
-        const materialized = new Set(
-          source.data.materializedOutputAssetIds ?? [],
-        );
-        let materializedChanged = false;
-
-        for (let outputIndex = 0; outputIndex < outputCount; outputIndex += 1) {
-          if (hiddenResult(source.data, pendingRequestId ?? snapshot.run.clientRequestId, snapshot.run.id, outputIndex)) continue;
-          const assetId = nodeRun.outputAssetIds[outputIndex];
-          const slotStatus =
-            status === "succeeded" && !assetId ? "failed" : status;
-          const error = generatedResultError(
-            slotStatus,
-            status === "succeeded" && !assetId
-              ? { message: "供应商未返回该结果" }
-              : nodeRun.errorJson,
-            typeof sourceProvider === "string" ? sourceProvider : undefined,
-            sourceSupplier,
-          );
-          const matchesOutput = (node: CanvasNode) =>
-            node.data.generatedResult === true &&
-            node.data.generatedFromNodeId === source.id &&
-            node.data.generatedOutputIndex === outputIndex &&
-            (node.data.generatedFromRunId === snapshot.run.id ||
-              (pendingRequestId !== undefined &&
-                node.data.generatedPendingRequestId === pendingRequestId));
-          const updateResultNode = (node: CanvasNode): CanvasNode => {
-            const nextAssetId = assetId ?? node.data.assetId;
-            if (
-              node.data.generatedStatus === slotStatus &&
-              node.data.generatedCliCancelSupported === nodeRun.cliCancelSupported &&
-              sameRunError(node.data.generatedError, error) &&
-              node.data.assetId === nextAssetId &&
-              node.data.assetKind === kind &&
-              node.data.generatedFromRunId === snapshot.run.id &&
-              node.data.generatedProvider === provenance.generatedProvider &&
-              node.data.generatedSupplier === provenance.generatedSupplier &&
-              node.data.generatedConnectionId ===
-                provenance.generatedConnectionId &&
-              node.data.generatedConnectionName ===
-                provenance.generatedConnectionName &&
-              node.data.generatedGroup === provenance.generatedGroup &&
-              node.data.generatedModel === provenance.generatedModel &&
-              JSON.stringify(node.data.generatedParameters ?? null) ===
-                serializedProvenanceParameters &&
-              JSON.stringify(node.data.generatedDetails ?? null) ===
-                JSON.stringify(provenance.generatedDetails) &&
-              node.data.generatedCreatedAt === provenance.generatedCreatedAt &&
-              node.data.generatedRecoveryAction ===
-                provenance.generatedRecoveryAction &&
-              node.data.generatedPendingRequestId === undefined
-            ) {
-              return node;
-            }
-            changed = true;
-            return {
-              ...node,
-              data: {
-                ...node.data,
-                assetId: nextAssetId,
-                assetKind: kind,
-                generatedStatus: slotStatus,
-                generatedError: error,
-                generatedFromRunId: snapshot.run.id,
-                ...provenance,
-                generatedPendingRequestId: undefined,
-              },
-            };
-          };
-
-          const existingIndex = nextNodes.findIndex(matchesOutput);
-          if (existingIndex >= 0) {
-            nextNodes[existingIndex] = updateResultNode(
-              nextNodes[existingIndex]!,
-            );
-          } else {
-            const additionIndex = additions.findIndex(matchesOutput);
-            if (additionIndex >= 0) {
-              additions[additionIndex] = updateResultNode(
-                additions[additionIndex]!,
-              );
-            } else if (!assetId || !materialized.has(assetId)) {
-              const addition = createGeneratedResultNode(
-                source,
-                snapshot.run.id,
-                kind,
-                outputIndex,
-                slotStatus,
-                assetId,
-                error,
-                [...nextNodes, ...additions],
-                generationPromptParts(source, nextNodes, state.edges),
-              );
-              addition.data = { ...addition.data, ...provenance };
-              additions.push(addition);
-              changed = true;
-            }
-          }
-
-          if (assetId && !materialized.has(assetId)) {
-            materialized.add(assetId);
-            materializedChanged = true;
-            changed = true;
-          }
-        }
-        if (
-          status === "succeeded" &&
-          nodeRun.outputAssetIds.length > 0 &&
-          outputCount > nodeRun.outputAssetIds.length
-        ) {
-          const trimmed = removeUnreturnedGeneratedResults(
-            nextNodes,
-            additions,
-            source.id,
-            snapshot.run.id,
-            pendingRequestId,
-            nodeRun.outputAssetIds.length,
-          );
-          if (
-            trimmed.nodes.length !== nextNodes.length ||
-            trimmed.additions.length !== additions.length
-          ) {
-            nextNodes = trimmed.nodes;
-            additions.splice(0, additions.length, ...trimmed.additions);
-            changed = true;
-          }
-        }
-        if (materializedChanged) {
-          materializedBySource.set(source.id, [...materialized]);
-        }
-      }
-      if (materializedBySource.size > 0) {
-        nextNodes = nextNodes.map((node) => {
-          const materialized = materializedBySource.get(node.id);
-          return materialized
-            ? {
-                ...node,
-                data: {
-                  ...node.data,
-                  materializedOutputAssetIds: materialized,
-                },
-              }
-            : node;
-        });
-      }
-      if (additions.length > 0) nextNodes = [...nextNodes, ...additions];
-      const nextEdges = filterEdgesToKnownPorts(
-        nextNodes,
-        syncGeneratedResultEdges(nextNodes, state.edges),
-      );
-      if (nextEdges !== state.edges) changed = true;
+      const projected = projectRunSnapshot({ schemaVersion: 1, nodes: state.nodes, edges: state.edges, viewport: state.viewport, drawings: state.drawings }, snapshot, connections, runProjectionRules, pendingRequestId);
+      const nextNodes = projected.nodes, nextEdges = projected.edges;
+      const changed = nextNodes !== state.nodes || nextEdges !== state.edges;
       if (!changed) return;
       useCanvasStore.setState({ nodes: nextNodes, edges: nextEdges });
       graphRef.current = { nodes: nextNodes, edges: nextEdges };
@@ -6056,7 +3879,7 @@ function CanvasShell({
             const current = latestRunSnapshots.current.get(snapshot.run.id) ?? snapshot;
             if (terminalRunStatuses.has(current.run.status)) {
               stopRunSubscription(runId);
-              void refreshAssets();
+              void refreshAssets(current.nodes.flatMap(node => node.outputAssetIds));
             }
           })
           .catch(() => undefined)
@@ -6315,6 +4138,21 @@ function CanvasShell({
         scope,
       );
       const cyberScans = new Map<string, Promise<ModelDescriptor[]>>();
+      const runCandidateIds = new Set(selectRunNodeIds(state as unknown as WorkflowGraph, scope, nodeId));
+      const plannedInputs = indexOperationInputs(state, assets, runCandidateIds);
+      // Check the complete requested scope before any inventory refresh or run
+      // submission. Connecting a reference must not turn a known mismatch into
+      // a supplier request, even when "run all" contains another valid node.
+      for (const node of candidates) {
+        const connection = connections.find(item => item.id === node.data.connectionId);
+        const knownModel = modelDescriptorForSavedSelectionOrDefault(
+          modelOptionsForNode(node, connections, connectionModels), node.data.model, node.data.parameters,
+        ) ?? (connection ? modelDescriptorForSavedSelection(modelDescriptorsForConnection(connection), node.data.model) : null);
+        const problem = plannedInputs.topazSourceProblem(knownModel, node) ??
+          operationProblem(node.data.nodeType ?? "", plannedInputs.hasImage(node), knownModel) ??
+          generationParameterProblem(node, knownModel, plannedInputs);
+        if (problem) return `${node.data.label}：${problem}`;
+      }
       for (const node of candidates) {
         let freshlyScannedModels: ModelDescriptor[] | null = null;
         if (node.data.provider !== "fake") {
@@ -6339,7 +4177,7 @@ function CanvasShell({
           if (connection.config.preset === "cyberafei-api") {
             let scan = cyberScans.get(connection.id);
             if (!scan) {
-              scan = fetchModels(connection.id);
+              scan = prepareModelsForRun(connection.id);
               cyberScans.set(connection.id, scan);
             }
             try {
@@ -6364,7 +4202,9 @@ function CanvasShell({
             return `${node.data.label}：模型列表读取失败，请刷新模型后重试`;
           const inventory = connectionModels.connectionId === connection.id &&
             connectionModels.authoritative && !connectionModels.loading
-            ? { ...connection.config, modelScanStatus: "live", modelCatalogModels: connectionModels.items }
+            ? { ...connection.config, modelScanStatus: connectionModels.scanStatus === "stale" ? "failed" : connectionModels.scanStatus ?? "live",
+              modelScanComplete: connectionModels.complete, modelCatalogModels: connectionModels.items,
+              scannedModelIds: connectionModels.items.map(item => item.id) }
             : connection.config;
           const unavailable = connection.provider === "cli" ? null : savedModelAvailabilityError(inventory, node.data.model);
           if (unavailable) return `${node.data.label}：${unavailable}`;
@@ -6391,6 +4231,10 @@ function CanvasShell({
           assets,
         );
         const imageOperation = linked.some(asset => asset.kind === "image") ? "image.edit" : "image.generate";
+        const operationMismatch = plannedInputs.topazSourceProblem(model, node) ??
+          operationProblem(node.data.nodeType ?? "", plannedInputs.hasImage(node), model) ??
+          (freshlyScannedModels && generationParameterProblem(node, model, plannedInputs));
+        if (operationMismatch) return `${node.data.label}：${operationMismatch}`;
         const imageCapabilities = savedConnection && node.data.nodeType === "image-generation"
           ? getImageEditingCapabilities(savedConnection, node.data.model ?? "", node.data.parameters, imageOperation) : undefined;
         if (node.data.nodeType === "image-generation" && savedConnection?.provider !== "cli" &&
@@ -6463,6 +4307,7 @@ function CanvasShell({
     ) => {
       if (!canvasId) return;
       flushPendingEditorEdits();
+      finishEditRef.current();
       const runRequest: RunRequestKey = {
         nodeId,
         scope,
@@ -6561,6 +4406,7 @@ function CanvasShell({
         );
         if (!instanceActive.current) return;
         flushPendingEditorEdits();
+        finishEditRef.current();
         const latestState = useCanvasStore.getState();
         const prepared = prepareGraph(latestState);
         let latestFingerprint: string | undefined;
@@ -6629,9 +4475,8 @@ function CanvasShell({
           if (!instanceActive.current) return;
           applyRunSnapshot(snapshot, requestId);
           if (terminalRunStatuses.has(snapshot.run.status)) {
-            void refreshAssets();
+            void refreshAssets(snapshot.nodes.flatMap(node => node.outputAssetIds));
           } else {
-            showToast("任务已提交，正在等待 API 服务商返回", "success");
             subscribeToRun(snapshot.run.id, submissionKey);
             holdSubmissionUntilTerminal = true;
           }
@@ -6735,11 +4580,12 @@ function CanvasShell({
     preparingGraphicDesign.current = true;
     try {
       const usesAssets = input.brief.references.length > 0 || (input.brief.customerImageAssetIds?.length ?? 0) > 0;
-      const designAssets = usesAssets ? await fetchAssets() : assets;
+      const designAssets = usesAssets ? await fetchAssetsByIds(collectReferencedAssetIds({ nodes: [{ data: { graphicDesignBrief: input.brief } }] })) : assets;
       if (!instanceActive.current || activeProjectIdRef.current !== targetCanvasId) throw new Error("画布已切换，请在当前画布重新创建设计");
       if (saveConflictRef.current || saveSuspended.current) throw new Error("请先处理画布保存冲突，再创建设计");
-      if (usesAssets) setAssets((current) => mergeDesignReviewAssets(current, designAssets));
+      if (usesAssets) receiveAssets(designAssets);
       flushPendingEditorEdits();
+      finishEditRef.current();
       const state = useCanvasStore.getState();
       const draft = createGraphicDesignDraft({
         brief: input.brief,
@@ -6794,7 +4640,7 @@ function CanvasShell({
     } finally {
       preparingGraphicDesign.current = false;
     }
-  }, [assets, canvasId, checkpoint, getGraphicDesignModels, initialization.status, runNode, scheduleSave, setEdges, setNodes, setSelectedId, showToast]);
+  }, [assets, canvasId, checkpoint, getGraphicDesignModels, initialization.status, runNode, scheduleSave, setEdges, setNodes, setSelectedId, showToast, receiveAssets]);
 
   const uploadGraphicDesignAsset = useCallback(async (file: File) => {
     const asset = await uploadAsset(file);
@@ -6806,7 +4652,7 @@ function CanvasShell({
   const reuseResultPrompt = useCallback(async (resultNodeId: string) => {
     if (preparingPromptReuse.current || !instanceActive.current || saveSuspended.current) return;
     const result = useCanvasStore.getState().nodes.find((node) => node.id === resultNodeId);
-    if (!result?.data.generatedResult) return;
+    if (!result?.data.generatedResult || (result.data.assetKind !== "image" && result.data.assetKind !== "video")) return;
     if (saveConflictRef.current) {
       showToast("请先处理画布保存冲突，再复用提示词", "error");
       return;
@@ -6844,11 +4690,12 @@ function CanvasShell({
         return;
       }
       flushPendingEditorEdits();
+      finishEditRef.current();
       const state = useCanvasStore.getState();
       const currentResult = state.nodes.find((node) => node.id === resultNodeId);
       if (!currentResult) return;
-      const kind = result.data.assetKind === "video" ? "video-generation" : result.data.assetKind === "audio" ? "music-generation" : "image-generation";
-      const base = createNode(kind, generatedResultPosition(currentResult, 420, 210, state.nodes), state.nodes.length);
+      const kind = result.data.assetKind === "video" ? "video-generation" : "image-generation";
+      const base = createNode(kind, generatedResultPosition(currentResult, 420, 210, state.nodes));
       const node: CanvasNode = {
         ...base,
         data: { ...base.data, ...configuration, parts: [{ type: "text", text: prompt }] },
@@ -6867,7 +4714,7 @@ function CanvasShell({
         showToast("这次局部重绘的原图已不可用，无法完整复用蒙版", "error");
         return;
       }
-      const sourceNode = maskSource ? createAssetInputNode(maskSource, { x: base.position.x - 380, y: base.position.y }, state.nodes.length + 1) : undefined;
+      const sourceNode = maskSource ? createAssetInputNode(maskSource, { x: base.position.x - 380, y: base.position.y }) : undefined;
       const nextEdges = sourceNode ? [...state.edges, {
         id: crypto.randomUUID(), source: sourceNode.id, sourceHandle: "asset", target: node.id, targetHandle: "references",
       }] : state.edges;
@@ -6914,6 +4761,7 @@ function CanvasShell({
         event.preventDefault();
         event.stopPropagation();
         flushPendingEditorEdits();
+        finishEditRef.current();
         setProjectMenuOpen(false);
         setCanvasMenu(null);
         setNodeMenu(null);
@@ -6930,7 +4778,7 @@ function CanvasShell({
         if ([...document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"], [role="alertdialog"]')]
           .some(dialog => dialog.getClientRects().length > 0)) return;
         if (event.target instanceof Element && event.target.closest(".connection-menu")) return;
-        if (document.querySelector("[data-canvas-add-node-menu]")) return;
+        if (document.querySelector("[data-canvas-add-node-menu], .canvas-arrangement-menu")) return;
         if (document.querySelector('[data-dynamic-island][data-open="true"]')) return;
         if (document.querySelector(".project-context-menu")) return;
         if (projectMenuOpen || connectionMenu || canvasMenu || nodeMenu) {
@@ -6940,6 +4788,11 @@ function CanvasShell({
           setCanvasMenu(null);
           setNodeMenu(null);
           if (projectMenuOpen) document.querySelector<HTMLElement>(".project-menu-toggle")?.focus({ preventScroll: true });
+          return;
+        }
+        if (mobileLibraryOpen || mobileProjectsOpen) {
+          event.preventDefault();
+          closeSidePanel();
           return;
         }
         setShortcutsOpen(false);
@@ -6972,9 +4825,9 @@ function CanvasShell({
       // Let its local handler run (or reject IME/repeated/child-popup chords)
       // before this capture listener can submit the canvas selection instead.
       if (isNodeConfigRunChord(event) && nodeConfigOwnerElement(target)) return;
-      const modalOpen = Boolean(
+      const modalOpen = mobileLibraryOpen || mobileProjectsOpen || Boolean(
         document.querySelector(
-          '[role="dialog"]:not(.node-config-popover), .connection-menu, .canvas-create-menu, .project-menu, .project-context-menu',
+          '[role="dialog"]:not(.node-config-popover), .connection-menu, .canvas-create-menu, .project-menu, .project-context-menu, [data-canvas-add-node-menu], .canvas-arrangement-menu',
         ),
       );
       const interactiveControl = Boolean(
@@ -7001,20 +4854,6 @@ function CanvasShell({
       if (plainHelpKey && !editing && (!modalOpen || shortcutsOpen)) {
         event.preventDefault();
         setShortcutsOpen((open) => !open);
-        return;
-      }
-
-      // inert blocks pointer interaction, but the window capture listener still
-      // receives shortcuts while an agent request owns the canvas transaction.
-      // Keep editor, dialog, help and navigation keys in their existing scopes.
-      const mutationKey = event.key.toLowerCase();
-      const canvasMutationShortcut = event.ctrlKey || event.metaKey
-        ? ["a", "d", "g", "z", "y", "enter"].includes(mutationKey)
-        : !event.altKey && !event.shiftKey &&
-          ["delete", "backspace", "o"].includes(mutationKey);
-      if (agentMutationRef.current && !editing && !modalOpen &&
-          !interactiveControl && canvasMutationShortcut) {
-        event.preventDefault();
         return;
       }
 
@@ -7061,6 +4900,7 @@ function CanvasShell({
         !editing &&
         !modalOpen &&
         !interactiveControl &&
+        canvasMode === "select-drawing" &&
         selectedDrawingIds.size > 0
       ) {
         event.preventDefault();
@@ -7079,41 +4919,16 @@ function CanvasShell({
       ) {
         const state = useCanvasStore.getState();
         const selectedEdges = state.edges.filter((edge) => edge.selected);
-        if (selectedEdges.length > 0) {
+        const selectedNodeIds = state.nodes.filter(node => node.selected).map(node => node.id);
+        // A box selection owns both nodes and edges. Delete it atomically;
+        // an edge-only selection must not fall back to a stale primary node.
+        if (selectedNodeIds.length === 0 && selectedEdges.length === 0 && shortcutAllowed && selectedId)
+          selectedNodeIds.push(selectedId);
+        if (selectedNodeIds.length > 0 || selectedEdges.length > 0) {
           event.preventDefault();
-          checkpoint(true);
-          const selectedEdgeIds = new Set(selectedEdges.map((edge) => edge.id));
-          const nextEdges = state.edges.filter(
-            (edge) => !selectedEdgeIds.has(edge.id),
-          );
-          const nextNodes = removeUnavailableAssetMentions(
-            state.nodes,
-            nextEdges,
-          );
-          setNodes(nextNodes);
-          setEdges(nextEdges);
-          scheduleSave(nextNodes, nextEdges);
-          showUndoToast(`已断开 ${selectedEdges.length} 条连线`);
+          deleteNode(selectedNodeIds, selectedEdges.map(edge => edge.id));
           return;
         }
-      }
-      if (
-        (event.key === "Delete" || event.key === "Backspace") &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        shortcutAllowed &&
-        !editing &&
-        selectedId
-      ) {
-        event.preventDefault();
-        const selectedIds = useCanvasStore
-          .getState()
-          .nodes.filter((node) => node.selected)
-          .map((node) => node.id);
-        deleteNode(selectedIds.length > 0 ? selectedIds : [selectedId]);
-        return;
       }
       if (!(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
@@ -7141,7 +4956,7 @@ function CanvasShell({
       ));
       const plainCanvasButton = Boolean(historyButton &&
         (!historyButton.hasAttribute("role") || historyButton.getAttribute("role") === "button") &&
-        historyButton.closest(".topbar, [data-canvas-island], .canvas-toolbar, .react-flow__controls, .react-flow__node") &&
+        historyButton.closest(".topbar, [data-canvas-island], .editor-rail, .canvas-toolbar, .react-flow__controls, .react-flow__node") &&
         !localHistoryControl);
       const historyShortcutAllowed = isCanvasHistoryShortcutAllowed({
         editing,
@@ -7184,7 +4999,6 @@ function CanvasShell({
         if (event.keyCode === 229) return;
         event.preventDefault();
         // inert cannot stop window capture shortcuts dispatched at a button.
-        if (agentMutationRef.current) return;
         if (key === "y" || event.shiftKey) redo();
         else undo();
         return;
@@ -7209,6 +5023,9 @@ function CanvasShell({
   }, [
     activateDrawingTool,
     canvasMode,
+    mobileLibraryOpen,
+    mobileProjectsOpen,
+    closeSidePanel,
     changeCanvasMode,
     checkpoint,
     deleteNode,
@@ -7258,14 +5075,15 @@ function CanvasShell({
       if (editing || modalOpen || interactiveControl) return;
       if (hasSelectedBrowserText(window.getSelection())) return;
       if (!copySelectedNodes()) return;
-      event.clipboardData.setData(NODE_CLIPBOARD_TYPE, "1");
-      event.preventDefault();
+      const clipboard = rememberedNodeClipboard();
+      if (clipboard && writeNodeClipboard(event.clipboardData, clipboard)) event.preventDefault();
     };
     window.addEventListener("copy", handler, true);
     return () => window.removeEventListener("copy", handler, true);
   }, [copySelectedNodes]);
 
   const selectCanvasNode = useCallback((nodeId: string, additive = false) => {
+    setSelectedDrawingIds(current => current.size ? new Set() : current);
     useCanvasStore.setState((state) => {
       const target = state.nodes.find((node) => node.id === nodeId);
       if (!target) return {};
@@ -7485,6 +5303,7 @@ function CanvasShell({
   const tidyCanvasLayout = useCallback(() => {
     if (!canEditCanvas() || layoutAnimationRef.current) return;
     flushPendingEditorEdits();
+    finishEditRef.current();
     const state = useCanvasStore.getState();
     if (state.nodes.length < 2) {
       showToast("至少需要两个节点才能整理");
@@ -7611,95 +5430,6 @@ function CanvasShell({
   }, [arrangementOrder, assets, readUsableCanvas, canEditCanvas, checkpoint, geometryCheckpoints, scheduleSave, showToast, undo]);
   useEffect(() => { tidyCanvasLayoutRef.current = tidyCanvasLayout; }, [tidyCanvasLayout]);
 
-  const applyAgentCanvasResult = useCallback(
-    async (result: { canvas: { id: string; title: string; graph: unknown; revision: number }; run?: unknown }) => {
-      if (!instanceActive.current || saveSuspended.current || result.canvas.id !== activeProjectIdRef.current) return;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = null;
-      pendingSave.current = null;
-      geometryCheckpoints.take();
-
-      const document = result.canvas.graph as unknown as CanvasDocument;
-      const approvedNodes = ensureGeneratedResultInputs(
-        ensureGenerationNodeInputs(
-          document.nodes.map((node) => ({
-            ...node,
-            type: "workflow" as const,
-            data: { ...node.data, directorDraft: false },
-          })),
-        ),
-      );
-      const approvedEdges = filterEdgesToKnownPorts(
-        approvedNodes,
-        keepLatestEdgePerNodePair(document.edges),
-      );
-      const approvedViewport =
-        document.viewport ?? useCanvasStore.getState().viewport;
-      canvasRevision.current = result.canvas.revision;
-      saveConflictRef.current = null;
-      conflictedSave.current = null;
-      setSaveConflict(null);
-      setSaveConflictOpen(false);
-      setSaveState("saved");
-      useCanvasStore.setState({
-        title: result.canvas.title,
-        nodes: approvedNodes,
-        edges: approvedEdges,
-        drawings: document.drawings ?? [],
-        viewport: approvedViewport,
-        selectedId: null,
-      });
-      graphRef.current = { nodes: approvedNodes, edges: approvedEdges };
-
-      const snapshot = result.run as RunSnapshot | null;
-      if (!snapshot?.run?.id) return;
-      applyRunSnapshot(snapshot, snapshot.run.clientRequestId);
-      if (terminalRunStatuses.has(snapshot.run.status)) {
-        await refreshAssets();
-      } else {
-        subscribeToRun(snapshot.run.id);
-      }
-    },
-    [applyRunSnapshot, refreshAssets, subscribeToRun, geometryCheckpoints],
-  );
-
-  const performAgentAction = useCallback<AgentCanvasBridge["perform"]>(async (request) => {
-    if (!canvasId || agentMutationRef.current || !instanceActive.current) throw new Error("画布正在处理操作");
-    if (useCanvasStore.getState().nodes.some(node => node.data.pendingImport === true) ||
-        nativeUploadInProgressRef.current.size > 0 || activeBridgeDropsRef.current.size > 0)
-      throw new Error("素材仍在导入，请等待导入完成后重试");
-    agentMutationRef.current = true;
-    try {
-      flushPendingEditorEdits();
-      if (pendingSave.current || saveConflictRef.current || saveState === "error") await saveNow();
-      await waitForCanvasSaves(canvasId);
-      if (saveConflictRef.current || canvasRevision.current === null) throw new Error("请先处理画布保存冲突");
-      setAgentMutation(true);
-      const result = await request(canvasRevision.current);
-      if (!instanceActive.current) return result;
-      if (result.canvas) {
-        checkpoint(true);
-        await applyAgentCanvasResult({ canvas: result.canvas, run: result.run });
-        await acknowledgeCanvasDraft(canvasId, draftVersion.current, result.canvas.revision);
-      } else if (result.run?.run.id) {
-        applyRunSnapshot(result.run, result.run.run.clientRequestId);
-        subscribeToRun(result.run.run.id);
-      }
-      return result;
-    } finally {
-      agentMutationRef.current = false;
-      if (instanceActive.current) setAgentMutation(false);
-    }
-  }, [canvasId, saveState, saveNow, checkpoint, applyAgentCanvasResult, applyRunSnapshot, subscribeToRun]);
-  const agentCanvasBridge = useMemo<AgentCanvasBridge>(() => ({ perform: performAgentAction }), [performAgentAction]);
-  const closeAgentInspector = useCallback(() => setMobileInspectorOpen(false), []);
-  const manageAgentApi = useCallback((group?: string, connectionId?: string) => {
-    setSettingsInitialCangyuanGroup(group ?? null);
-    const connection = connections.find(item => item.id === connectionId);
-    setSettingsTargetSupplierId(connection ? String(connection.config.supplierId ?? providerConnectionSupplierKey(connection)) : null);
-    setSettingsOpen(true);
-  }, [connections]);
-
   // Card ownership depends only on live node identities, not their expensive presentation.
   const liveParameterIds = useMemo(() => openParameterIds.filter(id => nodeDefinitions.some(node => node.id === id)), [openParameterIds, nodeDefinitions]);
   const effectiveParameterId = liveParameterIds.includes(activeParameterId ?? "") ? activeParameterId : liveParameterIds.at(-1) ?? null;
@@ -7709,15 +5439,31 @@ function CanvasShell({
   const modelScanConnectionId = typeof modelScanNode?.data.connectionId === "string"
     ? modelScanNode.data.connectionId : "";
   const modelScanConnectionRecord = connections.find((connection) => connection.id === modelScanConnectionId);
-  const verificationRevision = useSupplierVerificationRevision(
-    typeof modelScanConnectionRecord?.config.supplierId === "string" ? modelScanConnectionRecord.config.supplierId : undefined,
-  );
-  // A new immutable connection or ledger revision gets a fresh presentation-only cache.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const resolveModelsForPresentation = useMemo(() => createPresentationModelCache(modelDescriptorsForConnection), [connections, verificationRevision, modelScanConnectionId]);
+  const verificationSupplierId = typeof modelScanConnectionRecord?.config.supplierId === "string"
+    ? modelScanConnectionRecord.config.supplierId : undefined;
+  const verificationRevision = useSupplierVerificationRevision(verificationSupplierId);
+  const [presentationModelCache] = useState(() => createPresentationModelCache(modelDescriptorsForConnection));
+  // Panel focus changes do not change 149 immutable connection contracts. A
+  // replacement record (including credential changes) is a new WeakMap key;
+  // ledger updates invalidate only records owned by that exact supplier.
+  const resolveModelsForPresentation = useCallback((connection: ProviderConnectionView) => presentationModelCache(connection,
+    verificationSupplierId && connection.config.supplierId === verificationSupplierId && verificationRevision
+      ? verificationRevision : undefined), [presentationModelCache, verificationRevision, verificationSupplierId]);
+
+  const [resolveUpstreamAssets] = useState(createUpstreamAssetIndexCache);
+  const upstreamAssets = useMemo(() => resolveUpstreamAssets(nodeDefinitions, edges), [resolveUpstreamAssets, nodeDefinitions, edges]);
+  const mentionAssetsByNode = useMemo(() => {
+    const byId = new Map(assets.map((asset, index) => [asset.id, { asset, index }]));
+    return new Map(upstreamAssets.nodeIds.map(nodeId => {
+      const resolved = upstreamAssets.get(nodeId).flatMap(id => { const item = byId.get(id); return item ? [item] : []; })
+        .sort((a, b) => a.index - b.index).map(item => item.asset);
+      return [nodeId, resolved] as const;
+    }));
+  }, [assets, upstreamAssets]);
 
   const presentedNodes = useMemo(() => {
     const imageCapabilitiesForPresentation = createModelImageCapabilityCache();
+    const priceDataForPresentation = createModelPickerPriceDataCache();
     const modelOptionsBySelection = new Map<string, ModelDescriptor[]>();
     const routePreviewOwners = new Set(liveParameterIds);
     const noRouteSelections: ReturnType<typeof rememberModelParameters> = [];
@@ -7730,79 +5476,16 @@ function CanvasShell({
       return models;
     };
     const listedModelsForPresentation = { ...connectionModels, items: connectionModelItemsForDisplay(connectionModels) };
-    const nodeById = new Map(nodeDefinitions.map((node) => [node.id, node] as const));
-    const assetById = new Map(
-      assets.map((asset) => [asset.id, asset] as const),
-    );
-    const incomingEdges = new Map<string, CanvasEdge[]>();
-    const portCounts = new Map<string, { input: Record<string, number>; output: Record<string, number> }>();
-    const countPort = (nodeId: string, direction: "input" | "output", handle?: string | null) => {
-      if (!handle) return;
-      let counts = portCounts.get(nodeId);
-      if (!counts) { counts = { input: Object.create(null), output: Object.create(null) }; portCounts.set(nodeId, counts); }
-      counts[direction][handle] = (counts[direction][handle] ?? 0) + 1;
-    };
-    for (const edge of edges) {
-      countPort(edge.source, "output", edge.sourceHandle ?? nodeById.get(edge.source)?.data.outputs?.[0]?.id);
-      countPort(edge.target, "input", edge.targetHandle ?? nodeById.get(edge.target)?.data.inputs?.[0]?.id);
-      const incoming = incomingEdges.get(edge.target);
-      if (incoming) incoming.push(edge);
-      else incomingEdges.set(edge.target, [edge]);
-    }
-    const directAssetsForNode = (nodeId: string) => {
-      const seen = new Set<string>();
-      const linked: AssetView[] = [];
-      for (const edge of orderedIncomingCanvasEdges(nodeId, incomingEdges.get(nodeId) ?? [])) {
-        const source = nodeById.get(edge.source);
-        if (!source) continue;
-        const ids = [
-          ...(typeof source.data.assetId === "string"
-            ? [source.data.assetId]
-            : []),
-          ...(source.data.lastOutputAssetIds ?? []),
-        ];
-        for (const id of ids) {
-          if (seen.has(id)) continue;
-          const asset = assetById.get(id);
-          if (!asset || asset.kind === "text") continue;
-          seen.add(id);
-          linked.push(asset);
-        }
-      }
-      return linked;
-    };
-    const mentionAssetsForNode = (nodeId: string) => {
-      if (assets.length === 0) return [];
-      const upstream = new Set<string>();
-      const queue = [nodeId];
-      while (queue.length > 0) {
-        const target = queue.shift();
-        if (!target) continue;
-        for (const edge of incomingEdges.get(target) ?? []) {
-          if (upstream.has(edge.source)) continue;
-          upstream.add(edge.source);
-          queue.push(edge.source);
-        }
-      }
-      const assetIds = new Set<string>();
-      for (const upstreamId of upstream) {
-        const data = nodeById.get(upstreamId)?.data;
-        if (!data) continue;
-        if (typeof data.assetId === "string") assetIds.add(data.assetId);
-        for (const assetId of data.lastOutputAssetIds ?? [])
-          assetIds.add(assetId);
-        for (const part of data.parts ?? []) {
-          if (part.type === "asset") assetIds.add(part.assetId);
-        }
-      }
-      return assets.filter((asset) => assetIds.has(asset.id));
-    };
-
+    const { nodeById, portCounts } = graphIndex;
+    const connectionById = new Map(connections.map(connection => [connection.id, connection]));
     const catalogDirectories = new Map<string, ReturnType<typeof catalogPickerDirectory>>();
     return nodeDefinitions.map((node): CanvasNode => {
       const nodeType = node.data.nodeType;
+      const runId = node.data.generatedResult ? node.data.generatedFromRunId : nodeRunPresentation.get(node.id)?.identity.runId;
+      const sourceId = node.data.generatedResult ? node.data.generatedFromNodeId : node.id;
+      const reading = runId && sourceId ? runReadings.get(runId)?.get(sourceId) : undefined;
       const generationType =
-        nodeType === "image-generation" || nodeType === "video-generation" || nodeType === "music-generation"
+        nodeType === "image-generation" || nodeType === "video-generation"
           ? nodeType
           : null;
       const nodeConnectionCandidates = generationType
@@ -7828,7 +5511,7 @@ function CanvasShell({
           node.data.model,
           node.data.parameters as Readonly<Record<string, unknown>> | undefined,
         ) ?? null;
-      const editingConnection = connections.find(connection => connection.id === node.data.connectionId);
+      const editingConnection = node.data.connectionId ? connectionById.get(node.data.connectionId) : undefined;
       const hasRoutePreview = routePreviewOwners.has(node.id);
       const routeSelections = hasRoutePreview && generationType === "image-generation" ? rememberModelParameters(node.data) : noRouteSelections;
       const directoryKey = `${node.data.connectionId ?? ""}:${generationType ?? ""}`;
@@ -7840,13 +5523,26 @@ function CanvasShell({
               editingConnection?.config.modelScanAttemptStatus !== "failed", supplierDirectoryReadFailed));
       const editingModel = effectiveModel ?? retainedImageModelForDisplay(editingConnection, node.data.model, connectionModels);
       const linkedAssets = generationType ? directAssetsForNode(node.id) : [];
+      const operationModel = editingModel ?? (editingConnection
+        ? modelDescriptorForSavedSelection(modelDescriptorsForConnection(editingConnection), node.data.model) : null);
+      const operationHasImage = Boolean(generationType && operationInputs.hasImage(node));
+      const sourceProblem = generationType ? operationInputs.topazSourceProblem(operationModel, node) : null;
+      const currentOperationProblem = generationType ? sourceProblem ?? operationProblem(generationType, operationHasImage, operationModel) : null;
+      const operationAlternatives = currentOperationProblem && !sourceProblem && hasRoutePreview
+        ? findOperationAlternatives({ nodeType: nodeType ?? "", hasImageInput: operationHasImage,
+          currentConnection: editingConnection, currentModelId: node.data.model,
+          candidates: nodeConnectionCandidates.map(connection => ({ connection,
+            models: connectionModels.connectionId === connection.id
+              ? connectionModelItemsForDisplay(connectionModels) : resolveModelsForPresentation(connection),
+          })),
+        }) : [];
       const imageOperation = linkedAssets.some(asset => asset.kind === "image") ? "image.edit" : "image.generate";
       const imageEditingCapabilities = generationType === "image-generation" && editingModel
         ? imageCapabilitiesForPresentation(editingConnection, editingModel, node.data.parameters, imageOperation)
         : { transparent: false, mask: null };
       const compatibleInputIds =
         connectingFrom && node.id !== connectingFrom.nodeId
-          ? (effectiveInputsForNode(node) ?? [])
+          ? (previewInputs(node) ?? [])
               .filter(
                 (input) =>
                   (connectingFrom.sources ?? [{ nodeId: connectingFrom.nodeId, handleId: connectingFrom.handleId, kind: connectingFrom.kind }]).some(source => connectionCheck({
@@ -7867,7 +5563,7 @@ function CanvasShell({
                     ? nodeById.get(node.data.generatedFromNodeId)
                     : undefined;
                   return source
-                    ? generationPromptParts(source, nodeDefinitions, edges)
+                    ? indexedGenerationPromptParts(source, graphIndex)
                     : [];
                 })(),
               {
@@ -7892,8 +5588,11 @@ function CanvasShell({
               }
             : {}),
           assets,
-          mentionAssets: mentionAssetsForNode(node.id),
+          mentionAssets: mentionAssetsByNode.get(node.id) ?? [],
           linkedAssets,
+          operationProblem: currentOperationProblem,
+          operationAlternatives,
+          onOperationAlternative: (connectionId: string, modelId: string) => changeOperationAlternative(node.id, connectionId, modelId),
           imageEditingCapabilities,
           modelImageCapabilities: generationType === "image-generation" ? Object.fromEntries(modelOptions.map(model => [model.id,
             imageCapabilitiesForPresentation(editingConnection, model, model.id === effectiveModel?.id ? node.data.parameters : undefined, imageOperation),
@@ -7955,7 +5654,7 @@ function CanvasShell({
                 groupLabel: providerConnectionGroupDisplayLabel(connection),
                 available: connectionIsConfigured(connection) && Boolean(generationType && connectionSupportsNodeType(connection, generationType, models)),
                 supplierId: typeof connection.config.supplierId === "string" ? connection.config.supplierId : undefined,
-                modelQuote: modelPickerPriceData(compatibleModels.find(model => model.id === node.data.model)),
+                modelQuote: priceDataForPresentation(compatibleModels.find(model => model.id === node.data.model)),
                 modelDescriptor: compatibleModels.find(model => model.id === node.data.model),
                 modelMatch: compatibleModels.some(model => model.id === node.data.model && !modelCanvasUnavailableReason(model)),
                 switchModelId: hasRoutePreview ? connection.id === node.data.connectionId ? node.data.model : switchModel?.id : undefined,
@@ -7965,6 +5664,9 @@ function CanvasShell({
             }),
           ],
           modelOptions,
+          modelPickerContext: editingConnection ? { connection: editingConnection,
+            inventory: hasRoutePreview ? getCachedModelInventoryStatus(editingConnection.id) : undefined,
+            hasImageInput: operationHasImage } : undefined,
           catalogPickerDirectory: catalogDirectories.get(directoryKey),
           modelOptionsAuthoritative: Boolean(
             generationType &&
@@ -7998,27 +5700,31 @@ function CanvasShell({
           ),
           generatedPromptText,
           status: statuses.get(node.id),
+          runTransfer: reading?.runTransfer,
+          runProgress: reading?.runProgress,
           runStartedAt: nodeRunPresentation.get(node.id)?.startedAt,
           runError: nodeRunPresentation.get(node.id)?.error,
+          runFailureIdentity: nodeRunPresentation.get(node.id)?.identity,
+          runFailureEvidence: nodeRunPresentation.get(node.id)?.evidence,
+          onLocateFailureResult: identity => {
+            const resultId = sourceFailureResult(useCanvasStore.getState().nodes, node.id, identity);
+            if (!resultId) return false;
+            locateCanvasNode(resultId);
+            return true;
+          },
           portConnectionCounts: portCounts.get(node.id),
           onSelect: (additive = false) => selectCanvasNode(node.id, additive),
           onOpenPreview: (assetId: string) => void openAssetPreview(assetId),
           onEditMask: openImageMask,
-          onReusePrompt: () => reuseResultPrompt(node.id),
-          onPrepareReversePrompt: () => {
-            selectCanvasNode(node.id);
-            setMobileInspectorOpen(true);
-            setAgentDraftRequest({
-              id: crypto.randomUUID(),
-              ...(node.data.assetId ? { assetId: node.data.assetId } : {}),
-              text: `请分析当前${node.data.assetKind === "video" ? "视频" : "图片"}，反推一份可复现画面主体、构图、风格、光线和细节的完整生成提示词。`,
-            });
-          },
+          onReusePrompt: node.data.generatedResult === true && (node.data.assetKind === "image" || node.data.assetKind === "video")
+            ? () => reuseResultPrompt(node.id)
+            : undefined,
+
           onRun: () => void runNode(node.id),
           onRunDownstream: () => void runNode(node.id, "downstream"),
           onReconcileTask: () => { window.dispatchEvent(new Event("canvas-reconcile-tasks")); showToast("正在核对原任务，不会重新提交生成"); },
           onRegenerate:
-            node.data.generatedResult === true
+            node.data.generatedResult === true && node.data.assetKind !== "audio"
               ? () => regenerateResult(node.id)
               : undefined,
           cancelTaskLabel: node.data.generatedProvider === "cli" && node.data.generatedCliCancelSupported !== true ? "停止跟踪" : "取消任务",
@@ -8027,6 +5733,7 @@ function CanvasShell({
               const response = await fetch(`/api/runs/${encodeURIComponent(node.data.generatedFromRunId!)}`, {method:"DELETE"});
               if (!response.ok) throw new Error("任务已结束或无法取消，请核对任务状态");
               applyRunSnapshot(await response.json() as RunSnapshot);
+              notifyTaskHistoryChanged();
               showToast(node.data.generatedProvider === "cli" && node.data.generatedCliCancelSupported !== true ? "已停止本地跟踪，请到网站核对任务，网站任务可能仍在执行" : "已请求取消任务");
             } catch (error) { showToast(error instanceof Error ? error.message : "取消失败", "error"); }
           } : undefined,
@@ -8039,11 +5746,13 @@ function CanvasShell({
                   const runId = node.data.generatedFromRunId!;
                   showToast(
                     node.data.generatedRecoveryAction === "resume_poll"
-                      ? "正在恢复查询现有供应商任务，不会重新提交或扣费…"
-                      : "正在从已完成的供应商任务取回结果，不会再次提交或扣费…",
+                      ? "正在恢复查询现有供应商任务，不会重新提交生成…"
+                      : "正在下载和保存已有结果，不会重新提交生成…",
                   );
                   try {
-                    const snapshot = await resumeRun(runId);
+                    const snapshot = node.data.generatedRecoveryAction === "resume_archive"
+                      ? await recoverRunOutputs(runId)
+                      : await resumeRun(runId);
                     applyRunSnapshot(snapshot, snapshot.run.clientRequestId);
                     if (terminalRunStatuses.has(snapshot.run.status)) {
                       await refreshAssets();
@@ -8065,18 +5774,21 @@ function CanvasShell({
           onResizeStart: () => checkpoint(true),
           onPromptPartsChange: (parts: PromptPart[]) =>
             updateNodeData(node.id, { parts }),
+
           onConnectionChange: (connectionId: string) =>
             changeNodeConnection(node.id, connectionId),
+          onApplyGenerationScheme: scheme => applyGenerationScheme(node.id, scheme),
           onConfigurationFocus: () => setModelEditorNodeId(node.id),
           onConfigurationOpenChange,
           onRequestConfiguration: (trigger: HTMLElement | null) => requestParameter(node.id, trigger),
           onModelChange: (model: string) => changeNodeModel(node.id, model),
+          onResolutionModelChange: (selection: ImageResolutionModelSelection) => changeImageResolutionModel(node.id, selection),
           onParametersChange: (parameters: Record<string, unknown>) => {
             const current = useCanvasStore.getState().nodes.find(item => item.id === node.id)?.data;
             const qualityChanged = ["quality", "image_quality", "output_quality"].some(key =>
               parameters[key] !== current?.parameters?.[key]);
             const next = generationType === "image-generation" && node.data.provider !== "cli"
-              ? imageModeParameters(parameters, imageEditingCapabilities.transparent) : parameters;
+              ? imageModeParameters(parameters, imageEditingCapabilities.transparent, undefined, editingModel) : parameters;
             updateNodeData(node.id, { parameters: next, ...(qualityChanged ? { qualityMode: "custom" as const } : {}) });
           },
           onMediaAspectRatio: (ratio: number) =>
@@ -8094,6 +5806,7 @@ function CanvasShell({
             const nextNodes = removeUnavailableAssetMentions(
               state.nodes,
               nextEdges,
+              state,
             );
             checkpoint(true);
             setNodes(nextNodes);
@@ -8107,18 +5820,27 @@ function CanvasShell({
   }, [
     assets,
     nodeRunPresentation,
+    runReadings,
+    locateCanvasNode,
+    mentionAssetsByNode,
     changeNodeConnection,
+    changeOperationAlternative,
+    applyGenerationScheme,
     changeNodeModel,
+    changeImageResolutionModel,
     checkpoint,
     connectionCheck,
     connectingFrom,
+    previewInputs,
+    graphIndex,
+    assetById,
+    directAssetsForNode,
+    operationInputs,
     connectionModels,
     resolveModelsForPresentation,
     connections,
     supplierDirectories,
     supplierDirectoryReadFailed,
-    edges,
-    effectiveInputsForNode,
     deleteNode,
     durationReadFailures,
     nodeDefinitions,
@@ -8156,7 +5878,7 @@ function CanvasShell({
 
   const parameterCards = useMemo(() => openParameterIds.flatMap(id => {
     const data = presentedData.get(id);
-    return data ? [{ id, data }] : [];
+    return data && (data.nodeType === "image-generation" || data.nodeType === "video-generation") ? [{ id, data }] : [];
   }), [openParameterIds, presentedData]);
   if (openParameterIds.some(id => !presentedData.has(id))) {
     setOpenParameterIds(openParameterIds.filter(id => presentedData.has(id)));
@@ -8165,7 +5887,6 @@ function CanvasShell({
     const live = new Set(parameterCards.map(card => card.id));
     for (const id of parameterTriggers.current.keys()) if (!live.has(id)) parameterTriggers.current.delete(id);
   }, [parameterCards]);
-
 
   const portLayoutSignature = useMemo(
     () => getPortLayoutSignature(renderedNodes),
@@ -8181,8 +5902,24 @@ function CanvasShell({
     if (changed.length) updateNodeInternals(changed);
   }, [portLayoutSignature, updateNodeInternals]);
 
+  const onNodeDragStop = useCallback(() => {
+    if (suppressedDrag.current) { suppressedDrag.current = false; return; }
+    if (editSession.current?.operation === "MoveNodes") finishEdit();
+  }, [finishEdit]);
   const onNodesChangeWrapped = useCallback(
     (changes: Parameters<typeof applyNodeChanges<CanvasNode>>[0]) => {
+      if (!canvasProjectIsReady()) return;
+      if (suppressedDrag.current) {
+        const terminal = changes.some(change => change.type === "position" && change.dragging === false);
+        changes = changes.filter(change => change.type !== "position");
+        if (terminal) suppressedDrag.current = false;
+      }
+      const previousNodes = useCanvasStore.getState().nodes;
+      const positions = changes.flatMap(change => change.type === "position" && change.position && previousNodes.some(node =>
+        node.id === change.id && (node.position.x !== change.position!.x || node.position.y !== change.position!.y)) ? [change] : []);
+      const keyboardMove = positions.length > 0 && editSession.current?.operation !== "MoveNodes" &&
+        !previousNodes.some(node => node.dragging) && !changes.some(change => change.type === "position" && change.dragging === true);
+      if (keyboardMove) beginEdit("MoveNodes", positions.map(change => change.id));
       const selected = changes.find(
         (change) => change.type === "select" && change.selected,
       );
@@ -8191,7 +5928,12 @@ function CanvasShell({
       );
       let nodesToPersist: CanvasNode[] | null = null;
       useCanvasStore.setState((state) => {
-        const next = applyNodeChanges(changes, state.nodes);
+        let next = applyNodeChanges(changes, state.nodes);
+        if (editSession.current?.operation === "MoveNodes") {
+          const before: CanvasDocument = { schemaVersion: 1, nodes: state.nodes, edges: state.edges, viewport: state.viewport, drawings: state.drawings };
+          const reduced = reduceEdit(editSession.current, { ...editSession.current, type: "update", next: { ...before, nodes: next } }, before);
+          editSession.current = reduced.session; next = reduced.document.nodes;
+        }
         if (shouldPersistNodeChanges(changes)) nodesToPersist = next;
         if (!selectionMayChange) return { nodes: next };
 
@@ -8209,6 +5951,10 @@ function CanvasShell({
               : (fallbackSelectedId ?? null);
         return { nodes: next, selectedId: nextSelectedId };
       });
+      // Flow also sends this terminal update when aborting a drag. Consume the
+      // transaction once; the normal onNodeDragStop callback then becomes a no-op.
+      if (editSession.current?.operation === "MoveNodes" && (keyboardMove || changes.some(change => change.type === "position" && change.dragging === false)) &&
+          !useCanvasStore.getState().nodes.some(node => node.dragging)) onNodeDragStop();
       if (nodesToPersist) {
         const state = useCanvasStore.getState();
         const gestureInProgress = changes.some((change) =>
@@ -8236,7 +5982,7 @@ function CanvasShell({
         }
       }
     },
-    [canvasId, geometryCheckpoints, scheduleSave],
+    [canvasId, canvasProjectIsReady, beginEdit, geometryCheckpoints, onNodeDragStop, scheduleSave],
   );
   const onEdgesChangeWrapped = useCallback(
     (changes: Parameters<typeof applyEdgeChanges<CanvasEdge>>[0]) => {
@@ -8248,7 +5994,7 @@ function CanvasShell({
       checkpoint(true);
       const state = useCanvasStore.getState();
       const nextEdges = applyEdgeChanges(changes, state.edges);
-      const nextNodes = removeUnavailableAssetMentions(state.nodes, nextEdges);
+      const nextNodes = removeUnavailableAssetMentions(state.nodes, nextEdges, state);
       setNodes(nextNodes);
       setEdges(nextEdges);
       scheduleSave(nextNodes, nextEdges);
@@ -8266,14 +6012,18 @@ function CanvasShell({
       const state = useCanvasStore.getState();
       if (canvasViewportsEqual(state.viewport, nextViewport)) return;
       setViewport(nextViewport);
-      scheduleSave(state.nodes, state.edges, nextViewport, state.drawings);
+      saveViewport(nextViewport);
     },
-    [scheduleSave, setViewport, viewportHydration],
+    [saveViewport, setViewport, viewportHydration],
   );
   // React Flow memoizes its node wrappers. Keep their event props stable when
   // viewport/save state changes so a wheel gesture does not render every node.
   const dismissNodeMenu = useCallback(() => setNodeMenu(null), []);
-  const onNodeDragStart = useCallback(() => checkpoint(true), [checkpoint]);
+  const onNodeDragStart = useCallback((_event: unknown, _node: CanvasNode, draggedNodes: CanvasNode[]) => {
+    if (!canvasProjectIsReady()) return;
+    suppressedDrag.current = false;
+    beginEdit("MoveNodes", draggedNodes.map(node => node.id));
+  }, [beginEdit, canvasProjectIsReady]);
 
   // Marketplace prices are supplier-owned data. Keep the canvas selector in
   // sync when the tab regains focus (for example after refreshing a supplier's
@@ -8329,7 +6079,7 @@ function CanvasShell({
         const nodeType = current?.data.nodeType;
         if (current && model && (nodeType === "image-generation" || nodeType === "video-generation" || nodeType === "music-generation")) {
           const patch = modelDiscoveryMigrationPatch(nodeType, current.data, "cli", model, new Set(state.edges.flatMap(edge => edge.target === current.id && edge.targetHandle ? [edge.targetHandle] : [])));
-          if (patch) updateNodeData(current.id, patch);
+          if (patch) updateNodeData(current.id, patch, { origin: "metadata" });
         }
       });
       return () => { cancelled = true; };
@@ -8357,8 +6107,11 @@ function CanvasShell({
     ) {
       void Promise.resolve().then(() => {
         if (cancelled) return;
+        // Keep the route trigger in place when focus moves between parameter cards.
+        const savedDisplayItems = selectedConnection.config.modelScanStatus === "live" && Array.isArray(selectedConnection.config.modelCatalogModels)
+          ? resolveModelsForPresentation(selectedConnection) : [];
         setConnectionModels((current) =>
-          pendingConnectionModelScan(current, modelScanConnectionId),
+          pendingConnectionModelScan(current, modelScanConnectionId, savedDisplayItems),
         );
         setModelLoadError(null);
       });
@@ -8489,7 +6242,7 @@ function CanvasShell({
         model,
         new Set(useCanvasStore.getState().edges.flatMap((edge) => edge.target === currentNode.id && edge.targetHandle ? [edge.targetHandle] : [])),
       );
-      if (migration) updateNodeData(currentNode.id, migration);
+      if (migration) updateNodeData(currentNode.id, migration, { origin: "metadata" });
     };
     if (
       localItems.length > 0 ||
@@ -8497,18 +6250,22 @@ function CanvasShell({
       savedWeAiItems !== null
     )
       applyModels(localItems);
-    const modelRequest =
-      isCangyuanImagePreset(selectedConnection.config.preset) &&
-      isCangyuanImageGroup(selectedConnection.config.modelGroup)
-        ? refreshModels(modelScanConnectionId)
-        : fetchModels(modelScanConnectionId);
+    // Opening/selecting a card reads the current inventory; only its explicit
+    // refresh action is allowed to initiate a scan.
+    const modelRequest = fetchModels(modelScanConnectionId);
     void modelRequest
       .then((items) => {
         applyModels(items);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        if (!requiresAuthoritativeScan && localItems.length > 0) return;
+        if (!requiresAuthoritativeScan && localItems.length > 0) {
+          // Preserve the last useful rows while publishing this failed read's
+          // provenance; a metadata Map update alone cannot notify React.
+          setConnectionModels(current => settledConnectionModelScan(current, modelScanConnectionId,
+            localItems, false, getCachedModelInventoryStatus(modelScanConnectionId)));
+          return;
+        }
         setConnectionModels({
           connectionId: modelScanConnectionId,
           items: [],
@@ -8545,22 +6302,6 @@ function CanvasShell({
     updateNodeData,
   ]);
 
-  const selectedData = selectedNode?.data;
-  const selectedGeneratedPrompt = useMemo(() => {
-    if (selectedData?.generatedResult !== true) return "";
-    const source = contentNodes.find(
-      (node) => node.id === selectedData.generatedFromNodeId,
-    );
-    const parts =
-      selectedData.generatedPromptParts ??
-      (source ? generationPromptParts(source, contentNodes, edges) : []);
-    return renderPromptParts(parts, {
-      resolveAsset: (assetId) => {
-        const asset = assets.find((item) => item.id === assetId);
-        return asset ? `@${asset.name}` : `@${assetId}`;
-      },
-    }).trim();
-  }, [assets, edges, contentNodes, selectedData]);
   const connectionSourceKind = connectionMenu?.sourceKind;
   const connectionOptions = useMemo(
     () =>
@@ -8582,7 +6323,7 @@ function CanvasShell({
       if (shouldCheckpoint) checkpoint(true);
       const state = useCanvasStore.getState();
       const ordered = sortCanvasArrangementItems(media, arrangementOrder, asset => asset.name, asset => asset.id);
-      const added = placeImportedNodeBatch(ordered.map((asset, index) => createAssetInputNode(asset, position, state.nodes.length + index)),
+      const added = placeImportedNodeBatch(ordered.map(asset => createAssetInputNode(asset, position)),
         state.nodes, position, importBatchesRef.current, activeProjectIdRef.current);
       const nextNodes = [...state.nodes.map(node => ({ ...node, selected: false })), ...added];
       setNodes(nextNodes);
@@ -8674,11 +6415,10 @@ function CanvasShell({
       if (files.length === 0 && importedAssets.length === 0) return [];
       checkpoint(true);
       const state = useCanvasStore.getState();
-      const pending = sortCanvasArrangementItems(files, arrangementOrder, file => file.name).map((file, index): PendingAssetImport => {
+      const pending = sortCanvasArrangementItems(files, arrangementOrder, file => file.name).map((file): PendingAssetImport => {
         const created = createPendingAssetInputNode(
           file,
           position,
-          state.nodes.length + index,
         );
         if (created.previewUrl)
           pendingPreviewUrlsRef.current.set(
@@ -8692,7 +6432,7 @@ function CanvasShell({
           ...(created.previewUrl ? { previewUrl: created.previewUrl } : {}),
         };
       });
-      const imported = importedAssets.map((asset, index) => createAssetInputNode(asset, position, state.nodes.length + pending.length + index));
+      const imported = importedAssets.map(asset => createAssetInputNode(asset, position));
       const ordered = sortCanvasArrangementItems([...imported, ...pending.map(item => item.node)], arrangementOrder, node => node.data.label, node => node.id);
       const additions = placeImportedNodeBatch(ordered, state.nodes, position, importBatchesRef.current, activeProjectIdRef.current);
       const nextNodes = [...state.nodes.map(node => ({ ...node, selected: false })), ...additions];
@@ -8719,7 +6459,6 @@ function CanvasShell({
       const completed = createAssetInputNode(
         asset,
         pendingNode.position,
-        state.nodes.indexOf(pendingNode),
       );
       if (typeof completed.data.mediaAspectRatio === "number") {
         const width = nodeDimensions(pendingNode).width;
@@ -8809,7 +6548,7 @@ function CanvasShell({
       }
     };
     const pollMaterialDrops = async () => {
-      if (polling || disposed || agentMutationRef.current) return;
+      if (polling || disposed) return;
       const canvasIsVisible =
         typeof document.visibilityState !== "string" ||
         document.visibilityState === "visible";
@@ -8822,10 +6561,7 @@ function CanvasShell({
         const drops = await fetchMaterialDrops();
         let pollBatch: CanvasImportBatch | null = null;
         for (const drop of drops) {
-          // A fetch started before the agent lock may finish after it. Leave
-          // these unclaimed events queued for the next poll, after the agent's
-          // authoritative canvas has applied, rather than inserting lost nodes.
-          if (disposed || agentMutationRef.current) break;
+          if (disposed) break;
           // Only the foreground canvas should consume a desktop drag. This also
           // prevents another open canvas tab from claiming the same bridge event.
           const contentKey = nativeDropContentKey(drop);
@@ -8920,7 +6656,6 @@ function CanvasShell({
               const node = createNode(
                 "asset-input",
                 position,
-                useCanvasStore.getState().nodes.length,
               );
               node.id = `material-drop-${drop.id}`;
               node.data = {
@@ -9080,29 +6815,27 @@ function CanvasShell({
     unregisterPendingNativeDrop,
   ]);
 
-  const pasteExternalImages = useCallback(
-    async (files: File[]) => {
+  const importCanvasFiles = useCallback(
+    async (files: File[], source: "clipboard" | "picker") => {
       const flow = reactFlowRef.current;
-      if (!flow || files.length === 0) return;
+      if (!flow || !canEditCanvas() || files.length === 0) return;
       const importableFiles = await prepareFilesForImport(files);
-      if (importableFiles.length === 0) return;
+      if (!canEditCanvas() || importableFiles.length === 0) return;
       const bounds = canvasWrapRef.current?.getBoundingClientRect();
       const position = flow.screenToFlowPosition({
         x: bounds ? bounds.left + bounds.width / 2 : window.innerWidth / 2,
         y: bounds ? bounds.top + bounds.height / 2 : window.innerHeight / 2,
       });
-      showToast(
-        importableFiles.length === 1
-          ? "剪贴板图片已放入画布，正在后台导入…"
-          : `已放入 ${importableFiles.length} 张剪贴板图片，正在并行导入…`,
-      );
+      const label = source === "clipboard" ? "张剪贴板图片" : "个素材";
+      showToast(`已放入 ${importableFiles.length} ${label}，正在导入…`);
       const pending = beginPendingAssetImports(importableFiles, position);
       const completed = await uploadPendingAssetImports(pending);
-      if (completed > 0)
-        showToast(`已完成 ${completed} 张剪贴板图片导入`, "success");
+      if (canEditCanvas() && completed === pending.length && completed > 0)
+        showToast(`已完成 ${completed} ${label}导入`, "success");
     },
     [
       beginPendingAssetImports,
+      canEditCanvas,
       prepareFilesForImport,
       showToast,
       uploadPendingAssetImports,
@@ -9130,11 +6863,6 @@ function CanvasShell({
       );
       if (editing || modalOpen || interactiveControl) return;
 
-      if (agentMutationRef.current) {
-        event.preventDefault();
-        return;
-      }
-
       const candidates = filesFromClipboard(event.clipboardData);
       const images = preferNamedClipboardImages(
         candidates
@@ -9144,7 +6872,7 @@ function CanvasShell({
 
       if (images.length > 0) {
         event.preventDefault();
-        void pasteExternalImages(images);
+        void importCanvasFiles(images, "clipboard");
         return;
       }
       if (candidates.some((file) => file.type.startsWith("image/"))) {
@@ -9152,16 +6880,12 @@ function CanvasShell({
         showToast("剪贴板中的图片格式不受支持，请复制 PNG、JPG、WebP 或 GIF");
         return;
       }
-      if (
-        event.clipboardData.getData(NODE_CLIPBOARD_TYPE) === "1" &&
-        nodeClipboardRef.current &&
-        pasteCopiedNodes()
-      )
-        event.preventDefault();
+      const clipboard = readNodeClipboard(event.clipboardData);
+      if (clipboard && pasteCopiedNodes({ clipboard })) event.preventDefault();
     };
     window.addEventListener("paste", handler, true);
     return () => window.removeEventListener("paste", handler, true);
-  }, [initialization.status, pasteCopiedNodes, pasteExternalImages, showToast]);
+  }, [initialization.status, pasteCopiedNodes, importCanvasFiles, showToast]);
 
   const mergeSelectedDrawings = useCallback(async () => {
     if (selectedDrawingIds.size === 0 || mergingDrawings) return;
@@ -9187,7 +6911,6 @@ function CanvasShell({
       const node = createAssetInputNode(
         asset,
         { x: rendered.bounds.minX, y: rendered.bounds.minY },
-        state.nodes.length,
       );
       const nodeWidth = 320;
       node.style = {
@@ -9561,7 +7284,7 @@ function CanvasShell({
       const archive = await createPortableProjectPackage({
         title: projectTitle,
         graph,
-        assets,
+        assets: await fetchAssetsByIds(collectReferencedAssetIds(graph)),
         onProgress: (completed, progressTotal) =>
           setPortableExportProgress({ completed, total: progressTotal }),
       });
@@ -9598,6 +7321,12 @@ function CanvasShell({
         fallbackViewport: viewport,
         availableAssetIds: new Set(assets.map((asset) => asset.id)),
       });
+      if (prepared.source === "json" && prepared.missingAssetIds.length) {
+        const available = await fetchAssetsByIds(prepared.missingAssetIds);
+        const found = new Set(available.map(asset => asset.id));
+        prepared.missingAssetIds = prepared.missingAssetIds.filter(id => !found.has(id));
+        if (instanceActive.current) receiveAssets(available);
+      }
       if (!instanceActive.current) return;
       setPendingProjectImport(prepared);
       setProjectImportBackup(true);
@@ -9728,13 +7457,14 @@ function CanvasShell({
           // still-visible editor and its configuration journal durably before
           // removing any temporary original it might otherwise recover.
           flushPendingEditorEdits();
+          finishEditRef.current();
           const current = useCanvasStore.getState();
           const graph = serializableGraph(current.nodes, current.edges, current.viewport, current.drawings);
           const version = Math.max(Date.now(), draftVersion.current + 1);
           draftVersion.current = version;
           const restored = { canvasId, graph, title: current.title, draftVersion: version,
-            pendingNodeConfigurations: synchronizePendingNodeConfigurations(canvasId, graph.nodes) };
-          await writeCanvasDraft({ canvasId, graph, title: current.title, baseRevision: canvasRevision.current, version });
+            pendingNodeConfigurations: synchronizePendingNodeConfigurations(canvasId, graph.nodes, undefined, canvasRevision.current ?? undefined) };
+          await writeCanvasDraft({ canvasId, graph, title: current.title, baseRevision: canvasRevision.current, version, recoveryConflict: Boolean(saveConflictRef.current) });
           if (!instanceActive.current || activeProjectIdRef.current !== canvasId || draftVersion.current !== version)
             throw new Error("草稿写入期间画布或编辑已变化");
           if (saveConflictRef.current) conflictedSave.current = restored;
@@ -9794,11 +7524,22 @@ function CanvasShell({
 
   const [renameAction, setRenameAction] = useState<ProjectActionDialogState | null>(null);
 
+  const modelSearchCandidates = useMemo(() => {
+    if (!commandMenuOpen || !connectionsSettled) return [];
+    return buildCanvasModelSearchCandidates(connections, connectionIsConfigured, connection => {
+      if (connection.id === modelScanConnectionId && connectionModels.connectionId === connection.id &&
+          connectionModels.authoritative && (connectionModels.loading || connectionModels.failed)) return [];
+      // fetchConnections invalidates this cache when a Key, group or inventory changes.
+      const cached = getCachedModels(connection.id);
+      return cached ? withCurrentImageRequestParameters(connection, cached) : resolveModelsForPresentation(connection);
+    });
+  }, [commandMenuOpen, connectionsSettled, connections, modelScanConnectionId, connectionModels, resolveModelsForPresentation]);
+
   const canvasCommands: CanvasCommand[] = commandMenuOpen ? [
     ...(connectionsSettled ? [{ id: "create-image", label: "新建图片节点", description: "从提示词或参考图生成图片", group: "开始创作", icon: <ImageIcon size={18} />, onSelect: () => addNewNode("image-generation") }] : []),
     { id: "create-prompt", label: "新建提示词节点", description: "编写文案与结构化 Prompt", group: "开始创作", icon: <Type size={18} />, onSelect: () => addNewNode("prompt") },
     ...(connectionsSettled ? [{ id: "create-video", label: "新建视频节点", description: "创建视频生成工作流", group: "开始创作", icon: <Video size={18} />, onSelect: () => addNewNode("video-generation") }] : []),
-    ...(connectionsSettled ? [{ id: "create-music", label: "新建音乐节点", description: "创作歌曲或纯音乐，支持歌词与音频格式", group: "开始创作", icon: <Music size={18} />, onSelect: () => addNewNode("music-generation") }] : []),
+
     { id: "graphic-design", label: "打开平面设计", description: "海报、宣传图与多尺寸物料", group: "开始创作", icon: <Palette size={18} />, onSelect: openGraphicDesign },
     { id: "fit-all", label: "适应全部节点", description: "缩放到整张工作流", shortcut: "F", group: "画布操作", icon: <Maximize size={18} />, onSelect: fitViewToCanvas },
     ...(selectedId ? [{ id: "locate-selected", label: "定位所选节点", description: selectedNode?.data.label, group: "画布操作", icon: <ScanLine size={18} />, onSelect: () => locateCanvasNode(selectedId) }] : []),
@@ -9807,7 +7548,7 @@ function CanvasShell({
     { id: "history", label: "历史生成", description: "查看作品、比稿与继续修改", group: "工作台", icon: <History size={18} />, onSelect: () => setHistoryOpen(true) },
     { id: "tasks", label: "任务中心", description: "查看运行历史与任务进度", group: "工作台", icon: <Play size={18} />, onSelect: () => setRunHistoryOpen(true) },
     { id: "files", label: "项目文件", description: "查看当前项目成品和草稿", group: "工作台", icon: <FolderOpen size={18} />, onSelect: openProjectFiles },
-    { id: "agent", label: mobileInspectorOpen ? "收起智能体面板" : "展开智能体面板", description: "对话、分镜与创作方案", group: "工作台", icon: <MiniLightCore size={18} />, onSelect: () => setMobileInspectorOpen((open) => !open) },
+
     { id: "settings", label: "供应商与模型设置", description: "管理 API、密钥和可用模型", group: "工作台", icon: <KeyRound size={18} />, onSelect: () => setSettingsOpen(true) },
     { id: "shortcuts", label: "键盘快捷键", shortcut: "?", group: "工作台", icon: <Keyboard size={18} />, onSelect: () => setShortcutsOpen(true) },
     ...nodes.filter((node) => !node.hidden).map((node): CanvasCommand => ({
@@ -9820,233 +7561,32 @@ function CanvasShell({
     })),
   ] : [];
 
-  const canvasToolbar = useMemo(() => (
-<div className={`canvas-toolbar ${canvasMode === "draw" ? "is-drawing" : ""} ${canvasMode === "select-drawing" ? "is-selecting-drawing" : ""}`} style={canvasOcclusionStyle}>
-            <div
-              className="canvas-drawing-tools canvas-toolbar-segment" data-group="modes"
-              role="toolbar"
-              aria-label="画布绘图工具"
-            >
-              <button
-                className={canvasMode === "pan" ? "active" : ""}
-                type="button"
-                aria-label="抓手模式"
-                aria-pressed={canvasMode === "pan"}
-                title="抓手：拖动画布和操作节点（1）"
-                onClick={() => changeCanvasMode("pan")}
-              >
-                <Hand size={15} />
-                <span>抓手</span>
-              </button>
-              <button type="button" className={canvasMode === "select" ? "active" : ""} aria-label="选择节点模式" aria-pressed={canvasMode === "select"}
-                title="选择：框选节点并拖动所选节点（V）" onClick={() => changeCanvasMode("select")}>
-                <MousePointer2 size={15} /><span>选择</span>
-              </button>
-              <button
-                className={
-                  canvasMode === "draw" && drawingTool === "freehand"
-                    ? "active"
-                    : ""
-                }
-                type="button"
-                aria-label="画笔模式"
-                aria-pressed={
-                  canvasMode === "draw" && drawingTool === "freehand"
-                }
-                title="画笔：绘制自由、不规则涂鸦（2）"
-                onClick={() => activateDrawingTool("freehand")}
-              >
-                <Pencil size={15} />
-                <span>画笔</span>
-              </button>
-              <span className="canvas-drawing-tools-divider" />
-              <span className="canvas-shape-label">形状</span>
-              <button
-                className={
-                  canvasMode === "draw" && drawingTool === "rectangle"
-                    ? "active shape-tool"
-                    : "shape-tool"
-                }
-                type="button"
-                aria-label="矩形工具"
-                aria-pressed={
-                  canvasMode === "draw" && drawingTool === "rectangle"
-                }
-                title="矩形：拖拽绘制矩形"
-                onClick={() => activateDrawingTool("rectangle")}
-              >
-                <Square size={15} />
-              </button>
-              <button
-                className={
-                  canvasMode === "draw" && drawingTool === "ellipse"
-                    ? "active shape-tool"
-                    : "shape-tool"
-                }
-                type="button"
-                aria-label="椭圆工具"
-                aria-pressed={
-                  canvasMode === "draw" && drawingTool === "ellipse"
-                }
-                title="椭圆：拖拽绘制圆形或椭圆"
-                onClick={() => activateDrawingTool("ellipse")}
-              >
-                <Circle size={15} />
-              </button>
-              <button
-                className={
-                  canvasMode === "draw" && drawingTool === "line"
-                    ? "active shape-tool"
-                    : "shape-tool"
-                }
-                type="button"
-                aria-label="直线工具"
-                aria-pressed={canvasMode === "draw" && drawingTool === "line"}
-                title="直线：拖拽绘制直线"
-                onClick={() => activateDrawingTool("line")}
-              >
-                <Minus size={16} />
-              </button>
-              <button
-                className={
-                  canvasMode === "draw" && drawingTool === "arrow"
-                    ? "active shape-tool"
-                    : "shape-tool"
-                }
-                type="button"
-                aria-label="箭头工具"
-                aria-pressed={canvasMode === "draw" && drawingTool === "arrow"}
-                title="箭头：拖拽绘制指向箭头"
-                onClick={() => activateDrawingTool("arrow")}
-              >
-                <ArrowUpRight size={16} />
-              </button>
-              <span className="canvas-drawing-tools-divider" />
-              <button
-                className={`canvas-drawing-selection ${canvasMode === "select-drawing" ? "active" : ""}`}
-                type="button"
-                aria-label="选择涂鸦"
-                aria-pressed={canvasMode === "select-drawing"}
-                title="框选图形：点击或框选涂鸦，按 Ctrl 可多选（3）"
-                onClick={() => changeCanvasMode("select-drawing")}
-              >
-                <MousePointer2 size={15} />
-                <span>框选图形</span>
-              </button>
-              <label className="canvas-brush-color" title="画笔颜色">
-                <span>颜色</span>
-                <input
-                  type="color"
-                  aria-label="画笔颜色"
-                  value={brushColor}
-                  onChange={(event) => setBrushColor(event.target.value)}
-                />
-              </label>
-              <label className="canvas-brush-size" title="画笔粗细">
-                <span>粗细</span>
-                <input
-                  type="range"
-                  aria-label="画笔粗细"
-                  min="1"
-                  max="48"
-                  step="1"
-                  value={brushSize}
-                  onChange={(event) => setBrushSize(Number(event.target.value))}
-                />
-                <output>{brushSize}px</output>
-              </label>
-              <button
-                className="merge-drawings-button"
-                type="button"
-                aria-label="将选中涂鸦合并为图片"
-                title="合并后会生成可连接参考图输入的图片素材节点"
-                disabled={selectedDrawingIds.size === 0 || mergingDrawings}
-                onClick={() => void mergeSelectedDrawings()}
-              >
-                <Combine size={15} />
-                <span>
-                  {mergingDrawings
-                    ? "合并中"
-                    : selectedDrawingIds.size > 0
-                      ? `合并 ${selectedDrawingIds.size} 笔`
-                      : "合并为图片"}
-                </span>
-              </button>
-            </div>
-            <div className="toolbar-group canvas-toolbar-segment" data-group="actions">
-              <button className="button small canvas-locate-button" type="button" aria-label="定位所选节点" disabled={!selectedId} title={`定位：${selectedNode?.data.label ?? "所选节点"}（L）`} onClick={() => { if (selectedId) locateCanvasNode(selectedId); }}><ScanLine size={14} /><span>定位所选</span></button>
-              <div className={batchStyles.split} ref={arrangementMenuRef}>
-              <button
-                className="button small canvas-tidy-button"
-                type="button"
-                onClick={tidyCanvasLayout}
-                disabled={nodes.length < 2 || layoutAnimating}
-                aria-label="一键整理画布"
-                title={`${selectedCanvasNodes.length >= 2 ? `整理所选（${selectedCanvasNodes.length}）` : "整理画布"}（O）`}
-              >
-                <LayoutGrid size={13} />
-                <span>一键整理</span>
-              </button>
-              <button className="button small" type="button" aria-label="排列顺序" aria-haspopup="menu" aria-expanded={arrangementMenuOpen}
-                title="排列顺序" onClick={event => {
-                  const button = event.currentTarget.getBoundingClientRect(), wrap = canvasWrapRef.current?.getBoundingClientRect();
-                  setArrangementMenuPosition({ x: button.right - (wrap?.left ?? 0), y: button.top - (wrap?.top ?? 0) - 8, host: canvasWrapRef.current });
-                  setArrangementMenuOpen(open => !open);
-                }}>▾</button>
-              {arrangementMenuOpen && arrangementMenuPosition.host && createPortal(<div ref={arrangementPopupRef} className={batchStyles.menu} role="menu" aria-label="排列顺序"
-                style={{ left: arrangementMenuPosition.x, top: arrangementMenuPosition.y }}>
-                {([['filename', '按文件名称'], ['connection', '按连线顺序']] as const).map(([order, label]) => <button key={order} type="button" role="menuitemradio" aria-checked={arrangementOrder === order}
-                  onClick={() => { setArrangementOrder(order); writeCanvasArrangementOrder(order); setArrangementMenuOpen(false); }}>
-                  <span className={batchStyles.check}>{arrangementOrder === order ? '✓' : ''}</span>{label}
-                </button>)}
-              </div>, arrangementMenuPosition.host)}
-              </div>
-              <button
-                className="button small canvas-group-button"
-                type="button"
-                onClick={
-                  selectedHasGroup
-                    ? ungroupSelectedNodes
-                    : groupSelectedNodes
-                }
-                disabled={
-                  selectedHasGroup
-                    ? false
-                    : selectedCanvasNodes.length < 2
-                }
-                aria-label={selectedHasGroup ? "解组所选节点" : "将所选节点打组"}
-                title={
-                  selectedHasGroup
-                    ? "解组所选节点（Ctrl+Shift+G）"
-                    : "将至少两个所选节点放入一个视觉分组（Ctrl+G）"
-                }
-              >
-                <Combine size={13} />
-                <span>{selectedHasGroup ? "解组" : "打组"}</span>
-              </button>
-            </div>
-          </div>
-  ), [canvasMode, drawingTool, changeCanvasMode, activateDrawingTool, brushColor, brushSize,
-    selectedDrawingIds.size, mergingDrawings, mergeSelectedDrawings, selectedId, selectedNode?.data.label,
-    locateCanvasNode, tidyCanvasLayout, nodes.length, layoutAnimating, selectedCanvasNodes.length, arrangementMenuOpen, arrangementOrder, arrangementMenuPosition,
-    selectedHasGroup, groupSelectedNodes, ungroupSelectedNodes, canvasOcclusionStyle]);
+  const editorRail = useMemo(() => (
+    <CanvasLeftRail ready={initialization.status === "ready"} leaving={leaving} connectionsReady={connectionsSettled}
+      projectsOpen={mobileProjectsOpen} libraryOpen={mobileLibraryOpen} onAdd={addNewNode}
+      onProjects={() => { setMobileProjectsOpen(open => !open); setMobileLibraryOpen(false); }}
+      onLibrary={() => { setMobileLibraryOpen(open => !open); setMobileProjectsOpen(false); }}
+      onGraphicDesign={openGraphicDesign} onHistory={() => setHistoryOpen(true)}
+      onTasks={() => setRunHistoryOpen(true)} onProjectFiles={openProjectFiles} />
+  ), [initialization.status, leaving, connectionsSettled, mobileProjectsOpen, mobileLibraryOpen, addNewNode, openGraphicDesign, openProjectFiles]);
+  const canvasToolbar = <CanvasBottomToolbar
+    canvasMode={canvasMode} drawingTool={drawingTool} changeCanvasMode={changeCanvasMode}
+    activateDrawingTool={activateDrawingTool} brushColor={brushColor} brushSize={brushSize}
+    setBrushColor={setBrushColor} setBrushSize={setBrushSize} selectedDrawingCount={selectedDrawingIds.size}
+    mergingDrawings={mergingDrawings} mergeSelectedDrawings={mergeSelectedDrawings} selectedId={selectedId}
+    selectedNodeLabel={selectedNode?.data.label} locateCanvasNode={locateCanvasNode} tidyCanvasLayout={tidyCanvasLayout}
+    nodeCount={nodes.length} layoutAnimating={layoutAnimating} selectedNodeCount={selectedCanvasNodes.length}
+    arrangementOrder={arrangementOrder} setArrangementOrder={setArrangementOrder}
+    selectedHasGroup={selectedHasGroup} groupSelectedNodes={groupSelectedNodes} ungroupSelectedNodes={ungroupSelectedNodes} />;
   const canvasControls = useMemo(() => (
-<Controls
-              showZoom={false}
-              showInteractive={false}
-              showFitView={false}
-            >
-              <button className="react-flow__controls-button" type="button" onClick={() => void reactFlowRef.current?.zoomOut({ duration: canvasMotionEnabled() ? 120 : 0 })} title="缩小" aria-label="Zoom Out"><Minus size={14} /></button>
-              <button className="canvas-zoom-value" type="button" onClick={fitViewToCanvas} title="适应画布 (F)" aria-label="缩放比例，点击适应画布">{Math.round(viewport.zoom * 100)}%</button>
-              <button className="react-flow__controls-button" type="button" onClick={() => void reactFlowRef.current?.zoomIn({ duration: canvasMotionEnabled() ? 120 : 0 })} title="放大" aria-label="Zoom In">+</button>
-              <button className="react-flow__controls-button react-flow__controls-fitview" type="button" onClick={fitViewToCanvas} title="适应全部（F）" aria-label="Fit View"><Maximize size={14} /></button>
-              <button className="react-flow__controls-button" type="button" title={showMinimap ? "收起小地图" : "显示小地图"} aria-label="小地图" aria-pressed={showMinimap} onClick={() => setShowMinimap((shown) => !shown)}><MapIcon size={14} /></button>
-              <button className="react-flow__controls-button" type="button" title="显示连线" aria-label="显示连线" aria-pressed={showConnections} onClick={() => setShowConnections((shown) => !shown)}><GitBranch size={14} /></button>
-              <button className="react-flow__controls-button" type="button" title={showEffects ? "暂停画布动效" : "开启画布动效"} aria-label="画布动效" aria-pressed={showEffects} onClick={toggleEffects}><WandSparkles size={14} /></button>
-            </Controls>
+    <CanvasViewportControls zoom={viewport.zoom} fitViewToCanvas={fitViewToCanvas} showMinimap={showMinimap} showConnections={showConnections}
+      showEffects={showEffects} toggleEffects={toggleEffects}
+      onZoomOut={() => void reactFlowRef.current?.zoomOut({ duration: canvasMotionEnabled() ? 120 : 0 })}
+      onZoomIn={() => void reactFlowRef.current?.zoomIn({ duration: canvasMotionEnabled() ? 120 : 0 })}
+      onToggleMinimap={() => setShowMinimap(shown => !shown)} onToggleConnections={() => setShowConnections(shown => !shown)} />
   ), [viewport.zoom, fitViewToCanvas, showMinimap, showConnections, showEffects, toggleEffects]);
 
-  const islandTasks = useMemo(() => collectIslandTasks(contentNodes, nodeRunStatuses, nodeRunPresentation, emptyIslandRunSnapshots), [contentNodes, nodeRunStatuses, nodeRunPresentation]);
+  const islandTasks = useMemo(() => collectIslandTasks(stablePresentedNodes, nodeRunStatuses, nodeRunPresentation, emptyIslandRunSnapshots), [stablePresentedNodes, nodeRunStatuses, nodeRunPresentation]);
   const openIslandTask = useCallback((task: IslandTask) => {
     locateCanvasNode(task.nodeId);
     if (failedIslandStatuses.has(task.status)) setRunHistoryOpen(true);
@@ -10068,25 +7608,6 @@ function CanvasShell({
           <button className="editor-project-title" type="button" title={`${title} · 点击重命名`} aria-label="重命名当前画布" onClick={event => { const project = projects.find(item => item.id === projectId); if (project) setRenameAction({ mode: "rename", project, returnFocus: event.currentTarget }); }}><ReadableName text={title} /></button>
           <span className="brand-version">节点 {nodes.length} <span aria-hidden="true">·</span> 连线 {edges.length}</span>
         </div>
-        </>}
-        command={<DynamicIsland tasks={islandTasks} ready={initialization.status === "ready"} saveState={saveState} submitting={busy} onTask={openIslandTask} onTaskCenter={openIslandTaskCenter} onSaveIssue={handleIslandSaveIssue} />}
-        actions={<div className="top-actions">
-          <button className="icon-button canvas-command-trigger" type="button" aria-label="搜索操作与节点" title="搜索操作与节点 (Ctrl+K)" disabled={initialization.status !== "ready" || leaving} onClick={() => { flushPendingEditorEdits(); setCommandMenuOpen(true); }}><Search size={15} /></button>
-          <button
-            className="icon-button inspector-toggle"
-            type="button"
-            onPointerEnter={() => { void preloadAgentPanel(); }}
-            onFocus={() => { void preloadAgentPanel(); }}
-            onClick={() => {
-              setMobileInspectorOpen((open) => !open);
-            }}
-            aria-label="智能体面板"
-            aria-expanded={mobileInspectorOpen}
-            title={mobileInspectorOpen ? "收起智能体面板" : "展开智能体面板"}
-          >
-            <MiniLightCore size={15} />
-            <span>智能体</span>
-          </button>
           <button
             type="button"
             className={`pill save-state is-${saveState}`}
@@ -10103,7 +7624,7 @@ function CanvasShell({
                     ? "浏览器本地草稿不可用，请在离开前确认服务器保存成功"
                   : saveState === "error"
                     ? "上次保存失败，修改仍保留在浏览器中"
-                    : "画布自动保存状态"
+                    : SAVE_STATE_LABEL[saveState]
             }
           >
             <span
@@ -10117,6 +7638,11 @@ function CanvasShell({
             />
             <span className="save-state-text">{SAVE_STATE_LABEL[saveState]}{draftStorageError && saveState !== "saved" ? " · 本地草稿不可用" : ""}</span>
           </button>
+        </>}
+        command={<DynamicIsland tasks={islandTasks} ready={initialization.status === "ready"} saveState={saveState} submitting={busy} onTask={openIslandTask} onTaskCenter={openIslandTaskCenter} onSaveIssue={handleIslandSaveIssue} />}
+        actions={<div className="top-actions">
+          <button className="icon-button canvas-command-trigger" type="button" aria-label="搜索模型、节点与操作" title="搜索模型、节点与操作 (Ctrl+K)" disabled={initialization.status !== "ready" || leaving} onClick={() => { flushPendingEditorEdits(); setCommandMenuOpen(true); }}><Search size={15} /></button>
+
           {runSyncError ? (
             <button
               type="button"
@@ -10157,7 +7683,7 @@ function CanvasShell({
           >
             <KeyRound size={13} /><span className="api-settings-label">API 设置</span>
           </button>
-          <button className="button primary editor-run" type="button" onClick={runAll} disabled={nodes.length === 0 || busy || leaving}>
+          <button className="button editor-run" type="button" title="运行全部" onClick={runAll} disabled={nodes.length === 0 || busy || leaving}>
             <Play size={14} /> 运行全部
           </button>
           <button
@@ -10174,20 +7700,15 @@ function CanvasShell({
         </div>}
       />
   ), [title, nodes.length, edges.length, projects, projectId, initialization.status, leaving,
-    mobileInspectorOpen, saveState, saveConflict, draftStorageError, runSyncError, busy,
+    saveState, saveConflict, draftStorageError, runSyncError, busy,
     historyAvailability.undo, historyAvailability.redo, projectMenuOpen,
     islandTasks, openIslandTask, openIslandTaskCenter, handleIslandSaveIssue,
     leaveCanvas, redo, router, runAll, saveNow, undo]);
 
   return (
-    <AgentCanvasContext.Provider value={agentCanvasBridge}>
-      {agentMutation && <div role="status" className={feedbackStyles.overlay}>
-        <div className={feedbackStyles.card}><div className={feedbackStyles.progress}>
-          <span className={feedbackStyles.spinner} aria-hidden="true" />
-          <span>正在保存并核对画布…</span>
-        </div></div>
-      </div>}
-    <div inert={agentMutation} data-minimap={showMinimap} className={`shell canvas-editor ${showEffects ? "" : "motion-disabled"} ${leaving ? "is-leaving" : ""}`} style={{ "--inspector-width": `${inspectorWidth}px` } as CSSProperties}>
+    <>
+    <CanvasShellFrame hasDock={parameterCards.length > 0} dockCollapsed={parameterDockCollapsed}
+      minimap={showMinimap} motion={showEffects} leaving={leaving}>
       {canvasChrome}
       {projectMenuOpen ? (
         <>
@@ -10200,8 +7721,8 @@ function CanvasShell({
           <div className="project-menu" role="menu" aria-label="项目操作">
             <div className="project-menu-theme" role="none"><ThemeControl compact /></div>
             <div className="project-menu-divider" />
-            <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); flushPendingEditorEdits(); setCommandMenuOpen(true); }}><Search size={14} />搜索节点与操作<span className="project-menu-hint">Ctrl+K</span></button>
-            <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); setMobileInspectorOpen(open => !open); }}><MiniLightCore size={14} />智能体</button>
+            <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); flushPendingEditorEdits(); setCommandMenuOpen(true); }}><Search size={14} />搜索模型、节点与操作<span className="project-menu-hint">Ctrl+K</span></button>
+
             <button type="button" role="menuitem" onClick={() => { setProjectMenuOpen(false); setSettingsOpen(true); }}><KeyRound size={14} />API 设置</button>
             <button type="button" role="menuitem" aria-label="打开项目文件" onClick={() => { setProjectMenuOpen(false); openProjectFiles(); }}><FolderOpen size={14} />项目文件</button>
             <button type="button" role="menuitem" aria-label="键盘快捷键" onClick={() => { setProjectMenuOpen(false); setShortcutsOpen(true); }}><Keyboard size={14} />键盘快捷键<span className="project-menu-hint">?</span></button>
@@ -10271,15 +7792,12 @@ function CanvasShell({
               role="menuitem"
               onClick={() => {
                 setProjectMenuOpen(false);
-                setAppUpdateOpen(true);
-                void refreshAppUpdate(false);
+                appUpdates.open();
               }}
             >
               <RefreshCw size={14} /> 检查更新
               <span className="project-menu-hint">
-                {appUpdateStatus?.latest
-                  ? `v${appUpdateStatus.latest.version}`
-                  : `v${APP_VERSION}`}
+                {`v${availableVersion ?? APP_VERSION}`}
               </span>
             </button>
             <div className="project-menu-divider" />
@@ -10308,58 +7826,20 @@ function CanvasShell({
           </div>
         </>
       ) : null}
-      <main
-        className={`workspace ${inspectorResizing ? "inspector-resizing" : ""}`}
-        style={
-          {
-            "--inspector-width": `${inspectorWidth}px`,
-            "--project-sidebar-width":
-              leftSidebarMode === "agent" ? "380px" : "248px",
-          } as CSSProperties
-        }
-      >
-        {!mobileInspectorOpen && (mobileLibraryOpen || mobileProjectsOpen) ? (
+      <main className="workspace">
+        {mobileLibraryOpen || mobileProjectsOpen ? (
           <button
             className="mobile-backdrop"
             type="button"
             aria-label="关闭面板"
-            onClick={() => {
-              setMobileInspectorOpen(false);
-              setMobileLibraryOpen(false);
-              setMobileProjectsOpen(false);
-            }}
+            onClick={closeSidePanel}
           />
         ) : null}
-        <nav className="editor-rail" aria-label="创作工具">
-          <AddNodeMenu disabled={initialization.status !== "ready" || leaving} generationDisabled={!connectionsSettled} onAdd={addNewNode} onAssets={() => { setMobileLibraryOpen(true); setMobileProjectsOpen(false); }} />
-          <button type="button" title="画布列表" aria-label="打开画布列表" aria-pressed={mobileProjectsOpen} onClick={() => { setMobileProjectsOpen(open => !open); setMobileLibraryOpen(false); }}><LayoutGrid size={20} /><span>画布列表</span></button>
-          <button type="button" title="海报、宣传图、活动物料" aria-label="打开平面设计" disabled={initialization.status !== "ready"} onClick={openGraphicDesign}><Palette size={20} /><span>设计</span></button>
-          <button type="button" title="图片生成" aria-label="新建图片节点" disabled={initialization.status !== "ready" || !connectionsSettled || leaving} onClick={() => addNewNode("image-generation")}><ImageIcon size={20} /><span>图片</span></button>
-          <button type="button" title="视频生成" aria-label="新建视频节点" disabled={initialization.status !== "ready" || !connectionsSettled || leaving} onClick={() => addNewNode("video-generation")}><Video size={20} /><span>视频</span></button>
-          <button type="button" title="音乐生成" aria-label="新建音乐节点" disabled={initialization.status !== "ready" || !connectionsSettled || leaving} onClick={() => addNewNode("music-generation")}><Music size={20} /><span>音乐</span></button>
-          <button type="button" title="提示词" aria-label="新建提示词节点" disabled={initialization.status !== "ready" || leaving} onClick={() => addNewNode("prompt")}><Type size={20} /><span>文本</span></button>
-          <span className="rail-divider" />
-          <button type="button" title="节点与素材库" aria-label="打开节点与素材库" aria-pressed={mobileLibraryOpen} onClick={() => { setMobileLibraryOpen((open) => !open); setMobileProjectsOpen(false); }}><FolderOpen size={20} /><span>素材</span></button>
-          <button type="button" aria-label="历史生成" onClick={() => setHistoryOpen(true)}><History size={20} /><span>作品</span></button>
-          <button type="button" aria-label="打开任务中心" onClick={() => setRunHistoryOpen(true)}><Play size={20} /><span>任务</span></button>
-          <button type="button" aria-label="项目文件" title="项目文件" disabled={initialization.status !== "ready"} onClick={openProjectFiles}><FolderOpen size={20} /><span>项目文件</span></button>
-          <span className="rail-divider" />
-          <button type="button" aria-label="打开智能体" aria-pressed={mobileInspectorOpen} onClick={() => { setMobileInspectorOpen(true); setMobileProjectsOpen(false); }}><MiniLightCore size={20} /><span>智能体</span></button>
-        </nav>
+        {editorRail}
         {mobileProjectsOpen ? <ProjectSidebar
           projects={projects}
           activeProjectId={projectId}
-          mobileOpen={mobileProjectsOpen}
-          leftMode={leftSidebarMode}
-          onLeftModeChange={setLeftSidebarMode}
-          connections={connections}
-          assets={assets}
-          nodes={contentNodes}
-          canvasId={canvasId ?? ""}
-          selectedNode={selectedNode}
-          selectedPrompt={selectedGeneratedPrompt}
-          draftRequest={agentDraftRequest}
-          onManageApi={manageAgentApi}
+          onClose={closeSidePanel}
           onSelectProject={(nextId) => {
             void leaveCanvas(() => onSelectProject(nextId));
           }}
@@ -10388,141 +7868,22 @@ function CanvasShell({
             }
           }}
         /> : null}
-        {mobileLibraryOpen ? <aside className="sidebar mobile-open">
-          <button
-            className="icon-button mobile-panel-close mobile-only"
-            type="button"
-            onClick={() => setMobileLibraryOpen(false)}
-            aria-label="关闭节点库"
-          >
-            <X size={15} />
-          </button>
-          <div className="section-title">节点库</div>
-          <div className="node-menu">
-            <button
-              type="button"
-              disabled={initialization.status !== "ready" || !connectionsSettled || leaving}
-              onClick={() => {
-                addNewNode("image-generation");
-                setMobileLibraryOpen(false);
-              }}
-            >
-              <span className="icon">
-                <ImageIcon size={14} />
-              </span>
-              <strong>图片生成</strong>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                addNewNode("video-generation");
-                setMobileLibraryOpen(false);
-              }}
-              disabled={initialization.status !== "ready" || !connectionsSettled || leaving}
-            >
-              <span className="icon">
-                <Video size={14} />
-              </span>
-              <strong>视频生成</strong>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                addNewNode("prompt");
-                setMobileLibraryOpen(false);
-              }}
-              disabled={initialization.status !== "ready" || leaving}
-            >
-              <span className="icon">
-                <Type size={14} />
-              </span>
-              <strong>Prompt</strong>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                addNewNode("preview");
-                setMobileLibraryOpen(false);
-              }}
-              disabled={initialization.status !== "ready" || leaving}
-            >
-              <span className="icon">
-                <FolderOpen size={14} />
-              </span>
-              <strong>结果预览</strong>
-            </button>
-          </div>
-          <div className="sidebar-divider" />
-          <div className="section-title asset-section-title">
-            <span>素材库</span>
-            <span className="section-count">{assets.length}</span>
-          </div>
-          <label className="upload-label">
-            <Upload size={14} />
-            <span>上传图片、视频或音频</span>
-            <input
-              type="file"
-              accept="image/*,video/*,audio/*"
-              multiple
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                void Promise.all(files.map((file) => handleUpload(file)));
-              }}
-            />
-          </label>
-          <div className="asset-list">
-            {assets.length === 0 ? (
-              <span className="field-note">暂无素材，可上传或拖入画布。</span>
-            ) : (
-              assets.map((asset) => (
-                <button
-                  className="asset-row"
-                  type="button"
-                  key={asset.id}
-                  onClick={() => {
-                    const bounds =
-                      canvasWrapRef.current?.getBoundingClientRect();
-                    const position = reactFlowRef.current?.screenToFlowPosition(
-                      {
-                        x: bounds
-                          ? bounds.left + bounds.width / 2
-                          : window.innerWidth / 2,
-                        y: bounds
-                          ? bounds.top + bounds.height / 2
-                          : window.innerHeight / 2,
-                      },
-                    );
-                    if (position) placeAssetsOnCanvas([asset], position);
-                    setMobileLibraryOpen(false);
-                  }}
-                  title="放入画布"
-                >
-                  <span className="asset-thumb">
-                    {asset.kind === "image" ? (
-                      <img
-                        src={`/api/assets/${encodeURIComponent(asset.id)}/preview?size=160`}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    ) : asset.kind === "video" ? (
-                      <Video size={15} />
-                    ) : asset.kind === "audio" ? (
-                      <Music size={15} />
-                    ) : (
-                      <FolderOpen size={15} />
-                    )}
-                  </span>
-                  <span className="asset-meta">
-                    <span className="asset-name">{asset.name}</span>
-                    <span className="asset-kind">{asset.kind}</span>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        </aside> : null}
+        {mobileLibraryOpen && <CanvasAssetSidebar
+          assets={assets} total={assetTotal} hasMore={Boolean(assetNextCursor)} loading={loadingAssetPage}
+          disabled={initialization.status !== "ready" || leaving} generationDisabled={!connectionsSettled}
+          onClose={closeSidePanel} onLoadMore={loadMoreAssets} onUpload={handleUpload}
+          onAdd={type => { addNewNode(type); closeSidePanel(); }}
+          onPlace={asset => {
+            const flow = reactFlowRef.current;
+            const bounds = canvasWrapRef.current?.getBoundingClientRect();
+            if (!flow || !bounds || !canEditCanvas()) return;
+            const area = readUsableCanvas();
+            const position = flow.screenToFlowPosition({ x: bounds.left + area.x + area.width / 2, y: bounds.top + area.y + area.height / 2 });
+            receiveAssets([asset]);
+            placeAssetsOnCanvas([asset], position);
+            closeSidePanel();
+          }}
+        />}
         <section
           ref={canvasWrapRef}
           className={`canvas-wrap ${layoutAnimating ? "is-layout-animating" : ""} ${dropActive ? "drop-active" : ""} ${showConnections ? "" : "connections-hidden"} ${showEffects ? "" : "effects-paused"} ${viewport.zoom < .55 ? "low-detail" : ""}`}
@@ -10536,7 +7897,6 @@ function CanvasShell({
           }}
           onDropCapture={(event) => void onCanvasDrop(event)}
         >
-          <div className="canvas-aurora" aria-hidden="true" />
           <CanvasInteractionFeedback />
           <CanvasPortLabels />
           {canvasToolbar}
@@ -10550,6 +7910,7 @@ function CanvasShell({
             onNodesChange={onNodesChangeWrapped}
             onEdgesChange={onEdgesChangeWrapped}
             onNodeDragStart={onNodeDragStart}
+            onNodeDragStop={onNodeDragStop}
             onConnect={onConnect}
             onConnectStart={onConnectStart}
             onConnectEnd={onConnectEnd}
@@ -10564,7 +7925,7 @@ function CanvasShell({
             fitView={false}
             minZoom={CANVAS_MIN_ZOOM}
             maxZoom={CANVAS_MAX_ZOOM}
-            panOnDrag={canvasMode === "pan"}
+            panOnDrag={canvasMode === "pan" ? true : canvasMode === "select" ? selectionPanButtons : false}
             nodesDraggable={canvasMode === "pan" || canvasMode === "select"}
             nodesConnectable={canvasMode === "pan" || canvasMode === "select"}
             elementsSelectable={canvasMode === "pan" || canvasMode === "select"}
@@ -10631,20 +7992,16 @@ function CanvasShell({
                 ))}
               </div>
             </ViewportPortal>
-            <CanvasEdgePalette edges={displayedEdges} />
             <CanvasDotGrid />
             <CanvasLevelOfDetail />
-            <CanvasAmbientEffects enabled={showEffects} ready={initialization.status === "ready"} interactive={canvasMode === "pan" || canvasMode === "select"} />
+            <LiuguangOverlay motion={showEffects} ready={initialization.status === "ready"} connectionsVisible={showConnections} interactive={canvasMode === "pan" || canvasMode === "select"} />
             <DrawingLayer
               drawings={drawings}
-              activeStroke={activeStroke}
+              previewRef={drawingPreview}
               selectedIds={selectedDrawingIds}
-              selectionStart={drawingSelectionStart}
-              selectionEnd={drawingSelectionEnd}
             />
             {canvasControls}
             {showMinimap && <MiniMap
-              style={canvasOcclusionStyle}
               nodeColor={(node) =>
                 node.data?.generatedResult ? "var(--port-result)" : ({ prompt: "var(--port-text)", "asset-input": "var(--port-asset)", "image-generation": "var(--port-image)", "video-generation": "var(--port-video)", "music-generation": "var(--port-audio)" }[String(node.data?.nodeType)] ?? "var(--port-result)")
               }
@@ -10698,48 +8055,34 @@ function CanvasShell({
             </div>
           ) : initialization.status === "ready" &&
             nodes.length === 0 &&
+            drawings.length === 0 &&
+            (canvasMode === "pan" || canvasMode === "select") &&
             !dropActive ? (
-            <div className="canvas-empty-state">
-              <span className="canvas-welcome-mark" aria-hidden="true"><WandSparkles size={28} /></span>
-              <span className="canvas-welcome-eyebrow">无限画布 · 自由创作</span>
-              <h2>让灵感，在这里发生</h2>
-              <p>从一个想法开始，或把图片、视频、音频拖入画布</p>
-              <div className="canvas-empty-actions">
-                <button
-                  className="button primary small"
-                  type="button"
-                  onClick={() => addNewNode("image-generation")}
-                  disabled={!connectionsSettled || leaving}
-                >
-                  <WandSparkles size={13} /> 新建图片生成
+            <section className="canvas-empty-state canvas-start" aria-label="开始创作">
+              <h2>新建你的画布</h2>
+              <div className="canvas-start-actions">
+                <button type="button" onClick={() => addNewNode("image-generation")} disabled={!connectionsSettled || leaving}>
+                  <ImageIcon size={18} aria-hidden="true" />图片节点
                 </button>
-                <button
-                  className="button small"
-                  type="button"
-                  onClick={() => addNewNode("prompt")}
-                  disabled={leaving}
-                >
-                  <Type size={13} /> 新建 Prompt
+                <button type="button" onClick={() => addNewNode("video-generation")} disabled={!connectionsSettled || leaving}>
+                  <Video size={18} aria-hidden="true" />视频节点
                 </button>
-                <button
-                  className="button small"
-                  type="button"
-                  onClick={() => {
-                    setMobileInspectorOpen(true);
-                    setMobileProjectsOpen(false);
-                    setAgentDraftRequest({
-                      id: crypto.randomUUID(),
-                      text: "请帮我创作一组分镜提示词。故事主题是：",
-                    });
-                  }}
-                >
-                  <MiniLightCore size={13} /> 创作分镜
+                <button type="button" onClick={() => addNewNode("prompt")} disabled={leaving}>
+                  <Type size={18} aria-hidden="true" />提示词
                 </button>
               </div>
-              <p className="canvas-empty-hint">
-                在画布空白处点右键也能新建节点；按 <kbd>?</kbd> 查看全部快捷键。
-              </p>
-            </div>
+              <div className="canvas-start-import">
+                <button type="button" disabled={leaving} onClick={() => canvasImportInput.current?.click()}>
+                  <Upload size={15} aria-hidden="true" />导入素材
+                </button>
+                <span>也可拖入图片、视频或音频</span>
+                <input ref={canvasImportInput} type="file" accept="image/*,video/*,audio/*" multiple hidden aria-label="选择画布素材" onChange={event => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  void importCanvasFiles(files, "picker");
+                }} />
+              </div>
+            </section>
           ) : null}
           {canvasMenu ? (
             <div
@@ -10771,7 +8114,7 @@ function CanvasShell({
               >
                 <Video size={13} /> 视频节点
               </button>
-              <button type="button" role="menuitem" disabled={!connectionsSettled || leaving} onClick={() => insertNodeAt("music-generation", canvasMenu.position)}><Music size={13} /> 音乐节点</button>
+
               <button
                 type="button"
                 role="menuitem"
@@ -10837,7 +8180,7 @@ function CanvasShell({
                 role="menuitem"
                 onClick={() => {
                   setNodeMenu(null);
-                  copySelectedNodes();
+                  copySelectedNodes(true);
                 }}
               >
                 <Copy size={13} /> 复制
@@ -10915,63 +8258,11 @@ function CanvasShell({
             </div>
           ) : null}
         </section>
-        <aside
-          className={`inspector ${mobileInspectorOpen ? "mobile-open" : ""}`}
-        >
-          <div
-            className="inspector-resize-handle"
-            role="separator"
-            aria-label="调整右侧面板宽度"
-            aria-orientation="vertical"
-            aria-valuemin={INSPECTOR_MIN_WIDTH}
-            aria-valuemax={INSPECTOR_MAX_WIDTH}
-            aria-valuenow={inspectorWidth}
-            aria-valuetext={`${inspectorWidth} 像素`}
-            title="左右拖动调整右侧面板宽度"
-            tabIndex={0}
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              event.preventDefault();
-              inspectorResizeRef.current = {
-                pointerId: event.pointerId,
-                startX: event.clientX,
-                startWidth: inspectorWidth,
-              };
-              setInspectorResizing(true);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
-                return;
-              event.preventDefault();
-              const next = clampInspectorWidth(
-                inspectorWidth + (event.key === "ArrowLeft" ? 20 : -20),
-              );
-              setInspectorWidth(next);
-              writeUiPreference(
-                INSPECTOR_WIDTH_STORAGE_KEY,
-                String(next),
-              );
-            }}
-          />
-          <div className="inspector-agent-content" id="inspector-agent-panel">
-            <AgentPanel
-              visible={mobileInspectorOpen}
-              connections={connections}
-              assets={assets}
-              nodes={contentNodes}
-              canvasId={canvasId ?? ""}
-              selectedNode={selectedNode}
-              selectedPrompt={selectedGeneratedPrompt}
-              draftRequest={agentDraftRequest}
-              onClose={closeAgentInspector}
-              onManageApi={manageAgentApi}
-            />
-          </div>
-        </aside>
+
       </main>
       <CanvasParameterDeck cards={parameterCards} activeId={effectiveParameterId}
-        slots={wideParameterDeck && !mobileInspectorOpen && parameterCards.length > 1 ? 2 : 1} hidden={narrowParameterDeck && mobileInspectorOpen}
-        alongsideAgent={mobileInspectorOpen && !narrowParameterDeck} onClose={closeParameter} onFocus={focusParameter} register={registerParameterElement} />
+        collapsed={parameterDockCollapsed} onCollapsedChange={collapseParameterDock}
+        onClose={closeParameter} onFocus={focusParameter} register={registerParameterElement} />
       {renameAction ? <ProjectActionDialog action={renameAction} onClose={() => setRenameAction(null)} onRename={async (id, nextTitle) => { await renameCanvasProject(id, nextTitle); }} onDelete={async () => {}} onCleanup={async () => {}} /> : null}
           <input
             ref={importInput}
@@ -10986,11 +8277,19 @@ function CanvasShell({
             }}
           />
 
-      <CanvasCommandMenu open={commandMenuOpen} onClose={() => setCommandMenuOpen(false)} commands={canvasCommands} />
+      <CanvasCommandMenu
+        open={commandMenuOpen}
+        onClose={() => setCommandMenuOpen(false)}
+        commands={canvasCommands}
+        modelCandidates={modelSearchCandidates}
+        modelsLoading={!connectionsSettled}
+        onSelectModel={candidate => addNewNode(candidate.nodeType, candidate)}
+      />
       {saveConflict ? (
         <CanvasSaveConflictModal
           open={saveConflictOpen}
           currentRevision={saveConflict.currentRevision}
+          message={saveConflict.message}
           onClose={() => setSaveConflictOpen(false)}
           onExport={() => exportProject(true)}
           onReload={() => {
@@ -11007,7 +8306,7 @@ function CanvasShell({
                   await waitForCanvasSaves(canvasId);
                   await discardCanvasDraft(canvasId);
                   clearPersistedNodeConfigurations(readPendingNodeConfigurations().filter(
-                    (entry) => entry.canvasId === canvasId,
+                    (entry) => entry.canvasId === canvasId && entry.sessionId === canvasDraftSessionId(),
                   ));
                 }
                 window.location.reload();
@@ -11019,20 +8318,6 @@ function CanvasShell({
           }}
         />
       ) : null}
-      <SettingsModal
-        open={settingsOpen}
-        initialCangyuanGroup={settingsInitialCangyuanGroup}
-        initialTab="suppliers"
-        targetSupplierId={settingsTargetSupplierId}
-        onClose={() => {
-          setSettingsOpen(false);
-          setSettingsInitialCangyuanGroup(null);
-          setSettingsTargetSupplierId(null);
-          void fetchConnections()
-            .then(setConnections)
-            .catch(() => undefined);
-        }}
-      />
       {pendingProjectImport ? (
         <ProjectImportModal
           prepared={pendingProjectImport}
@@ -11055,6 +8340,10 @@ function CanvasShell({
           key={`${canvasId}:${graphicDesignSession.id}`}
           draftKey={graphicDesignSession.draftKey}
           assets={assets}
+          onAssetsLoaded={receiveAssets}
+          onLoadMoreAssets={loadMoreAssets}
+          hasMoreAssets={Boolean(assetNextCursor)}
+          loadingAssets={loadingAssetPage}
           models={getGraphicDesignModels()}
           initialModelKey={graphicDesignSession.initialModelKey}
           initialBrief={graphicDesignSession.initialBrief}
@@ -11070,6 +8359,7 @@ function CanvasShell({
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         assets={assets}
+        onAssetsLoaded={receiveAssets}
         onReuseAsset={reuseHistoricalAsset}
         onSaveReview={saveDesignReview}
         onContinueEditing={(assetId) => void continueEditingImage(assetId)}
@@ -11156,18 +8446,6 @@ function CanvasShell({
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
       />
-      <AppUpdateModal
-        open={appUpdateOpen}
-        status={appUpdateStatus}
-        busy={appUpdateBusy}
-        reloadReady={appUpdateReloadReady}
-        onReload={() => window.location.reload()}
-        onClose={() => setAppUpdateOpen(false)}
-        onCheck={() => void runAppUpdateAction("check")}
-        onDownload={() => void runAppUpdateAction("download")}
-        onApply={() => void runAppUpdateAction("apply")}
-        onDefer={() => void runAppUpdateAction("defer")}
-      />
       <div className="toast-stack">{toasts.map(toast => (
         <div
           key={toast.id}
@@ -11194,8 +8472,22 @@ function CanvasShell({
           </button>
         </div>
       ))}</div>
-    </div>
-    </AgentCanvasContext.Provider>
+    </CanvasShellFrame>
+      <SettingsModal
+        open={settingsOpen}
+        initialCangyuanGroup={settingsInitialCangyuanGroup}
+        initialTab="suppliers"
+        targetSupplierId={settingsTargetSupplierId}
+        onClose={() => {
+          setSettingsOpen(false);
+          setSettingsInitialCangyuanGroup(null);
+          setSettingsTargetSupplierId(null);
+          void fetchConnections()
+            .then(setConnections)
+            .catch(() => undefined);
+        }}
+      />
+    </>
   );
 }
 
@@ -11275,7 +8567,7 @@ export function CanvasApp({ projectId }: { projectId: string }) {
         <main className="workspace project-bootstrap">
           <div className="canvas-empty-state" role={error ? "alert" : "status"}>
             <h2>{error ? "项目加载失败" : "正在加载项目…"}</h2>
-            <p>{error ?? "正在读取项目对话和画布，请稍候。"}</p>
+            <p>{error ?? "正在读取项目和画布，请稍候。"}</p>
             {error ? (
               <div className="empty-actions">
                 <button className="button primary small" type="button" onClick={() => void reloadProjects()}><RefreshCw size={13} /> 重新加载</button>
@@ -11290,6 +8582,7 @@ export function CanvasApp({ projectId }: { projectId: string }) {
 
   return (
     <ReactFlowProvider key={projectId}>
+      <LiuguangEffectsProvider>
       <CanvasShell
         key={projectId}
         projectId={projectId}
@@ -11301,6 +8594,7 @@ export function CanvasApp({ projectId }: { projectId: string }) {
         onRenameProject={handleRenameProject}
         onDeleteProject={handleDeleteProject}
       />
+      </LiuguangEffectsProvider>
     </ReactFlowProvider>
   );
 }

@@ -15,7 +15,12 @@ const fixture = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-up
   pricingRows: Record<string, unknown>[];
 };
 const fresh = ["sd8-seedance-2.5-n", "sd15-seedance-2.5-2", "sd16-seedance-2.5-2", "sd17-seedance-2.0-4", "sd17-seedance-2.5-4"];
-const latestSchemas = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261021.json", import.meta.url), "utf8")).schemas as typeof fixture.schemas;
+const latestSchemas = [
+  ...Object.entries(JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261028.json", import.meta.url), "utf8")).documents)
+    .map(([id, value]) => { const row = value as { checkedAt: string; sha256: string; body: unknown }; return { id, checkedAt: row.checkedAt, sha256: row.sha256, schema: row.body }; }),
+  ...JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261022.json", import.meta.url), "utf8")).schemas,
+  ...JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261021.json", import.meta.url), "utf8")).schemas,
+] as typeof fixture.schemas;
 const baseUrl = "https://ai.cangyuansuanli.cn";
 const request = (id: string, parameters: Record<string, unknown> = {}): NormalizedRequest => ({ connectionId: "offline", model: id,
   operation: "video.generate", prompt: "offline contract", parameters, idempotencyKey: "offline-contract" });
@@ -74,9 +79,9 @@ describe("Cangyuan current exact video additions", () => {
     }
   });
 
-  it("retains a deprecated model and any existing Key denial without clearing saved parameters", () => {
+  it("restores the current model and retains any existing Key denial without clearing saved parameters", () => {
     const id = "sd8-seedance-2.5-s", saved = request(id, { duration: 30 });
-    expect(descriptor(id).metadata).toMatchObject({ videoContractSourceStatus: "deprecated", canvasRunnable: true });
+    expect(descriptor(id).metadata).toMatchObject({ videoContractSourceStatus: "current", canvasRunnable: true });
     expect(cangyuanVideoModel({ id, name: id, operations: ["video.generate"], metadata: { canvasRunnable: false } }).metadata?.canvasRunnable).toBe(false);
     expect(validateCangyuanVideoRequest(saved)).toEqual([]);
     expect(saved.parameters).toEqual({ duration: 30 });

@@ -1,4 +1,5 @@
 import { imageEditingRequestIssues, imageReferenceAssets } from "./image-editing-capabilities.js";
+import { normalizeTaskProgress } from "./task-progress.js";
 import type {
   FetchImplementation,
   ModelDescriptor,
@@ -424,10 +425,12 @@ export class RunwayAdapter implements ProviderAdapter {
       });
     }
     const status = mapStatus(response.status);
+    const progress = normalizeTaskProgress(response.progress, "fraction");
     return {
       providerTaskId,
       id: providerTaskId,
       status: status === "queued" ? "running" : status,
+      ...(progress === undefined ? {} : { progress }),
       result: {
         connectionId: request.connectionId,
         remote: response,
@@ -462,12 +465,8 @@ export class RunwayAdapter implements ProviderAdapter {
         remote: response,
       } satisfies RunwayTaskEnvelope,
     };
-    if (
-      typeof response.progress === "number" &&
-      Number.isFinite(response.progress)
-    ) {
-      state.progress = Math.max(0, Math.min(1, response.progress));
-    }
+    const progress = normalizeTaskProgress(response.progress, "fraction");
+    if (progress !== undefined) state.progress = progress;
     if (
       status === "failed" &&
       (response.failure !== undefined || response.failureCode !== undefined)

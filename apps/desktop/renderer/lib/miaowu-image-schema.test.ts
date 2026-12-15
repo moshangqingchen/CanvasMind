@@ -7,6 +7,7 @@ import { applyMiaowuImageSchema, parseMiaowuImageSchema, type MiaowuImageSchemaR
 const fixture = JSON.parse(readFileSync(new URL("./miaowu-image-20261009.fixture.json", import.meta.url), "utf8"));
 const currentFixture = JSON.parse(readFileSync(new URL("./miaowu-image-20261010.fixture.json", import.meta.url), "utf8"));
 const latest = JSON.parse(readFileSync(new URL("./miaowu-native-20261017.fixture.json", import.meta.url), "utf8"));
+const november = JSON.parse(readFileSync(new URL("./miaowu-native-20261106.fixture.json", import.meta.url), "utf8"));
 const imageIds = Object.keys(fixture.schemas);
 function receipt(id: string): MiaowuImageSchemaReceipt {
   return { id, sourceUrl: `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(id)}`,
@@ -21,6 +22,53 @@ function adapterFor(model: ModelDescriptor, fetcher: typeof fetch) {
 }
 
 describe("exact Miaowu image schemas", () => {
+  it("reads the default nano-banana-3 automatic route without borrowing other Banana tiers", async () => {
+    const id = "nano-banana-3", resolution = "1080p";
+    const urls = (maxItems: number) => ({ type: "array", items: { type: "string" }, minItems: 0, maxItems });
+    const schema = { id, type: "image", request_schema: { properties: { params: { required: ["prompt"], properties: {
+      prompt: { type: "string" }, size: { type: "string", enum: [resolution] },
+      ratio: { type: "string", enum: ["1:1", "16:9", "9:16", "4:3", "3:4", "21:9"] },
+      image_urls: urls(10), audio_urls: urls(0), video_urls: urls(0),
+    } } } }, pricing_display: { currency: "CNY", groups: { default: { unit: "per_call", rules: [{ size: resolution, price: .06 }] } } } };
+    const contract = parseMiaowuImageSchema(id, schema);
+    expect(contract).toMatchObject({ modes: ["text-to-image", "image-to-image"], resolutions: [resolution], maxInputImages: 10 });
+    expect(() => parseMiaowuImageSchema("nano-banana-3-other", { ...schema, id: "nano-banana-3-other" })).toThrow();
+    const model = applyMiaowuImageSchema({ id, name: id, operations: [], outputKinds: ["image"], metadata: { marketplaceGroup: "default" } },
+      { id, status: "live", checkedAt: "2026-12-13T04:19:58Z", sourceUrl: "https://api.miaowuai.store/v1/dream/model_schema?model=" + id, contract });
+    expect(modelPriceAmount(model.pricing!, { resolution })).toBe(.06);
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ id: "offline-task", status: "queued" }));
+    const url = "https://media.example/reference.png";
+    await adapterFor(model, fetcher).submit({ connectionId: "same-key", idempotencyKey: "offline", model: id, operation: "image.edit", prompt: "图",
+      parameters: { resolution, aspect_ratio: "16:9" }, assets: [{ id: "ref", kind: "image", mimeType: "image/png", url }] });
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ model: id, prompt: "图", resolution, ratio: "16:9", image_urls: [url] });
+  });
+
+  const xhigh = JSON.parse(readFileSync(new URL("./miaowu-xhigh-20261202.fixture.json", import.meta.url), "utf8"));
+  it.each(Object.keys(xhigh))("applies the 2K automatic route and exact reference limits for %s", id => {
+    const contract = parseMiaowuImageSchema(id, xhigh[id]);
+    expect(contract).toMatchObject({ modes: ["text-to-image", "image-to-image"], resolutions: ["2K"], maxInputImages: 15,
+      pricingDisplay: { currency: "CNY", groups: { default: { rules: [{ resolution: "2K", price: .2 }] } } } });
+    expect(contract.ratios).toHaveLength(6);
+    const invalid = structuredClone(xhigh[id]);
+    invalid.request_schema.properties.params.required.push("image_urls");
+    expect(() => parseMiaowuImageSchema(id, invalid)).toThrow();
+  });
+  it.each(["GPT Image 2.6 Flare", "GPT Image 2.6 Sunburst", "Midjourney"])("keeps native automatic %s exact through catalog, quote and request", async id => {
+    const source = november.schemas[id], contract = parseMiaowuImageSchema(id, source);
+    const groupModels = miaowuModelsForGroup(miaowuCatalogFromPricing(november.pricing), "default");
+    const model = applyMiaowuImageSchema(groupModels.find(model => model.id === id)!, {
+      id, sourceUrl: `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(id)}`, checkedAt: november.checkedAt, status: "live", contract,
+    });
+    const resolution = id === "Midjourney" ? "1080p" : "2K";
+    expect(contract.resolutions).toEqual([resolution]);
+    expect(model.parameters?.map(parameter => parameter.key)).toEqual(["resolution", "aspect_ratio"]);
+    expect(modelPriceAmount(model.pricing!, { resolution })).toBe(id === "Midjourney" ? 0.55 : 0.08);
+    const ratio = contract.ratios[0]!, original = "https://media.example/original.png";
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ id: "offline-task", status: "queued" }));
+    await adapterFor(model, fetcher).submit({ connectionId: "same-key", idempotencyKey: "offline", model: id, operation: "image.edit", prompt: "reference",
+      parameters: { resolution, aspect_ratio: ratio }, assets: [{ id: "original", kind: "image", mimeType: "image/png", url: original }] });
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({ model: id, prompt: "reference", resolution, ratio, image_urls: [original] });
+  });
   it.each(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("refreshes automatic %s with its own current tiers, ratios, price and reference wire", async id => {
     const source = latest.schemas[id], contract = parseMiaowuImageSchema(id, source);
     const current: MiaowuImageSchemaReceipt = { id, sourceUrl: `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(id)}`,

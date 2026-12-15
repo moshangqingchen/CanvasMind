@@ -72,8 +72,6 @@ async function fixture(page: Page, request: APIRequestContext, nodeType: "video-
   const panel = page.getByRole("dialog", { name: "目录差异 模型与参数", exact: true });
   const picker = panel.getByRole("combobox", { name: "目录差异 模型", exact: false });
   const openPicker = async () => {
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
     await page.getByRole("button", { name: "打开 目录差异 模型与参数", exact: true }).click();
     await expect(picker).toContainText(keyModels[0]!.id);
     await picker.click();

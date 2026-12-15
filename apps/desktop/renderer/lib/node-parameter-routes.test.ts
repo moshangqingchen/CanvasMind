@@ -46,12 +46,12 @@ describe("parameter route menu display projection", () => {
 
   it("groups stable supplier identities without merging equal labels or changing candidate prices", () => {
     const candidates = [...connections, { ...connections[0]!, id: "other-supplier", supplier: "supplier-b" }];
-    const groups = nodeParameterRouteGroups(nodeParameterRouteRows(candidates, "same-prefix-1"));
-    expect(groups.map(group => [group.supplier, group.label, group.rows.map(row => row.connection.id)])).toEqual([
+    const groups = nodeParameterRouteGroups(candidates);
+    expect(groups.map(group => [group.supplier, group.label, group.connections.map(connection => connection.id)])).toEqual([
       ["supplier-a", "供应商 A", ["same-prefix-1", "same-prefix-2", "another-group"]],
       ["supplier-b", "供应商 A", ["other-supplier"]],
     ]);
-    expect(groups[0]?.rows.map(row => row.comparisonPrice)).toEqual(["0.4 CNY / 次", "0.8 USD / 次", "—"]);
+    expect(nodeParameterRouteRows(groups[0]!.connections, "same-prefix-1").map(row => row.comparisonPrice)).toEqual(["0.4 CNY / 次", "0.8 USD / 次", "—"]);
   });
 
   it("shows readable short identities and only calls an exact matching full model the same model", () => {
@@ -153,17 +153,16 @@ describe("parameter route menu display projection", () => {
   });
 
   it("lifts a balance only for one shared nonempty supplier account, including unread balances", () => {
-    const rows = nodeParameterRouteRows(connections, "same-prefix-1");
-    expect(nodeParameterRouteSharedSupplierId(rows)).toBe("account-a");
-    expect(nodeParameterRouteSharedSupplierId(rows.slice(0, 1))).toBe("account-a");
-    const candidates = (supplierId: string | undefined) => nodeParameterRouteRows([connections[0]!, { ...connections[1]!, supplierId }], "same-prefix-1");
+    expect(nodeParameterRouteSharedSupplierId(connections)).toBe("account-a");
+    expect(nodeParameterRouteSharedSupplierId(connections.slice(0, 1))).toBe("account-a");
+    const candidates = (supplierId: string | undefined) => [connections[0]!, { ...connections[1]!, supplierId }];
     expect(nodeParameterRouteSharedSupplierId(candidates("account-b"))).toBeUndefined();
     expect(nodeParameterRouteSharedSupplierId(candidates(undefined))).toBeUndefined();
     expect(nodeParameterRouteSharedSupplierId(candidates(""))).toBeUndefined();
-    expect(nodeParameterRouteSharedSupplierId(nodeParameterRouteRows(connections.map(connection => ({ ...connection, supplierId: " " })), ""))).toBeUndefined();
+    expect(nodeParameterRouteSharedSupplierId(connections.map(connection => ({ ...connection, supplierId: " " })))).toBeUndefined();
     expect(nodeParameterRouteSharedSupplierId([])).toBeUndefined();
     const accounts: Array<{ id: string; billing?: SupplierBillingSnapshot }> = [{ id: "account-a" }];
-    expect(billingCompact(accounts.find(account => account.id === nodeParameterRouteSharedSupplierId(rows))?.billing)).toBe("余额未读取");
+    expect(billingCompact(accounts.find(account => account.id === nodeParameterRouteSharedSupplierId(connections))?.billing)).toBe("余额未读取");
     expect(nodeParameterRouteSharedSupplierId(candidates("account-b"))).toBeUndefined();
   });
 

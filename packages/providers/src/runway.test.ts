@@ -31,7 +31,7 @@ describe("RunwayAdapter", () => {
           promptImage: "https://assets.test/frame.png",
           duration: 5,
         });
-        return jsonResponse({ id: "task-42", status: "PENDING" });
+        return jsonResponse({ id: "task-42", status: "PENDING", progress: 0.02 });
       },
     ) as unknown as typeof fetch;
     const adapter = new RunwayAdapter(
@@ -60,7 +60,7 @@ describe("RunwayAdapter", () => {
       ],
       parameters: { duration: 5 },
     });
-    expect(submitted.status).toBe("running");
+    expect(submitted).toMatchObject({ status: "running", progress: 0.02 });
     const completed = await adapter.poll(submitted);
     expect(completed).toMatchObject({ status: "succeeded", progress: 1 });
     expect(await adapter.extractOutputs(completed.result)).toEqual([

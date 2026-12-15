@@ -185,11 +185,9 @@ function withoutFingerprint<T extends { fingerprint: string }>(value: T): Omit<T
 
 export function shouldAutomaticallyVerifyConnection(previous: ProviderConnectionRecord | null, next: ProviderConnectionRecord): boolean {
   if (!next.encryptedSecret || typeof next.config.supplierId !== "string" || next.config.supplierArchived === true
-    || next.provider === "cli" || next.provider === "fake" || next.config.usage === "disabled") return false;
+    || next.provider === "cli" || next.provider === "fake" || ["disabled", "agent"].includes(String(next.config.usage))) return false;
   return !previous || previous.config.supplierArchived === true
     || verificationFingerprint(previous, "onboarding") !== verificationFingerprint(next, "onboarding")
-    || previous.config.directorProtocol !== next.config.directorProtocol
-    || JSON.stringify(previous.config.directorHeaders) !== JSON.stringify(next.config.directorHeaders)
     || JSON.stringify(previous.config.manualModels ?? []) !== JSON.stringify(next.config.manualModels ?? []);
 }
 
@@ -359,7 +357,7 @@ export class SupplierVerificationService {
         const latestConnection =
           (await this.deps.repository.getConnection(connection.id)) ??
           connection;
-        // Agent-only Keys participate in free discovery, never image probes.
+        // Retired text connections never participate in generation checks.
         if (latestConnection.config.usage === "agent") continue;
         for (const model of models.filter((m) =>
           modelSupportsNodeType(m, "image-generation") && !modelSupportsNodeType(m, "video-generation"),
@@ -842,6 +840,9 @@ export class SupplierVerificationService {
         : failure.definiteReason ?? "生成结果或扣费尚未确认，保留请求等待核对",
     }, failure.unavailable || (noCharge && knownFailure && !failure.definiteReason)
       ? undefined : failure.definiteReason ?? "核验结果或扣费需要核对");
+    // Free recovery may settle the original request, but must not rewrite the
+    // supplier's historical audit or prepare future attempts after its failure.
+    if (!this.paidGenerationAuthorized) return;
     if (failure.unavailable) {
       await this.mutate(test.supplierId, record => {
         for (const item of record.cases.filter(item => item.status === "queued" && item.fingerprint === test.fingerprint && item.modelId === test.modelId)) {
@@ -882,7 +883,11 @@ export class SupplierVerificationService {
             );
           else await this.execute(test, true);
         }
-      // Finish a persisted free failure whose child had not yet been saved.
+    }
+    // This is future retry planning, not recovery of an existing remote task.
+    // Keep it pending after a free startup so a later explicit authorization
+    // can still finish a failure interrupted before its retry was persisted.
+    if (this.paidGenerationAuthorized) {
       for (const record of await this.deps.repository.listSupplierVerifications()) {
         if (record.paused) continue;
         for (const test of record.cases) {

@@ -11,7 +11,7 @@ import { THEME_BOOTSTRAP_SCRIPT } from "../lib/ui-preferences";
 
 export const metadata: Metadata = {
   title: process.env.NEXT_PUBLIC_APP_NAME ?? "超级画布",
-  description: "个人多模态图片、视频与音乐创作工作流画布",
+  description: "个人图片与视频创作工作流画布",
 };
 
 export default function RootLayout({

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRepository } from "@super-canvas/db";
 import type { ProviderAdapter, RemoteArtifact } from "@super-canvas/providers";
-import { ProviderHttpError } from "@super-canvas/providers";
+import { ProviderHttpError, fetchProviderJson, getProviderTransfer } from "@super-canvas/providers";
 import {
   LocalObjectStorage,
   ProjectFileStore,
@@ -95,6 +95,38 @@ async function terminal(service: RunService, id: string) {
 }
 
 describe("artifact checkpoints", () => {
+  it("persists the original HTTP receipt before the body finishes and only samples bytes in memory", async () => {
+    const { service, submit } = await fixture(new MemoryStorage(), [{ kind: "image", data: validPngBytes, mimeType: "image/png" }]);
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    submit.mockImplementation(async request => {
+      let receipt: unknown;
+      await fetchProviderJson(async () => new Response(body, { headers: { "content-type": "application/json",
+        "x-request-id": "receipt-before-body" } }), "https://93.184.216.34/mock", {}, {
+        phase: "submit", timeoutMs: 0, onResponseEvidence: evidence => { receipt = evidence; },
+      });
+      return { providerTaskId: request.idempotencyKey, status: "succeeded", result: { upstreamRequestEvidence: receipt } };
+    });
+    const run = await service.createRun({ canvasId: "archive", clientRequestId: "receipt-before-body", scope: "all" });
+    const node = (await service.getRun(run.id))!.nodes[0]!;
+    const encode = (text: string) => new TextEncoder().encode(text);
+    stream.enqueue(encode('{"request_id":'));
+    try {
+      await vi.waitFor(() => expect(getProviderTransfer(node.id)?.receivedBytes).toBe(14));
+      const partial = (await service.getRun(run.id))!.nodes[0]!.inputJson;
+      expect(partial.submissionPhase).toBe("receiving");
+      expect(partial.upstreamRequestEvidence).toMatchObject({ requestIds: ["receipt-before-body"] });
+      expect(partial.transfer).toBeUndefined();
+    } finally {
+      stream.enqueue(encode('"final-request"}'));
+      stream.close();
+    }
+    const result = await terminal(service, run.id);
+    expect(result.run.status).toBe("succeeded");
+    expect(result.nodes[0]?.inputJson.upstreamRequestEvidence).toMatchObject({ requestIds: ["receipt-before-body", "final-request"] });
+    expect(getProviderTransfer(node.id)).toBeUndefined();
+    expect(submit).toHaveBeenCalledOnce();
+  });
   it("looks up the current canvas title inside desktop project-file coordination", async () => {
     const directory = await mkdtemp(join(tmpdir(), "canvas-coordinated-mirror-"));
     try {

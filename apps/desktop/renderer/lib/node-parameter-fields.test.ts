@@ -10,7 +10,7 @@ import {
   setParameterValueWithSizeExclusivity,
   shouldUseUnifiedResolutionControl,
   sizeOnTierChange,
-} from "../components/node-parameter-fields";
+} from "../features/canvas/parameters/parameter-fields";
 
 const dimensionsDescriptor: ModelParameterDescriptor = {
   key: "size",

@@ -1,24 +1,22 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { modelSupportsGenerationMedia } from "@super-canvas/providers/model-media";
 import { cleanModelDisplayName } from "./model-display";
-import { modelCanvasUnavailableReason } from "./graph-ui";
 import { tk1688ModelFamily, tk1688ModelSearchText } from "./tk1688-model-display";
 
 export const MODEL_PICKER_PAGE_SIZE = 40;
 export const RECENT_MODELS_KEY = "super-canvas.recent-models.v1";
 export type ModelKindFilter = "all" | "image" | "video" | "music";
-export type ModelStatusFilter = "all" | "runnable" | "verified" | "recent";
+export type ModelStatusFilter = "all" | "recent";
 export type RecentModels = Array<{ connectionId: string; modelIds: string[] }>;
 
-/** Merge display-only facts while retaining the Key descriptor and its order. */
-export function displayPickerModels(models: readonly ModelDescriptor[], catalog: readonly ModelDescriptor[] = []): readonly ModelDescriptor[] {
-  if (!catalog.length) return models;
-  const keyIds = new Set(models.map(model => model.id));
-  return [...models, ...catalog.filter(model => !keyIds.has(model.id))];
-}
-
+/** Existing recorded image test evidence, not a claim about another operation
+ * or another Key. This only narrows All; it never grants execution permission. */
 export function modelWasVerified(model: ModelDescriptor): boolean {
   return typeof model.metadata?.imageCapabilitiesVerifiedAt === "string";
+}
+
+export function verifiedPickerModels(models: readonly ModelDescriptor[], view: "available" | "all", onlyVerified: boolean): readonly ModelDescriptor[] {
+  return view === "all" && onlyVerified ? models.filter(modelWasVerified) : models;
 }
 
 export function filterPickerModels(models: readonly ModelDescriptor[], query: string, kind: ModelKindFilter,
@@ -31,8 +29,6 @@ export function filterPickerModels(models: readonly ModelDescriptor[], query: st
       : `${cleanModelDisplayName(model.name, model.metadata?.priceLabel)} ${model.id}`.normalize("NFKC").toLocaleLowerCase();
     return words.every(word => searchable.includes(word)) &&
       (kind === "all" || modelSupportsGenerationMedia(model, kind)) &&
-      (status !== "runnable" || (model.operations.length > 0 && modelCanvasUnavailableReason(model) === null)) &&
-      (status !== "verified" || modelWasVerified(model)) &&
       (status !== "recent" || recent.has(model.id));
   });
   // A remembered ID can only select a model still present in this connection's catalog.

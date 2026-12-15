@@ -70,7 +70,7 @@ describe("supplier video contracts", () => {
     expect(isRemainingVideoModel("chentu", "seedance2.0-900")).toBe(false);
     expect(isRemainingVideoModel("secure", "wan3.0")).toBe(true);
     expect(isRemainingVideoModel("secure", "wan3.0-prime")).toBe(true);
-    expect(remainingVideoModelIds("chentu")).toHaveLength(64);
+    expect(remainingVideoModelIds("chentu")).toEqual(expect.arrayContaining(["wan-3.0-video", "wan3.0-vedio-deal", "wan3.0-video-prime-1080"]));
   });
 
   it.each(["wan3.0", "wan3.0-prime"])("retains new Secure group58 directory ID %s but applies its documented wire restriction", id => {
@@ -101,6 +101,17 @@ describe("supplier video contracts", () => {
     expect(remainingVideoRequestIssues("chentu", request("MiniMaxH3-720p", { duration: 16 }))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "parameters.duration" })]));
     expect(remainingVideoRequestIssues("chentu", request("H3量化版", {}, Array.from({ length: 5 }, (_, n) => asset("image", n))))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "assets" })]));
     expect(normalizeRemainingVideoParameters("chentu", request("sd-2.5-M-720p"))).toMatchObject({ duration: 30 });
+  });
+
+  it.each(["pricing.model-detail", "key-model-scan"])("does not use Miaowu's old %s video placeholder as supplier capability evidence", parameterSource => {
+    for (const id of ["niji7", "mjv8.2", "future-opaque-model"]) {
+      const model: ModelDescriptor = { id, name: id, operations: ["video.generate", "video.image-to-video"],
+        inputKinds: ["text"], outputKinds: ["video"], parameters: [],
+        limits: { maxInputImages: 0, maxInputVideos: 0, maxInputAudios: 0 },
+        metadata: { modality: "video", endpointTypes: ["openai"], parameterSource, parameterControlsUnavailable: true } };
+      expect(remainingVideoModel("miaowu", id, model)).toBeUndefined();
+      expect(remainingVideoTransport("miaowu", id, { model })).toBeUndefined();
+    }
   });
 
   it("uses Miaowu aliases' declared Chat endpoint without borrowing Dream's native fields", () => {

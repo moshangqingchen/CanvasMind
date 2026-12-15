@@ -1,0 +1,5 @@
+.status { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; min-width:0; font-size:12px; line-height:1.5; color:var(--text-secondary); }
+.status > span { min-width:0; overflow-wrap:anywhere; }
+.status strong { color:var(--text); font-weight:600; }
+.status button { flex:0 0 auto; }
+.status .error { flex-basis:100%; color:var(--text); }

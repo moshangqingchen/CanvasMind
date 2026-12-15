@@ -6,7 +6,7 @@ import type { ModelDescriptor } from "@super-canvas/providers";
 import { effectiveImageCapabilities } from "./supplier-capabilities";
 import { normalizedParametersForModel, setParameterValue } from "./model-parameters";
 import { nativeImageResolutionControl } from "./native-image-resolution";
-import { NodeParameterFields, setParameterValueWithSizeExclusivity } from "../components/node-parameter-fields";
+import { NodeParameterFields, setParameterValueWithSizeExclusivity } from "../features/canvas/parameters/parameter-fields";
 import { modelEstimatedCost } from "./model-display";
 
 vi.mock("../components/ui/Dropdown", async () => ({

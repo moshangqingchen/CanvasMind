@@ -9,7 +9,7 @@ import {
   type JsonObject,
   type ProviderConnectionRecord,
 } from "@super-canvas/db";
-import { decryptSecret, providerFetch } from "@super-canvas/providers";
+import { decryptSecret, providerFetch, migrateMikotoAutomaticImageCountTemplates } from "@super-canvas/providers";
 import { requireServerMasterKey } from "./master-key";
 import { clearEmptyScanConfirmation } from "./model-scan-confirmation";
 import { modelDirectoryDenialCode } from "./model-inventory-failure";
@@ -167,7 +167,7 @@ function mikotoConfigForScan(
   const snapshotIds = mikotoSnapshotModelIds(latest.config);
   const scannedSet = new Set(scan.modelIds);
   const snapshotSet = new Set(snapshotIds);
-  return {
+  const config: JsonObject = {
     ...latest.config,
     modelScanStatus: scan.status,
     modelScanCheckedAt: scan.checkedAt,
@@ -175,6 +175,7 @@ function mikotoConfigForScan(
     unavailableModels: snapshotIds.filter((id) => !scannedSet.has(id)),
     unknownModels: scan.modelIds.filter((id) => !snapshotSet.has(id)),
   };
+  return migrateMikotoAutomaticImageCountTemplates(config) as JsonObject;
 }
 
 function sameConfigIgnoringCheckedAt(a: JsonObject, b: JsonObject): boolean {
@@ -306,16 +307,13 @@ export async function syncMikotoConnection(id: string) {
 
   const group = mikotoGroup(normalizedGroup);
   if (!group) return connection;
-  const currentDefault =
-    typeof connection.config.defaultModel === "string"
-      ? connection.config.defaultModel
-      : "";
-  const defaultModel = currentDefault || group.defaultModel;
-  const currentPreset = mikotoConnectionConfig(group.id);
+  const currentPreset = mikotoConnectionConfig(group.id) as unknown as JsonObject;
+  // Preset defaults apply to new connections, never to a saved choice (including
+  // blank, whitespace or absence) while refreshing an existing connection.
+  delete currentPreset.defaultModel;
   const config: JsonObject = {
     ...connection.config,
-    ...(currentPreset as unknown as JsonObject),
-    defaultModel,
+    ...currentPreset,
   };
 
   if (group.provider === "rest") delete config.protocol;

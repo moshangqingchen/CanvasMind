@@ -3,10 +3,9 @@ import sharp from "sharp";
 import type { CanvasDocument, RunSnapshot } from "../../components/types";
 import type { SupplierRecord } from "../../lib/client-suppliers";
 import { loadRealMemoryFixture } from "./p0-memory-real-fixture";
-import type { createAgentModelsMemoryResponder } from "./p0-memory-agent-models";
 import { readMemoryCatalogArm, type createMemoryCatalogResponder, type MemoryCatalogSettingsTarget } from "./p0-memory-catalog-fixture";
 
-export const memoryScenarios = ["home", "canvas-idle", "agent-open", "settings-open", "task-center-open", "fake-polling"] as const;
+export const memoryScenarios = ["home", "canvas-idle", "settings-open", "task-center-open", "fake-polling"] as const;
 export type MemoryScenario = typeof memoryScenarios[number];
 
 /** Same geometry, media sizes and node mix as canvas-ui-performance.spec.ts. */
@@ -94,7 +93,7 @@ export async function restoreMemorySelection(page: Page, fixture: Awaited<Return
 }
 
 export async function installMemoryRoutes(page: Page, baseURL: string, fixture: Awaited<ReturnType<typeof createMemoryFixture>>,
-  agentModels?: ReturnType<typeof createAgentModelsMemoryResponder>, catalog?: ReturnType<typeof createMemoryCatalogResponder>) {
+  catalog?: ReturnType<typeof createMemoryCatalogResponder>) {
   const state = { blockedSubmissions: 0, blockedExternal: 0, runReads: 0, eventReads: 0,
     mockedCatalogCalls: 0, mockedCatalogPostCalls: 0, mockedCatalogGetCalls: 0 };
   const catalogPolling = process.env.P0_MEMORY_CATALOG_POLL === "1";
@@ -118,10 +117,6 @@ export async function installMemoryRoutes(page: Page, baseURL: string, fixture: 
     }
     if (path.startsWith("/api/") && !["GET", "HEAD"].includes(req.method()) && !(req.method() === "PUT" && path === `/api/canvas/${fixture.canvas.id}`)) {
       state.blockedSubmissions++; return route.abort("blockedbyclient");
-    }
-    if (agentModels && path === "/api/agent/models" && req.method() === "GET") {
-      await agentModels.handle(route);
-      return;
     }
     if (catalog && await catalog.handle(route)) return;
     if (path === "/api/suppliers") return route.fulfill({ json: suppliers });
@@ -200,16 +195,12 @@ async function openTasks(page: Page) {
 export async function setScenarioView(page: Page, scenario: MemoryScenario, fixture?: Awaited<ReturnType<typeof createMemoryFixture>>) {
   if (scenario === "home") { await expect(page.getByRole("textbox", { name: "搜索画布", exact: true })).toBeVisible(); return; }
   await expect(page.locator('.react-flow__node').first()).toBeAttached();
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  const expanded = await inspector.getAttribute("aria-expanded") === "true";
-  if (expanded !== (scenario === "agent-open")) await inspector.click();
-  if (scenario === "agent-open") await expect(page.getByRole("textbox", { name: "创作任务要求", exact: true })).toBeVisible();
   if (scenario === "settings-open") await openSettings(page, fixture?.settingsTarget);
   if (scenario === "task-center-open") await openTasks(page);
 }
 
 /** Returns each panel to its starting state before the next memory sample. */
-export async function performMemoryOperation(page: Page, scenario: MemoryScenario, index: number, fixture?: Awaited<ReturnType<typeof createMemoryFixture>>) {
+export async function performMemoryOperation(page: Page, scenario: MemoryScenario, fixture?: Awaited<ReturnType<typeof createMemoryFixture>>) {
   if (scenario === "home") {
     const search = page.getByRole("textbox", { name: "搜索画布", exact: true });
     await search.fill("P0"); await search.fill("");
@@ -246,13 +237,6 @@ export async function performMemoryOperation(page: Page, scenario: MemoryScenari
       await status.selectOption("succeeded"); await status.selectOption("all");
     }
     await tasks.getByRole("button", { name: "关闭", exact: true }).click(); await openTasks(page); return;
-  }
-  if (scenario === "agent-open") {
-    const input = page.getByRole("textbox", { name: "创作任务要求", exact: true });
-    await input.fill(`仅本地输入 ${index}`); await input.fill("");
-    const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-    await inspector.click(); await inspector.click();
-    await expect(input).toBeVisible(); return;
   }
   await page.getByRole("button", { name: "Fit View", exact: true }).click();
   const pane = await page.locator(".react-flow__pane").boundingBox(); expect(pane).not.toBeNull();

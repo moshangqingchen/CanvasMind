@@ -24,6 +24,36 @@ async function fixture(extra: Record<string, unknown> = {}) {
     config: { baseUrl: "https://api.tk1688.com/v1", catalogCheckAttemptedAt: new Date(Date.now() - 60_000).toISOString(), ...extra } });
 }
 describe("default catalog pipeline HTTP integration", () => {
+  it("persists the live mode and derives its first check from the last attempt across restarts", async () => {
+    await fixture();
+    expect((await PATCH(request("PATCH", { mode: "live" }))).status).toBe(200);
+    runtime.__supplierCatalogReadStop?.();
+    const expected = new Date(Date.now() + 240_000).toISOString();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await (await GET(request())).json()).toMatchObject({ mode: "live", nextCheckAt: expected });
+    expect((await PATCH(request("PATCH", { mode: ["live"] }))).status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("acknowledges the HTTP write only after the catalog setting is durable, and never marks GET", async () => {
+    let entered!: () => void, release!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const persist = mock.repository.setApplicationSetting.bind(mock.repository);
+    vi.spyOn(mock.repository, "setApplicationSetting").mockImplementation(async (key, value) => {
+      entered(); await gate; return persist(key, value);
+    });
+    let completed = false;
+    const pending = PATCH(request("PATCH", { mode: "off" })).then(response => { completed = true; return response; });
+    await started;
+    expect(completed).toBe(false);
+    release();
+    const response = await pending;
+    expect(response.headers.get("x-supercanvas-route-work-complete")).toBe("catalog-upgrade-v1");
+    expect((await GET(request())).headers.has("x-supercanvas-route-work-complete")).toBe(false);
+    const post = await POST();
+    expect(post.headers.get("x-supercanvas-route-work-complete")).toBe("catalog-upgrade-v1");
+    await runtime.__supplierCatalogAutomaticCheck!.settle();
+  });
   it("returns a safe stale confirmation response if the connection was removed", async () => {
     const response = await POST(request("POST", { action: "confirm-candidate", connectionId: "removed-fixture", sourceKey: "synthetic", candidateVersion: "stale" }));
     expect(response.status).toBe(409);

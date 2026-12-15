@@ -3,6 +3,7 @@ import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db"
 import { catalogChanges } from "./supplier-catalog-policy";
 import { catalogHasPrice, mergeCatalogSnapshotPrices } from "./supplier-catalog-price-merge";
 import { modelPickerPriceData } from "./model-picker-data";
+import { classifyModelProductScope } from "./model-product-scope";
 
 const oldAt = "2026-10-11T02:03:04Z", now = "2026-10-17T04:00:00Z";
 const priced = (id = "full/id") => ({ id, name: id, operations: ["image.generate"],
@@ -29,10 +30,23 @@ describe("automatic catalog per-model price merge", () => {
     expect(catalogChanges(previous, result.connection).map(change => change.kind)).toEqual(["model-changed"]);
   });
   it("unknown new models remain unpriced and are not filled from a similar full model ID", () => {
-    const result = mergeCatalogSnapshotPrices(connection([priced()]), connection([{ id: "full/id-new", operations: [] }]), undefined, undefined, now);
-    expect(result.retainedPriceModelCount).toBe(0);
-    expect(modelPickerPriceData((result.connection.config.modelCatalogModels as never[])[0])).toBe("—");
-    expect(catalogChanges(connection([priced()]), result.connection).map(change => change.kind)).toEqual(["model-added", "model-removed"]);
+    for (const mediaSignal of [false, true]) {
+      const unknown = { id: "full/id-new", operations: [],
+        ...(mediaSignal ? { outputKinds: ["image"], metadata: { outputKindsSource: "inferred" } } : {}) };
+      const previous = connection([priced()]), next = connection([unknown]);
+      const snapshots = [JSON.stringify(previous), JSON.stringify(next)];
+      const result = mergeCatalogSnapshotPrices(previous, next, undefined, undefined, now);
+      expect(classifyModelProductScope(unknown).kind).toBe("unknown");
+      expect(result.retainedPriceModelCount).toBe(0);
+      expect(result.connection.config.modelCatalogModels).toEqual([unknown]);
+      expect(modelPickerPriceData((result.connection.config.modelCatalogModels as never[])[0])).toBe("—");
+      const changes = catalogChanges(previous, result.connection);
+      expect(changes.map(change => [change.kind, change.modelId])).toEqual([
+        ...(mediaSignal ? [["model-added", unknown.id]] : []), ["model-removed", "full/id"],
+      ]);
+      expect(changes.some(change => change.kind === "price")).toBe(false);
+      expect([JSON.stringify(previous), JSON.stringify(next)]).toEqual(snapshots);
+    }
   });
   it("zero rates are valid fresh prices, and actual rate changes are recorded", () => {
     const next = priced(); next.pricing.tiers[0]!.price = 0; next.pricing.checkedAt = now;
@@ -122,6 +136,19 @@ describe("automatic catalog per-model price merge", () => {
     expect(result.retainedPriceModelCount).toBe(0);
     expect(result.connection.config.modelCatalogModels).toMatchObject([{ pricing: current.pricing }]);
     for (const key of ["connector", "modelProtocolTemplate"]) expect(result.connection.config[key]).toMatchObject({ models: [{ pricing: current.pricing }] });
+  });
+  it("does not treat an older unchanged template rate as a second observation against a new primary", () => {
+    const template = priced();
+    template.pricing.tiers[0]!.price = .08;
+    const current = priced();
+    current.pricing.checkedAt = current.metadata.priceCheckedAt = now;
+    current.pricing.tiers[0]!.price = .18;
+    const before = connection([priced()], { modelProtocolTemplate: { models: [template] } });
+    const after = connection([current], { modelProtocolTemplate: { models: [structuredClone(template)] } });
+    const result = mergeCatalogSnapshotPrices(before, after, undefined, undefined, now);
+    expect(result.connection.config.modelCatalogModels).toMatchObject([{ pricing: current.pricing }]);
+    expect(result.connection.config.modelProtocolTemplate).toMatchObject({ models: [{ pricing: current.pricing }] });
+    expect(result.retainedPriceModelCount).toBe(0);
   });
   it("conflicting current cache quotes do not choose one arbitrarily", () => {
     const first = priced(), second = priced(); first.pricing.tiers[0]!.price = 0.2; second.pricing.tiers[0]!.price = 0.3;

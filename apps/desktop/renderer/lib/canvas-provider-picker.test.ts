@@ -21,11 +21,11 @@ describe("canvas connection purpose copies", () => {
     expect(canvasPickerConnections([image, text], "image", ready)).toEqual([image]);
   });
 
-  it("keeps the saved legacy agent ID and leaves all connection records unchanged", () => {
+  it("hides a saved legacy text selection without rewriting its connection record", () => {
     const before = structuredClone([image, text]);
-    expect(canvasPickerConnections([image, text], "text", ready)).toEqual([text]);
+    expect(canvasPickerConnections([image, text], "text", ready)).toEqual([image]);
     expect([image, text]).toEqual(before);
-    expect(canvasPickerConnections([text], "text", ready)).toEqual([text]);
+    expect(canvasPickerConnections([text], "text", ready)).toEqual([]);
   });
 
   it("keeps independent accounts, keys, groups, endpoints and unproven legacy identities", () => {
@@ -33,17 +33,17 @@ describe("canvas connection purpose copies", () => {
       { supplierId: "other" }, { supplierSourceId: "other" }, { accountKeyId: "other" },
       { accountKeyId: undefined }, { modelGroup: "vip" }, { baseUrl: "https://ai.tk1688.com/v1" },
     ]) {
-      const other = connection("other", "agent", patch);
+      const other = connection("other", "canvas", patch);
       expect(canvasPickerConnections([image, other], "image", ready)).toEqual([image, other]);
     }
   });
 
   it("does not collapse other suppliers or intentional configurations of the same purpose", () => {
     const otherImage = connection("other-image", "canvas");
-    expect(canvasPickerConnections([image, otherImage, text], "image", ready)).toEqual([image, otherImage, text]);
+    expect(canvasPickerConnections([image, otherImage, text], "image", ready)).toEqual([image, otherImage]);
     expect(canvasPickerConnections([image, otherImage], "image", ready)).toEqual([image, otherImage]);
     const items = [connection("a", "canvas", { baseUrl: "https://other.example/v1" }),
-      connection("b", "agent", { baseUrl: "https://other.example/v1" })];
+      connection("b", "canvas", { baseUrl: "https://other.example/v1" })];
     expect(canvasPickerConnections(items, "a", ready)).toEqual(items);
   });
 
@@ -52,17 +52,18 @@ describe("canvas connection purpose copies", () => {
       { connector: { output: { kind: "image" } } }, { manualModels: [{ id: "custom" }] },
       { modelInterfaces: { custom: { path: "/custom" } } }, { protocol: "responses" },
     ]) {
-      const custom = connection("custom", "agent", patch);
+      const custom = connection("custom", "canvas", patch);
       expect(canvasPickerConnections([image, custom], "image", ready)).toEqual([image, custom]);
     }
     const customImage = { ...image, provider: "rest" };
-    expect(canvasPickerConnections([customImage, text], "image", ready)).toEqual([customImage, text]);
+    expect(canvasPickerConnections([customImage, text], "image", ready)).toEqual([customImage]);
   });
 
   it("retains an unavailable historical choice beside its usable recovery connection", () => {
     const unavailableImage = { ...image, apiKeyUsable: false };
-    expect(canvasPickerConnections([unavailableImage, text], "image", ready)).toEqual([unavailableImage, text]);
-    expect(canvasPickerConnections([unavailableImage, text], undefined, ready)).toEqual([text]);
+    const recovery = connection("recovery", "canvas", { accountKeyId: "replacement-key" });
+    expect(canvasPickerConnections([unavailableImage, recovery, text], "image", ready)).toEqual([unavailableImage, recovery]);
+    expect(canvasPickerConnections([unavailableImage, text], undefined, ready)).toEqual([unavailableImage]);
     expect(canvasPickerConnections([image, { ...text, apiKeyUsable: false }], "image", ready)).toEqual([image]);
   });
 });

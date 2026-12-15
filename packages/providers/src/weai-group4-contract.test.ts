@@ -6,6 +6,7 @@ import { StaticConnectionResolver } from "./credentials.js";
 import { WeAIImageAdapter } from "./openai.js";
 import { applyWeAIImageDimensionContract, WEAI_CODEX_PER_REQUEST_MODEL_GROUP as group, WEAI_CODEX_PER_REQUEST_MODELS as ids, weAIModelDescriptors } from "./weai-models.js";
 import { parseWeAiLegacyGroup } from "./weai-legacy-catalog.js";
+import { applyWeAIDocumentedImageContract } from "./weai-current-image-contract.js";
 import type { FetchImplementation, NormalizedRequest } from "./contracts.js";
 
 const payload = JSON.parse(readFileSync(new URL("./fixtures/weai-group4-20261020.json", import.meta.url), "utf8"));
@@ -26,7 +27,7 @@ describe("We-AI restored stable group 4", () => {
   it("retains the exact 3 IDs, 0.08 base × 0.7 and all 3 independent resolution quotes", () => {
     const parsed = parseWeAiLegacyGroup(payload, sampledAt, 4)!.selected!;
     expect(parsed.group).toMatchObject({ id: 4, name: group });
-    expect(parsed.models.map(model => model.id)).toEqual(ids);
+    expect(parsed.models.map(model => model.id)).toEqual(ids.filter(id => !id.startsWith("gpt-image-2.6-")));
     for (const model of parsed.models) expect(model.pricing).toMatchObject({ kind: "per-request", currency: "USD", billingUnit: "request", unitAmount: .056,
       sourceUrl: "https://asian-acc.we-token.cc/api/v1/model-plaza-legacy/models?group_id=4", checkedAt: sampledAt,
       tiers: ["1K", "2K", "4K"].map(value => expect.objectContaining({ dimension: "resolution", value, price: .056 })) });
@@ -39,42 +40,41 @@ describe("We-AI restored stable group 4", () => {
     expect(fetcher).toHaveBeenCalledOnce();
     expect(String(fetcher.mock.calls[0]![0])).toBe("https://asian-acc.we-token.cc/v1/models");
   });
-  it.each(ids)("keeps editable highest quality and all application tier presets for %s", id => {
-    const model = weAIModelDescriptors(id, false, group)[0]!;
-    expect(model.metadata).toMatchObject({ imageContractGroupId: "4", imageGenerationVerified: false, imageUserSizePresetSource: "user-request" });
+  it.each(ids)("applies the current automatic-only contract without changing the historic quote for %s", id => {
+    const old = weAIModelDescriptors(id, false, group)[0]!;
+    const model = applyWeAIDocumentedImageContract({ provider: "weai", config: { baseUrl: "https://asian-acc.we-token.cc/v1", accountKeyGroupId: "4", modelGroup: group } }, old);
+    expect(model.metadata).toMatchObject({ imageContractGroupId: "4", imageGenerationVerified: false, imageSizePresetsForbidden: true, imageQualityParameterUnsupported: true });
     expect(model.name).toBe(id);
     expect(model.parameters?.find(p => p.key === "n")).toMatchObject({ max: 1 });
-    expect(model.parameters?.find(p => p.key === "quality")?.default).toBe(id.includes("2.5") ? "max" : "high");
-    const sizes = model.parameters?.find(p => p.key === "size")?.options ?? [];
-    for (const tier of ["1K", "2K", "4K"]) expect(sizes.some(option => option.label.startsWith(tier))).toBe(true);
+    expect(model.parameters?.some(p => ["quality", "size"].includes(p.key))).toBe(false);
+    expect(model.pricing).toEqual(old.pricing);
     expect(model.parameters?.some(p => ["background", "output_format", "response_format"].includes(p.key))).toBe(false);
-    if (id.includes("2.5")) expect(model.parameters?.find(p => p.key === "size")).toMatchObject({ step: 1 });
   });
-  it.each(ids)("sends %s generation as JSON with original size/quality/n", async model => {
+  it.each(ids)("sends %s automatic generation without injecting size or quality", async model => {
     const { adapter, fetcher } = setup();
-    const parameters = { size_tier: "4K", aspect_ratio: "16:9", size: "3840x2160", quality: model.includes("2.5") ? "max" : "high", n: 1 };
+    const parameters = { size: "auto", quality: "auto", n: 1 };
     const before = structuredClone(parameters);
     const task = await adapter.submit({ ...request, model, parameters });
     expect(fetcher).toHaveBeenCalledOnce();
     const [url, init] = fetcher.mock.calls[0]!;
     expect(String(url)).toBe("https://asian-acc.we-token.cc/v1/images/generations");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer fixture-key");
-    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: "fixture", size: parameters.size, quality: parameters.quality, n: 1 });
+    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: "fixture", n: 1 });
     expect(parameters).toEqual(before);
     expect(task.status).toBe("succeeded");
   });
   it.each(ids)("sends %s edit as multipart preserving original PNG bytes and order", async model => {
     const { adapter, fetcher } = setup();
     const bytes = [new Uint8Array([137,80,78,71,13,10,26,10,0,255]), new Uint8Array([0,5,10,255])];
-    await adapter.submit({ ...request, model, operation: "image.edit", parameters: { size: "3840x2160", quality: model.includes("2.5") ? "max" : "high", n: 1 },
+    await adapter.submit({ ...request, model, operation: "image.edit", parameters: { size: "auto", quality: "auto", n: 1 },
       assets: bytes.map(data => ({ kind: "image" as const, data, mimeType: "image/png" })) });
     expect(fetcher).toHaveBeenCalledOnce();
     const [url, init] = fetcher.mock.calls[0]!;
     expect(String(url)).toBe("https://asian-acc.we-token.cc/v1/images/edits");
     const form = init?.body as FormData;
     expect(form).toBeInstanceOf(FormData);
-    expect(form.get("size")).toBe("3840x2160");
-    expect(form.get("quality")).toBe(model.includes("2.5") ? "max" : "high");
+    expect(form.has("size")).toBe(false);
+    expect(form.has("quality")).toBe(false);
     const files = form.getAll("image[]") as File[];
     expect(files).toHaveLength(2);
     for (let index = 0; index < files.length; index++) {
@@ -84,7 +84,7 @@ describe("We-AI restored stable group 4", () => {
   });
   it.each(["image/png", "image/jpeg", "image/webp"])("preserves a single original %s reference in the documented image field", async mimeType => {
     const { adapter, fetcher } = setup(), data = new Uint8Array([0,255,10,20]);
-    await adapter.submit({ ...request, operation: "image.edit", assets: [{ kind: "image", data, mimeType }], parameters: { size: "3840x2160", quality: "high", n: 1 } });
+    await adapter.submit({ ...request, operation: "image.edit", assets: [{ kind: "image", data, mimeType }], parameters: { n: 1 } });
     const form = fetcher.mock.calls[0]![1]?.body as FormData;
     expect(form.getAll("image[]")).toHaveLength(0);
     const file = form.get("image") as File;
@@ -94,16 +94,20 @@ describe("We-AI restored stable group 4", () => {
   it("accepts 16 references and rejects 17 before submitting", async () => {
     const { adapter, fetcher } = setup();
     const asset = { kind: "image" as const, data: new Uint8Array([0,255]), mimeType: "image/png" };
-    await adapter.submit({ ...request, operation: "image.edit", assets: Array.from({ length: 16 }, () => asset), parameters: { quality: "high", n: 1 } });
+    await adapter.submit({ ...request, operation: "image.edit", assets: Array.from({ length: 16 }, () => asset), parameters: { n: 1 } });
     expect((fetcher.mock.calls[0]![1]?.body as FormData).getAll("image[]")).toHaveLength(16);
     fetcher.mockClear();
     await expect(adapter.submit({ ...request, operation: "image.edit", assets: Array.from({ length: 17 }, () => asset) })).rejects.toThrow();
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it.each(ids.slice(1))("does not copy GPT Image 2's published pixel bounds or complete quality enum to %s", async model => {
+  it.each(ids)("retains an old explicit 4K/high choice but blocks it before HTTP for %s", async model => {
     const { adapter, fetcher } = setup();
-    await adapter.submit({ ...request, model, parameters: { size: "4096x4096", quality: "custom-quality", n: 1 } });
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toMatchObject({ model, size: "4096x4096", quality: "custom-quality" });
+    const parameters = { size_tier: "4K", size: "3840x2160", quality: model.includes("2.5") ? "max" : "high", n: 1 };
+    const before = structuredClone(parameters);
+    expect((await adapter.validate({ ...request, model, parameters })).issues).toContainEqual(expect.objectContaining({ path: "parameters.size" }));
+    await expect(adapter.submit({ ...request, model, parameters })).rejects.toThrow();
+    expect(parameters).toEqual(before);
+    expect(fetcher).not.toHaveBeenCalled();
   });
   it.each(["response_format", "output_format", "output_compression", "background", "style", "moderation"])("does not silently discard explicit unconfirmed %s", async key => {
     const { adapter, fetcher } = setup();
@@ -128,10 +132,11 @@ describe("We-AI restored stable group 4", () => {
     await expect(adapter.submit(request)).rejects.toThrow();
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it("does not apply stable group 4 contracts to a conflicting group name or unrelated full model", () => {
+  it("follows stable group identity and does not expand an unknown group or unrelated full model", () => {
     const model = { id: "gpt-image-1.5", name: "original", operations: ["image.generate" as const] };
     const connection = { provider: "weai", config: { baseUrl: "https://asian-acc.we-token.cc", accountKeyGroupId: "4", modelGroup: group } };
     expect(applyWeAIImageDimensionContract(connection, model)).toBe(model);
-    expect(applyWeAIImageDimensionContract({ ...connection, config: { ...connection.config, modelGroup: "生图-openai-codex-token计费" } }, { ...model, id: ids[0] }).metadata).toBeUndefined();
+    expect(applyWeAIImageDimensionContract({ ...connection, config: { ...connection.config, modelGroup: "旧显示名" } }, { ...model, id: ids[0] }).metadata).toMatchObject({ imageContractGroupId: "4", imageSizePresetsForbidden: true });
+    expect(applyWeAIImageDimensionContract({ ...connection, config: { ...connection.config, accountKeyGroupId: "999" } }, { ...model, id: ids[0] }).metadata).toBeUndefined();
   });
 });

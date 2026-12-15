@@ -140,6 +140,18 @@ describe.each(["openai", "rest"] as const)("Jijiu native images over obsolete au
       await expect(f.adapter.submit({ ...input, parameters: { size: "4K", quality: "high" } })).rejects.toThrow(); expect(f.fetcher).toHaveBeenCalledTimes(count);
     }
   });
+  it("keeps exact 2.6 fixed to 1K and rejects unsupported edit requests before sending", async () => {
+    const model = "gpt-image-2.6-sunburst";
+    const group = "图片-GPT-image-2/2.5-1K";
+    const f = fixture(provider, "sparse", "png", { accountKeyGroup: group, modelGroup: group, scannedModelIds: [model] });
+    const input = { ...f.request({ size: "1024x1024", size_tier: "1K" }), model };
+    await f.adapter.submit(input);
+    expect(JSON.parse(String(f.fetcher.mock.calls[0]![1]?.body))).toEqual({ model, prompt: input.prompt, size: "1024x1024", n: 1 });
+    const count = f.fetcher.mock.calls.length;
+    await expect(f.adapter.submit({ ...input, parameters: { size: "2048x2048", size_tier: "2K" } })).rejects.toThrow();
+    await expect(f.adapter.submit({ ...input, operation: "image.edit" })).rejects.toThrow();
+    expect(f.fetcher).toHaveBeenCalledTimes(count);
+  });
   it("refuses malformed persisted native results without creating a replacement", async () => {
     const f = fixture(provider);
     const task = { status: "running", providerTaskId: "offline", result: { autoInterface: true, autoInterfaceTransport: "jijiu-native-images", response: { data: [] } } } as ProviderTask;

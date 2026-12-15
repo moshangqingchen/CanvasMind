@@ -1,14 +1,15 @@
+import { imageCatalogTariff } from "@super-canvas/providers/catalog-pricing";
 import { matchesSupplierTemplate } from "./supplier-template-source";
 import { catalogScopedValue } from "./catalog-scope-cache";
-import { cangyuanCurrentCatalogModel } from "@super-canvas/providers/cangyuan-current-models";
+import { cangyuanTopazTariff, isCangyuanTopazId, cangyuanCurrentModel, cangyuanCurrentTransport, cangyuanCurrentCatalogModel, cangyuanMuseDirectorPriceLabel, cangyuanOfficialImagePricing, cangyuanSeedream55PriceLabel } from "@super-canvas/providers/cangyuan-current-models";
 import { readCatalogLoaderJson, readCatalogLoaderText, type CatalogLoaderReadOptions } from "./catalog-loader-http";
 import {
   providerFetch,
   mediaExpressionPricing,
   mediaPricingLabel,
+  cangyuanCatalogVideoPricing,
   cangyuanCurrentPricing,
   isCangyuanCurrentModel,
-  cangyuanMusicModel,
   cangyuanVideoModel,
   cangyuanVideoTransport,
   isCangyuanNativeSeedanceRequest,
@@ -32,9 +33,9 @@ import {
   CANGYUAN_IMAGE_PRESET_ID,
   CANGYUAN_IMAGE_GROUP,
   CANGYUAN_AZURE_IMAGE_GROUP,
+  CANGYUAN_OFFICIAL_IMAGE_GROUP,
   CANGYUAN_LEGACY_BACKUP_IMAGE_GROUP,
   CANGYUAN_VIDEO_GROUP,
-  cangyuanDefaultModelForGroup,
   cangyuanImageConnectorForGroup,
   isCangyuanImageGroup,
   normalizeCangyuanImageGroup,
@@ -48,6 +49,7 @@ import {
   type ImageSizeTier,
 } from "@super-canvas/providers";
 import { withHighestQualityDefault } from "./model-quality";
+import { catalogModelNeedsEnrichment, connectionModelScopeIdentity } from "./model-product-scope";
 
 const CATALOG_TTL_MS = 60_000;
 const CATALOG_RETRY_MS = 15_000;
@@ -63,12 +65,15 @@ interface PricingRecord {
   description?: unknown;
   tags?: unknown;
   model_price?: unknown;
+  starting_price?: unknown;
+  display_price?: unknown;
   model_ratio?: unknown;
   completion_ratio?: unknown;
   cache_ratio?: unknown;
   quota_type?: unknown;
   enable_groups?: unknown;
   billing_mode?: unknown;
+  billing_capability?: unknown;
   billing_expr?: unknown;
   request_unit?: unknown;
   supported_endpoint_types?: unknown;
@@ -196,7 +201,7 @@ function marketplaceCapability(
 ): CangyuanMarketplaceModel["capability"] {
   const tags = pricingTags(record.tags);
   if (isCangyuanMusicModel(String(record.model_name))) return "audio";
-  if (isRecord(record.video_ui_params) || tags.includes("video"))
+  if (record.billing_capability === "video" || isRecord(record.video_ui_params) || tags.includes("video"))
     return "video";
   if (
     isRecord(record.image_ui_params) ||
@@ -217,8 +222,32 @@ function nativeSeedanceTokenPriceLabel(record: PricingRecord, ratio: number): st
 function marketplacePriceLabel(
   record: PricingRecord,
   groupRatio: number,
+  group?: string,
+  groupRatioKnown?: boolean,
 ): { priceLabel: string; billingLabel: string } {
+  if (isCangyuanTopazId(record.model_name)) {
+    const billingLabel = record.model_name === "topaz-video-upscale" ? "按原片时长和成片清晰度计费"
+      : record.model_name.startsWith("topaz-upscale-") ? "按成图百万像素计费" : "按原图百万像素计费";
+    const tariff = group && cangyuanTopazTariff(record.model_name, record.display_price, {
+      origin: CANGYUAN_IMAGE_BASE_URL, group, groups: record.enable_groups, ratio: groupRatio,
+    });
+    return { priceLabel: tariff ? tariff.priceLabel : billingLabel, billingLabel };
+  }
+  const video = group && (record.billing_capability === "video" || record.model_name === "happywan-TE") ? cangyuanCatalogVideoPricing(record, {
+    supplierSiteUrl: CANGYUAN_IMAGE_BASE_URL, group, multiplier: groupRatio, ...(groupRatioKnown !== undefined ? { groupRatioKnown } : {}),
+  }) : undefined;
+  if (video && record.billing_mode === "per_request" && record.model_name === "happywan-TE")
+    return { priceLabel: video.priceLabel, billingLabel: "按请求计费" };
   if (record.billing_mode === "tiered_expr") {
+    const id = String(record.model_name);
+    const official = group ? cangyuanOfficialImagePricing(id, group, record.billing_expr, groupRatio, "") : undefined;
+    if (official) return { priceLabel: official.priceLabel, billingLabel: "按 Token 计费" };
+    const director = cangyuanMuseDirectorPriceLabel(id, record.billing_expr, groupRatio);
+    if (director) return { priceLabel: director, billingLabel: "按实际图片与成片时长计费" };
+    if (video) return { priceLabel: video.priceLabel, billingLabel: video.pricing?.billingUnit === "second" ? "按秒计费" : video.pricing?.billingUnit === "request" ? "按请求计费" : "分档计费" };
+    const seedream = group && ["IMAGE", "全模型-无claude/gpt"].includes(group)
+      ? cangyuanSeedream55PriceLabel(id, record.billing_expr, groupRatio) : undefined;
+    if (seedream) return { priceLabel: seedream, billingLabel: "按实际像素档、输出与参考图数量计费" };
     const pricing = cangyuanCurrentPricing(String(record.model_name), record.billing_expr, groupRatio, "") ?? mediaExpressionPricing(record.billing_expr, {
       currency: "CNY", multiplier: groupRatio, checkedAt: "",
       unit: priceUnit(record, marketplaceCapability(record) === "video") === "张" ? "image" : "request",
@@ -252,6 +281,9 @@ function marketplacePriceLabel(
       billingLabel: "按 Token 计费",
     };
   }
+  const fixedImage = group && isImagePricingRecord(record) ? imageCatalogTariff({ ...record }, {
+    origin: "https://ai.cangyuansuanli.cn", group, multiplier: groupRatio, checkedAt: "" }) : undefined;
+  if (fixedImage) return { priceLabel: fixedImage.priceLabel, billingLabel: fixedImage.pricing.kind === "per-image" ? "按张计费" : "按请求计费" };
   const price = formatPrice(typeof record.model_price === "number" ? record.model_price * groupRatio : undefined);
   const unit =
     typeof record.model_name === "string" &&
@@ -268,11 +300,13 @@ function marketplacePriceLabel(
 function marketplaceModelForRecord(
   record: PricingRecord,
   groupRatio: number,
+  group: string,
+  groupRatioKnown: boolean,
 ): CangyuanMarketplaceModel | null {
   if (typeof record.model_name !== "string" || !record.model_name.trim())
     return null;
   const id = record.model_name.trim();
-  const pricing = marketplacePriceLabel(record, groupRatio);
+  const pricing = marketplacePriceLabel(record, groupRatio, group, groupRatioKnown);
   return {
     id,
     name: id,
@@ -703,7 +737,7 @@ function isImagePricingRecord(record: PricingRecord): boolean {
 }
 
 function isVideoPricingRecord(record: PricingRecord): boolean {
-  if (isRecord(record.video_ui_params)) return true;
+  if (record.billing_capability === "video" || isRecord(record.video_ui_params)) return true;
   return (
     typeof record.tags === "string" && /(?:^|,)video(?:,|$)/iu.test(record.tags)
   );
@@ -812,6 +846,8 @@ function videoDescriptorForRecord(
   if (typeof record.model_name !== "string" || !record.model_name.trim())
     return null;
   const id = record.model_name.trim();
+  if (id === "topaz-video-upscale") return cangyuanCurrentModel({ id, name: id, operations: ["video.generate"],
+    ...(typeof record.description === "string" ? { description: record.description } : {}) });
   const refs = videoReferenceMetadata(record);
   const fixedResolutionSku =
     /^(?:minimax-h3-(?:768p|2k|4k)|(?:sd\d+-)?seedance-2\.0(?:-(?:480p|720p|1080p))?)$/iu.test(
@@ -982,15 +1018,14 @@ export function cangyuanCatalogFromPricing(
   const groups: Record<CangyuanImageGroup, ModelDescriptor[]> = {
     IMAGE: [],
     [CANGYUAN_AZURE_IMAGE_GROUP]: [],
+    [CANGYUAN_OFFICIAL_IMAGE_GROUP]: [],
     VIDEO: [],
     "全模型-无claude/gpt": [],
     [CANGYUAN_BACKUP_IMAGE_GROUP]: [],
   };
 
   for (const record of pricingRecords) {
-    const descriptor = isCangyuanMusicModel(String(record.model_name))
-      ? cangyuanMusicModel({ id: String(record.model_name), name: String(record.model_name), operations: [] })
-      : isVideoPricingRecord(record)
+    const descriptor = isVideoPricingRecord(record)
       ? videoDescriptorForRecord(record)
       : isImagePricingRecord(record)
         ? imageDescriptorForRecord(record, knownModels, checkedAt)
@@ -999,6 +1034,15 @@ export function cangyuanCatalogFromPricing(
     for (const rawGroup of stringArray(record.enable_groups)) {
       const group = normalizeCangyuanImageGroup(rawGroup);
       if (group) {
+        if (isCangyuanTopazId(descriptor.id)) {
+          const tariff = cangyuanTopazTariff(record.model_name, record.display_price, { origin: CANGYUAN_IMAGE_BASE_URL,
+            group: rawGroup, groups: record.enable_groups, ratio: numberRecord(payload.group_ratio)[rawGroup], checkedAt });
+          groups[group].push({ ...descriptor, metadata: { ...descriptor.metadata, ...tariff?.metadata,
+            ...(tariff ? { priceLabel: tariff.priceLabel } : {}), priceCheckedAt: checkedAt,
+            priceSourceUrl: CANGYUAN_IMAGE_BASE_URL + "/api/pricing", catalogStartingPrice: record.starting_price,
+            catalogPriceExpression: record.billing_expr, catalogPriceGroup: rawGroup, cangyuanBillingVersion: 3 } });
+          continue;
+        }
         const rawPrice =
           typeof record.model_price === "number" &&
           Number.isFinite(record.model_price) &&
@@ -1007,10 +1051,19 @@ export function cangyuanCatalogFromPricing(
             : undefined;
         const ratios = numberRecord(payload.group_ratio);
         const ratio = ratios[group] ?? ratios[rawGroup] ?? 1;
+        const fixedImage = isImagePricingRecord(record) && record.billing_mode !== "tiered_expr" && ratios[rawGroup] !== undefined
+          ? imageCatalogTariff({ ...record }, { origin: "https://ai.cangyuansuanli.cn", group: rawGroup, multiplier: ratio, checkedAt }) : undefined;
+        const conditional = ratios[rawGroup] !== undefined && ["IMAGE", "全模型-无claude/gpt"].includes(rawGroup) &&
+          record.billing_capability === "image" && record.billing_mode === "tiered_expr"
+          ? cangyuanSeedream55PriceLabel(descriptor.id, record.billing_expr, ratio) : undefined;
         const perSecond = providerPriceUnit(record) === "second";
         const tokenLabel = nativeSeedanceTokenPriceLabel(record, ratio);
+        const official = cangyuanOfficialImagePricing(descriptor.id, group, record.billing_expr, ratio, checkedAt);
+        const video = record.billing_capability === "video" || record.model_name === "happywan-TE" ? cangyuanCatalogVideoPricing(record, {
+          supplierSiteUrl: CANGYUAN_IMAGE_BASE_URL, group: rawGroup, multiplier: ratio, groupRatioKnown: ratios[rawGroup] !== undefined, checkedAt,
+        }) : undefined;
         const expressionPricing = record.billing_mode === "tiered_expr"
-          ? cangyuanCurrentPricing(descriptor.id, record.billing_expr, ratio, checkedAt) ?? mediaExpressionPricing(record.billing_expr, {
+          ? video ? video.pricing : official?.pricing ?? cangyuanCurrentPricing(descriptor.id, record.billing_expr, ratio, checkedAt) ?? mediaExpressionPricing(record.billing_expr, {
               currency: "CNY", multiplier: ratio, checkedAt,
               sourceUrl: `${CANGYUAN_IMAGE_BASE_URL}/api/pricing`,
               unit: perSecond ? "second" : priceUnit(record, !isImagePricingRecord(record)) === "张" ? "image" : "request",
@@ -1019,14 +1072,21 @@ export function cangyuanCatalogFromPricing(
           ...descriptor,
           ...(record.billing_mode === "tiered_expr"
             ? { name: descriptor.name.replace(/[（(]¥[^）)]+\/(?:张|次|秒|请求|条)[）)]$/u, ""), pricing: expressionPricing, metadata: { ...descriptor.metadata,
-                priceLabel: expressionPricing ? mediaPricingLabel(expressionPricing) : tokenLabel ?? "按条件/用量计费，详见供应商规则",
+                ...video?.metadata,
+                ...(conditional ? { cangyuanConditionalPriceSource: CANGYUAN_IMAGE_BASE_URL + "/api/pricing",
+                  cangyuanConditionalPriceCheckedAt: checkedAt, cangyuanConditionalPriceGroup: rawGroup,
+                  cangyuanConditionalPriceMultiplier: ratio, cangyuanConditionalPriceExpression: record.billing_expr } : {}),
+                priceLabel: video?.priceLabel ?? official?.priceLabel ?? (expressionPricing ? mediaPricingLabel(expressionPricing) : tokenLabel ?? marketplacePriceLabel(record, ratio, group).priceLabel),
                 priceSource: "billing-expression", priceCheckedAt: checkedAt, cangyuanBillingVersion: 3,
                 ...(tokenLabel ? { billingIncludesInputDuration: true, priceContractWarning: "按视频 token 用量计费，有参考视频与无参考视频的费率不同；实际 token 未返回前无法按所选秒数推算总额。" } : {}),
                 ...(descriptor.id === "gpt-image-2-x" ? { priceContractWarning: "整合型号按其独立分档表达式计费；不可套用 gpt-image-2 / -2k / -4k 的独立型号报价。" } : {}) } }
+            : video && record.model_name === "happywan-TE"
+            ? { name: descriptor.name.replace(/[（(]¥[^）)]+\/(?:次|请求|条)[）)]$/u, ""), pricing: video.pricing, metadata: {
+                ...descriptor.metadata, ...video.metadata, priceLabel: video.priceLabel, priceSource: "supplier-catalog", priceCheckedAt: checkedAt } }
             : rawPrice === undefined
             ? {}
             : {
-                pricing: {
+                pricing: fixedImage?.pricing ?? {
                   kind: perSecond
                     ? "per-second"
                     : descriptor.id === "midjourney-v7" ? "per-request" : isImagePricingRecord(record)
@@ -1039,7 +1099,7 @@ export function cangyuanCatalogFromPricing(
                   confidence: "exact",
                 } as const,
                 name: `${descriptor.name.replace(/[（(]¥[^）)]+\/(?:张|次|秒|请求|条)[）)]$/u, "")}（${marketplacePriceLabel(record, ratio).priceLabel}）`,
-                metadata: { ...descriptor.metadata, priceLabel: marketplacePriceLabel(record, ratio).priceLabel,
+                metadata: { ...descriptor.metadata, priceLabel: fixedImage?.priceLabel ?? marketplacePriceLabel(record, ratio).priceLabel,
                   priceSource: "supplier-catalog", priceCheckedAt: checkedAt, cangyuanBillingVersion: 3 },
               }),
         });
@@ -1074,7 +1134,7 @@ export function cangyuanCatalogFromPricing(
           ),
         )
         .flatMap((record) => {
-          const model = marketplaceModelForRecord(record, ratio);
+          const model = marketplaceModelForRecord(record, ratio, group, ratios[group] !== undefined || ratios[legacyGroup] !== undefined);
           return model ? [model] : [];
         })
         .sort((left, right) => left.id.localeCompare(right.id));
@@ -1342,6 +1402,7 @@ function fallbackSnapshot(): CangyuanCatalogSnapshot {
       IMAGE: [...imageModels, ...fallbackVideos],
       // No cached IMAGE models or prices establish availability in Azure.
       [CANGYUAN_AZURE_IMAGE_GROUP]: [],
+      [CANGYUAN_OFFICIAL_IMAGE_GROUP]: [],
       VIDEO: videoModels,
       "全模型-无claude/gpt": [...allModels, ...fallbackVideos],
       [CANGYUAN_BACKUP_IMAGE_GROUP]: [
@@ -1550,9 +1611,12 @@ export async function refreshSavedCangyuanPrices(
 ): Promise<ModelDescriptor[]> {
   const group = normalizeCangyuanImageGroup(connection.config.modelGroup);
   const nativeSeedanceGroup = connection.config.modelGroup === "VIDEO-Seedance官转";
+  const needsEnrichment = (model: ModelDescriptor) => catalogModelNeedsEnrichment(model,
+    connectionModelScopeIdentity(connection, model.id));
+  const active = models.filter(needsEnrichment);
   if ((!group && !nativeSeedanceGroup) || !matchesSupplierTemplate(connection) ||
       !/cangyuansuanli\.cn/iu.test(String(connection.config.baseUrl)) ||
-      (!options.force && models.every(model => model.metadata?.cangyuanBillingVersion === 3))) return [...models];
+      !active.length || (!options.force && models.every(model => model.metadata?.cangyuanBillingVersion === 3))) return [...models];
   const catalog = options.offline ? catalogCache().snapshot : await loadCangyuanCatalog({ force: options.force });
   if (!catalog) return [...models];
   if (catalog.source !== "live") return [...models];
@@ -1560,6 +1624,7 @@ export async function refreshSavedCangyuanPrices(
     // This named group has its own multiplier. Never substitute VIDEO/all-model quotes.
     const current = new Map(catalog.marketplaceGroups.find(entry => entry.id === "VIDEO-Seedance官转")?.models.map(model => [model.id, model]) ?? []);
     return models.map(model => {
+      if (!needsEnrichment(model)) return model;
       const fresh = current.get(model.id);
       if (!fresh || fresh.capability !== "video" || !isCangyuanNativeSeedanceRequest(model.id, String(connection.config.baseUrl))) return model;
       const existingPrice = model.pricing || typeof model.metadata?.priceLabel === "string" &&
@@ -1573,6 +1638,7 @@ export async function refreshSavedCangyuanPrices(
   }
   const current = new Map(catalog.groups[group!].map(model => [model.id, model]));
   return models.map(model => {
+    if (!needsEnrichment(model)) return model;
     const fresh = current.get(model.id);
     if (!fresh) return model;
     return { ...model, name: fresh.name, pricing: fresh.pricing,
@@ -1596,6 +1662,7 @@ export function cangyuanConnectorForModels(
   for (const model of models) {
     // The four dedicated contracts are resolved per request by the adapter;
     // persisting them here would invalidate unrelated models' paid evidence.
+    if (isCangyuanTopazId(model.id)) modelOverrides[model.id] = cangyuanCurrentTransport(model.id)!;
     if (isCangyuanCurrentModel(model.id)) continue;
     if (model.operations.some((operation) => operation.startsWith("video.")))
       modelOverrides[model.id] = videoTransportForModel(model);
@@ -2010,15 +2077,6 @@ async function syncCangyuanConnectionFromCatalog(
     ? connection.config.connector
     : {};
   const mergedModels = [...models];
-  const configuredDefault =
-    typeof connection.config.defaultModel === "string"
-      ? connection.config.defaultModel
-      : "";
-  const defaultModel =
-    configuredDefault ||
-    mergedModels.find((model) => model.isDefault)?.id ||
-    mergedModels[0]?.id ||
-    cangyuanDefaultModelForGroup(group);
   const generatedConnector = cangyuanConnectorForModels(
     group,
     mergedModels,
@@ -2032,7 +2090,6 @@ async function syncCangyuanConnectionFromCatalog(
   const config: JsonObject = {
     ...connection.config,
     modelGroup: group,
-    defaultModel,
     connector: {
       ...savedConnector,
       ...generatedConnector,

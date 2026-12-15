@@ -4,6 +4,8 @@ import type { SupplierChannelPlazaEvidence } from "./supplier-channel-plaza.js";
 /** Display evidence from the supplier's group record, never executable configuration. */
 export interface SupplierGroupDetails {
   source: "model-plaza" | "key-groups";
+  /** Retained exact account name; it does not assert a fresh account read. */
+  accountGroupName?: { id: string; label: string };
   description?: string;
   referencePrice?: string;
   supportedResolutions?: string[];

@@ -9,7 +9,7 @@ import { imageSizeOptions, type ImageSizeTier } from "@super-canvas/providers/im
 import { IMAGE25_REQUEST_SAMPLES } from "./image25-request-samples";
 import { IMAGE_QUALITY_PRESET_DESCRIPTION } from "@super-canvas/providers/image-quality-presets";
 import { mikotoGroup, MIKOTO_IMAGE_HIGH_GROUP, MIKOTO_IMAGE_MEDIUM_GROUP } from "./mikoto-presets";
-import { applySupplierImageConstraints } from "@super-canvas/providers/supplier-image-constraints";
+import { applySupplierImageConstraints, isMikotoMediumImageGroup } from "@super-canvas/providers/supplier-image-constraints";
 
 const operations = ["image.generate", "image.edit"] as const;
 const qualities = ["auto", "low", "medium", "high", "xhigh", "max"] as const;
@@ -26,8 +26,11 @@ export function applyVerifiedImage25Capabilities(
     return model;
   const supplier = supplierKeyForConnection(connection);
   const group = String(connection.config.modelGroup ?? "");
+  // Cached connections may retain the old display name after group 16 was
+  // renamed. Resolve the same official identity used by request validation.
+  const mikotoMediumGpt = supplier === "mikoto" && model.id === "gpt-image-2" && isMikotoMediumImageGroup(connection);
   const mikotoDeclaredGpt = supplier === "mikoto" &&
-    [MIKOTO_IMAGE_HIGH_GROUP, MIKOTO_IMAGE_MEDIUM_GROUP].includes(group) && model.id === "gpt-image-2";
+    ([MIKOTO_IMAGE_HIGH_GROUP, MIKOTO_IMAGE_MEDIUM_GROUP].includes(group) || mikotoMediumGpt) && model.id === "gpt-image-2";
   const mikotoOneK =
     supplier === "mikoto" &&
     group === "生图（1k）" &&
@@ -70,7 +73,9 @@ export function applyVerifiedImage25Capabilities(
     return model;
   if (supplier === "cangyuan" && isCangyuanCurrentModel(model.id)) return cangyuanCurrentModel(model);
   if (mikotoDeclaredGpt) {
-    const declared = mikotoGroup(group)!.models[0]!;
+    if (mikotoMediumGpt && (connection.config.manualProtocol === true || model.metadata?.source === "manual" ||
+        model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test")) return model;
+    const declared = mikotoGroup(mikotoMediumGpt ? MIKOTO_IMAGE_MEDIUM_GROUP : group)!.models[0]!;
     const metadata = { ...model.metadata, ...declared.metadata };
     delete metadata.parameterControlsUnavailable;
     delete metadata.canvasUnavailableReason;

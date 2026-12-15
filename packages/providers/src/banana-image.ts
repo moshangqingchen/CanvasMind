@@ -8,13 +8,18 @@ import { JIJIU_IMAGE_DOCS, jijiuGeminiParameterIssues } from "./jijiu-image-cont
 export * from "./banana-image-contract.js";
 function connector(route: BananaRoute, descriptor: ModelDescriptor): RestConnectorConfig {
   const parameter = (target: string, key: string) => ({ target, source: { kind: "request" as const, path: `$.parameters.${key}` }, omitIfUndefined: true, omitValues: ["auto"] });
+  const inlineParts = (start: number) => Array.from({ length: route.maxInputs }, (_, offset) => ({ target: `/contents/0/parts/${offset + start}`, source: {
+    kind: "assets" as const, assetKind: "image" as const, select: "first" as const, offset, encoding: "gemini-inline-part" as const,
+  }, omitIfUndefined: true }));
   if (route.kind === "secure-async") {
-    const response = { taskIdPath: "$.id", statusPath: "$.status", errorPath: "$.error.message", errorFallbackPaths: ["$.error"] };
+    const response = { taskIdPath: route.secureBanana3 ? "$.generation_id" : "$.id", ...(route.secureBanana3 ? { taskIdFallbackPaths: ["$.id"] } : {}), statusPath: "$.status", errorPath: "$.error.message", errorFallbackPaths: ["$.error"] };
     return { auth: { type: "bearer" }, models: [descriptor], restrictModels: true, pollIntervalMs: 3000,
       submit: { path: "/v1/images/generations", method: "POST", bodyMode: "json", idempotent: false,
         template: { model: route.model, n: 1 }, mappings: [
           { target: "/prompt", source: { kind: "request", path: "$.prompt" } },
-          parameter("/size", "image_size"), parameter("/aspect_ratio", "aspect_ratio"),
+          parameter(route.secureBanana3 ? "/image_size" : "/size", "image_size"), parameter("/aspect_ratio", "aspect_ratio"),
+          ...(route.secureBanana3 ? [parameter("/background", "background"), ...inlineParts(0)] : []),
+          ...(route.secureBatch ? [parameter("/n", "n"), ...inlineParts(0)] : []),
         ], response },
       poll: { path: "/v1/images/generations/{taskId}", method: "GET", bodyMode: "none", idempotent: true, response },
       output: { path: "$.data", kind: "image", urlPath: "$.url", base64Path: "$.b64_json" },
@@ -36,12 +41,11 @@ function connector(route: BananaRoute, descriptor: ModelDescriptor): RestConnect
       template: { contents: [{ role: "user", parts: [{ text: "" }] }], generationConfig: { responseModalities: route.mikoto ? ["TEXT", "IMAGE"] : ["IMAGE"] } },
       mappings: [
         { target: "/contents/0/parts/0/text", source: { kind: "request", path: "$.prompt" } },
-        ...Array.from({ length: route.maxInputs }, (_, offset) => ({ target: `/contents/0/parts/${offset + 1}`, source: {
-          kind: "assets" as const, assetKind: "image" as const, select: "first" as const, offset, encoding: "gemini-inline-part" as const,
-        }, omitIfUndefined: true })),
+        ...inlineParts(1),
         parameter("/generationConfig/imageConfig/aspectRatio", "aspect_ratio"),
         ...(/^gemini-2\.5-flash-image/iu.test(route.model) ? [] : [parameter("/generationConfig/imageConfig/imageSize", "image_size")]),
         ...(route.thinking ? [parameter("/generationConfig/thinkingConfig/thinkingLevel", "thinking_level")] : []),
+        ...(route.includeThoughts ? [parameter("/generationConfig/thinkingConfig/includeThoughts", "include_thoughts")] : []),
       ], response: { errorPath: "$.error.message" } },
     output: { path: "$.candidates[*].content.parts[*]", kind: "image", base64Path: "$.inlineData.data", base64FallbackPaths: ["$.inline_data.data"], mimeTypePath: "$.inlineData.mimeType" },
   };
@@ -69,11 +73,18 @@ export class BananaImageAdapter extends GenericRestAdapter {
       if (typeof selected !== "string" || !this.route.thinking.values.includes(selected.toLowerCase()))
         issues.push({ path: "parameters.thinking_level", code: "invalid_thinking_level", message: `此香蕉模型支持的思考档位为 ${this.route.thinking.values.join("、")}` });
     }
+    if (this.route.weaiGroup) {
+      const values = [request.parameters?.include_thoughts, request.parameters?.includeThoughts].filter(value => value !== undefined);
+      if (values.some(value => typeof value !== "boolean") || new Set(values).size > 1)
+        issues.push({ path: "parameters.include_thoughts", code: "invalid_include_thoughts", message: "回传思考文字须为布尔值，两个参数别名不能冲突；原值保留。" });
+      if (!this.route.includeThoughts && values.includes(true))
+        issues.push({ path: "parameters.include_thoughts", code: "unsupported_include_thoughts", message: "当前 We-AI Adobe香蕉会忽略思考文字参数；请明确关闭，尚未提交。" });
+    }
     const connection = await this.bananaConnections.resolve(request.connectionId);
     if (weAiBananaModelUnavailable(imageEditingConnection(connection), request.model ?? this.route.model))
       issues.push({ path: "model", code: "model_unavailable", message: "当前 We-AI 分组已记录此型号不可用，请重新核对 Key 权限" });
     issues.push(...imageEditingRequestIssues(imageEditingConnection(connection), request));
-    if (this.route.docs === JIJIU_IMAGE_DOCS) issues.push(...jijiuGeminiParameterIssues(request.parameters));
+    if (this.route.docs === JIJIU_IMAGE_DOCS) issues.push(...jijiuGeminiParameterIssues(request.parameters, this.route.model));
     if (this.route.unavailableReason) issues.push({ path: "model", code: "unsupported_model", message: this.route.unavailableReason });
     if (this.route.genimage) {
       const values = ["image_size", "imageSize", "resolution", "size_tier", "size"].flatMap(key => request.parameters?.[key] === undefined ? [] : [{ key, value: request.parameters[key] }]);
@@ -83,7 +94,7 @@ export class BananaImageAdapter extends GenericRestAdapter {
         issues.push({ path: "parameters.image_size", code: "conflicting_image_size", message: "已保存的分辨率别名值冲突，请统一 image_size / imageSize / resolution / size。" });
       if (this.route.genimage === "omit-size" && values.some(({ value }) => value !== "auto"))
         issues.push({ path: "parameters.image_size", code: "unrepresentable_image_size", message: "此基因 Gemini 2.5 完整型号不接受分辨率档位；原选择已保留，请改选自动。比例仍按 aspectRatio 原值发送。" });
-      else if (this.route.genimage === "declared-tiers" && !this.route.sizes.includes(String(normalized.parameters?.image_size)))
+      else if ((this.route.genimage === "declared-tiers" || this.route.model === "gemini-nano-banana-3-8k") && !this.route.sizes.includes(String(normalized.parameters?.image_size)))
         issues.push({ path: "parameters.image_size", code: "invalid_image_size", message: `基因此完整型号分辨率为 ${this.route.sizes.join("、")}；旧值保留，请修改。` });
       const ratios = ["aspect_ratio", "aspectRatio", "ratio"].flatMap(key => request.parameters?.[key] === undefined ? [] : [request.parameters[key]]);
       if (ratios.some(value => typeof value !== "string" || !value.trim()) || new Set(ratios).size > 1)
@@ -91,7 +102,14 @@ export class BananaImageAdapter extends GenericRestAdapter {
     } else if (!this.route.sizes.includes(String(normalized.parameters?.image_size))) issues.push({ path: "parameters.image_size", code: "invalid_image_size", message: `此香蕉模型支持的分辨率为 ${this.route.sizes.join("、")}` });
     const ratio = normalized.parameters?.aspect_ratio;
     if (!this.route.genimage && ratio !== "auto" && !this.route.ratios.includes(String(ratio))) issues.push({ path: "parameters.aspect_ratio", code: "invalid_aspect_ratio", message: "请选择此香蕉模型提供的画面比例" });
-    if (normalized.parameters?.n !== 1) issues.push({ path: "parameters.n", code: "invalid_count", message: "此香蕉接口每次生成一张图片" });
+    const count = normalized.parameters?.n;
+    const maxCount = this.route.secureBatch && this.route.kind === "secure-async" ? 8 : 1;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > maxCount)
+      issues.push({ path: "parameters.n", code: "invalid_count", message: maxCount === 1 ? "此香蕉接口每次生成一张图片" : "此香蕉接口出图数量为 1 至 8 张" });
+    if ((this.route.secureBatch || this.route.secureBanana3) && this.route.kind === "secure-async" && [...request.prompt.trim()].length < 3)
+      issues.push({ path: "prompt", code: "prompt_too_short", message: "此香蕉异步接口要求提示词至少三个字符" });
+    if (this.route.secureBanana3 && request.parameters?.background !== undefined && !["auto", "opaque", "transparent"].includes(String(request.parameters.background)))
+      issues.push({ path: "parameters.background", code: "invalid_background", message: "请选择自动、不透明或透明背景。" });
     if (request.operation === "image.edit" && !request.assets?.length) issues.push({ path: "assets", code: "reference_required", message: "改图需要连接或添加参考图片" });
     if (request.operation === "image.generate" && request.assets?.length) issues.push({ path: "assets", code: "reference_operation", message: "带参考图片的任务应使用图片编辑操作" });
     if (this.route.inputLimitSource === "adapter" && imageReferenceAssets(request.assets).length > this.route.maxInputs) issues.push({ path: "assets", code: "adapter_reference_limit", message: `当前香蕉适配器最多传入 ${this.route.maxInputs} 张参考图；供应商文档未声明数量上限` });
@@ -103,7 +121,7 @@ export class BananaImageAdapter extends GenericRestAdapter {
     assertValidResult(await this.validate(request));
     let normalized = this.normalized(request);
     // Arbitrary public URLs are not Google Files URIs. Download them locally and send actual image bytes.
-    if (this.route.kind === "native" && normalized.assets?.length) {
+    if ((this.route.kind === "native" || this.route.secureBatch || this.route.secureBanana3) && normalized.assets?.length) {
       normalized = { ...normalized, assets: await Promise.all(normalized.assets.map(async asset => {
         if (asset.data) return asset;
         const blob = await assetToBlob(asset, this.options.fetch ?? providerFetch);

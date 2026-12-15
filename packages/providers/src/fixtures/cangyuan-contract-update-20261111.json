@@ -1,0 +1,2918 @@
+{
+  "sampledAt": "2026-11-11",
+  "documents": {
+    "gpt-image-2.5-sunburst-2k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-2k.json",
+      "sha256": "e41dd612bfeaa25bc5fa85aabd01b7b2a72f332fbce2c50a58ca736a958b22c7",
+      "checkedAt": "2026-11-11T08:44:07.918Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-sunburst-2k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-sunburst-2k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-sunburst-2k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.5-flare-2k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-2k.json",
+      "sha256": "668910c5ee8c92b511e4b4a203b821395c39888bfe9c17aa0d9b7c6e6f68c03e",
+      "checkedAt": "2026-11-11T08:44:07.952Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-flare-2k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-flare-2k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-flare-2k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.5-sunburst-1k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-1k.json",
+      "sha256": "0f5c544e37a56fbc48a0feec5485922f86db5cd497b40673779a81db855bfe73",
+      "checkedAt": "2026-11-11T08:44:09.131Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-sunburst-1k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-sunburst-1k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-sunburst-1k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.5-flare-4k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-4k.json",
+      "sha256": "9283c23e8d6e2e6a9bcb156f8eb7743a3d052642cd0880f9dbd8e7c87b9f8775",
+      "checkedAt": "2026-11-11T08:44:09.439Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-flare-4k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-flare-4k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-flare-4k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.5-sunburst-4k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-sunburst-4k.json",
+      "sha256": "72eb3803a2e9a437552b2b31806ef10be3f4b2b84103f230737c23affb0f32d2",
+      "checkedAt": "2026-11-11T08:44:10.172Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-sunburst-4k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-sunburst-4k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-sunburst-4k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.5-flare-1k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.5-flare-1k.json",
+      "sha256": "e6b25895f189044dc16120e9fbacee40ae57be1105fca1c0ff318949d9948802",
+      "checkedAt": "2026-11-11T08:44:10.713Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.5-flare-1k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.5-flare-1k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.5-flare-1k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-09-29"
+      }
+    },
+    "gpt-image-2.6-flare": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare.json",
+      "sha256": "e2108b5ef319fdeebcca8ce2fa0519902d14b08a289dc5cd017f4437a1ab2e98",
+      "checkedAt": "2026-11-11T08:45:41.855Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-flare",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "facePolicy": "支持透明",
+        "nativePolicy": "网页/4K超分",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-flare。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "1024x1024",
+              "3:2",
+              "1536x1024",
+              "16:9",
+              "1536x864",
+              "4:3",
+              "1536x1152",
+              "3:4",
+              "1152x1536",
+              "5:4",
+              "1280x1024",
+              "4:5",
+              "1024x1280",
+              "21:9",
+              "1536x656",
+              "9:21",
+              "656x1536",
+              "2:3",
+              "1024x1536",
+              "auto",
+              "9:16",
+              "1:3",
+              "3:1"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 9 个。",
+            "type": "array",
+            "maxItems": 9
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-flare",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-09"
+      }
+    },
+    "gpt-image-2.6-sunburst-4k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-4k.json",
+      "sha256": "2634eedf5114ad8a2239d050605712d9fefc8210cd39aa29b9d2ead87b427824",
+      "checkedAt": "2026-11-11T08:45:42.372Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-sunburst-4k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-sunburst-4k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-sunburst-4k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    },
+    "gpt-image-2.6-sunburst": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst.json",
+      "sha256": "6dfa1187dce3a98725a25bc24fbd3fb449769c650a94902ebdfa74e4604d23fd",
+      "checkedAt": "2026-11-11T08:45:41.857Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-sunburst",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "facePolicy": "支持透明",
+        "nativePolicy": "网页/4K超分",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-sunburst。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 1024x1024 / 3:2 / 1536x1024 / 16:9 / 1536x864 / 4:3 / 1536x1152 / 3:4 / 1152x1536 / 5:4 / 1280x1024 / 4:5 / 1024x1280 / 21:9 / 1536x656 / 9:21 / 656x1536 / 2:3 / 1024x1536 / auto / 9:16 / 1:3 / 3:1；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "1024x1024",
+              "3:2",
+              "1536x1024",
+              "16:9",
+              "1536x864",
+              "4:3",
+              "1536x1152",
+              "3:4",
+              "1152x1536",
+              "5:4",
+              "1280x1024",
+              "4:5",
+              "1024x1280",
+              "21:9",
+              "1536x656",
+              "9:21",
+              "656x1536",
+              "2:3",
+              "1024x1536",
+              "auto",
+              "9:16",
+              "1:3",
+              "3:1"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 9 个。",
+            "type": "array",
+            "maxItems": 9
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-sunburst",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-09"
+      }
+    },
+    "gpt-image-2.6-sunburst-2k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-2k.json",
+      "sha256": "19c1c04c3130b79c579543d3e013b5f3b7894ea708de5ff1ff5f981cacc0b72c",
+      "checkedAt": "2026-11-11T08:45:41.857Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-sunburst-2k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-sunburst-2k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-sunburst-2k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    },
+    "gpt-image-2.6-flare-4k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-4k.json",
+      "sha256": "70d27c77f850db7a33443b575f0ead57e89def9ebd7a4d24fbb79c61457de6c0",
+      "checkedAt": "2026-11-11T08:45:41.856Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-flare-4k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-flare-4k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 8294400。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-flare-4k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    },
+    "gpt-image-2.6-flare-2k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-2k.json",
+      "sha256": "73145fa30d4bf9242440c75f8bce045955f4f7e57869fac60c88a55366a968ab",
+      "checkedAt": "2026-11-11T08:45:41.856Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-flare-2k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-flare-2k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 4194304。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-flare-2k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    },
+    "Midjourney-v8.1": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/Midjourney-v8.1.json",
+      "sha256": "e6c8c08b362f91e0109f310b75bef95041aa2f553e9567e2fab14b20f916849e",
+      "checkedAt": "2026-11-11T08:45:42.887Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "Midjourney-v8.1",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 Midjourney-v8.1。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。最少 1 字符。最多 1024 字符。",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 2:3 / 3:2 / 21:9 / 9:21 / auto；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "16:9",
+              "9:16",
+              "4:3",
+              "3:4",
+              "2:3",
+              "3:2",
+              "21:9",
+              "9:21",
+              "auto"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "质量档。1 或 4，不传是 1。支持值：1 / 4。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 8 个。",
+            "type": "array",
+            "maxItems": 8
+          },
+          {
+            "name": "chaos",
+            "description": "同一组图的变化幅度。最小 0。最大 100。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "exp",
+            "description": "实验性风格强度。最小 0。最大 100。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "hd",
+            "description": "原生 2K。true 开启，按 2K 档计费。false 关闭，按标准档计费。不传按开启，也按 2K 档计费。",
+            "type": "boolean",
+            "suggestedDefault": true
+          },
+          {
+            "name": "iw",
+            "description": "内容槽 image_1 到 image_4 的强度。0 到 3，步长 0.1，不传是 1。",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "suggestedDefault": 1
+          },
+          {
+            "name": "no",
+            "description": "希望排除的元素。最多 32000 字符。",
+            "type": "string",
+            "maxLength": 32000
+          },
+          {
+            "name": "raw",
+            "description": "Raw 模式。开启后少做默认风格修饰。不传按开启。",
+            "type": "boolean",
+            "suggestedDefault": true
+          },
+          {
+            "name": "reference_slots",
+            "description": "按参考图顺序写槽位。内容是 image_1 到 image_4，风格是 sref_1 到 sref_4。超过 4 张时必填。",
+            "type": "number",
+            "maximum": 8
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。最小 0。最大 4294967295。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "stylize",
+            "description": "模型自己的艺术发挥，不指向某一张参考图。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "suggestedDefault": 100
+          },
+          {
+            "name": "sw",
+            "description": "风格槽 sref_1 到 sref_4 的强度。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "suggestedDefault": 100
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "images": [
+                "https://example.com/reference.png"
+              ],
+              "model": "Midjourney-v8.1",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "需要提供参考素材；编辑请求请同时提供参考图。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-09"
+      }
+    },
+    "Midjourney-v8.2": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/Midjourney-v8.2.json",
+      "sha256": "2620b006675970fe8bd9084d7da5a6dfc2b49f43bee7ce7840ab13464ed94b63",
+      "checkedAt": "2026-11-11T08:45:42.996Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "Midjourney-v8.2",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 Midjourney-v8.2。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。最少 1 字符。最多 1024 字符。",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 2:3 / 3:2 / 21:9 / 9:21 / auto；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "16:9",
+              "9:16",
+              "4:3",
+              "3:4",
+              "2:3",
+              "3:2",
+              "21:9",
+              "9:21",
+              "auto"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "质量档。1 或 4，不传是 1。支持值：1 / 4。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 8 个。",
+            "type": "array",
+            "maxItems": 8
+          },
+          {
+            "name": "chaos",
+            "description": "同一组图的变化幅度。最小 0。最大 100。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "exp",
+            "description": "实验性风格强度。最小 0。最大 100。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "hd",
+            "description": "原生 2K。true 开启，按 2K 档计费。false 关闭，按标准档计费。不传按开启，也按 2K 档计费。",
+            "type": "boolean",
+            "suggestedDefault": true
+          },
+          {
+            "name": "iw",
+            "description": "内容槽 image_1 到 image_4 的强度。0 到 3，步长 0.1，不传是 1。",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "suggestedDefault": 1
+          },
+          {
+            "name": "no",
+            "description": "希望排除的元素。最多 32000 字符。",
+            "type": "string",
+            "maxLength": 32000
+          },
+          {
+            "name": "raw",
+            "description": "Raw 模式。开启后少做默认风格修饰。不传按开启。",
+            "type": "boolean",
+            "suggestedDefault": true
+          },
+          {
+            "name": "reference_slots",
+            "description": "按参考图顺序写槽位。内容是 image_1 到 image_4，风格是 sref_1 到 sref_4。超过 4 张时必填。",
+            "type": "number",
+            "maximum": 8
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。最小 0。最大 4294967295。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "suggestedDefault": 0
+          },
+          {
+            "name": "stylize",
+            "description": "模型自己的艺术发挥，不指向某一张参考图。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "suggestedDefault": 100
+          },
+          {
+            "name": "sw",
+            "description": "风格槽 sref_1 到 sref_4 的强度。0 到 1000，步长 10，不传是 100。最小 0。最大 1000。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "suggestedDefault": 100
+          },
+          {
+            "name": "weird",
+            "description": "非常规风格强度。只在 v8.2。步长 50。最小 0。最大 3000。",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3000,
+            "suggestedDefault": 0
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "images": [
+                "https://example.com/reference.png"
+              ],
+              "model": "Midjourney-v8.2",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "需要提供参考素材；编辑请求请同时提供参考图。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-09"
+      }
+    },
+    "doubao-seedream-5-5-261028": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-5-261028.json",
+      "sha256": "0f7fd7ad40829e4091fff3a4dc75691134754be3fbd04e9f638793e72e886b89",
+      "checkedAt": "2026-11-11T08:45:43.008Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "doubao-seedream-5-5-261028",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "intro": "Seedream 5.5。参数和同章其他型号不同。可以透明背景和拆图层。预扣按参考图和高像素张数，结束后按回包尺寸结算。",
+        "facePolicy": "官方直链",
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 doubao-seedream-5-5-261028。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "1K、1.5K、2K、auto，或宽x高。总像素 921600–4624220，长短边比不超过 16。图层拆分只用 1K、1.5K、2K、auto。像素尺寸最大宽高比 16。最少像素 921600。最多像素 4624220。推荐值：1K / 1.5K / 2K / auto；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1K",
+              "1.5K",
+              "2K",
+              "auto"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "auto、transparent、opaque。transparent 要配 png，并且不能和图层拆分一起用。支持值：auto / transparent / opaque。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "png 或 jpeg。图层拆分结果固定 png。支持值：png / jpeg。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 10 个。",
+            "type": "array",
+            "maxItems": 10
+          },
+          {
+            "name": "layer_decomposition",
+            "description": "拆图层。为 true 时 images 只能有 1 张。",
+            "type": "string"
+          },
+          {
+            "name": "layer_decomposition_options",
+            "description": "max_images 为 2–100，默认 30。text_recognition 为是否识别文字。",
+            "type": "string"
+          },
+          {
+            "name": "optimize_prompt_options",
+            "description": "mode 只接受 standard。",
+            "type": "string"
+          },
+          {
+            "name": "safety_identifier",
+            "description": "最多 64 个字符。最多 64 字符。",
+            "type": "string",
+            "maxLength": 64
+          },
+          {
+            "name": "watermark",
+            "description": "是否加水印。不传则不送该字段。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "doubao-seedream-5-5-261028",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-11"
+      }
+    },
+    "doubao-seedream-5-5-x": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-5-x.json",
+      "sha256": "4c171fa145f619ab52cef6d443a99fb8e42dae58be74765c8fe7c969355727d7",
+      "checkedAt": "2026-11-11T08:45:43.016Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "doubao-seedream-5-5-x",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "intro": "Seedream 5.5 图像生成与编辑。分辨率 1K、1.5K、2K，默认 1K。",
+        "facePolicy": "open",
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 doubao-seedream-5-5-x。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "画面描述或编辑指令。1 到 8000 个字符。最少 1 字符。最多 8000 字符。",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          {
+            "name": "n",
+            "description": "一次只出 1 张。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例。可选 auto、1:1、1:2、1:3、2:1、2:3、3:1、3:2、3:4、4:3、4:5、5:4、9:16、9:21、16:9、21:9。省略或 auto 按 1:1。不收宽x高。推荐值：auto / 1:1 / 1:2 / 1:3 / 2:1 / 2:3 / 3:1 / 3:2 / 3:4 / 4:3 / 4:5 / 5:4 / 9:16 / 9:21 / 16:9 / 21:9；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "auto",
+              "1:1",
+              "1:2",
+              "1:3",
+              "2:1",
+              "2:3",
+              "3:1",
+              "3:2",
+              "3:4",
+              "4:3",
+              "4:5",
+              "5:4",
+              "9:16",
+              "9:21",
+              "16:9",
+              "21:9"
+            ],
+            "suggestedDefault": "auto"
+          },
+          {
+            "name": "background",
+            "description": "auto（默认）、transparent 或 opaque。transparent 要配 png。支持值：auto / transparent / opaque。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "transparent",
+              "opaque"
+            ],
+            "suggestedDefault": "auto"
+          },
+          {
+            "name": "output_format",
+            "description": "png（默认）或 jpeg。transparent 背景要配 png。支持值：png / jpeg。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg"
+            ],
+            "suggestedDefault": "png"
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 10 个。",
+            "type": "array",
+            "maxItems": 10
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。1K、1.5K 或 2K，默认 1K。各档同价。支持值：1K / 1.5K / 2K。不在列表中的值会被拒绝。",
+            "type": "string",
+            "enum": [
+              "1K",
+              "1.5K",
+              "2K"
+            ],
+            "suggestedDefault": "1K"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "doubao-seedream-5-5-x",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-11"
+      }
+    },
+    "gpt-image-2.6-sunburst-1k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-sunburst-1k.json",
+      "sha256": "c2780b0049dd0145c0772c747ea328c6dd34fae5c828f6ba3ba1d7b73e06570d",
+      "checkedAt": "2026-11-11T08:45:41.857Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-sunburst-1k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-sunburst-1k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-sunburst-1k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    },
+    "gpt-image-2.6-flare-1k": {
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/gpt-image-2.6-flare-1k.json",
+      "sha256": "ae9aadc3eb2c8127579652b79bdbb164adfd93104c1db2d589847353ff3e1925",
+      "checkedAt": "2026-11-11T08:45:41.856Z",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "gpt-image-2.6-flare-1k",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "nativePolicy": "native",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 gpt-image-2.6-flare-1k。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。宽高步长 16。最长边 3840。像素尺寸最大宽高比 3。最少像素 655360。最多像素 1048576。推荐值：1:1 / 5:4 / 7:6 / 9:16 / 21:9 / 9:21 / 16:9 / 3:2 / 4:3 / 4:5 / 3:4 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "5:4",
+              "7:6",
+              "9:16",
+              "21:9",
+              "9:21",
+              "16:9",
+              "3:2",
+              "4:3",
+              "4:5",
+              "3:4",
+              "2:3"
+            ]
+          },
+          {
+            "name": "quality",
+            "description": "输出质量。支持值：medium / low / high / xhigh / max。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "medium",
+              "low",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "background",
+            "description": "背景类型。支持值：auto / opaque / transparent。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "auto",
+              "opaque",
+              "transparent"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp / gif。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp",
+              "gif"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 16 个。",
+            "type": "array",
+            "maxItems": 16
+          },
+          {
+            "name": "frame_count",
+            "description": "GIF 帧数。2–64，省略为 9。只在 output_format 为 gif 时使用。最小 2。最大 64。",
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 64,
+            "suggestedDefault": 9
+          },
+          {
+            "name": "frame_duration_ms",
+            "description": "GIF 每帧毫秒。20–2000，省略为 200。只在 output_format 为 gif 时使用。最小 20。最大 2000。",
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 2000,
+            "suggestedDefault": 200
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "gpt-image-2.6-flare-1k",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-11-07"
+      }
+    }
+  }
+}

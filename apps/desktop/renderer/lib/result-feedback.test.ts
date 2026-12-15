@@ -6,8 +6,9 @@ import { isUnsubmittedReferenceFailure, resultFailureFeedback } from "./result-f
 import { placeResultToolbar, resultToolbarUsableArea } from "./result-toolbar-placement";
 import { localizeRunError } from "./error-localization";
 import { ResultFailureFeedback } from "../components/result-failure-feedback";
-import { canReverseResultPrompt, ResultActions } from "../components/result-actions";
-import { ReactFlowProvider } from "@xyflow/react";
+import { ResultActions } from "../components/result-actions";
+import { ResultNode } from "../features/canvas/nodes/result/result-node";
+import { resultNodeState } from "../features/canvas/nodes/result/result-state";
 import type { CanvasNodeData } from "../components/types";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -140,7 +141,7 @@ describe("result failure feedback", () => {
     const raw = "UNRECOGNIZED_VENDOR_FAILURE_42";
     const result = resultFailureFeedback(localizeRunError(raw), raw);
     expect(result).toMatchObject({ kind: "unknown", cause: raw, raw });
-    expect(result.action).toContain("完整错误详情");
+    expect(result.action).toContain("核对原任务状态");
   });
 
   it("does not describe a safety-service timeout as a moderation rejection", () => {
@@ -191,20 +192,18 @@ describe("result failure feedback", () => {
     expect(rawError).toEqual(original);
   });
 
-  it("puts the primary retry after readable feedback and before collapsed source metadata", async () => {
+  it("puts the primary retry after readable feedback and before collapsed source metadata", () => {
     vi.stubGlobal("React", React);
-    const { WorkflowNode } = await import("../components/workflow-node");
     const regenerate = vi.fn();
-    const markup = renderToStaticMarkup(React.createElement(ReactFlowProvider, null, React.createElement(WorkflowNode, {
-      id: "failed", type: "workflow", selected: false, draggable: true, dragging: false,
-      selectable: true, deletable: true, zIndex: 0, isConnectable: true, positionAbsoluteX: 0, positionAbsoluteY: 0,
-      data: {
+    const data: CanvasNodeData = {
         nodeType: "asset-input", label: "失败结果", assetKind: "image", generatedResult: true, generatedStatus: "failed",
         generatedError: { message: "供应商拒绝了生成", providerMessage: "insufficient_quota", code: "insufficient_quota" },
         generatedDetails: { taskEvidence: { taskId: `task_${"9".repeat(180)}`, status: "failed" } },
         onRegenerate: regenerate, inputs: [], outputs: [],
-      },
-    } satisfies React.ComponentProps<typeof WorkflowNode>)));
+    };
+    const markup = renderToStaticMarkup(React.createElement(ResultNode, {
+      id: "failed", data, selected: false, mediaZoom: 1, state: resultNodeState(data),
+    }));
     const heading = markup.indexOf("生成失败</strong>");
     const feedback = markup.indexOf("result-error-summary");
     const disclosure = markup.indexOf("查看完整错误详情");
@@ -219,6 +218,43 @@ describe("result failure feedback", () => {
     expect(markup).toContain(`task_${"9".repeat(180)}`);
     expect(markup).not.toContain("可先查看详情排查原因，再重新生成");
     expect(regenerate).not.toHaveBeenCalled();
+  });
+
+  it("keeps unknown errors readable in summary, details and diagnosis without rendering stack frames", () => {
+    vi.stubGlobal("React", React);
+    const raw = { message: "E_CUSTOM_42\n    at internalSave (D:/private/archive.ts:34:8)",
+      providerMessage: "E_CUSTOM_42\n    at internalSave (D:/private/archive.ts:34:8)",
+      phase: "poll" as const, stack: "PRIVATE_STACK_COPY_ONLY" };
+    const original = JSON.stringify(raw);
+    const markup = renderToStaticMarkup(React.createElement(ResultFailureFeedback, {
+      error: localizeRunError(raw), rawError: raw, taskId: "accepted-original-task", status: "failed",
+    }));
+    expect(markup).toContain("E_CUSTOM_42");
+    expect(markup).toContain("阶段：查询任务");
+    expect(markup).toContain("扣费待确认");
+    expect(markup).toContain('aria-label="复制错误详情"');
+    expect(markup).not.toMatch(/internalSave|private\/archive|PRIVATE_STACK_COPY_ONLY/u);
+    expect(JSON.stringify(raw)).toBe(original);
+  });
+
+  it("exposes a keyboard preview control only on the archived image, without nesting source controls", () => {
+    vi.stubGlobal("React", React);
+    const onOpenPreview = vi.fn();
+    for (const assetKind of ["image", "video", "audio"] as const) {
+      const data: CanvasNodeData = { nodeType: "asset-input", label: "已保存结果", assetKind, generatedResult: true,
+        generatedStatus: "succeeded", assetId: "original", generatedFromRunId: "saved-run", onOpenPreview };
+      const state = resultNodeState(data, undefined, "/original");
+      const markup = renderToStaticMarkup(React.createElement(ResultNode, { id: "result", data, inputPreviewUrl: "/original", mediaZoom: 1, state }));
+      if (assetKind === "image") {
+        const image = markup.match(/<img\b[^>]*>/u)?.[0] ?? "";
+        expect(image).toContain('role="button"');
+        expect(image).toContain('tabindex="0"');
+        expect(image).toContain('aria-label="查看 已保存结果 原图"');
+        expect(markup).not.toMatch(/<div[^>]*role="button"/u);
+        expect(markup).toContain('aria-label="查看 已保存结果 来源"');
+      } else expect(markup).not.toContain("data-result-preview-trigger");
+    }
+    expect(onOpenPreview).not.toHaveBeenCalled();
   });
 
   it("reserves room for the absolute status and close controls, preserving selected error paint and gesture degradation", () => {
@@ -246,14 +282,6 @@ describe("result failure feedback", () => {
 });
 
 describe("compact result toolbar", () => {
-  it("only enables reverse prompting when both archived media and its action are available", () => {
-    const action = vi.fn();
-    expect(canReverseResultPrompt({}, false)).toBe(false);
-    expect(canReverseResultPrompt({}, true)).toBe(false);
-    expect(canReverseResultPrompt({ onPrepareReversePrompt: action }, false)).toBe(false);
-    expect(canReverseResultPrompt({ onPrepareReversePrompt: action }, true)).toBe(true);
-    expect(action).not.toHaveBeenCalled();
-  });
   it("keeps main image actions accessible and prompt actions behind More", () => {
     vi.stubGlobal("React", React);
     const markup = renderToStaticMarkup(React.createElement(ResultActions, {

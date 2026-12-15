@@ -62,6 +62,41 @@ function savedBinding(selected: ModelDescriptor, operations: readonly ProviderOp
       ] }, output: { path: "$.url", kind: "video", defaultMimeType: "video/mp4" } } } };
 }
 
+it("resumes a long HappyWan task with reported percentages and downloads only the original completed task", async () => {
+  const selected = model("happywan", { parameterSource: "dream.video_schema" });
+  selected.parameters = [{ key: "duration", label: "秒数", control: "number", valueType: "integer" }];
+  const f = fixture(selected, {}, connector(selected, false));
+  const receipt = { id: "original-task", object: "video", model: selected.id, status: "in_progress" };
+  const queryUrl = "https://api.miaowuai.store/v1/videos/original-task";
+  const contentUrl = "https://api.miaowuai.store/v1/dream/tasks/original-task/content";
+  const bytes = new Uint8Array([0, 0, 0, 8, 102, 116, 121, 112]);
+  let queries = 0;
+  f.fetcher.mockImplementation(async (url, init) => {
+    if (init?.method === "POST") return Response.json({ ...receipt, status: "queued", progress: 0 });
+    if (String(url) === contentUrl) return new Response(bytes, { headers: { "content-type": "video/mp4" } });
+    expect(String(url)).toBe(queryUrl);
+    queries++;
+    if (queries <= 182) return Response.json({ ...receipt, progress: queries === 1 ? 1 : queries === 2 ? 98 : 99 });
+    return Response.json({ ...receipt, status: "completed", progress: 100, url: contentUrl });
+  });
+  let task = await f.fixedRest.submit(f.request());
+  expect(task).toMatchObject({ status: "queued", progress: 0 });
+  for (let index = 0; index < 182; index++) {
+    task = await f.adapter.poll!(JSON.parse(JSON.stringify(task)));
+    expect(task).toMatchObject({ providerTaskId: receipt.id, status: "running", progress: index === 0 ? 0.01 : index === 1 ? 0.98 : 0.99 });
+  }
+  expect(await f.adapter.extractOutputs(task.result)).toEqual([]);
+  expect(f.fetcher).toHaveBeenCalledTimes(183);
+  const completed = await f.adapter.poll!(JSON.parse(JSON.stringify(task)));
+  expect(completed).toMatchObject({ providerTaskId: receipt.id, status: "succeeded", progress: 1 });
+  expect(await f.adapter.extractOutputs(completed.result)).toEqual([{ kind: "video", data: bytes, mimeType: "video/mp4" }]);
+  expect(queries).toBe(183);
+  expect(f.fetcher).toHaveBeenCalledTimes(185);
+  expect(f.fetcher.mock.calls.filter(([, init]) => init?.method !== "GET")).toHaveLength(1);
+  expect(f.fetcher.mock.calls.at(-1)?.[0]).toBe(contentUrl);
+  expect(JSON.stringify(completed)).not.toContain(f.connection.apiKey);
+});
+
 describe("unverified Miaowu directory video contracts", () => {
   it("submits editing through current Chat with every source-video URL in prompt text", async () => {
     const f = fixture(model("video-editing", { canvasRunnable: false, canvasUnavailableReason: "当前分组列出此型号，但尚未提供其参数与调用合同", autoInterfaceStatus: "incomplete" }));

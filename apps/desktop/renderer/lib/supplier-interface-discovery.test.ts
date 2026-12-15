@@ -20,6 +20,7 @@ describe("automatic supplier interface onboarding", () => {
     const before = structuredClone(cached);
     const read = vi.fn(async () => []);
     for (const officialGroupId of ["57", "56"]) {
+      read.mockClear();
       const source = { provider: "openai", config: { baseUrl: "https://token.secure-skill.com/v1", usage: "canvas",
         modelGroup: "muse-video", accountKeyGroup: "muse-video", accountKeyGroupId: officialGroupId,
         modelScanStatus: "live", scannedModelIds: ["muse-video"] } };
@@ -28,8 +29,8 @@ describe("automatic supplier interface onboarding", () => {
       expect(result.bindings).toEqual({});
       expect(applySavedModelInterfaces(source, result.models)[0]?.metadata?.videoReferenceImageLimit)
         .toBe(officialGroupId === "57" ? 9 : 10);
+      expect(read).toHaveBeenCalledTimes(officialGroupId === "57" ? 0 : 1);
     }
-    expect(read).not.toHaveBeenCalled();
     expect(cached).toEqual(before);
   });
   it("passes explicit freshness and operation identity to the document reader", async () => {

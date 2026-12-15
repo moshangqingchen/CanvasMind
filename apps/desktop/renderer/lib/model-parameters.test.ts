@@ -5,9 +5,10 @@ import { jiasuVideoRequestIssues, remainingVideoModel, type ModelDescriptor } fr
 import { applyJiasuImageCapabilities, jiasuImageRequestIssues, normalizeJiasuImageParameters } from "@super-canvas/providers/jiasu-image-contract";
 import type { CanvasNode } from "../components/types";
 import type { ProviderConnectionView } from "./client-api";
-import { NativeImageResolutionFields, NativeImageRatioFields } from "../components/native-image-resolution-fields";
+import { NativeImageResolutionFields, NativeImageRatioFields } from "../features/canvas/parameters/native-image-resolution-fields";
 import { Segmented } from "../components/ui/Segmented";
-import { setParameterValueWithSizeExclusivity } from "../components/node-parameter-fields";
+import { ResolutionSegments } from "../features/canvas/parameters/resolution-segments";
+import { setParameterValueWithSizeExclusivity } from "../features/canvas/parameters/parameter-fields";
 import { validateModelParameters } from "@super-canvas/providers/cli-contracts";
 import {
   coerceParameterInput,
@@ -303,6 +304,9 @@ describe("Jiasu saved image aliases", () => {
       if (Array.isArray(node)) return node.flatMap(elements);
       if (!React.isValidElement(node)) return [];
       const element = node as React.ReactElement<Record<string, unknown>>;
+      // Expand the pure price presenter; its forwarded Segmented callback is
+      // the one used by the rendered buttons. Hook-based controls render via SSR.
+      if (element.type === ResolutionSegments) return [element, ...elements(ResolutionSegments(element.props as React.ComponentProps<typeof ResolutionSegments>))];
       return [element, ...elements(element.props.children as React.ReactNode)];
     };
     const render = () => {
@@ -314,6 +318,13 @@ describe("Jiasu saved image aliases", () => {
       const html = renderToStaticMarkup(React.createElement(NativeImageResolutionFields, props));
       expect(html).toContain('role="combobox"');
       expect(html).toContain('aria-label="画面比例"');
+      const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gu)];
+      const automatic = buttons.find(button => button[1]!.includes('data-value="__automatic_resolution_unavailable__"'));
+      expect(automatic?.[1]).toContain('disabled=""');
+      expect(automatic?.[2]).toContain("自动");
+      const oneK = buttons.find(button => button[1]!.includes('data-value="1K"'));
+      expect(oneK?.[1]).toContain(`aria-pressed="${selected.resolution === "1K"}"`);
+      expect(oneK?.[1]).not.toContain('disabled=""');
       return elements(NativeImageResolutionFields(props));
     };
     const old = render();

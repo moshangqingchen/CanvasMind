@@ -33,6 +33,7 @@ export function pendingEmptyScanConfig(
     modelScanStatus: "empty",
     modelScanCheckedAt: checkedAt,
     scannedModelIds: [],
+    ...(Object.hasOwn(config, "modelScopeCurrentModels") ? { modelScopeCurrentModels: [] } : {}),
     [EMPTY_SCAN_CONFIRMATIONS]: 1,
     [EMPTY_SCAN_SCOPE]: scope,
   };

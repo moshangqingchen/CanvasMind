@@ -1,0 +1,144 @@
+{
+  "version": "0.2.141",
+  "sampledAt": "2026-11-11T11:56:21.451Z",
+  "sourceReceipt": "0002-normalize.json (local normalization, not a new upstream read)",
+  "sourceSha256": "a792417871acf856b05370958b7f60d7a0a219df8def03f8aa8c857539d13bfc",
+  "model": {
+    "id": "seedance-2.0-fast-deal",
+    "name": "seedance-2.0-fast-deal（¥1.5/次）",
+    "description": "喵呜模型广场的按次计费视频模型。",
+    "operations": [
+      "video.generate",
+      "video.image-to-video"
+    ],
+    "inputKinds": [
+      "text",
+      "image",
+      "image[]"
+    ],
+    "outputKinds": [
+      "video"
+    ],
+    "isDefault": false,
+    "parameters": [],
+    "pricing": {
+      "kind": "per-request",
+      "currency": "CNY",
+      "billingUnit": "request",
+      "unitAmount": 1.5,
+      "tiers": [
+        {
+          "id": "480p",
+          "label": "480p",
+          "dimension": "resolution",
+          "value": "480p",
+          "price": 1.5
+        }
+      ],
+      "sourceUrl": "https://api.miaowuai.store/v1/dream/model_schema#[query-redacted]",
+      "checkedAt": "2026-10-28T09:01:23.593Z",
+      "confidence": "exact"
+    },
+    "metadata": {
+      "modality": "video",
+      "marketplaceGroup": "default",
+      "remoteMediaUrlsOnly": true,
+      "parameterSource": "supplier-documented-contract",
+      "parameterControlsUnavailable": false,
+      "supplier": "miaowu",
+      "catalogCapability": "video",
+      "operationsSource": "declared",
+      "outputKindsSource": "declared",
+      "protocol": "openai-chat",
+      "documentationUrl": "https://api.miaowuai.store/v1/models",
+      "videoContractCheckedAt": "2026-10-09",
+      "endpointPath": "/v1/chat/completions",
+      "endpointMethod": "POST",
+      "protocolEvidence": "supplier-documentation",
+      "generationVerified": false,
+      "videoReferenceVideoLimit": 0,
+      "videoReferenceAudioLimit": 0,
+      "supportsFirstLastFrames": false,
+      "videoSupportsFirstLastFrames": false,
+      "allowFrameMediaMix": false,
+      "videoSupportedResolutions": [],
+      "videoParameterAliases": {},
+      "videoContractNote": "当前供应商目录为完整型号声明 OpenAI Chat 接口。只发送提示词和标准 image_url 图片，结果必须包含视频地址或视频数据；不会猜测视频时长、分辨率或异步任务协议。未进行收费生成验证。",
+      "canvasRunnable": true,
+      "modelDirectorySources": [
+        "openai-key-models"
+      ],
+      "pricingGroupRatio": 1,
+      "priceLabel": "¥1.5/次（上次价格）",
+      "billingLabel": "按次计费",
+      "pricingCheckedAt": "2026-10-28T09:01:23.593Z",
+      "videoSupportedModes": [],
+      "videoWireFields": [
+        "model",
+        "prompt",
+        "seconds",
+        "ratio",
+        "resolution",
+        "image_urls",
+        "audio_urls"
+      ],
+      "clampNumericParameters": false,
+      "groupRatio": 1,
+      "miaowuDirectoryOnly": false,
+      "mediaDirectoryStatus": "live",
+      "mediaDirectoryCheckedAt": "2026-10-28T09:01:22.654Z",
+      "mediaDirectoryStale": false,
+      "videoSchemaStatus": "live",
+      "videoSchemaCheckedAt": "2026-10-28T09:01:23.593Z",
+      "videoSchemaSourceUrl": "https://api.miaowuai.store/v1/dream/model_schema#[query-redacted]",
+      "videoSchemaError": null,
+      "videoSchemaStale": true,
+      "videoSchemaNormalizedSha256": "11feca376737c0c4abc620b801b34bdad062e5371a6516b3e290ac8f9aec15f8",
+      "pricingSource": "dream.video_schema.pricing_display",
+      "endpointTypes": [
+        "openai"
+      ],
+      "supplierCatalogEndpointTypes": [
+        "openai"
+      ],
+      "supplierCatalogMetadataVersion": 1,
+      "supplierCatalogCheckedAt": "2026-10-28T09:01:28.414Z",
+      "supplierCatalogInterfaceStale": true,
+      "catalogMembershipVerified": true,
+      "miaowuLegacyDreamSchemaReplacedByCurrentChat": true,
+      "miaowuLegacyDreamParameterKeys": [
+        "duration",
+        "resolution",
+        "aspect_ratio",
+        "seconds",
+        "ratio"
+      ],
+      "miaowuLegacyDreamSchemaSource": "https://api.miaowuai.store/v1/dream/model_schema#[query-redacted]",
+      "miaowuLegacyDreamSchemaCheckedAt": "2026-10-28T09:01:23.593Z",
+      "miaowuLegacyDreamPricing": {
+        "kind": "per-request",
+        "currency": "CNY",
+        "billingUnit": "request",
+        "unitAmount": 1.5,
+        "tiers": [
+          {
+            "id": "480p",
+            "label": "480p",
+            "dimension": "resolution",
+            "value": "480p",
+            "price": 1.5
+          }
+        ],
+        "sourceUrl": "https://api.miaowuai.store/v1/dream/model_schema#[query-redacted]",
+        "checkedAt": "2026-10-28T09:01:23.593Z",
+        "confidence": "exact"
+      },
+      "priceStatus": "partial",
+      "miaowuVideoContractPending": false
+    },
+    "limits": {
+      "maxInputVideos": 0,
+      "maxInputAudios": 0
+    }
+  }
+}

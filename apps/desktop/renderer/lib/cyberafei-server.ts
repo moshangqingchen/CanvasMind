@@ -18,13 +18,15 @@ import { requireServerMasterKey } from "./master-key";
 import { clearEmptyScanConfirmation } from "./model-scan-confirmation";
 import {
   CYBERAFEI_BASE_URL,
+  CYBERAFEI_CATALOG_SOURCE,
   CYBERAFEI_PRESET_ID,
   CYBERAFEI_SUPPLIER_KEY,
   cyberAfeiConnectorForGroup,
-  cyberAfeiDefaultModelForGroup,
+  cyberAfeiCatalogFromPricing,
   loadCyberAfeiCatalog,
   resolveCyberAfeiScannedGroup,
   type CyberAfeiMarketplaceGroup,
+  type CyberAfeiCatalogSnapshot,
 } from "./cyberafei-catalog";
 
 export type CyberAfeiModelScanStatus =
@@ -38,6 +40,52 @@ export interface CyberAfeiKeyScan {
   /** Actual directory response status, kept separate from the scan classification. */
   httpStatus?: number;
   upstreamErrorCode?: string;
+}
+
+/** Public protocol declarations belong to the supplier/source/group, not a Key.
+ * A failed price read must not erase them. Current authenticated Key IDs still
+ * decide visibility below; retained quotes remain historical and unestimated. */
+async function sameSourceSavedCatalog(
+  connection: ProviderConnectionRecord,
+  group: string,
+  current: CyberAfeiCatalogSnapshot,
+): Promise<CyberAfeiCatalogSnapshot> {
+  if (current.source !== "unavailable" || typeof connection.config.supplierId !== "string" ||
+      typeof connection.config.supplierSourceId !== "string" ||
+      connection.config.accountKeyGroup !== undefined && connection.config.accountKeyGroup !== group) return current;
+  const supplier = await getRepository().getSupplier(connection.config.supplierId);
+  if (!supplier || supplier.state?.sourceId !== connection.config.supplierSourceId) return current;
+  try {
+    if (new URL(supplier.siteUrl).origin !== CYBERAFEI_BASE_URL || new URL(supplier.apiUrl).origin !== CYBERAFEI_BASE_URL) return current;
+  } catch { return current; }
+  // Account prose may be retained while independent public model rows are
+  // fresh. Inspect each model's fact status, not the group's prose status.
+  const saved = supplier.catalog?.groups.find(row => row.id === group && row.source === "catalog" && row.status !== "missing");
+  if (!saved) return current;
+  const publicModels = saved.models.filter(row => row.metadata?.supplierCatalogModelStale !== true &&
+    !["manual", "paid-test"].includes(String(row.metadata?.source)) && row.metadata?.protocolEvidence !== "paid-test");
+  if (!publicModels.length) return current;
+  const evidence = new Map(publicModels.map(row => [row.id, row]));
+  const retained = cyberAfeiCatalogFromPricing({ data: publicModels.map(row => ({
+    model_name: row.id, enable_groups: [group], supported_endpoint_types: row.metadata?.endpointTypes,
+    ...(typeof row.metadata?.description === "string" ? { description: row.metadata.description } : {}),
+    tags: row.metadata?.outputKindsSource !== "inferred" && row.outputKinds?.includes("video") ? ["视频生成"]
+      : row.metadata?.outputKindsSource !== "inferred" && row.outputKinds?.includes("image") ? ["图片生成"] : [],
+  })) });
+  const checkedAt = supplier.scannedAt ?? supplier.scanLastSuccessAt ?? "";
+  for (const model of retained.groups[group] ?? []) {
+    const previous = evidence.get(model.id), label = previous?.priceLabel;
+    model.pricing = undefined;
+    model.metadata = { ...model.metadata, priceStatus: "partial", priceSource: "supplier-catalog",
+      ...(label ? { priceLabel: `${label.replace(/（上次价格）$/u, "")}（上次价格）` } : {}),
+      priceCheckedAt: checkedAt, priceLastAttemptAt: current.checkedAt,
+      retainedProtocolSource: CYBERAFEI_CATALOG_SOURCE, retainedProtocolCheckedAt: checkedAt };
+  }
+  for (const row of retained.marketplaceGroups.find(row => row.id === group)?.models ?? []) {
+    const label = evidence.get(row.id)?.priceLabel;
+    if (label) row.priceLabel = `${label.replace(/（上次价格）$/u, "")}（上次价格）`;
+  }
+  return { ...retained, checkedAt, source: "stale" };
 }
 
 export interface CyberAfeiConnectionScan extends CyberAfeiKeyScan {
@@ -129,15 +177,17 @@ function configForLiveScan(
   connection: ProviderConnectionRecord,
   group: string,
   scan: CyberAfeiKeyScan,
-  marketplaceGroup: CyberAfeiMarketplaceGroup,
+  _marketplaceGroup: CyberAfeiMarketplaceGroup,
   canvasModels: readonly ModelDescriptor[],
   catalogSource: CyberAfeiConnectionScan["catalogSource"],
 ): JsonObject {
   const previousUsage = connection.config.usage;
-  const chatModels = marketplaceGroup.models.filter(
-    (model) => model.capability === "chat",
-  );
-  const useAgent = previousUsage === "agent" && chatModels.length > 0;
+  // A catalog refresh updates availability, never the user's enabled state.
+  // This includes older disabled connections, regardless of why they were disabled.
+  const savedUsage =
+    previousUsage === "canvas" || previousUsage === "disabled"
+      ? previousUsage
+      : undefined;
   const config: JsonObject = {
     ...connection.config,
     preset: CYBERAFEI_PRESET_ID,
@@ -148,55 +198,19 @@ function configForLiveScan(
     catalogSource,
   };
 
-  if (useAgent) {
-    const allowedModels = chatModels.map((model) => model.id);
-    const configuredDefault =
-      typeof connection.config.defaultModel === "string"
-        ? connection.config.defaultModel
-        : "";
-    config.usage = "agent";
-    config.baseUrl = connection.config.baseUrl;
-    config.allowedModels = allowedModels;
-    config.defaultModel = configuredDefault || (allowedModels[0] ?? "");
-    delete config.connector;
-    delete config.disabledReason;
-    delete config.requestTimeoutMs;
-    return config;
-  }
-
   if (canvasModels.length > 0) {
-    const configuredDefault =
-      typeof connection.config.defaultModel === "string"
-        ? connection.config.defaultModel
-        : "";
-    config.usage = "canvas";
+    config.usage = savedUsage ?? "canvas";
     config.baseUrl = connection.config.baseUrl;
-    config.defaultModel = configuredDefault || cyberAfeiDefaultModelForGroup(group, canvasModels);
-    config.requestTimeoutMs = 300_000;
     config.connector = cyberAfeiConnectorForGroup(
       group,
       canvasModels,
     ) as unknown as JsonObject;
     delete config.allowedModels;
-    delete config.disabledReason;
+    if (savedUsage !== "disabled") delete config.disabledReason;
     return config;
   }
 
-  if (previousUsage === "agent" && chatModels.length > 0) {
-    const allowedModels = chatModels.map((model) => model.id);
-    config.usage = "agent";
-    config.baseUrl = connection.config.baseUrl;
-    config.allowedModels = allowedModels;
-    config.defaultModel = typeof connection.config.defaultModel === "string" && connection.config.defaultModel
-      ? connection.config.defaultModel
-      : (allowedModels[0] ?? "");
-    delete config.connector;
-    delete config.disabledReason;
-    delete config.requestTimeoutMs;
-    return config;
-  }
-
-  config.usage = "disabled";
+  config.usage = savedUsage ?? "disabled";
   config.baseUrl = connection.config.baseUrl;
   config.disabledReason =
     scan.status === "empty"
@@ -208,7 +222,6 @@ function configForLiveScan(
   // Keep the saved choice even when the current Key has no runnable models.
   // Availability and submission permission checks still reject unavailable IDs.
   delete config.allowedModels;
-  delete config.requestTimeoutMs;
   return config;
 }
 
@@ -247,7 +260,7 @@ export async function scanCyberAfeiConnection(
   }
   if (!matchesSupplierTemplate(connection))
     return scanAlternateSupplier(connection, options);
-  const emptyCatalog = await loadCyberAfeiCatalog({
+  let emptyCatalog = await loadCyberAfeiCatalog({
     force: options?.forcePricing,
     fetch: options?.fetch ?? providerFetch,
   });
@@ -255,6 +268,7 @@ export async function scanCyberAfeiConnection(
     typeof connection.config.modelGroup === "string"
       ? connection.config.modelGroup.trim()
       : "";
+  emptyCatalog = await sameSourceSavedCatalog(connection, group, emptyCatalog);
   if (!group || !connection.encryptedSecret) {
     const failed = scanFailure(
       "unconfigured",

@@ -10,13 +10,37 @@ export function supplierBillingForDisplay(supplier: { siteUrl: string; apiUrl?: 
     todayStatus: billing.todayStatus === "failed" ? "failed" as const : "missing" as const,
     unitNote: "请重新读取人民币余额与消耗；上次金额未保存换算汇率。" };
 }
+const amountFormatter = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 10 });
+function balanceUnit(value: SupplierBillingSnapshot) {
+  return value.unit === "credits" && value.sourceUrl?.endsWith("/api/me") ? "积分" : value.balanceUnit ?? value.unit;
+}
 export function billingAmount(value: number | undefined, unit = "credits") {
   if (value === undefined || !Number.isFinite(value)) return "未读取";
-  return `${new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 10 }).format(value)} ${unit === "credits" ? "额度" : unit === "quota" ? "原始额度" : unit}`;
+  return `${amountFormatter.format(value)} ${unit === "credits" ? "额度" : unit === "quota" ? "原始额度" : unit}`;
 }
+type BalanceAccount = { billing?: SupplierBillingSnapshot; configured: boolean; busy?: boolean;
+  live?: SupplierBillingSnapshot & { needsLogin?: boolean } };
+
+export function balancePresentation(account?: BalanceAccount, compact = false) {
+  const value = account?.live ?? account?.billing;
+  const stale = !account?.live || value?.status !== "live";
+  const amount = value?.balance;
+  const prefix = compact ? "" : "余额 ";
+  const last = value?.lastSuccessAt ?? (value?.status !== "failed" ? value?.checkedAt : undefined);
+  const time = last && Number.isFinite(Date.parse(last)) ? new Date(last).toLocaleString("zh-CN") : "";
+  const title = [time && (stale ? "上次成功 " : "余额更新 ") + time, value?.error, value?.unitNote].filter(Boolean).join(" · ");
+  if (value && Number.isFinite(amount)) {
+    const unit = balanceUnit(value);
+    const suffix = stale ? account?.live?.needsLogin ? "（上次，需登录）" : "（上次）" : "";
+    return { label: prefix + billingAmount(amount, unit) + suffix, title, stale };
+  }
+  const hint = !account || account.busy ? "读取中…" : !account.configured ? "未配置" : account.live?.needsLogin ? "需登录" : "暂未读取";
+  return { label: prefix + hint, title: title || hint, stale: true };
+}
+
 export function billingCompact(billing?: SupplierBillingSnapshot) {
-  if (!billing || billing.balance === undefined) return "余额未读取";
-  return `余额 ${billingAmount(billing.balance, billing.balanceUnit ?? billing.unit)}${billing.status === "failed" ? "（上次）" : ""}`;
+  if (!billing || billing.balance === undefined || !Number.isFinite(billing.balance)) return "余额未读取";
+  return `余额 ${billingAmount(billing.balance, balanceUnit(billing))}${billing.status === "failed" ? "（上次）" : ""}`;
 }
 
 export function billingTodayAmount(billing?: SupplierBillingSnapshot, now = new Date()) {

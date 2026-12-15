@@ -22,7 +22,7 @@ interface AutoConnectionCandidate extends AutoConnectionOption {
 }
 
 const autoConnectionCandidates: readonly AutoConnectionCandidate[] = [
-  { nodeType: "music-generation", targetHandle: "prompt", targetKind: "text", sourceKinds: ["text"], label: "音乐生成" },
+  
   { nodeType: "preview", targetHandle: "audio", targetKind: "audio[]", sourceKinds: ["audio", "audio[]"], label: "结果预览" },
   {
     nodeType: "image-generation",

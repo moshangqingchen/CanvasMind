@@ -1,4 +1,5 @@
 import { idleCatalogCheckFixture } from "./helpers/catalog-check-fixture";
+import { readLiuguangEdge } from "./helpers/liuguang-effects";
 import { expectCompactPromptLine } from "./helpers/lod-expectations";
 import { expect, test, type Locator, type Page } from "./helpers/canvas-offline-test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -70,7 +71,6 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
   await page.addInitScript(value => {
     try {
       localStorage.setItem("supercanvas:appearance", value);
-      localStorage.setItem("super-canvas:inspector-open", "false");
     } catch { /* about:blank has an opaque origin between isolated samples. */ }
   }, theme);
   let submitted = 0, outbound = 0;
@@ -88,7 +88,7 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (["http:", "https:"].includes(url.protocol) && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) { outbound++; return route.abort(); }
-    if (/\/api\/(?:runs|agent\/turn)(?:\?|\/|$)/u.test(url.pathname) && route.request().method() !== "GET") { submitted++; return route.abort(); }
+    if (/\/api\/(?:runs)(?:\?|\/|$)/u.test(url.pathname) && route.request().method() !== "GET") { submitted++; return route.abort(); }
     return route.continue();
   });
   await page.goto("/");
@@ -137,8 +137,6 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
   await page.route("**/api/suppliers/catalog-upgrade*", route => route.fulfill({ json: idleCatalogCheckFixture() }));
   await page.route(/\/api\/providers(?:\?.*)?$/u, route => route.fulfill({ json: [fixture.connection, fixture.fake] }));
   await page.route("**/api/providers/*/models*", route => route.fulfill({ json: fixture.models, headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } }));
-  await page.route("**/api/agent/models**", route => route.fulfill({ json: [] }));
-  await page.route("**/api/agent/sessions", route => route.fulfill({ json: [] }));
   if (output) await mkdir(join(output, arm), { recursive: true });
   const capture = async (size: string, scene: string) => {
     await page.mouse.move(5, 5);
@@ -158,7 +156,6 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
     expect((await request.put(`/api/canvas/${fixture.canvas.id}`, { data: { graph } })).ok()).toBeTruthy();
     await page.goto(`/canvas/${fixture.canvas.id}`);
     await expect(node(page, "prompt")).toBeVisible();
-    if (await page.locator("aside.inspector").isVisible()) await page.locator(".inspector-toggle").click();
     await expect(node(page, "asset").locator("img")).toBeVisible();
     await node(page, "restore-video").locator("video").evaluate(async element => {
       const video = element as HTMLVideoElement;
@@ -180,20 +177,20 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
     await capture(size, "01-ordinary");
     await node(page, "prompt").locator(".node-head").click();
     if (!reference) {
-      await expect(page.locator('.studio-edge-motion[data-edge-id="restore-long-link"]')).toBeVisible();
-      await expect(page.locator('.studio-edge-motion[data-edge-id="edge-generated-result-running"]')).toHaveCount(0);
-      const alignment = await page.evaluate(() => {
+      await expect.poll(async () => (await readLiuguangEdge(page, "restore-long-link"))?.comets ?? 0).toBeGreaterThan(0);
+      await expect.poll(async () => (await readLiuguangEdge(page, "edge-generated-result-running"))?.running).toBe(true);
+      const points = (await readLiuguangEdge(page, "restore-long-link"))!.endpoints;
+      const alignment = await page.evaluate(points => {
         const path = document.querySelector('.react-flow__edge[data-id="restore-long-link"] .react-flow__edge-path') as SVGPathElement;
-        const terminals = [...document.querySelectorAll('.studio-edge-motion[data-edge-id="restore-long-link"] .studio-edge-terminal')] as SVGCircleElement[];
+        const bounds = document.querySelector("canvas.liuguang-overlay")!.getBoundingClientRect();
         const endpoints = [path.getPointAtLength(0), path.getPointAtLength(path.getTotalLength())].map(point => new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM()!));
-        return terminals.map((terminal, index) => { const center = new DOMPoint(0, 0).matrixTransform(terminal.getScreenCTM()!);
-          return Math.hypot(center.x - endpoints[index]!.x, center.y - endpoints[index]!.y); });
-      });
+        return points.map((point, index) => Math.hypot(bounds.x + point.x - endpoints[index]!.x, bounds.y + point.y - endpoints[index]!.y));
+      }, points);
       expect(alignment).toHaveLength(2);
       for (const distance of alignment) expect(distance).toBeLessThan(2);
       metrics[`${size}-selected-edge-terminal-distance`] = alignment;
     }
-    // Let the naturally animated feather reach the exposed middle of the long
+    // Let the naturally animated comet reach the exposed middle of the long
     // curve, rather than capturing it while it is behind an intervening card.
     await page.waitForTimeout(reference ? 700 : 1850); await capture(size, "02-selected-flow");
     await focusNode(page, "result-failed");
@@ -214,7 +211,19 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
       await expect(retry).toBeVisible();
       const retryBox = await rect(retry), failureBox = await rect(node(page, "result-failed").locator(".node-card"));
       expect(retryBox.y).toBeGreaterThanOrEqual(failureBox.y); expect(retryBox.bottom).toBeLessThanOrEqual(failureBox.bottom);
-      await expect(retry).toHaveCSS("background-color", theme === "dark" ? "rgb(169, 152, 255)" : "rgb(109, 80, 200)");
+      // The role is stable across the approved palette replacement. Read the
+      // active canvas tokens instead of retaining the retired S3 RGB values.
+      const resultPalette = await retry.evaluate(element => {
+        const style = getComputedStyle(element);
+        const rgb = (token: string) => {
+          const hex = style.getPropertyValue(token).trim();
+          if (!/^#[\da-f]{6}$/iu.test(hex)) throw new Error(`Expected an opaque result color for ${token}: ${hex}`);
+          return `rgb(${[1, 3, 5].map(offset => Number.parseInt(hex.slice(offset, offset + 2), 16)).join(", ")})`;
+        };
+        return { accent: rgb("--accent"), foreground: rgb("--on-accent"), danger: rgb("--status-fail") };
+      });
+      await expect(retry).toHaveCSS("background-color", resultPalette.accent);
+      await expect(retry).toHaveCSS("color", resultPalette.foreground);
       const strip = await node(page, "result-failed").locator(".node-card").evaluate(element => {
         const style = getComputedStyle(element, "::before");
         return { content: style.content, position: style.position, width: style.width,
@@ -223,7 +232,7 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
       });
       expect(strip.content).toBe('""'); expect(strip.position).toBe("absolute"); expect(strip.width).toBe("2px");
       expect(strip.height).toBeGreaterThan(100); expect(strip.zIndex).toBe("2");
-      expect(strip.color).toBe(theme === "dark" ? "rgb(252, 165, 165)" : "rgb(185, 28, 28)");
+      expect(strip.color).toBe(resultPalette.danger);
       expect(strip.visibility).toBe("visible"); expect(strip.pointerEvents).toBe("none");
       metrics[`${size}-failure-strip`] = strip;
       await expect(failure.locator("details[open]")).toHaveCount(0);
@@ -231,7 +240,7 @@ test("恢复画布配色：同一隔离素材与六场景双尺寸截图及回�
       await failure.locator("summary").filter({ hasText: "查看完整错误详情" }).click();
       await expect(failure).toContainText("insufficient_quota");
       expect(await failure.locator("dt").filter({ hasText: /^错误代码$/u }).evaluate(element => element.nextElementSibling?.textContent)).toBe("insufficient_quota");
-      expect(await failure.locator("dt").filter({ hasText: /^错误类型$/u }).evaluate(element => element.nextElementSibling?.textContent)).toBe("额度不足");
+      expect(await failure.locator("dt").filter({ hasText: /^错误类型$/u }).evaluate(element => element.nextElementSibling?.textContent)).toBe("insufficient_quota");
       await expect(failure).toContainText("Quota exceeded: the current account has exhausted its monthly usage quota for the requested output.");
       await expect(failure.getByRole("button", { name: "复制供应商任务编号", exact: true })).toBeVisible();
     } else {

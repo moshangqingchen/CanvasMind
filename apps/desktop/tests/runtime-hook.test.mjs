@@ -65,6 +65,90 @@ test("disconnected async handler keeps writes counted until its delayed write ac
   } finally { if (child.exitCode === null) child.kill(); }
 });
 
+for (const settleAfterClose of [false, true]) test(`response close releases an observed handler despite a stale destroyed flag, settleAfterClose=${settleAfterClose}`, async () => {
+  const { child, origin } = await startFixture(`
+    const http = require('node:http'); let release; let persisted = 0;
+    process.on('message', message => { if (message.type === 'release') release(); });
+    const server = http.createServer(async (req, res) => {
+      if (req.url === '/write') {
+        // Exercise a close event independently of a mutable response flag.
+        // This fixture models the boundary; it does not claim the observed
+        // installed-session leak was caused by this particular flag state.
+        Object.defineProperty(res, 'destroyed', { configurable: true, get: () => false, set: () => {} });
+        res.once('close', () => process.send({ closed: true }));
+        process.send({ started: true });
+        await new Promise(resolve => { release = resolve; });
+        persisted++;
+        process.send({ completed: true }); return;
+      }
+      res.end(JSON.stringify({ ...globalThis.__superCanvasDesktopLifecycle, persisted }));
+    });
+    server.listen(0, '127.0.0.1', () => process.send({ port: server.address().port }));
+  `);
+  try {
+    const started = once(child, "message");
+    const request = startWrite(origin); await started;
+    if (!settleAfterClose) {
+      const completed = once(child, "message"); child.send({ type: "release" }); await completed;
+      assert.deepEqual(await readState(origin), { draining: false, writes: 1, persisted: 1 });
+    }
+    const closed = once(child, "message"); request.destroy(); await closed;
+    if (settleAfterClose) {
+      assert.deepEqual(await readState(origin), { draining: false, writes: 1, persisted: 0 });
+      const completed = once(child, "message"); child.send({ type: "release" }); await completed;
+    }
+    assert.deepEqual(await readState(origin), { draining: false, writes: 0, persisted: 1 });
+  } finally { if (child.exitCode === null) child.kill(); }
+});
+
+test("write diagnostics distinguish HTTP leases, omit request secrets and release completed entries", async () => {
+  const { child, origin } = await startFixture(`
+    const http = require('node:http'); let release;
+    process.on('message', message => { if (message.type === 'release') release(); });
+    const server = http.createServer(async (req, res) => {
+      const state = globalThis.__superCanvasDesktopLifecycle;
+      if (req.url.startsWith('/write?')) {
+        process.send({ started: true });
+        await new Promise(resolve => { release = resolve; });
+        res.end('done'); return;
+      }
+      if (req.url === '/background-start') state.writes++;
+      if (req.url === '/background-finish') state.writes--;
+      const diagnostics = state.writeDiagnostics();
+      // Callers receive copies; diagnostic inspection cannot rewrite a lease.
+      const copy = state.writeDiagnostics();
+      if (copy.httpWrites[0]) copy.httpWrites[0].pending = 999;
+      res.end(JSON.stringify({ ...state, diagnostics, unchanged: JSON.stringify(diagnostics) === JSON.stringify(state.writeDiagnostics()) }));
+    });
+    server.listen(0, '127.0.0.1', () => process.send({ port: server.address().port }));
+  `);
+  try {
+    await fetch(`${origin}/background-start`, { headers: testHeaders });
+    const started = once(child, "message");
+    const pending = fetch(`${origin}/write?token=isolated-query-secret`, { method: "POST",
+      headers: { ...testHeaders, authorization: "isolated-header-secret" }, body: "isolated-body-secret" });
+    await started;
+    const during = await readState(origin);
+    assert.equal(during.writes, 2);
+    assert.equal(during.unchanged, true);
+    assert.equal(during.diagnostics.unattributedWrites, 1);
+    assert.equal(during.diagnostics.httpWrites.length, 1);
+    const lease = during.diagnostics.httpWrites[0];
+    assert.equal(Number.isSafeInteger(lease.id) && lease.id > 0, true);
+    assert.equal(Number.isSafeInteger(lease.startedAt) && lease.startedAt <= Date.now(), true);
+    assert.deepEqual({ ...lease, id: 1, startedAt: 0 }, { id: 1, startedAt: 0, method: "POST", path: "/write",
+      pending: 1, observable: true, dispatched: true, responseFinished: false, responseClosed: false });
+    assert.doesNotMatch(JSON.stringify(during), /isolated-(?:query|header|body|test-session)/);
+    child.send({ type: "release" });
+    assert.equal(await (await pending).text(), "done");
+    const completed = await readState(origin);
+    assert.equal(completed.writes, 1);
+    assert.deepEqual(completed.diagnostics, { httpWrites: [], unattributedWrites: 1 });
+    await fetch(`${origin}/background-finish`, { headers: testHeaders });
+    assert.deepEqual((await readState(origin)).diagnostics, { httpWrites: [], unattributedWrites: 0 });
+  } finally { if (child.exitCode === null) child.kill(); }
+});
+
 test("real Next response pipe skips end after disconnect while the hook still protects delayed writes", async () => {
   const { child, origin } = await startFixture(`
     const http = require('node:http');
@@ -202,6 +286,98 @@ test("normal async response finishes exactly once", async () => {
     assert.equal(await (await fetch(`${origin}/write`, { method: "POST", headers: testHeaders })).text(), "done");
     assert.deepEqual(await readState(origin), { draining: false, writes: 0 });
     assert.deepEqual(await readState(origin), { draining: false, writes: 0 });
+  } finally { if (child.exitCode === null) child.kill(); }
+});
+
+for (const [method, marker] of [
+  ["POST", "catalog-upgrade-v1"], ["PATCH", "catalog-upgrade-v1"],
+  ["POST", ["catalog-upgrade-v1"]], ["PATCH", ["catalog-upgrade-v1"]],
+]) test(`completed catalog ${method} with a ${Array.isArray(marker) ? "list" : "string"} header releases only its HTTP lease`, async () => {
+  const { child, origin } = await startFixture(`
+    const http = require('node:http'); let endResponse, settleTail; let businessDone=false;
+    process.on('message', m => { if(m.type==='end') endResponse(); if(m.type==='tail') settleTail(); });
+    const server=http.createServer(async(req,res)=>{
+      const state=globalThis.__superCanvasDesktopLifecycle;
+      if(req.url==='/api/suppliers/catalog-upgrade'){
+        // A separately tracked background producer is intentionally still live.
+        state.writes++; businessDone=true;
+        res.setHeader('x-supercanvas-route-work-complete',${JSON.stringify(marker)});
+        await new Promise(resolve=>{endResponse=resolve;process.send({ready:true})});
+        res.end('accepted');
+        await new Promise(resolve=>{settleTail=resolve});
+        process.send({tailSettled:true});return;
+      }
+      if(req.url==='/background-finish')state.writes--;
+      res.end(JSON.stringify({...state,businessDone,diagnostics:state.writeDiagnostics()}));
+    });server.listen(0,'127.0.0.1',()=>process.send({port:server.address().port}));
+  `);
+  try {
+    const ready = once(child, "message");
+    const response = fetch(`${origin}/api/suppliers/catalog-upgrade`, { method, headers: testHeaders });
+    await ready;
+    assert.equal((await readState(origin)).writes, 2, "a header alone cannot finish an open response");
+    child.send({ type: "end" });
+    assert.equal(await (await response).text(), "accepted");
+    const pending = await readState(origin);
+    assert.equal(pending.writes, 1);
+    assert.deepEqual(pending.diagnostics, { httpWrites: [], unattributedWrites: 1 });
+    const settled = once(child, "message"); child.send({ type: "tail" }); await settled;
+    assert.equal((await readState(origin)).writes, 1, "late framework completion must not release twice");
+    const final = await (await fetch(`${origin}/background-finish`, { headers: testHeaders })).json();
+    assert.equal(final.writes, 0);
+  } finally { if (child.exitCode === null) child.kill(); }
+});
+
+for (const variant of ["other-route", "request-header", "wrong-marker", "duplicate-markers", "unmarked"]) test(`catalog acknowledgement does not bypass ordinary async writes: ${variant}`, async () => {
+  const requestPath = variant === "other-route" ? "/write" : "/api/suppliers/catalog-upgrade";
+  const { child, origin } = await startFixture(`
+    const http=require('node:http');let release;let persisted=0;
+    process.on('message',m=>{if(m.type==='release')release()});
+    const server=http.createServer(async(req,res)=>{
+      if(req.method==='POST'){
+        if(${JSON.stringify(variant)}==='other-route')res.setHeader('x-supercanvas-route-work-complete','catalog-upgrade-v1');
+        if(${JSON.stringify(variant)}==='duplicate-markers')res.setHeader('x-supercanvas-route-work-complete',['catalog-upgrade-v1','catalog-upgrade-v1']);
+        if(${JSON.stringify(variant)}==='wrong-marker')res.setHeader('x-supercanvas-route-work-complete','another-route');
+        res.end('accepted');await new Promise(resolve=>{release=resolve});persisted++;process.send({done:true});return;
+      }
+      res.end(JSON.stringify({...globalThis.__superCanvasDesktopLifecycle,persisted}));
+    });server.listen(0,'127.0.0.1',()=>process.send({port:server.address().port}));
+  `);
+  try {
+    const headers = { ...testHeaders, ...(variant === "request-header" ? { "x-supercanvas-route-work-complete": "catalog-upgrade-v1" } : {}) };
+    assert.equal(await (await fetch(origin + requestPath, { method: "POST", headers })).text(), "accepted");
+    assert.deepEqual(await readState(origin), { draining: false, writes: 1, persisted: 0 });
+    const completed = once(child, "message"); child.send({ type: "release" }); await completed;
+    assert.deepEqual(await readState(origin), { draining: false, writes: 0, persisted: 1 });
+  } finally { if (child.exitCode === null) child.kill(); }
+});
+
+test("catalog acknowledgement cannot release another tracked request listener's pending write", async () => {
+  const { child, origin } = await startFixture(`
+    const http=require('node:http');let release;let persisted=0;
+    process.on('message',m=>{if(m.type==='release')release()});
+    const server=http.createServer(async(req,res)=>{
+      if(req.url==='/api/suppliers/catalog-upgrade'){
+        res.setHeader('x-supercanvas-route-work-complete','catalog-upgrade-v1');
+        res.end('accepted');return;
+      }
+      res.end(JSON.stringify({...globalThis.__superCanvasDesktopLifecycle,persisted}));
+    });
+    // Both listeners are in the hook's tracked WeakSet, so observability alone
+    // cannot establish that the route acknowledgement covers all their work.
+    const second=http.createServer(async(req,res)=>{
+      if(req.url!=='/api/suppliers/catalog-upgrade')return;
+      await new Promise(resolve=>{release=resolve});persisted++;process.send({done:true});
+    });
+    server.on('request',second.rawListeners('request')[0]);
+    server.listen(0,'127.0.0.1',()=>process.send({port:server.address().port}));
+  `);
+  try {
+    assert.equal(await (await fetch(`${origin}/api/suppliers/catalog-upgrade`, { method: "POST", headers: testHeaders })).text(), "accepted");
+    assert.deepEqual(await readState(origin), { draining: false, writes: 1, persisted: 0 });
+    const completed = once(child, "message"); child.send({ type: "release" }); await completed;
+    assert.deepEqual(await readState(origin), { draining: false, writes: 0, persisted: 1 });
+    assert.deepEqual(await readState(origin), { draining: false, writes: 0, persisted: 1 });
   } finally { if (child.exitCode === null) child.kill(); }
 });
 

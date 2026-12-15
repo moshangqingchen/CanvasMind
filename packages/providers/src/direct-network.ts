@@ -13,13 +13,18 @@ export type DirectTlsOptions = { address: string; hostname: string; port: number
 export const PROVIDER_ROUTE = Symbol.for("super-canvas.provider-route");
 export const PROVIDER_FALLBACK_REASON = Symbol.for("super-canvas.provider-fallback-reason");
 export type ProviderRoute = "physical-direct" | "system" | "system-fake-ip";
+interface AutoNetworkConnector {
+  (request: AutoNetworkConnectOptions, callback: buildConnector.Callback): void;
+  /** Only completed response bodies count. Exclude time spent waiting for generation. */
+  recordTransfer(origin: string, route: ProviderRoute | "explicit-proxy" | undefined, bytes: number, bodyMs: number): void;
+}
 export interface AutoNetworkConnectorOptions {
   systemConnector?: buildConnector.connector;
   lookup?: (hostname: string) => Promise<Address[]>;
   resolvePublicAddresses?: (hostname: string, signal: AbortSignal) => Promise<string[]>;
   discoverLocalAddresses?: () => Promise<string[]>;
   connectTls?: (options: DirectTlsOptions, signal: AbortSignal) => Promise<Socket>;
-  /** Total budget for direct TLS handshakes, before the system-route fallback. */
+  /** Total budget for direct TLS handshakes. */
   connectTimeoutMs?: number;
   discoveryTimeoutMs?: number;
   cacheTtlMs?: number;
@@ -30,6 +35,61 @@ const execFileAsync = promisify(execFile);
 const MAX_CACHE_ENTRIES = 128;
 const DEFAULT_CACHE_TTL_MS = 60_000;
 const DEFAULT_STALE_CACHE_TTL_MS = 30 * 60_000;
+const TRANSFER_TTL_MS = 5 * 60_000;
+const MIN_TRANSFER_BYTES = 256 * 1024;
+const SLOW_BYTES_PER_SECOND = 256 * 1024;
+const SYSTEM_CONNECT_FAILURES = new Set([
+  "ECONNREFUSED", "ECONNRESET", "ENETDOWN", "ENETUNREACH", "EHOSTUNREACH",
+  "EADDRNOTAVAIL", "EAI_AGAIN", "ENOTFOUND",
+  "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "ERR_TLS_HANDSHAKE_TIMEOUT",
+]);
+
+type Transfer = { expires: number; bytesPerSecond: number };
+type RouteHistory = { system?: Transfer & { slowCount: number }; direct?: Transfer };
+
+/** In-memory, per HTTPS origin. Never retain a signed URL, credentials, or body. */
+function createRouteHistory() {
+  const history = new Map<string, RouteHistory>();
+  const recordTransfer: AutoNetworkConnector["recordTransfer"] = (origin, route, bytes, bodyMs) => {
+    if ((route !== "system-fake-ip" && route !== "physical-direct") ||
+      !Number.isSafeInteger(bytes) || bytes < MIN_TRANSFER_BYTES || !Number.isFinite(bodyMs) || bodyMs <= 0) return;
+    let key: string;
+    try {
+      const url = new URL(origin);
+      if (url.protocol !== "https:") return;
+      key = url.origin;
+    } catch { return; }
+    const now = Date.now();
+    const entry = history.get(key) ?? {};
+    const sample = { bytesPerSecond: bytes * 1000 / bodyMs, expires: now + TRANSFER_TTL_MS };
+    if (route === "physical-direct") {
+      entry.direct = sample;
+    } else {
+      const slow = bodyMs >= 2_000 && sample.bytesPerSecond < SLOW_BYTES_PER_SECOND;
+      const previous = entry.system && entry.system.expires > now ? entry.system.slowCount : 0;
+      entry.system = { ...sample, slowCount: slow ? previous + 1 : 0 };
+    }
+    history.delete(key);
+    if (history.size >= MAX_CACHE_ENTRIES) history.delete(history.keys().next().value!);
+    history.set(key, entry);
+  };
+  const preferDirect = (origin: string) => {
+    const entry = history.get(origin);
+    const now = Date.now();
+    if (!entry?.system || entry.system.expires <= now || entry.system.slowCount < 2) return false;
+    if (entry.direct && entry.direct.expires > now)
+      return entry.direct.bytesPerSecond >= entry.system.bytesPerSecond * 1.5;
+    // Use just one upcoming connection to compare real transfers. Other
+    // connections stay on the system route until a clear improvement is seen.
+    entry.direct = { bytesPerSecond: 0, expires: now + TRANSFER_TTL_MS };
+    return true;
+  };
+  const directFailed = (origin: string) => {
+    const entry = history.get(origin);
+    if (entry) entry.direct = { bytesPerSecond: 0, expires: Date.now() + TRANSFER_TTL_MS };
+  };
+  return { recordTransfer, preferDirect, directFailed };
+}
 
 export class ProviderNetworkDiscoveryError extends Error {
   public readonly code = "PROVIDER_NETWORK_DISCOVERY_FAILED";
@@ -198,10 +258,10 @@ function openDirectTls(options: DirectTlsOptions, signal: AbortSignal): Promise<
  * second connection. Once handed over, this function never retries a request.
  * Explicit proxy dispatchers must bypass this connector at the caller.
  */
-export function createAutoNetworkConnector(options: AutoNetworkConnectorOptions = {}):
-  (request: AutoNetworkConnectOptions, callback: buildConnector.Callback) => void {
+export function createAutoNetworkConnector(options: AutoNetworkConnectorOptions = {}): AutoNetworkConnector {
+  const routes = createRouteHistory();
   const systemConnector = options.systemConnector ?? buildConnector({
-    keepAlive: true, keepAliveInitialDelay: 30_000, timeout: 10_000,
+    keepAlive: true, keepAliveInitialDelay: 30_000, timeout: 10_000, rejectUnauthorized: true,
   });
   const systemLookup = options.lookup ?? (hostname => lookup(hostname, { all: true, verbatim: true }));
   const publicLookup = options.resolvePublicAddresses ?? resolvePublicIpv4Addresses;
@@ -240,104 +300,153 @@ export function createAutoNetworkConnector(options: AutoNetworkConnectorOptions 
     return value;
   };
 
-  return (request, callback) => {
-    let completed = false;
-    const finish: buildConnector.Callback = (...args) => {
-      if (completed) { args[1]?.destroy(); return; }
-      if (request.signal?.aborted && args[1]) {
-        args[1].destroy();
-        completed = true;
-        callback(abortError(request.signal), null);
-        return;
-      }
-      completed = true;
-      callback(...args);
-    };
-    const fallback = (reason: "normal_dns" | "transport_constraints" | "physical_tls_unreachable") => {
-      if (completed) return;
-      if (request.signal?.aborted) { finish(abortError(request.signal), null); return; }
-      try { systemConnector(request, (error, socket) => {
-        if (error) { finish(error, null); return; }
-        const route: ProviderRoute = isFakeIpAddress(socket.remoteAddress ?? "") || isFakeIpAddress(socket.localAddress ?? "") ? "system-fake-ip" : "system";
-        Object.defineProperty(socket, PROVIDER_ROUTE, { value: route, configurable: true });
-        Object.defineProperty(socket, PROVIDER_FALLBACK_REASON, { value: reason, configurable: true });
-        finish(null, socket);
-      }); }
-      catch (error) { finish(error instanceof Error ? error : new Error(String(error)), null); }
-    };
-    if (request.signal?.aborted) { finish(abortError(request.signal), null); return; }
-    if (request.protocol !== "https:" || isIP(request.hostname) || request.httpSocket || request.socketPath || request.localAddress) {
-      fallback("transport_constraints"); return;
-    }
-    void (async () => {
+  const system = (request: AutoNetworkConnectOptions, reason?: "normal_dns" | "transport_constraints" | "physical_tls_unreachable") =>
+    new Promise<Socket>((resolve, reject) => {
+      const { signal } = request;
+      signal?.throwIfAborted();
+      let settled = false;
+      const abort = () => {
+        settled = true;
+        reject(abortError(signal!));
+      };
+      signal?.addEventListener("abort", abort, { once: true });
       try {
-        const discovery = AbortSignal.timeout(options.discoveryTimeoutMs ?? 15_000);
-        const discoverySignal = request.signal ? AbortSignal.any([discovery, request.signal]) : discovery;
-        const addresses = await waitWithSignal(systemLookup(request.hostname), discoverySignal);
-        discoverySignal.throwIfAborted();
-        if (!addresses.length) throw new ProviderNetworkDiscoveryError();
-        if (!addresses.every(entry => isFakeIpAddress(entry.address))) { fallback("normal_dns"); return; }
-        const [publicAddresses, localAddresses] = await waitWithSignal(Promise.all([
-          cached(`dns:${request.hostname}`, () => publicLookup(request.hostname, AbortSignal.timeout(6_000)), isPublicDirectAddress),
-          cached("local", localLookup, usableLocalAddress),
-        ]), discoverySignal);
-        const publicCandidates = [...new Set(publicAddresses)].filter(isPublicDirectAddress).slice(0, 2);
-        const localCandidates = [...new Set(localAddresses)].filter(usableLocalAddress).slice(0, 2);
-        if (!publicCandidates.length || !localCandidates.length) throw new ProviderNetworkDiscoveryError();
-        const budget = AbortSignal.timeout(options.connectTimeoutMs ?? 8_000);
-        const signal = request.signal ? AbortSignal.any([budget, request.signal]) : budget;
-        let localBindingFailed = false;
-        // At most four TLS handshakes compete before any HTTP bytes are sent.
-        // A black-holed first address must not consume the whole budget and
-        // prevent a healthy second IP or adapter from ever being considered.
-        const attempts = localCandidates.flatMap(localAddress => publicCandidates.map(address => ({
-          address, localAddress, controller: new AbortController(),
-        })));
-        let winner: (typeof attempts)[number] | undefined;
-        let selected = false;
-        let selectedSocket: Socket | undefined;
-        let handedOver = false;
-        try {
-          const connected = await waitWithSignal(Promise.any(attempts.map(async attempt => {
-            const attemptSignal = AbortSignal.any([signal, attempt.controller.signal]);
-            try {
-              attemptSignal.throwIfAborted();
-              const socket = await dial({ address: attempt.address, hostname: request.hostname,
-                port: Number(request.port || 443), localAddress: attempt.localAddress }, attemptSignal);
-              if (attemptSignal.aborted || selected) {
-                socket.destroy();
-                throw abortError(attemptSignal);
-              }
-              selected = true;
-              selectedSocket = socket;
-              return { socket, attempt };
-            } catch (error) {
-              // An obsolete local address is failed discovery, not evidence
-              // that the supplier requires the TUN route.
-              if (error && typeof error === "object" && "code" in error && error.code === "EADDRNOTAVAIL") localBindingFailed = true;
-              throw error;
-            }
-          })), signal);
-          winner = connected.attempt;
-          if (signal.aborted) { connected.socket.destroy(); throw abortError(signal); }
-          Object.defineProperty(connected.socket, PROVIDER_ROUTE, { value: "physical-direct", configurable: true });
-          finish(null, connected.socket);
-          handedOver = true;
-          return;
-        } catch {
-          if (request.signal?.aborted) throw abortError(request.signal);
-        } finally {
-          for (const attempt of attempts) if (attempt !== winner) attempt.controller.abort();
-          if (!handedOver) selectedSocket?.destroy();
-        }
-        if (localBindingFailed) {
-          cache.delete("local");
-          throw new ProviderNetworkDiscoveryError();
-        }
-        fallback("physical_tls_unreachable");
-      } catch {
-        finish(request.signal?.aborted ? abortError(request.signal) : new ProviderNetworkDiscoveryError(), null);
+        systemConnector(request, (error, socket) => {
+          if (settled) { socket?.destroy(); return; }
+          settled = true;
+          signal?.removeEventListener("abort", abort);
+          if (error) { reject(error); return; }
+          const route: ProviderRoute = isFakeIpAddress(socket.remoteAddress ?? "") || isFakeIpAddress(socket.localAddress ?? "")
+            ? "system-fake-ip" : "system";
+          Object.defineProperty(socket, PROVIDER_ROUTE, { value: route, configurable: true });
+          if (reason) Object.defineProperty(socket, PROVIDER_FALLBACK_REASON, { value: reason, configurable: true });
+          resolve(socket);
+        });
+      } catch (error) {
+        settled = true;
+        signal?.removeEventListener("abort", abort);
+        reject(error);
       }
-    })();
+    });
+
+  const discoveryBudget = (request: AutoNetworkConnectOptions) => {
+    const timeout = AbortSignal.timeout(options.discoveryTimeoutMs ?? 15_000);
+    return request.signal ? AbortSignal.any([timeout, request.signal]) : timeout;
   };
+
+  const physical = async (request: AutoNetworkConnectOptions): Promise<Socket | undefined> => {
+    const discoverySignal = discoveryBudget(request);
+    discoverySignal.throwIfAborted();
+    const [publicAddresses, localAddresses] = await waitWithSignal(Promise.all([
+      cached(`dns:${request.hostname}`, () => publicLookup(request.hostname, AbortSignal.timeout(6_000)), isPublicDirectAddress),
+      cached("local", localLookup, usableLocalAddress),
+    ]), discoverySignal);
+    const publicCandidates = [...new Set(publicAddresses)].filter(isPublicDirectAddress).slice(0, 2);
+    const localCandidates = [...new Set(localAddresses)].filter(usableLocalAddress).slice(0, 2);
+    if (!publicCandidates.length || !localCandidates.length) throw new ProviderNetworkDiscoveryError();
+    const budget = AbortSignal.timeout(options.connectTimeoutMs ?? 8_000);
+    const signal = request.signal ? AbortSignal.any([budget, request.signal]) : budget;
+    let localBindingFailed = false;
+    // At most four TLS handshakes compete before any HTTP bytes are sent.
+    // A black-holed first address must not consume the whole budget and
+    // prevent a healthy second IP or adapter from ever being considered.
+    const attempts = localCandidates.flatMap(localAddress => publicCandidates.map(address => ({
+      address, localAddress, controller: new AbortController(),
+    })));
+    let winner: (typeof attempts)[number] | undefined;
+    let selected = false;
+    let selectedSocket: Socket | undefined;
+    let handedOver = false;
+    try {
+      const connected = await waitWithSignal(Promise.any(attempts.map(async attempt => {
+        const attemptSignal = AbortSignal.any([signal, attempt.controller.signal]);
+        try {
+          attemptSignal.throwIfAborted();
+          const socket = await dial({ address: attempt.address, hostname: request.hostname,
+            port: Number(request.port || 443), localAddress: attempt.localAddress }, attemptSignal);
+          if (attemptSignal.aborted || selected) {
+            socket.destroy();
+            throw abortError(attemptSignal);
+          }
+          selected = true;
+          selectedSocket = socket;
+          return { socket, attempt };
+        } catch (error) {
+          // An obsolete local address is failed discovery, not evidence
+          // that the supplier requires the TUN route.
+          if (error && typeof error === "object" && "code" in error && error.code === "EADDRNOTAVAIL") localBindingFailed = true;
+          throw error;
+        }
+      })), signal);
+      winner = connected.attempt;
+      if (signal.aborted) { connected.socket.destroy(); throw abortError(signal); }
+      Object.defineProperty(connected.socket, PROVIDER_ROUTE, { value: "physical-direct", configurable: true });
+      handedOver = true;
+      return connected.socket;
+    } catch {
+      if (request.signal?.aborted) throw abortError(request.signal);
+    } finally {
+      for (const attempt of attempts) if (attempt !== winner) attempt.controller.abort();
+      if (!handedOver) selectedSocket?.destroy();
+    }
+    if (localBindingFailed) {
+      cache.delete("local");
+      throw new ProviderNetworkDiscoveryError();
+    }
+    return undefined;
+  };
+
+  const select = async (request: AutoNetworkConnectOptions): Promise<Socket> => {
+    request.signal?.throwIfAborted();
+    if (request.protocol !== "https:" || isIP(request.hostname) || request.httpSocket || request.socketPath || request.localAddress ||
+      (request.servername && request.servername !== request.hostname))
+      return system(request, "transport_constraints");
+    let addresses: Address[];
+    try {
+      const discoverySignal = discoveryBudget(request);
+      addresses = await waitWithSignal(systemLookup(request.hostname), discoverySignal);
+      discoverySignal.throwIfAborted();
+      if (!addresses.length) throw new ProviderNetworkDiscoveryError();
+    } catch {
+      throw request.signal?.aborted ? abortError(request.signal) : new ProviderNetworkDiscoveryError();
+    }
+    if (!addresses.every(entry => isFakeIpAddress(entry.address))) return system(request, "normal_dns");
+
+    // A fake IP can belong to a fully functional system tunnel. A normal
+    // connection needs neither external DNS nor physical adapter discovery.
+    const origin = new URL(`https://${request.hostname}:${request.port || 443}`).origin;
+    const directFirst = routes.preferDirect(origin);
+    if (!directFirst) {
+      try { return await system(request); }
+      catch (error) {
+        // Only pre-send connectivity errors allow failover. Never retry a
+        // certificate failure, cancellation, or application request.
+        if (request.signal?.aborted || !error || typeof error !== "object" || !("code" in error) ||
+          !SYSTEM_CONNECT_FAILURES.has(String(error.code))) throw error;
+      }
+    }
+
+    let tlsUnreachable = false;
+    try {
+      const socket = await physical(request);
+      if (socket) return socket;
+      tlsUnreachable = true;
+    } catch {
+      if (request.signal?.aborted) throw abortError(request.signal);
+    }
+    routes.directFailed(origin);
+    // Each route is tried at most once. If both failed, no request was sent.
+    if (!directFirst) throw new ProviderNetworkDiscoveryError();
+    return system(request, tlsUnreachable ? "physical_tls_unreachable" : undefined);
+  };
+
+  const connect = (request: AutoNetworkConnectOptions, callback: buildConnector.Callback) => {
+    void select(request).then(socket => {
+      if (request.signal?.aborted) {
+        socket.destroy();
+        callback(abortError(request.signal), null);
+      } else callback(null, socket);
+    }, error => callback(error instanceof Error ? error : new ProviderNetworkDiscoveryError(), null));
+  };
+  return Object.assign(connect, { recordTransfer: routes.recordTransfer });
 }

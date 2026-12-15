@@ -12,6 +12,7 @@ vi.mock("./server", () => ({ get repository() { return mocks.repository; }, json
 vi.mock("@super-canvas/providers", async original => ({ ...(await original<typeof import("@super-canvas/providers")>()),
   providerFetch: mocks.upstream, discoverSupplierCatalog: mocks.upstream, scanProviderModelCatalog: mocks.upstream }));
 import { readProviderModelInventory } from "./provider-model-inventory";
+import { expectSavedInventoryHistory, expectSavedInventoryProjection } from "./test-helpers/saved-inventory.test-helper";
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/a-six-r6-actual-connections.json.gz", import.meta.url))).toString("utf8")) as {
   source: Record<string, string>; connections: ProviderConnectionRecord[]; suppliers: SupplierRecord[];
 };
@@ -97,7 +98,7 @@ describe.sequential("six suppliers actual complete saved connections to cached A
         proof.push({ connectionId: connection.id, supplierId: connection.config.supplierId, group: connection.config.modelGroup, cachedStatus: cached.status, ordinarySkipped: true, scanStatus: connection.config.modelScanStatus }); save.mockRestore(); return;
       }
       const rows = connection.config.modelCatalogModels as unknown as ModelDescriptor[];
-      expect(cachedPayload.map((row: ModelDescriptor) => row.id)).toEqual(rows.map(row => row.id));
+       expectSavedInventoryProjection(connection, rows, cachedPayload);
       const checks = (models: ModelDescriptor[]) => {
         for (const row of models) {
           if (row.metadata?.pdogImageProtocol === 1) {
@@ -119,8 +120,17 @@ describe.sequential("six suppliers actual complete saved connections to cached A
             // These three exact marketplace listings say “限4K”. Their old
             // generic examples remain reference metadata, not selectable sizes.
             const fixedFourK = ["gpt-image-2@s46c265", "gpt-image-2.5-flare@s46c265", "gpt-image-2.5-sunburst@s46c265"].includes(row.id);
+            // These two old rows inferred a fixed size from “支持原生4K”.
+            // The existing contract repairs that inference, while retaining
+            // their exact captured pixel example instead of generic examples.
+            const adobeReference = ["gpt-image-2.5-flare@s47c261", "gpt-image-2.5-sunburst@s47c261"].includes(row.id);
+            if (adobeReference) {
+              expect(row.metadata?.supplierChannelDescription).toBe("Adobe支持原生4K(3840*2160)，不支持N。");
+              expect(row.metadata?.tk1688FixedSize).toBeUndefined();
+              expect(row.metadata?.tk1688ReferenceSize).toBe("3840x2160");
+            }
             expect((row.metadata?.imageUserSizeSourceOptions as Array<{ value: unknown }>).map(option => option.value))
-              .toEqual(fixedFourK ? ["auto"] : ["auto", "1024x1024", "1536x1024", "1024x1536"]);
+              .toEqual(adobeReference ? ["3840x2160"] : fixedFourK ? ["auto"] : ["auto", "1024x1024", "1536x1024", "1024x1536"]);
             expect(sizeOptions.map(option => option.value)).toEqual(expect.arrayContaining(
               fixedFourK ? ["auto", "2880x2880", "3520x2336"] : ["auto", "1024x1024", "2048x2048", "2880x2880", "3520x2336"],
             ));
@@ -134,8 +144,9 @@ describe.sequential("six suppliers actual complete saved connections to cached A
       let before = connection;
       for (let stage = 1; stage <= 3; stage++) {
         save.mockClear(); const response = await read(); expect(response.status).toBe(200); const api = await response.json() as ModelDescriptor[];
-        expect(api.map(row => row.id)).toEqual(rows.map(row => row.id)); checks(api);
+         expectSavedInventoryProjection(connection, rows, api); checks(api);
         const after = (await mocks.repository.getConnection(connection.id))!;
+         expectSavedInventoryHistory(connection, after);
         // This report was never an assertion. Build detailed hashes/diffs only
         // when an evidence export is requested; all CI assertions still run.
         if (process.env.A_SIX_R6_WHOLE_PROOF_PATH) stages.push(contractDelta(before, after));

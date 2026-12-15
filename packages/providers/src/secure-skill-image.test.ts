@@ -18,6 +18,44 @@ const request: NormalizedRequest = {
   assets: [{ id: "reference", kind: "image", mimeType: "image/png", url: "https://assets.example.com/reference.png", data: new Uint8Array([1, 2, 3]) }],
 };
 
+describe("Secure Grok group 69 and authorized Key membership", () => {
+  const model = "grok-imagine-image-2.0";
+  const settings = { accountKeyGroupId: "69", accountKeyGroup: "grok图片", modelScanStatus: "live", scannedModelIds: [model] };
+
+  it("uses the asynchronous task and preserves bytes and reference order", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(pending()).mockResolvedValueOnce(response({ code: "success", data: { status: "SUCCESS", result_url: "https://cdn.example/out.png" } }));
+    const adapter = makeAdapter(fetcher, "https://token.secure-skill.com/v1", settings);
+    const input: NormalizedRequest = { ...request, model, parameters: { resolution: "2K", quality: "medium", aspect_ratio: "9:16" }, assets: [
+      { id: "local", kind: "image", mimeType: "image/png", data: Uint8Array.from([0, 1, 2]) },
+      { id: "remote", kind: "image", mimeType: "image/jpeg", url: "https://cdn.example/reference.jpg" },
+    ] };
+    expect((await adapter.validate(input)).issues).toEqual([]);
+    const task = await adapter.submit(input);
+    const body = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    expect(body).toEqual({ model, prompt: input.prompt, resolution: "2k", quality: "medium", aspect_ratio: "9:16", response_format: "url",
+      images: [{ url: "data:image/png;base64,AAEC" }, { url: "https://cdn.example/reference.jpg" }] });
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe("https://token.secure-skill.com/v1/images/async/generations");
+    expect(task.providerTaskId).toBe("img-test");
+    const done = await adapter.poll({ ...task, connectionId: input.connectionId });
+    expect(done.status).toBe("succeeded");
+    expect(String(fetcher.mock.calls[1]?.[0])).toBe("https://token.secure-skill.com/v1/images/async/img-test");
+  });
+
+  it("applies the documented two tiers only to group 69 and its listed Key", async () => {
+    const config = { ...settings, baseUrl: "https://token.secure-skill.com/v1" };
+    const row = applySecureSkillImageCapabilities({ provider: "openai", config }, { id: model, name: model, operations: [] });
+    expect(row.operations).toEqual(["image.generate", "image.edit"]);
+    expect(row.limits?.maxInputImages).toBe(5);
+    expect(row.metadata?.imageUnsupportedResolutions).toEqual(["4K"]);
+    expect(isSecureSkillImageConnection({ ...config, scannedModelIds: [] }, model)).toBe(false);
+    expect(isSecureSkillImageConnection({ ...config, accountKeyGroupId: "71" }, model)).toBe(false);
+    const fetcher = vi.fn<typeof fetch>(), adapter = makeAdapter(fetcher, config.baseUrl, settings);
+    const invalid = { ...request, model, parameters: { resolution: "4K", quality: "high" } };
+    expect((await adapter.validate(invalid)).issues.map(issue => issue.path)).toEqual(expect.arrayContaining(["parameters.resolution", "parameters.quality"]));
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
 describe("Secure Skill GPT Images protocol", () => {
   it.each(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2"])("submits %s references as ordered JSON URLs and persists the native task", async model => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(pending());
@@ -31,7 +69,7 @@ describe("Secure Skill GPT Images protocol", () => {
     expect(url).toBe("https://token.secure-skill.com/v1/images/async/generations");
     expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key");
-    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: request.prompt, ...(model === "gpt-image-2" ? { size: "1024x1024" } : { resolution: "1K", aspect_ratio: "1:1", quality }), response_format: "url",
+    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: request.prompt, size: "1024x1024", ...(model === "gpt-image-2" ? {} : { resolution: "1K", aspect_ratio: "1:1", quality }), response_format: "url",
       image: ["https://assets.example.com/reference.png", "https://assets.example.com/second.jpg"], ...(model === "gpt-image-2" ? { background: "opaque" } : {}) });
   });
 
@@ -120,19 +158,20 @@ describe("Secure Skill GPT Images protocol", () => {
     expect(isSecureSkillImageConnection({ baseUrl: "https://token.secure-skill.com/v1" }, "nano-banana-2")).toBe(false);
   });
 
-  it("sends the current Image 2.5 native 4K and new ratios while preserving unrepresentable saved pixels", async () => {
+  it("sends current Image 2.5 custom pixels and native 4K ratios without changing saved values", async () => {
     const fetcher = vi.fn<typeof fetch>();
     const adapter = makeAdapter(fetcher, "https://token.secure-skill.com", { modelGroup: "gpt-image-2.5" });
     const parameters = { size: "3840x2160", quality: "max" };
-    await expect(adapter.submit({ ...request, parameters })).rejects.toThrow("不接受自定义宽高");
+    fetcher.mockResolvedValueOnce(pending());
+    await adapter.submit({ ...request, parameters });
     expect(parameters).toEqual({ size: "3840x2160", quality: "max" });
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toMatchObject(parameters);
     expect(await adapter.validate({ ...request, parameters: { size: "1536x1024", quality: "max" } })).toMatchObject({ valid: true });
     fetcher.mockResolvedValueOnce(pending());
     await adapter.submit({ ...request, parameters: { resolution: "4K", aspect_ratio: "3:1", quality: "max" } });
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toMatchObject({ resolution: "4K", aspect_ratio: "3:1", quality: "max" });
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).not.toHaveProperty("image_size");
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).not.toHaveProperty("size");
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).toMatchObject({ resolution: "4K", aspect_ratio: "3:1", quality: "max" });
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).not.toHaveProperty("image_size");
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body))).not.toHaveProperty("size");
   });
   it.each(["512x512", "256x3840", "3840x256", "3840x3840", "1920x1088"])("sends official GPT2 custom %s without borrowed area or ratio caps", async size => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(pending()), adapter = makeAdapter(fetcher);
@@ -197,7 +236,7 @@ describe("Secure Skill GPT Images protocol", () => {
     const model = applySecureSkillImageCapabilities({ provider: "openai", config }, { id, name: id, operations: ["image.generate"], parameters: [], metadata: { imageFixedResolution: "1K", imageSizeContract: "group-1k-only" } });
     expect(model.parameters?.find(p => p.key === "resolution")?.options?.map(o => o.value)).toEqual(["auto", "1K", "2K", "4K"]);
     expect(model.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value)).toContain("1:3");
-    expect(model.parameters?.find(p => p.key === "size")).toMatchObject({ control: "select", default: "auto", allowCustomValue: false });
+    expect(model.parameters?.find(p => p.key === "size")).toMatchObject({ control: "dimensions", default: "auto", allowCustomValue: true });
     expect(model.parameters?.find(p => p.key === "size")?.options?.every(o => o.value === "auto" || o.label.startsWith("1K"))).toBe(true);
     expect(model.parameters?.find(p => p.key === "quality")).toMatchObject({ default: "high", options: [{ value: "low", label: "low" }, { value: "medium", label: "medium" }, { value: "high", label: "high" }] });
     expect(model.metadata).toMatchObject({ imageNativeResolutionParameter: "resolution", imageQualityOptionsCompleteEnum: true });

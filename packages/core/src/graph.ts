@@ -463,6 +463,42 @@ export const topologicalSchedule = topologicalSort;
 export const scheduleGraph = topologicalSort;
 export const scheduleLayers = topologicalLayers;
 
+/** For a source handle drag, every upstream node (including the source)
+ * is a forbidden target. Build the reverse traversal once per graph. */
+export function createConnectionCycleCheck(graph: ConnectivityGraph) {
+  const incoming = new Map<string, string[]>();
+  const outgoing = buildAdjacency(graph);
+  for (const [source, targets] of outgoing) {
+    for (const target of targets) {
+      const sources = incoming.get(target);
+      if (sources) sources.push(source);
+      else incoming.set(target, [source]);
+    }
+  }
+  function reachable(start: string, edges: ReadonlyMap<string, readonly string[]>) {
+    const result = new Set([start]), pending = [start];
+    while (pending.length) {
+      for (const id of edges.get(pending.pop()!) ?? []) {
+        if (!result.has(id)) { result.add(id); pending.push(id); }
+      }
+    }
+    return result;
+  }
+  // A batch has a fixed target and a handle drag has a fixed source.
+  // Keep at most two traversals even on a long-running editing session.
+  let source: string | undefined, target: string | undefined;
+  let ancestors: Set<string>, descendants: Set<string>;
+  return (from: string, to: string): boolean => {
+    if (from === to) return true;
+    if (from === source) return ancestors.has(to);
+    if (to === target) return descendants.has(from);
+    source = from; target = to;
+    ancestors = reachable(from, incoming);
+    descendants = reachable(to, outgoing);
+    return ancestors.has(to);
+  };
+}
+
 export function wouldCreateCycle(
   graph: ConnectivityGraph,
   sourceNodeId: string,

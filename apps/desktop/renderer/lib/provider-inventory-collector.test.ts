@@ -10,6 +10,23 @@ const now = () => "2026-10-17T08:00:00.000Z";
 const apiKey = "fixture-only-key";
 const json = (payload: unknown, status = 200) => Response.json(payload, { status });
 
+it("keeps Chentu's exact public channel endpoint separate from Key inventory and other groups", async () => {
+  const result=await collectChentuPublicCatalog({ now, fetch: async () => json({ group_ratio: { a:1, b:1, 视频模型:1 }, data:[
+    {model_name:"gpt-image-2",enable_groups:["a"],supported_endpoint_types:["image-generation","openai"]},
+    {model_name:"documented-video",enable_groups:["b"],supported_endpoint_types:["openai-video"]},
+    {model_name:"wan3.0-video",enable_groups:["视频模型"],supported_endpoint_types:["openai"]},
+    {model_name:"seedance_v2.5-线路4",enable_groups:["视频模型"],supported_endpoint_types:["openai","gemini","anthropic"]},
+  ]}) });
+  expect(result.complete).toBe(true);
+  expect(result.supplierGroups?.find(g=>g.id==="a")?.models).toMatchObject([{id:"gpt-image-2",capability:"image",protocol:"openai-images",outputKinds:["image"]}]);
+  expect(result.supplierGroups?.find(g=>g.id==="b")?.models).toMatchObject([{id:"documented-video",capability:"video",protocol:"openai-videos",outputKinds:["video"]}]);
+  expect(result.supplierGroups?.find(g=>g.id==="视频模型")?.models.find(m=>m.id==="seedance_v2.5-线路4")).toMatchObject({id:"seedance_v2.5-线路4",capability:"video",protocol:"unknown",
+    metadata:{canvasRunnable:false,modelScopeOperations:[],endpointTypes:["openai","gemini","anthropic"]}});
+  expect(result.supplierGroups?.find(g=>g.id==="视频模型")?.models.find(m=>m.id==="wan3.0-video")).toMatchObject({
+    protocol:"openai-videos", inputKinds:["text","image","image[]","video","video[]","audio","audio[]"], metadata:{durationRangeUnverified:true,chentuPreviousVideoDeclaration:{maxInputImages:10,maxInputVideos:5,maxInputAudios:5}}
+  });
+});
+
 beforeEach(() => { vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unscheduled HTTP is forbidden"); })); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 

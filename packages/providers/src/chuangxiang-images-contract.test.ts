@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FetchImplementation, NormalizedRequest } from "./contracts.js";
+import { evaluateImageParameters } from "./image-parameter-contract.js";
+import { modelPriceAmount } from "./media-billing.js";
 import { StaticConnectionResolver } from "./credentials.js";
 import { createDefaultProviderRegistry } from "./registry.js";
 import { OpenAIImageAdapter } from "./openai.js";
@@ -16,6 +18,29 @@ function fixture(baseUrl = config.baseUrl) {
 }
 
 describe("Chuangxiang current GPT Images contract", () => {
+  it("maps persisted group 43 series, reference and mask selections to the synchronous edit body", async () => {
+    const f = fixture(), id = "gpt-image-2.6-x";
+    const input: NormalizedRequest = { ...request, model: id, operation: "image.edit",
+      parameters: { series: "sunburst", tier: "4k", quality: "xhigh", background: "transparent", response_format: "b64_json", size: "16:9" },
+      assets: [reference, { ...reference, id: "mask", role: "mask", url: "https://assets.example/mask.png" }] };
+    expect((await f.adapter.validate({ ...input, parameters: { tier: "4k" } })).valid).toBe(false);
+    expect(isChuangxiangImageConnection({ ...config, accountKeyGroupId: 31 }, id)).toBe(false);
+    await f.adapter.submit(input);
+    expect(JSON.parse(String(f.fetch.mock.calls[0]?.[1]?.body))).toEqual({ model: id, n: 1, prompt: request.prompt,
+      ...input.parameters, mask: "https://assets.example/mask.png", images: [reference.url] });
+    expect(String(f.fetch.mock.calls[0]?.[0])).toBe(config.baseUrl + "/v1/images/edits");
+  });
+  it("quotes the selected series, tier and quality from its own plaza rows", () => {
+    const id = "gpt-image-2.6-x", descriptor = applyChuangxiangCurrentImageCapabilities({ provider: "openai", config }, {
+      id, name: id, operations: ["image.generate"], pricing: { kind: "per-image", currency: "CNY", checkedAt: "sample",
+        confidence: "snapshot", sourceUrl: "https://vapi.chuangxiangai.asia/model-plaza", unitAmount: 9,
+        tiers: [["flare 4k xhigh", 0.4], ["flare 4k", 0.2], ["sunburst web", 0.1]].map(([label, price]) => ({ label: String(label), id: String(label), price: Number(price) })) } });
+    const quote = (p: Record<string, string>) => modelPriceAmount(descriptor.pricing!, evaluateImageParameters(descriptor, p).pricingParameters);
+    expect(quote({ series: "flare", tier: "4k", quality: "max" })).toBe(0.4);
+    expect(quote({ series: "flare", tier: "4k", quality: "high" })).toBe(0.2);
+    expect(quote({ series: "sunburst" })).toBe(0.1);
+    expect(quote({ tier: "4k" })).toBeUndefined();
+  });
   it("keeps GPT2's own open size/ratio contract and only the documented 2.5 targets and bounds", async () => {
     for (const tier of ["1k", "2k", "4k"]) {
       for (const family of ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {

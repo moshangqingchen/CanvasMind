@@ -1,0 +1,1118 @@
+{
+  "checkedAt": "2026-10-26T03:49:47.337Z",
+  "sourceUrl": "https://ai.cangyuansuanli.cn/api/pricing",
+  "pricingRows": [
+    {
+      "model_name": "sd17-seedance-2.5-3",
+      "description": "9图0音0视/720P/5-10-15/21:9 16:9 4:3 1:1 3:4 9:16/高速并发",
+      "marketplace_badge": "available",
+      "vendor_id": 12,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 2.9,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "generation",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜预算优先长片挂机；固定 30 秒；720p；最多 9 张参考图。"
+          },
+          {
+            "text": "使用注意｜卡人脸；不接音频、视频和首尾帧，适合不赶交付的夜间批量任务。"
+          }
+        ],
+        "id": "sd17-seedance-2.5-3",
+        "params": {
+          "duration": {
+            "default": 30,
+            "enabled": true,
+            "max": 30,
+            "min": 30,
+            "numericOptions": [
+              30
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false,
+            "hint": "使用注意｜不支持 首尾帧模式。"
+          },
+          "generateAudio": {
+            "enabled": false
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "21:9",
+                "value": "21:9"
+              },
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              }
+            ]
+          },
+          "resolution": {
+            "default": "720P",
+            "enabled": true,
+            "fixedLabel": "720P",
+            "options": [
+              {
+                "label": "720P",
+                "value": "720P"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 9,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "validationHint": "使用注意｜最多 9 张参考图。不支持参考视频、参考音频或首尾帧。",
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "sd16-seedance-2.5-3",
+      "description": "原生不卡脸；5–30 秒；480p / 720p / 1080p；最多 30 张参考图 / 10 段参考视频 / 10 段参考音频。",
+      "marketplace_badge": "unavailable",
+      "vendor_id": 12,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 10.8,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", n * 13.2) : has(param(\"resolution\"), \"480\") ? tier(\"480p\", n * 9.6) : tier(\"720p\", n * 10.8)",
+      "billing_capability": "video",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "30图10视频10音频参考，支持5-30秒，480p / 720p / 1080p，原生人脸。"
+          }
+        ],
+        "id": "sd16-seedance-2.5-3",
+        "params": {
+          "duration": {
+            "default": 5,
+            "enabled": true,
+            "max": 30,
+            "min": 5
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false,
+            "hint": "使用注意｜不支持首尾帧。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "16:9",
+                "value": "16:9"
+              },
+              {
+                "label": "9:16",
+                "value": "9:16"
+              },
+              {
+                "label": "1:1",
+                "value": "1:1"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              }
+            ]
+          },
+          "resolution": {
+            "default": "720p",
+            "enabled": true,
+            "options": [
+              {
+                "label": "480p",
+                "value": "480p"
+              },
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 10,
+          "images": 30,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "validationHint": "使用注意｜最多 30 张参考图、10 段参考视频、10 段参考音频。不支持首尾帧。",
+          "videos": 10
+        }
+      }
+    },
+    {
+      "model_name": "gpt-image-2-4k",
+      "description": "GPT Image 2 4K 固定档位。",
+      "vendor_id": 2,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.18,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "IMAGE",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-image"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "image",
+      "image_ui_params": {
+        "hints": [
+          {
+            "text": "适合用途｜4K 档图片创作与参考编辑；一次 1 张；最多 9 张参考图；支持 1 张蒙版。"
+          },
+          {
+            "text": "使用注意｜公共型号决定 4K 像素预算；quality 控制质量，费用按该公共型号的实时价格结算；精确宽高须 16px 对齐，最长边不超过 3840px、比例不超过 3:1，像素范围见请求参数。"
+          }
+        ],
+        "id": "gpt-image-2-4k",
+        "params": {
+          "aspectRatio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "1:1",
+                "value": "1:1"
+              },
+              {
+                "label": "5:4",
+                "value": "5:4"
+              },
+              {
+                "label": "7:6",
+                "value": "7:6"
+              },
+              {
+                "label": "9:16",
+                "value": "9:16"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              },
+              {
+                "label": "16:9",
+                "value": "16:9"
+              },
+              {
+                "label": "3:2",
+                "value": "3:2"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "4:5",
+                "value": "4:5"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "2:3",
+                "value": "2:3"
+              }
+            ]
+          },
+          "background": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "自动",
+                "value": "auto"
+              },
+              {
+                "label": "不透明",
+                "value": "opaque"
+              },
+              {
+                "label": "透明",
+                "value": "transparent"
+              }
+            ]
+          },
+          "count": {
+            "enabled": true,
+            "max": 1,
+            "min": 1,
+            "quickCount": 1
+          },
+          "customDimensions": {
+            "enabled": true,
+            "maxAspectRatio": 3,
+            "maxEdge": 3840,
+            "maxPixels": 8294400,
+            "minPixels": 655360,
+            "step": 16
+          },
+          "moderation": {
+            "enabled": false,
+            "options": []
+          },
+          "outputCompression": {
+            "default": 100,
+            "enabled": false,
+            "max": 100,
+            "min": 0
+          },
+          "outputFormat": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "PNG",
+                "value": "png"
+              },
+              {
+                "label": "JPEG",
+                "value": "jpeg"
+              },
+              {
+                "label": "WEBP",
+                "value": "webp"
+              }
+            ]
+          },
+          "quality": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "中（默认）",
+                "value": "medium"
+              },
+              {
+                "label": "低",
+                "value": "low"
+              },
+              {
+                "label": "高",
+                "value": "high"
+              },
+              {
+                "label": "超高",
+                "value": "xhigh"
+              },
+              {
+                "label": "最高",
+                "value": "max"
+              }
+            ]
+          }
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 9,
+          "mask": 1,
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "mj2-midjourney",
+      "description": "生图，可以带参考图。",
+      "marketplace_badge": "new",
+      "vendor_id": 34,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.39,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "IMAGE",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-image"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "call",
+      "image_ui_params": {
+        "hints": [
+          {
+            "text": "适合用途｜生图，可以带参考图。版本和风格写在提示词末尾。"
+          },
+          {
+            "text": "使用注意｜不拆分辨率档。不支持蒙版、速度和质量档。参考图最多 5 张。"
+          }
+        ],
+        "id": "mj2-midjourney",
+        "params": {
+          "aspectRatio": {
+            "enabled": true,
+            "hint": "使用注意｜画面比例。也可以直接填宽x高。",
+            "options": [
+              {
+                "height": 1,
+                "icon": "square",
+                "label": "1:1",
+                "value": "1:1",
+                "width": 1
+              },
+              {
+                "height": 2,
+                "icon": "landscape",
+                "label": "3:2",
+                "value": "3:2",
+                "width": 3
+              },
+              {
+                "height": 3,
+                "icon": "portrait",
+                "label": "2:3",
+                "value": "2:3",
+                "width": 2
+              },
+              {
+                "height": 3,
+                "icon": "landscape",
+                "label": "4:3",
+                "value": "4:3",
+                "width": 4
+              },
+              {
+                "height": 4,
+                "icon": "portrait",
+                "label": "3:4",
+                "value": "3:4",
+                "width": 3
+              },
+              {
+                "height": 4,
+                "icon": "landscape",
+                "label": "5:4",
+                "value": "5:4",
+                "width": 5
+              },
+              {
+                "height": 5,
+                "icon": "portrait",
+                "label": "4:5",
+                "value": "4:5",
+                "width": 4
+              },
+              {
+                "height": 9,
+                "icon": "landscape",
+                "label": "16:9",
+                "value": "16:9",
+                "width": 16
+              },
+              {
+                "height": 16,
+                "icon": "portrait",
+                "label": "9:16",
+                "value": "9:16",
+                "width": 9
+              },
+              {
+                "height": 9,
+                "icon": "landscape",
+                "label": "21:9",
+                "value": "21:9",
+                "width": 21
+              },
+              {
+                "height": 0,
+                "icon": "auto",
+                "label": "自动",
+                "value": "auto",
+                "width": 0
+              }
+            ]
+          },
+          "background": {
+            "enabled": false,
+            "options": []
+          },
+          "count": {
+            "enabled": true,
+            "hint": "使用注意｜请求次数固定 1。一次结果里可能返回多张图。",
+            "max": 1,
+            "min": 1,
+            "quickCount": 1
+          },
+          "customDimensions": {
+            "enabled": true
+          },
+          "moderation": {
+            "enabled": false,
+            "options": []
+          },
+          "outputCompression": {
+            "default": 100,
+            "enabled": false,
+            "max": 100,
+            "min": 0
+          },
+          "outputFormat": {
+            "enabled": false,
+            "options": []
+          },
+          "prompt": {
+            "hint": "使用注意｜画面描述，必填。参考图放在 images。比例用 size。",
+            "minLength": 1,
+            "required": true
+          },
+          "quality": {
+            "enabled": false,
+            "options": []
+          },
+          "speed": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 5,
+          "mask": 0,
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "mj2-midjourney-blend",
+      "description": "两张参考图融合。",
+      "marketplace_badge": "maintenance",
+      "vendor_id": 34,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.39,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "IMAGE",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-image"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "call",
+      "image_ui_params": {
+        "hints": [
+          {
+            "text": "适合用途｜把两张参考图融成一张。不用写提示词。"
+          },
+          {
+            "text": "使用注意｜需要两张图片地址。不拆分辨率档。不支持蒙版、速度和质量档。"
+          }
+        ],
+        "id": "mj2-midjourney-blend",
+        "params": {
+          "aspectRatio": {
+            "enabled": true,
+            "hint": "使用注意｜画面比例。也可以直接填宽x高。",
+            "options": [
+              {
+                "height": 1,
+                "icon": "square",
+                "label": "1:1",
+                "value": "1:1",
+                "width": 1
+              },
+              {
+                "height": 2,
+                "icon": "landscape",
+                "label": "3:2",
+                "value": "3:2",
+                "width": 3
+              },
+              {
+                "height": 3,
+                "icon": "portrait",
+                "label": "2:3",
+                "value": "2:3",
+                "width": 2
+              },
+              {
+                "height": 3,
+                "icon": "landscape",
+                "label": "4:3",
+                "value": "4:3",
+                "width": 4
+              },
+              {
+                "height": 4,
+                "icon": "portrait",
+                "label": "3:4",
+                "value": "3:4",
+                "width": 3
+              },
+              {
+                "height": 4,
+                "icon": "landscape",
+                "label": "5:4",
+                "value": "5:4",
+                "width": 5
+              },
+              {
+                "height": 5,
+                "icon": "portrait",
+                "label": "4:5",
+                "value": "4:5",
+                "width": 4
+              },
+              {
+                "height": 9,
+                "icon": "landscape",
+                "label": "16:9",
+                "value": "16:9",
+                "width": 16
+              },
+              {
+                "height": 16,
+                "icon": "portrait",
+                "label": "9:16",
+                "value": "9:16",
+                "width": 9
+              },
+              {
+                "height": 9,
+                "icon": "landscape",
+                "label": "21:9",
+                "value": "21:9",
+                "width": 21
+              },
+              {
+                "height": 0,
+                "icon": "auto",
+                "label": "自动",
+                "value": "auto",
+                "width": 0
+              }
+            ]
+          },
+          "background": {
+            "enabled": false,
+            "options": []
+          },
+          "count": {
+            "enabled": true,
+            "hint": "使用注意｜请求次数固定 1。一次结果里可能返回多张图。",
+            "max": 1,
+            "min": 1,
+            "quickCount": 1
+          },
+          "customDimensions": {
+            "enabled": true
+          },
+          "moderation": {
+            "enabled": false,
+            "options": []
+          },
+          "outputCompression": {
+            "default": 100,
+            "enabled": false,
+            "max": 100,
+            "min": 0
+          },
+          "outputFormat": {
+            "enabled": false,
+            "options": []
+          },
+          "prompt": {
+            "hint": "使用注意｜融合不用提示词，留空。",
+            "required": false
+          },
+          "quality": {
+            "enabled": false,
+            "options": []
+          },
+          "speed": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 2,
+          "mask": 0,
+          "videos": 0
+        },
+        "requiresReferenceMedia": true
+      }
+    },
+    {
+      "model_name": "gv5-grok-imagine-1.5",
+      "description": "文生或5张图/首帧/5-15秒/720P/16:9 9:16 1:1",
+      "marketplace_badge": "recommended",
+      "vendor_id": 10,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.95,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"default\", n * 0.95)",
+      "billing_capability": "video",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜Grok 图文试做；5–15 秒；720P；文生、最多 5 张参考图，或单张首帧。"
+          },
+          {
+            "text": "使用注意｜画幅 16:9 / 9:16 / 1:1；首帧与参考图不要同时传；不接参考音频、参考视频和尾帧。"
+          }
+        ],
+        "id": "gv5-grok-imagine-1.5",
+        "params": {
+          "duration": {
+            "default": 5,
+            "enabled": true,
+            "max": 15,
+            "min": 5
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "allowFirstOnly": true,
+            "allowWithReferences": false,
+            "enabled": true,
+            "hint": "使用注意｜可只传首帧。不支持尾帧。首帧与参考图不要同时传。"
+          },
+          "generateAudio": {
+            "enabled": false
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              }
+            ]
+          },
+          "resolution": {
+            "default": "720P",
+            "enabled": true,
+            "options": [
+              {
+                "label": "720P",
+                "value": "720P"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 5,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "validationHint": "使用注意｜最多 5 张参考图。可只传首帧。首帧与参考图不要同时传。不支持参考视频、参考音频或尾帧。",
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "gpt-image-2",
+      "icon": "OpenAI",
+      "vendor_id": 2,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.015,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "IMAGE",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-image"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "image",
+      "image_ui_params": {
+        "hints": [
+          {
+            "text": "适合用途｜批量图片创作与蒙版编辑；一次 1–10 张；最多 9 张参考图；支持 1 张蒙版和透明背景。"
+          },
+          {
+            "text": "使用注意｜此线路不提供 quality 控制；批量任务控制并发，限流后按任务状态重试。"
+          }
+        ],
+        "id": "gpt-image-2",
+        "params": {
+          "aspectRatio": {
+            "enabled": true,
+            "options": [
+              {
+                "height": 1024,
+                "icon": "square",
+                "label": "1:1",
+                "size": "1024x1024",
+                "value": "1:1",
+                "width": 1024
+              },
+              {
+                "height": 1024,
+                "icon": "landscape",
+                "label": "3:2",
+                "size": "1536x1024",
+                "value": "3:2",
+                "width": 1536
+              },
+              {
+                "height": 864,
+                "icon": "landscape",
+                "label": "16:9",
+                "size": "1536x864",
+                "value": "16:9",
+                "width": 1536
+              },
+              {
+                "height": 1152,
+                "icon": "landscape",
+                "label": "4:3",
+                "size": "1536x1152",
+                "value": "4:3",
+                "width": 1536
+              },
+              {
+                "height": 1536,
+                "icon": "portrait",
+                "label": "3:4",
+                "size": "1152x1536",
+                "value": "3:4",
+                "width": 1152
+              },
+              {
+                "height": 1024,
+                "icon": "landscape",
+                "label": "5:4",
+                "size": "1280x1024",
+                "value": "5:4",
+                "width": 1280
+              },
+              {
+                "height": 1280,
+                "icon": "portrait",
+                "label": "4:5",
+                "size": "1024x1280",
+                "value": "4:5",
+                "width": 1024
+              },
+              {
+                "height": 656,
+                "icon": "landscape",
+                "label": "21:9",
+                "size": "1536x656",
+                "value": "21:9",
+                "width": 1536
+              },
+              {
+                "height": 1536,
+                "icon": "portrait",
+                "label": "2:3",
+                "size": "1024x1536",
+                "value": "2:3",
+                "width": 1024
+              },
+              {
+                "height": 0,
+                "icon": "auto",
+                "label": "自动",
+                "value": "auto",
+                "width": 0
+              },
+              {
+                "label": "9:16",
+                "value": "9:16"
+              }
+            ]
+          },
+          "background": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "自动",
+                "value": "auto"
+              },
+              {
+                "label": "不透明",
+                "value": "opaque"
+              },
+              {
+                "label": "透明",
+                "value": "transparent"
+              }
+            ]
+          },
+          "count": {
+            "enabled": true,
+            "max": 10,
+            "min": 1,
+            "quickCount": 10
+          },
+          "customDimensions": {
+            "enabled": true
+          },
+          "moderation": {
+            "enabled": false,
+            "options": []
+          },
+          "outputCompression": {
+            "default": 100,
+            "enabled": false,
+            "max": 100,
+            "min": 0
+          },
+          "outputFormat": {
+            "enabled": false,
+            "options": []
+          },
+          "quality": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 9,
+          "mask": 1,
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "mj2-midjourney-describe",
+      "description": "单图反推，结果是文字。",
+      "marketplace_badge": "new",
+      "vendor_id": 34,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.39,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "IMAGE",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-image"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "call",
+      "image_ui_params": {
+        "hints": [
+          {
+            "text": "适合用途｜看一张图，返回一段描述。"
+          },
+          {
+            "text": "使用注意｜只需要一张图片地址。不拆分辨率档。不支持蒙版、速度和质量档。"
+          }
+        ],
+        "id": "mj2-midjourney-describe",
+        "params": {
+          "aspectRatio": {
+            "enabled": false,
+            "options": []
+          },
+          "background": {
+            "enabled": false,
+            "options": []
+          },
+          "count": {
+            "enabled": true,
+            "hint": "使用注意｜不按张出图。结果在返回文字里。",
+            "max": 1,
+            "min": 1,
+            "quickCount": 1
+          },
+          "customDimensions": {
+            "enabled": false
+          },
+          "moderation": {
+            "enabled": false,
+            "options": []
+          },
+          "outputCompression": {
+            "default": 100,
+            "enabled": false,
+            "max": 100,
+            "min": 0
+          },
+          "outputFormat": {
+            "enabled": false,
+            "options": []
+          },
+          "prompt": {
+            "hint": "使用注意｜反推不用提示词，留空。结果是一段文字。",
+            "required": false
+          },
+          "quality": {
+            "enabled": false,
+            "options": []
+          },
+          "speed": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 1,
+          "mask": 0,
+          "videos": 0
+        },
+        "requiresReferenceMedia": true
+      }
+    }
+  ],
+  "groupRatios": {
+    "3D模型": 1,
+    "AUDIO": 1,
+    "IMAGE": 1,
+    "IMAGE-GPT-Azure": 2.35,
+    "LLM-Claude-MAX": 0.98,
+    "LLM-Claude-kiro": 0.12,
+    "LLM-Claude-kiro-企业": 0.38,
+    "LLM-GPT-plus": 0.095,
+    "LLM-GPT-pro": 0.15,
+    "LLM-GPT-企业级": 0.3,
+    "LLM-GPT-快速": 0.23,
+    "LLM-Gemini-Ultra": 1,
+    "LLM-Gemini-anti": 0.42,
+    "LLM-Grok-heavy": 0.13,
+    "MUSIC": 1,
+    "VIDEO": 1,
+    "VIDEO-Seedance官转": 0.68,
+    "全模型-无claude/gpt": 1
+  }
+}

@@ -6,3 +6,4 @@ export * from "./run-fingerprint.js";
 export * from "./prompt.js";
 export * from "./run-state.js";
 export * from "./image-design-review.js";
+export * from "./generation-operation.js";

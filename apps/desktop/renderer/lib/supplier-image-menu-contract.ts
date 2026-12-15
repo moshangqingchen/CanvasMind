@@ -1,7 +1,8 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
+import { applyChentuFullParameterImage26Contract, chentuOpenImageDimensions } from "@super-canvas/providers/image-model-contract";
 import { applyHangImageCapabilities } from "@super-canvas/providers/hang-image-contract";
 import { chentuFallbackImageDescriptor } from "./chentu-catalog";
-import { friModelFallbackImageDescriptor } from "./frimodel-presets";
+import { friModelFallbackImageDescriptor, friModelFourKImageVariant } from "./frimodel-presets";
 import { applyVerifiedImage25Capabilities } from "./verified-image25-capabilities";
 import { cyberAfeiImage2Parameters } from "./cyberafei-catalog";
 import { applyWeAIImageDimensionContract } from "@super-canvas/providers/weai-models";
@@ -10,6 +11,22 @@ import { parseSupplierGroupDetails } from "@super-canvas/providers/supplier-grou
 import { applyMonsterImageCapabilities } from "@super-canvas/providers/monster-image-capabilities";
 import { applySecureSkillImageCapabilities } from "@super-canvas/providers/secure-skill-image-contract";
 import { applySupplierImageConstraints } from "@super-canvas/providers/supplier-image-constraints";
+import { isTk1688GrokImageConnection, tk1688GrokImageModel } from "@super-canvas/providers/tk1688-model-policy";
+
+/** Rebuild controls from the exact public Images contract, without waiting
+ * for account-only marketplace enrichment or changing saved Key membership. */
+export function applyTk1688GrokImageMenuContract(connection: { provider: string; config: Readonly<Record<string, unknown>> }, model: ModelDescriptor): ModelDescriptor {
+  if (!isTk1688GrokImageConnection(connection, model.id) || !Array.isArray(connection.config.scannedModelIds) ||
+      !connection.config.scannedModelIds.includes(model.id) || ["empty", "unauthorized"].includes(String(connection.config.modelScanStatus)) ||
+      ["manual", "paid-test"].includes(String(model.metadata?.source)) || model.metadata?.protocolEvidence === "paid-test" ||
+      !model.operations.some(operation => operation.startsWith("image.")) ||
+      model.metadata?.outputKindsSource === "declared" && !model.outputKinds?.includes("image")) return model;
+  const rebuilt = tk1688GrokImageModel(model.id, model)!;
+  // A saved policy refusal needs fresh evidence in the pipeline before it can
+  // become accepted. Repair its controls while retaining that decision.
+  return model.metadata?.catalogContractPolicy === 1 ? { ...rebuilt, metadata: { ...rebuilt.metadata,
+    canvasRunnable: model.metadata.canvasRunnable, canvasUnavailableReason: model.metadata.canvasUnavailableReason } } : rebuilt;
+}
 
 /** Restore exact supplier controls before generic capability/history enrichment. */
 export function supplierImageMenuContract(
@@ -17,6 +34,8 @@ export function supplierImageMenuContract(
   model: ModelDescriptor,
 ): ModelDescriptor {
   if (!["openai", "rest", "weai"].includes(connection.provider) || connection.config.manualProtocol === true || model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" || !model.operations.some(operation => operation.startsWith("image."))) return model;
+  const tkGrok = applyTk1688GrokImageMenuContract(connection, model);
+  if (tkGrok !== model) return tkGrok;
   const weai = applyWeAIImageDimensionContract(connection, model);
   if (weai !== model) return weai;
   if (connection.provider === "weai") return model;
@@ -65,44 +84,28 @@ export function supplierImageMenuContract(
   }
   const historical = applyVerifiedImage25Capabilities(connection, model);
   if (historical !== model && historical.metadata?.imageSizeContract === "same-full-id-historical-request-samples") return historical;
+  const chentuFull26 = applyChentuFullParameterImage26Contract(connection, model);
+  if (chentuFull26 !== model) return chentuFull26;
+  const chentu26 = ["1k低价生图", "1k福利生图"].includes(group) && model.id === "gpt-image-2.6";
   const chentuOpenImage = host === "tu.988236.xyz" && connection.provider === "openai" &&
     ((["image2.5全参", "新渠道image2.5全参"].includes(group) && /^gpt-image-2\.5-(?:flare|sunburst)$/u.test(model.id)) ||
-      group === "1k福利生图" && model.id === "gpt-image-2.5" || group === "image超分" && model.id === "gpt-image-2") &&
+      group === "1k福利生图" && model.id === "gpt-image-2.5" || group === "image超分" && model.id === "gpt-image-2" || chentu26) &&
     connection.config.supplierArchived !== true && !["agent", "disabled"].includes(String(connection.config.usage)) &&
     !["empty", "unauthorized"].includes(String(connection.config.modelScanStatus)) &&
     Array.isArray(connection.config.scannedModelIds) && connection.config.scannedModelIds.includes(model.id) &&
     (connection.config.accountKeyGroup === undefined || connection.config.modelGroup === undefined || connection.config.accountKeyGroup === connection.config.modelGroup);
   if (chentuOpenImage) {
-    // These saved live Image 2.5 entries use the existing Images size/quality
-    // request mapping. An absent old schema must not remove user controls.
-    // This is an application request preference, not a supplier pixel table.
-    const size = model.parameters?.find(parameter => parameter.key === "size");
-    if (model.metadata?.imageSizeOptionsCompleteEnum === true ||
-        size?.options?.some(option => /^(?:[124]K|\d+:\d+)$/iu.test(String(option.value)))) return model;
-    const parameters = [
-      { ...size, key: "size", label: "输出尺寸", control: "dimensions" as const, valueType: "string" as const,
-        default: size?.default ?? "auto", allowCustomValue: true,
-        options: size?.options ?? [{ value: "auto", label: "自动" }],
-        description: "使用现有 Images 接口的 size 字段发送所选宽高；预设为用户指定，实际输出以原图为准。",
-        operations: size?.operations ?? ["image.generate", "image.edit"] as const },
-      ...(model.parameters ?? []).filter(parameter => parameter.key !== "size"),
-    ];
-    if (!parameters.some(parameter => parameter.key === "aspect_ratio")) parameters.push({
-      key: "aspect_ratio", label: "画面比例偏好", control: "text", valueType: "string", default: "auto", allowCustomValue: true,
-      description: "通过所选 size 宽高表达比例，保存原值，不添加独立上游比例字段。", operations: ["image.generate", "image.edit"],
-    });
-    return { ...model, parameters, metadata: { ...model.metadata,
-      protocol: "openai-images", imageNativeParameterContract: true, imageOpenSizePreferences: true,
-      imageSizeOptionsCompleteEnum: false, imageMenuContract: group === "image超分" ? "chentu-image2-upscaling-open-request" : "chentu-image25-open-request",
-      ...(group === "1k福利生图" ? { imageFixedResolution: "1K", imageSizeContract: "group-1k-only" } : {}),
-    } };
+    return chentuOpenImageDimensions(model,
+      chentu26 ? "chentu-image26-open-request" : group === "image超分" ? "chentu-image2-upscaling-open-request" : "chentu-image25-open-request",
+      group === "1k福利生图" && !chentu26);
   }
   if (host === "api.3365api.cn" && ["gpt-image-2", "gpt-image-2-2K", "gpt-image-2-4K", "gpt-image-4K"].includes(model.id)) {
     const parameters = cyberAfeiImage2Parameters(model.id);
     return { ...model, parameters: [...parameters, ...(model.parameters ?? []).filter(parameter => !parameters.some(current => current.key === parameter.key))],
       metadata: { ...model.metadata, imageNativeParameterContract: true, imageSupportedResolutions: model.id === "gpt-image-2" ? ["1K"] : model.id === "gpt-image-2-2K" ? ["2K"] : ["2K", "4K"], ...(model.id === "gpt-image-2-2K" ? { imageFixedResolution: "2K", imageSizeOptionsCompleteEnum: false } : {}), imageSizeContract: "cyberafei-exact-historical-inputs", documentationUrl: "https://api.3365api.cn/docs/img2.md" } };
   }
-  const fri = ["api.frimodel.com", "platform.frimodel.com"].includes(host) && /^gpt-image-2(?:-(?:low|medium|high|adobe|az|w|wc|o)|\.5(?:-(?:flare|sunburst)(?:-adobe)?)?)?$/u.test(model.id);
+  const friFourK = ["api.frimodel.com", "platform.frimodel.com"].includes(host) && friModelFourKImageVariant(model.id, group);
+  const fri = friFourK || ["api.frimodel.com", "platform.frimodel.com"].includes(host) && /^gpt-image-2(?:-(?:low|medium|high|ad|adobe|az|w|wc|o)|\.5(?:-(?:flare|sunburst)(?:-adobe)?)?|\.6-(?:flare|sunburst)-adobe)?$/u.test(model.id);
   const chentu = host === "tu.988236.xyz" && /^(?:gpt-image-2(?:-(?:1k|2k|4k))?|gpt-image-2自由传参)$/u.test(model.id);
   if (!fri && !chentu) return model;
   const friOneK = fri && ["codex_image", "gpt_image_web"].includes(group) && ["gpt-image-2-w", "gpt-image-2.5"].includes(model.id);
@@ -125,10 +128,10 @@ export function supplierImageMenuContract(
     description: "保留该型号档位，补齐用户指定比例尺寸；旧静态像素表不是当前 Key 的完整枚举。实际输出以原图为准。",
   } : parameter);
   const friOpenSize = fri && !/^gpt-image-2(?:-(?:low|medium|high))?$/u.test(model.id);
-  const friDeclaredTiers = friOneK ? ["1K"] : friOpenSize ? parseSupplierGroupDetails({ name: group,
+  const friDeclaredTiers = friFourK ? ["4K"] : friOneK ? ["1K"] : friOpenSize ? parseSupplierGroupDetails({ name: group,
     description: String(model.metadata?.supplierGroupDescription ?? "") }, "key-groups")?.supportedResolutions ?? [] : [];
   if (friOpenSize) parameters = [...parameters, ...(friDeclaredTiers.length ? [{ key: "size_tier", label: "分辨率档位偏好", control: "select" as const, valueType: "string" as const,
-    default: "auto", options: [{ value: "auto", label: "自动" }, ...friDeclaredTiers.map(value => ({ value, label: value }))], description: "当前官方分组声明的档位；未公开该完整型号的逐比例像素映射，请填写 W/H，以原 size 字段提交。档位为应用偏好，不添加上游字段。" }] : []),
+    default: "auto", options: [{ value: "auto", label: "自动" }, ...friDeclaredTiers.map(value => ({ value, label: value }))], description: friFourK ? "当前官方目录中的完整 4K 型号；逐比例尺寸为用户指定应用预设，以原 size 字段提交，不添加上游档位字段。" : "当前官方分组声明的档位；未公开该完整型号的逐比例像素映射，请填写 W/H，以原 size 字段提交。档位为应用偏好，不添加上游字段。" }] : []),
     { key: "aspect_ratio", label: "画面比例偏好", control: "text", valueType: "string", default: "auto", allowCustomValue: true,
       description: "应用比例偏好，以明确 W/H 的 size 表达；保存原值，提交前检查 W/H 与比例一致，不猜像素。" }];
   return { ...model, parameters: [...parameters,
@@ -142,5 +145,12 @@ export function supplierImageMenuContract(
       imageResolutionTierParameter: "size_tier", imageNativeParameterContract: true, imageOpenSizePreferences: true,
       imageNativeResolutionParameter: friDeclaredTiers.length ? "size_tier" : "size", imageSizeContract: friOneK ? "group-1k-only" : "exact-full-id-open-size-no-published-pixel-map" } : {}), imageNativeResolutionOptions: true,
       ...(!friOpenSize ? { imageNativeResolutionParameter: "size" } : {}),
+      // The current exact 4K variants take precedence over their group's older
+      // generic 1K label. Preserve that source text and all permission/pricing
+      // evidence; generated pixel shortcuts remain user presets, not a table
+      // claimed from the supplier or a paid output verification.
+      ...(friFourK ? { exclusiveResolutions: true, imageSizeOptionsCompleteEnum: false,
+        imageResolutionTierSource: "official-full-model-id", imageSizeContract: "frimodel-exact-4k-variant-open-size",
+        documentationUrl: "https://platform.frimodel.com/api/pricing" } : {}),
       imageNativeQualityOptions: true, imageMenuContract: fri ? "frimodel-base-image25" : "chentu-fixed-image2-tier" } };
 }

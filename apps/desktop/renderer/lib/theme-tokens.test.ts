@@ -5,9 +5,17 @@ import { describe, expect, it } from "vitest";
 const renderer = new URL("../", import.meta.url);
 const source = readFileSync(new URL("app/theme-tokens.css", renderer), "utf8");
 function theme(name: "light" | "dark") {
-  const block = source.match(new RegExp(`:root\\[data-theme="${name}"\\]\\s*\\{([^}]+)`))?.[1];
-  if (!block) throw new Error(`Missing ${name} theme`);
-  return Object.fromEntries([...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(match => [match[1], match[2]!.trim()]));
+  // Component themes may contribute independent :root blocks. Collect
+  // declarations in source order so later overrides win, as in the renderer.
+  const rules = new RegExp(':root\\[data-theme="' + name + '"\\]\\s*\\{([^}]+)\\}', "g");
+  const tokens: Record<string, string> = {};
+  for (const [, block] of source.matchAll(rules)) {
+    for (const [, key, value] of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
+      tokens[key] = value.trim();
+    }
+  }
+  if (!Object.keys(tokens).length) throw new Error('Missing theme ' + name);
+  return tokens;
 }
 function luminance(hex: string) {
   const channels = [1, 3, 5].map(offset => {
@@ -93,7 +101,10 @@ describe("shared light and dark theme contracts", () => {
       ));
       const badge = `#${channels.map(value => value.toString(16).padStart(2, "0")).join("")}`;
       expect(contrast(foreground, badge), `${name} ${status} overlay`).toBeGreaterThanOrEqual(4.5);
-      expect(source).toContain(`--result-status-${status}-surface:color-mix(in srgb,var(--status-${status}) 12%,var(--surface-floating))`);
+      const aliases = readFileSync(new URL("ui/canvas-theme-aliases.css", renderer), "utf8");
+      const badgeSource = aliases.match(new RegExp(`--result-status-${status}-surface:([^;]+)`))?.[1];
+      expect(badgeSource).toMatch(/^color-mix\(in srgb,var\(--[\w-]+\) \d+%,var\(--surface-1\)\)$/u);
+      expect(badgeSource).not.toContain("transparent");
     }
     // Opaque sources sum to 100%; the underlying white image cannot leak in.
     expect(source).toContain('.node-card[data-node-status="succeeded"] .generated-result-status { background:var(--result-status-success-surface); }');
@@ -110,7 +121,7 @@ describe("shared light and dark theme contracts", () => {
     expect(materials).toContain("--media-tone:var(--text-secondary)");
   });
 
-  it("limits canvas blur to small chrome islands and scopes studio glass to its own surfaces", () => {
+  it("keeps legacy studio glass scoped to its own surfaces", () => {
     for (const folder of ["app", "components"]) {
       const directory = new URL(`${folder}/`, renderer);
       for (const filename of readdirSync(directory).filter(value => value.endsWith(".css"))) {
@@ -119,6 +130,10 @@ describe("shared light and dark theme contracts", () => {
           if (!/(?:-webkit-)?backdrop-filter\s*:\s*(?!none)[^;]+;/.test(rule[2]!)) continue;
           // The new studio explicitly uses glass, including settings shared by
           // canvas. Keep its exceptions local; never relax the canvas node gate.
+          if (filename === "creative-home.module.css") {
+            expect(rule[1]).toMatch(/\.(?:composerFrame|header|commandBox)\b/);
+            continue;
+          }
           if (filename === "neural-workspace.module.css") {
             expect(rule[1]).toMatch(/\.(?:navigation|satelliteCard|inspector|dock|searchPanel|legend|dialog)\b/);
             continue;
@@ -131,8 +146,7 @@ describe("shared light and dark theme contracts", () => {
             expect(rule[1]).toMatch(/\.(?:backdrop|modal)\b/);
             continue;
           }
-          expect(["theme-tokens.css", "canvas-chrome.module.css"], `${filename} ${rule[1]}`).toContain(filename);
-          expect(rule[1]).toMatch(/editor-rail|canvas-toolbar|react-flow__controls|\.island/);
+          throw new Error(`Unexpected legacy glass outside retained studio surfaces: ${filename} ${rule[1]}`);
         }
       }
     }

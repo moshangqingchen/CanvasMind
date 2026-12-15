@@ -1,22 +1,19 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
+import { modelGenerationMediaKinds } from "@super-canvas/providers/model-media";
 import { z } from "zod";
-import { unsupportedAgentModelReason } from "./agent-model-support";
 
 export const ManualProviderModelSchema = z
   .object({
     id: z.string().trim().min(1).max(256),
     name: z.string().trim().max(256).optional(),
-    capability: z.enum(["image", "video", "music", "chat"]),
+    capability: z.enum(["image", "video"]),
     protocol: z.enum([
       "openai-images",
       "openai-videos",
       "chat-completions",
-      "responses",
       "gemini",
       "rest",
       "google-generate-content",
-      "xai-responses",
-      "generic-openai-compatible",
     ]),
   })
   .strict();
@@ -39,23 +36,7 @@ export function validateManualProviderModels(
   if (new Set(models.map((model) => model.id)).size !== models.length)
     throw new ManualModelValidationError("手动模型 ID 不能重复");
   for (const model of models) {
-    if (model.capability === "chat") {
-      const unsupported = unsupportedAgentModelReason({ protocol: model.protocol }, model);
-      if (unsupported) throw new ManualModelValidationError(unsupported);
-      if (
-        !["openai", "rest", "weai"].includes(provider) ||
-        ![
-          "chat-completions",
-          "responses",
-          "google-generate-content",
-          "xai-responses",
-          "generic-openai-compatible",
-        ].includes(model.protocol)
-      )
-        throw new ManualModelValidationError(
-          "此连接不支持所选对话协议",
-        );
-    } else if (provider === "openai") {
+    if (provider === "openai") {
       if (model.capability !== "image" || model.protocol !== "openai-images")
         throw new ManualModelValidationError(
           "OpenAI 图片连接只能添加图片模型；视频请使用已配置协议的 REST 连接",
@@ -85,13 +66,13 @@ export function validateManualProviderModels(
         (entry) => entry.id === model.id,
       );
       const required =
-        model.capability === "video" ? "video.generate" : model.capability === "music" ? "music.generate" : "image.generate";
+        model.capability === "video" ? "video.generate" : "image.generate";
       if (
         model.protocol !== "rest" ||
         !descriptor?.operations?.includes(required)
       )
         throw new ManualModelValidationError(
-          "请先在 REST 连接器中为该模型配置对应的图片、视频或音乐调用协议",
+          "请先在 REST 连接器中为该模型配置对应的图片或视频调用协议",
         );
     } else
       throw new ManualModelValidationError("此连接类型暂不支持添加手动模型");
@@ -99,11 +80,13 @@ export function validateManualProviderModels(
   config.manualModels = models;
 }
 
-export function manualProviderModelDescriptors(connection: {
+function describeManualProviderModels(connection: {
   provider: string;
   config: Record<string, unknown>;
-}): ModelDescriptor[] {
+}, displayOnly: boolean): ModelDescriptor[] {
   const config = { ...connection.config };
+  if (Array.isArray(config.manualModels)) config.manualModels = config.manualModels.filter(model =>
+    model && typeof model === "object" && ["image", "video"].includes(String(model.capability)));
   try {
     validateManualProviderModels(connection.provider, config);
   } catch {
@@ -115,7 +98,7 @@ export function manualProviderModelDescriptors(connection: {
   if (
     config.supplierArchived === true ||
     !models.success ||
-    ["unauthorized", "empty"].includes(String(config.modelScanStatus))
+    (!displayOnly && ["unauthorized", "empty"].includes(String(config.modelScanStatus)))
   )
     return [];
   return models.data.map((model) => ({
@@ -125,23 +108,29 @@ export function manualProviderModelDescriptors(connection: {
     operations:
       model.capability === "image"
         ? ["image.generate", "image.edit"]
-        : model.capability === "video"
-          ? ["video.generate", "video.image-to-video"]
-          : model.capability === "music" ? ["music.generate"] : [],
+        : ["video.generate", "video.image-to-video"],
     inputKinds: model.capability === "image" ? ["text", "image"] : ["text"],
-    outputKinds: [model.capability === "chat" ? "text" : model.capability === "music" ? "audio" : model.capability],
+    outputKinds: [model.capability],
     metadata: {
       source: "manual",
       catalogCapability: model.capability,
       operationsSource: "declared",
       outputKindsSource: "declared",
       protocol: model.protocol,
-      ...(model.capability === "chat" ? { agentProtocol: model.protocol } : {}),
-      canvasRunnable: model.capability !== "chat",
+      canvasRunnable: true,
       catalogGroup: config.modelGroup || "默认群组",
     },
     isDefault: model.id === config.defaultModel,
   }));
+}
+
+export function manualProviderModelDescriptors(connection: { provider: string; config: Record<string, unknown> }): ModelDescriptor[] {
+  return describeManualProviderModels(connection, false);
+}
+
+/** Display history only. Callers must retain the connection's authorization guard. */
+export function manualProviderModelDescriptorsForDisplay(connection: { provider: string; config: Record<string, unknown> }): ModelDescriptor[] {
+  return describeManualProviderModels(connection, true);
 }
 
 /** A nonempty authenticated inventory is authoritative; manual entries cannot expand it. */
@@ -189,5 +178,5 @@ export function mergeManualProviderModels(
       },
     });
   }
-  return [...byId.values()];
+  return [...byId.values()].filter(model => modelGenerationMediaKinds(model).some(kind => kind === "image" || kind === "video"));
 }

@@ -1,7 +1,11 @@
 import type { ModelDescriptor, NormalizedRequest, ProviderAssetInput, ResolvedProviderConnection, ValidationIssue } from "./contracts.js";
 import { failedTransparentImageEvidence, latestFailedTransparentImageEvidence, verifiedTransparentImageEvidence,
   type TransparentImageEvidence, type TransparentImageOperation } from "./transparent-image-evidence.js";
-import { CANGYUAN_IMAGE_DOCUMENTS } from "./cangyuan-image-documents.js";
+import { CHUANGXIANG_SERIES_MODEL, isChuangxiangImageConnection } from "./chuangxiang-image-contract.js";
+import { cangyuanImageDocument } from "./cangyuan-image-documents.js";
+import { isSecureSkillAzImage25Group, isSecureSkillGptImage } from "./secure-skill-image-contract.js";
+import { weAICurrentImageScope } from "./weai-current-image-contract.js";
+import { isGenimage26ImageConnection } from "./genimage-image-capabilities.js";
 
 export interface ImageEditingConnection {
   provider: string;
@@ -26,7 +30,7 @@ function cangyuanEditingDocument(connection: ImageEditingConnection, modelId: st
   try {
     const url = new URL(String(connection.config.baseUrl ?? ""));
     return url.protocol === "https:" && ["ai.cangyuansuanli.cn", "vip-api.cangyuansuanli.cn", "direct-api.cangyuansuanli.cn"].includes(url.hostname)
-      ? CANGYUAN_IMAGE_DOCUMENTS[modelId] : undefined;
+      ? cangyuanImageDocument(modelId, connection.config.accountKeyGroup ?? connection.config.modelGroup) : undefined;
   } catch { return undefined; }
 }
 
@@ -45,13 +49,26 @@ function declaredImageEditingCapabilities(connection: ImageEditingConnection, mo
   if (url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash ||
       !/^(?:\/v1)?\/?$/u.test(url.pathname)) return none;
   const group = String(config.accountKeyGroup ?? config.modelGroup ?? "");
+  if (modelId === "gemini-nano-banana-3" && url.hostname === "token.secure-skill.com" &&
+      ["openai", "rest"].includes(connection.provider) && config.manualProtocol !== true &&
+      (config.accountKeyGroupId != null ? ["33", "43"].includes(String(config.accountKeyGroupId)) : ["banana-全系列", "banana-pro统一价格"].includes(group)) &&
+      Array.isArray(config.scannedModelIds) && config.scannedModelIds.includes(modelId) && !["empty", "unauthorized"].includes(String(config.modelScanStatus)))
+    return { transparent: true, mask: null };
+  if (weAICurrentImageScope(connection, modelId)?.kind === "adobe") return { transparent: true, mask: null };
   if (["openai", "rest"].includes(connection.provider) && url.hostname === "vapi.chuangxiangai.asia" && group === "生图" &&
       /^midjourney-(?:1k|2k)$/u.test(modelId) && parameters.reference === "editor") return { transparent: false, mask: "url" };
   if (connection.provider === "openai") {
+    if (modelId === CHUANGXIANG_SERIES_MODEL && isChuangxiangImageConnection(config, modelId)) return { transparent: true, mask: "url" };
     if (url.hostname === "token.secure-skill.com") return { transparent: modelId === "gpt-image-2", mask: null };
     if (url.hostname === "tu.988236.xyz") return { transparent: group === "image2.5全参" && image25.has(modelId), mask: null };
-    if (url.hostname === "api.eaheng.com") return { transparent: group === "B4-GPT生图原生渠道V3（高质量）" && monsterModels.has(modelId), mask: null };
-    if (url.hostname === "genimage.pro") return { transparent: ["default", "gptResponseBase64", "geminiResponseUrl"].includes(group) && image25.has(modelId), mask: null };
+    if (url.hostname === "api.eaheng.com") {
+      const stable = config.accountKeyGroupId != null ? String(config.accountKeyGroupId) === "18" : group === "B4-GPT生图原生渠道V3（高质量）";
+      const current26 = config.accountKeyGroupId != null && ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(modelId) &&
+        Array.isArray(config.scannedModelIds) && config.scannedModelIds.includes(modelId) && !["empty", "unauthorized", "failed"].includes(String(config.modelScanStatus));
+      return { transparent: stable && (monsterModels.has(modelId) || current26), mask: null };
+    }
+    if (url.hostname === "genimage.pro") return { transparent: isGenimage26ImageConnection(config, modelId) ||
+      ["default", "gptResponseBase64", "geminiResponseUrl"].includes(group) && image25.has(modelId), mask: null };
     if (["platform.frimodel.com", "api.frimodel.com"].includes(url.hostname)) return { transparent: false, mask: modelId === "gpt-image-2" ? "multipart" : null };
     if (url.hostname === "vapi.chuangxiangai.asia") return { transparent: false,
       mask: group === "生图" && /^gpt-image-2-(?:1k|2k|4k)$/u.test(modelId) ? "url" : null };
@@ -61,7 +78,7 @@ function declaredImageEditingCapabilities(connection: ImageEditingConnection, mo
   if (connection.provider === "rest" && ["ai.cangyuansuanli.cn", "vip-api.cangyuansuanli.cn", "direct-api.cangyuansuanli.cn"].includes(url.hostname)) {
     if (config.manualProtocol === true || config.autoProtocol === false ||
         Array.isArray(config.manualModels) && config.manualModels.some(row => !!row && typeof row === "object" && (row as Record<string, unknown>).id === modelId)) return none;
-    const doc = CANGYUAN_IMAGE_DOCUMENTS[modelId];
+    const doc = cangyuanImageDocument(modelId, group);
     if (!doc) return none;
     return { transparent: doc.parameterRules?.background?.enum?.includes("transparent") === true,
       mask: doc.editing && Boolean(doc.fields.mask) && (Boolean(doc.parameterRules) ||
@@ -171,7 +188,8 @@ export function imageEditingRequestIssues(connection: ImageEditingConnection, re
       !verifiedTransparentImageEvidence(connection, request.model ?? "", request.parameters, "image.edit"))
       add("parameters.background", "unverified_transparent_edit", "此线路仅验证透明文生图；参考图/编辑透明尚未验证。");
     const format = request.parameters.output_format;
-    const declaredWebp = format === "webp" && cangyuanEditingDocument(connection, request.model ?? "")?.parameterRules?.output_format?.enum?.includes("webp");
+    const declaredWebp = format === "webp" && (cangyuanEditingDocument(connection, request.model ?? "")?.parameterRules?.output_format?.enum?.includes("webp") ||
+      weAICurrentImageScope(connection, request.model ?? "")?.kind === "adobe");
     if (format !== undefined && format !== "png" && format !== "auto" && !declaredWebp)
       add("parameters.output_format", "transparent_requires_png", "透明模式必须使用 PNG 输出。");
   }
@@ -210,7 +228,14 @@ export function normalizeImageEditingParameters(connection: ImageEditingConnecti
   const result = { ...parameters };
   // Native fields are optional. Preserve the user's explicit auto/opaque value
   // and encoding; validation checks transparent combinations before submission.
+  if (model === "gemini-nano-banana-3" && declaredImageEditingCapabilities(connection, model).transparent) return result;
   if (cangyuanEditingDocument(connection, model)?.parameterRules?.background?.enum?.includes("transparent")) return result;
+  if (weAICurrentImageScope(connection, model)?.kind === "adobe") return result;
+  // Group65 explicitly offers the common background field under its own AZ
+  // full-parameter announcement. Unknown transparency is not a reason to drop
+  // an explicit opaque/auto field or import another group's ignore behavior.
+  if (["openai", "rest"].includes(connection.provider) && model !== "gpt-image-2" &&
+      isSecureSkillGptImage(connection.config, model) && isSecureSkillAzImage25Group(connection.config)) return result;
   // A failed transparency test does not change declared normal-mode fields or routing.
   if (getImageEditingCapabilities(connection, model, parameters, operation).transparent ||
     declaredImageEditingCapabilities(connection, model, parameters).transparent) {

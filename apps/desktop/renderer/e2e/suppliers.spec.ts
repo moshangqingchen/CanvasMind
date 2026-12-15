@@ -45,6 +45,7 @@ async function mockSuppliers(
     accountKeySync?: boolean;
     groupDetails?: boolean;
     siteLogin?: SupplierSiteLoginSummary;
+    legacyManualRows?: unknown[];
   } = {},
 ) {
   let suppliers = options.existing ? [fixtureSupplier()] : [];
@@ -84,6 +85,7 @@ async function mockSuppliers(
             modelScanComplete: true,
             modelScanCheckedAt: suppliers[0]!.scannedAt,
             scannedModelIds: ["scanned-image"],
+            ...(options.legacyManualRows ? { manualModels: options.legacyManualRows, defaultModel: "legacy-text" } : {}),
             ...(options.restVideo
               ? {
                   connector: {
@@ -114,6 +116,14 @@ async function mockSuppliers(
     if (url.pathname === "/api/suppliers/catalog-upgrade") return route.fallback();
     const method = route.request().method();
     const body = method === "GET" ? {} : route.request().postDataJSON();
+    if (url.pathname.endsWith("/refresh-snapshot")) {
+      const supplierId = decodeURIComponent(url.pathname.split("/")[3]!);
+      await route.fulfill({ json: {
+        supplier: suppliers.find(supplier => supplier.id === supplierId) ?? null,
+        connections: connections.filter(connection => connection.config.supplierId === supplierId),
+      } });
+      return;
+    }
     if (method === "DELETE" && url.pathname.endsWith("/groups")) {
       suppliers = suppliers.map((supplier) => ({
         ...supplier,
@@ -302,7 +312,7 @@ test("保存 Key 后自动读取模型，读取失败保留新 Key 并显示可�
     reads += 1;
     await route.fulfill(reads === 1
       ? { status: 502, json: { error: "模型目录暂时无法读取，请重试。" } }
-      : { json: { message: "连接测试成功", status: "live", models: [{ id: "discovered-chat", name: "Discovered Chat", operations: [], outputKinds: ["text"] }] } });
+      : { json: { message: "连接测试成功", status: "live", models: [{ id: "discovered-image", name: "Discovered Image", operations: ["image.generate"], outputKinds: ["image"] }] } });
   });
   await openSettings(page);
   const dialog = page.getByRole("dialog", { name: "供应商与模型设置" });
@@ -321,8 +331,13 @@ test("保存 Key 后自动读取模型，读取失败保留新 Key 并显示可�
   expect(api.writes).toHaveLength(1);
 });
 
-test("同组旧画布与智能体连接都保留，切换连接不复制 Key 或修改专用协议", async ({ page }) => {
+test("同组旧文字连接从选项隐藏，媒体连接保存不复制 Key 或修改专用协议", async ({ page }) => {
   const api = await mockSuppliers(page, { existing: true, restVideo: true });
+  const media = api.connections()[0]!;
+  const video = { id: "configured-video", name: "Configured Video", operations: ["video.generate"] };
+  media.config = { ...media.config, scannedModelIds: [video.id], modelCatalogModels: [video] };
+  await page.route("**/api/providers/connection-fixture/models?**", route =>
+    route.fulfill({ json: [video], headers: { "X-Model-Scan-Status": "live" } }));
   const original = structuredClone(api.connections()[0]!);
   api.connections().push({
     ...original,
@@ -342,37 +357,20 @@ test("同组旧画布与智能体连接都保留，切换连接不复制 Key 或
   await dialog.getByRole("tab", { name: "连接配置", exact: true }).click();
   await expect(group.getByLabel("vip 的用途", { exact: true })).toHaveCount(0);
   const selected = group.getByLabel("vip 已保存的连接", { exact: true });
-  await expect(selected.locator("option")).toHaveCount(2);
-  await selected.selectOption("connection-chat");
+  await expect(selected.locator("option")).toHaveCount(1);
+  await expect(selected.locator('option[value="connection-chat"]')).toHaveCount(0);
   await expect(group.getByLabel("vip API Key", { exact: true })).toHaveValue("");
   await expect(group.getByRole("button", { name: "测试并读取", exact: true })).toBeEnabled();
   expect(api.writes).toEqual([]);
   await selected.selectOption(original.id);
   await dialog.getByRole("tab", { name: "模型与分组", exact: true }).click();
-  await group.getByPlaceholder("选择或填写准确模型 ID").fill("rest-video-model");
+  await group.getByRole("combobox", { name: "vip 默认模型", exact: true }).selectOption("configured-video");
   await group.getByRole("button", { name: "保存默认", exact: true }).click();
   await expect.poll(() => api.writes.length).toBe(1);
   expect(api.writes[0]).toMatchObject({ id: original.id, provider: original.provider, config: { connector: original.config.connector } });
   expect(api.writes[0]).not.toHaveProperty("apiKey");
   expect(api.connections()).toHaveLength(3);
   expect(api.connections().find(connection => connection.id === "connection-chat")?.config.protocol).toBe("google-generate-content");
-});
-
-test("已有 REST 视频 Key 可添加独立对话模型协议，并保留原视频连接器", async ({ page }) => {
-  const api = await mockSuppliers(page, { existing: true, restVideo: true });
-  const connector = structuredClone(api.connections()[0]!.config.connector);
-  await openSettings(page);
-  const group = page.locator(".sm-group-card").filter({ has: page.getByRole("heading", { name: "vip", exact: true }) });
-  await group.getByRole("button", { name: "手动添加模型", exact: true }).click();
-  await group.getByLabel("准确模型 ID", { exact: true }).fill("gateway-chat");
-  await group.getByRole("combobox", { name: "能力类型", exact: true }).selectOption("chat");
-  await group.getByRole("combobox", { name: "调用协议", exact: true }).selectOption("responses");
-  await group.getByRole("button", { name: "保存为未验证模型", exact: true }).click();
-  await expect.poll(() => api.writes.length).toBe(1);
-  expect(api.writes[0]).toMatchObject({ id: "connection-fixture", provider: "rest", config: {
-    connector, manualModels: [{ id: "gateway-chat", name: "gateway-chat", capability: "chat", protocol: "responses" }],
-  } });
-  expect(api.writes[0]).not.toHaveProperty("apiKey");
 });
 
 test("参考图临时链接默认关闭，独立保存与关闭不触发生图核验", async ({ page }, testInfo) => {
@@ -524,6 +522,7 @@ test("单家刷新独立于其他供应商，详情列出分组模型接口价�
     record.scannedAt = checkedAt;
     record.scanComplete = true;
     record.catalog.groups[0]!.label = "VIP 新名称";
+    record.catalog.groups[0]!.models = [{ id: "public-image-new", capability: "image" }];
     record.catalog.groups.find(group => group.id === "retired")!.status = "missing";
     record.catalog.groups.push({ id: "new-group", label: "新公开组", source: "catalog", models: [] });
     connection.config = { ...connection.config, modelScanCheckedAt: checkedAt, scannedModelIds: ["stable-image", "new-image"],
@@ -550,6 +549,10 @@ test("单家刷新独立于其他供应商，详情列出分组模型接口价�
   await expect(groupChanges.getByText("旧公开组", { exact: true })).toBeVisible();
   await expect(groupChanges.getByText("VIP 创作组 → VIP 新名称", { exact: true })).toBeVisible();
   const connectionDetails = details.getByRole("region", { name: "连接与模型详情" });
+  const directoryChanges = details.getByRole("region", { name: "官网型号变化" });
+  await expect(directoryChanges.locator('[data-change="added"] code')).toHaveText("public-image-new");
+  await expect(directoryChanges.locator('[data-change="missing"] code')).toHaveText("catalog-image");
+  await expect(connectionDetails).not.toContainText("public-image-new");
   await expect(connectionDetails.getByText("新增模型（1）", { exact: true })).toBeVisible();
   await expect(connectionDetails.getByText("未再返回的模型（1）", { exact: true })).toBeVisible();
   await expect(connectionDetails.getByText("价格变化（1）", { exact: true })).toBeVisible();
@@ -663,7 +666,7 @@ test("全部刷新每家可查看独立失败项目，保留旧模型与已保�
   await page.keyboard.press("Escape");
   await expect(firstOpener).toBeFocused();
   await report.getByRole("button", { name: "查看 网络异常供应商 刷新详情", exact: true }).click();
-  await expect(details.getByRole("region", { name: "待处理事项" })).toContainText("本次请求未完成");
+  await expect(details.getByRole("region", { name: "待处理事项" })).toContainText("供应商目录服务暂时无法完成读取，请稍后重试。");
   await expect(details).not.toContainText("sk-mock-diagnostic-secret");
   await page.keyboard.press("Escape");
   expect(api.writes).toEqual([]);
@@ -674,6 +677,7 @@ test("全部刷新每家可查看独立失败项目，保留旧模型与已保�
 test("连接配置可查看已保存状态而不丢草稿，保存并扫描后显示本次变化", async ({ page }) => {
   const api = await mockSuppliers(page, { existing: true });
   await page.route("**/api/suppliers/supplier-fixture/scan", async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ verifyCapabilities: false });
     const record = api.suppliers()[0]!;
     record.scannedAt = new Date().toISOString();
     record.scanComplete = true;
@@ -1284,7 +1288,7 @@ test("切换同协议的不同站点会重置分组筛选和地址表单", async
   await expect(dialog.locator(".sm-group-card")).toHaveCount(5);
 });
 
-test("供应商可从地址扫描失败转手动分组，画布和智能体共用已有 Key", async ({
+test("供应商可从地址扫描失败转手动分组，图片视频使用已有 Key", async ({
   page,
 }, testInfo) => {
   const api = await mockSuppliers(page);
@@ -1348,7 +1352,6 @@ test("供应商可从地址扫描失败转手动分组，画布和智能体共�
   await dialog.getByRole("tab", { name: "连接配置", exact: true }).click();
   await expect(group.getByLabel("private-vip 的用途", { exact: true })).toHaveCount(0);
   await expect(group.getByLabel("private-vip API Key", { exact: true })).toHaveValue("");
-  await expect(group.getByText("画布与智能体按模型能力共用", { exact: true })).toBeVisible();
   await expect(group.getByRole("button", { name: "测试并读取", exact: true })).toBeEnabled();
   expect(api.connections()).toHaveLength(1);
   expect(api.writes.filter(write => write.apiKey)).toHaveLength(1);
@@ -1451,4 +1454,28 @@ test("已有 REST 视频连接可手动添加准确模型并保留原 Key 和协
       },
     ],
   });
+});
+
+test("添加媒体型号后旧文本记录逐字保留且默认选择不变", async ({ page }) => {
+  const legacy = [{ id: "legacy-text", name: "旧文本", capability: "chat", protocol: "chat-completions",
+    outputKinds: ["text"], metadata: { outputKindsSource: "declared", priceLabel: "历史价", legacyProof: { retained: true } } },
+    { id: "unknown-output", protocol: "chat-completions", legacyField: [1, 2] }];
+  const before = JSON.stringify(legacy);
+  const api = await mockSuppliers(page, { existing: true, restVideo: true, legacyManualRows: legacy });
+  await openSettings(page);
+  const dialog = page.getByRole("dialog", { name: "供应商与模型设置" });
+  await dialog.getByRole("tab", { name: "模型与分组", exact: true }).click();
+  const group = dialog.locator(".sm-group-card").filter({ has: page.getByRole("heading", { name: "vip", exact: true }) });
+  await group.getByRole("button", { name: "手动添加模型", exact: true }).click();
+  await group.getByRole("textbox", { name: "准确模型 ID", exact: true }).fill("configured-video");
+  await group.getByRole("button", { name: "保存为未验证模型", exact: true }).click();
+  await expect(group.locator("code").filter({ hasText: "configured-video" })).toBeVisible();
+  const savedRows = api.writes.at(-1)?.config.manualModels as unknown[];
+  expect(JSON.stringify(savedRows.slice(0, legacy.length))).toBe(before);
+  expect(api.writes.at(-1)?.config.defaultModel).toBe("legacy-text");
+  await expect(group.getByRole("combobox", { name: "vip 默认模型" })).toHaveValue("legacy-text");
+  await expect(group.locator("code").filter({ hasText: "legacy-text" })).toHaveCount(0);
+  await expect(group.locator("code").filter({ hasText: "unknown-output" })).toBeVisible();
+  await expect(group.getByText("输出资料待核对", { exact: true }).first()).toBeVisible();
+  expect(api.writes.at(-1)?.apiKey).toBeUndefined();
 });

@@ -22,7 +22,7 @@ function resultNode(
 }
 
 describe("generated result synchronization", () => {
-  it("removes empty slots when a successful provider returns fewer outputs", () => {
+  it("removes stale empty slots beyond the frozen requested count", () => {
     const result = removeUnreturnedGeneratedResults(
       [
         resultNode(0, { assetId: "asset-1" }),
@@ -35,6 +35,7 @@ describe("generated result synchronization", () => {
       "run",
       undefined,
       1,
+      1,
     );
 
     expect(result.nodes.map((node) => node.id)).toEqual([
@@ -42,6 +43,29 @@ describe("generated result synchronization", () => {
       "result-0",
     ]);
     expect(result.additions).toEqual([]);
+  });
+
+  it("preserves requested missing slots when a two-image request returns only one", () => {
+    const returned = resultNode(0, { assetId: "asset-1" });
+    const missing = resultNode(1, { generatedStatus: "failed", generatedError: { code: "artifact_output_slot_missing", message: "供应商未返回该结果" } });
+    const stale = resultNode(2, { generatedStatus: "failed" });
+    const result = removeUnreturnedGeneratedResults([returned, missing, stale], [], "source", "run", undefined, 1, 2);
+
+    expect(result.nodes).toEqual([returned, missing]);
+    expect(result.additions).toEqual([]);
+  });
+
+  it("preserves a requested missing addition linked by the pending request", () => {
+    const missing = resultNode(1, { generatedFromRunId: undefined, generatedPendingRequestId: "pending", generatedStatus: "failed" });
+    const stale = resultNode(2, { generatedFromRunId: undefined, generatedPendingRequestId: "pending" });
+    const result = removeUnreturnedGeneratedResults([], [missing, stale], "source", "run", "pending", 1, "2");
+
+    expect(result.additions).toEqual([missing]);
+  });
+
+  it.each([undefined, null, true, "", "invalid", 0, -1, 1.5])("does not invent a requested count from %s", (requestedCount) => {
+    const result = removeUnreturnedGeneratedResults([resultNode(1)], [], "source", "run", undefined, 1, requestedCount);
+    expect(result.nodes).toEqual([]);
   });
 
   it("preserves an existing asset beyond the returned count", () => {

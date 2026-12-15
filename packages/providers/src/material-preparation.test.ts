@@ -47,7 +47,7 @@ describe("free material preparation errors", () => {
   it.each(["initialize", "upload"] as const)("does not generate after a Jiasu %s timeout", async stage => {
     const fetch = vi.fn<FetchImplementation>(async (_url, init) => {
       if (stage === "initialize" || init?.method === "PUT") throw new DOMException("private signed URL must stay private", "TimeoutError");
-      return Response.json({ success: true, data: { items: [{ url: "https://cdn.test/original.png", put: { url: "https://storage.test/put", method: "PUT" } }] } });
+      return Response.json({ success: true, data: { items: [{ upload_id: "fixture_upload", url: "https://cdn.test/original.png", put: { url: "https://storage.test/put", method: "PUT" } }] } });
     });
     const error = await uploadJiasuMedia({ id: "fixture", provider: "rest", baseUrl: "https://ai.jiasuapi.com/v1", apiKey: "fixture-key" }, [asset], { fetch }).catch(value => value);
     expect(error).toBeInstanceOf(MaterialPreparationError);

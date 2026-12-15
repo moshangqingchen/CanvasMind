@@ -109,6 +109,16 @@ export function chuangxiangCatalogPricing(value: unknown, checkedAt = ""): { pri
   const videoMode = video.billing_mode;
   if (videoMode === "per_request" || videoMode === "per_second") {
     const prices = record(video.prices);
+    const capabilities = record(row.video_capabilities);
+    // The Muse cards publish one output price with a 720p label, and the same
+    // exact contracts omit resolution from the request entirely.
+    if (videoMode === "per_request" && /^mu1-muse-video(?:-(?:20|30|40|50|60)s)?$/u.test(String(row.name ?? row.id ?? "")) &&
+        Array.isArray(capabilities.resolutions) && capabilities.resolutions.length === 0 &&
+        Object.keys(prices).length === 1) {
+      const fixedOutputRate = scaled(prices["720p"]);
+      if (fixedOutputRate !== undefined) return { pricing: { ...base, kind: "per-request", billingUnit: "request", unitAmount: fixedOutputRate },
+        priceLabel: `¥${display(fixedOutputRate)}/次` };
+    }
     const fixed = videoMode === "per_request" ? scaled(prices.per_request) : undefined;
     const tiers: StructuredPriceTier[] = Object.entries(prices).flatMap(([resolution, value]) => {
       // SD8 has one flat per-task price. This reserved billing key is not a

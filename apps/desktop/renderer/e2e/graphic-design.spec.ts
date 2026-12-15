@@ -261,9 +261,6 @@ test("客户原话完整进入自定义比例设计，草稿与安全距离保�
   request,
   graphicFixture,
 }) => {
-  await page.route("**/api/agent/models**", (route) =>
-    route.fulfill({ json: [] }),
-  );
   let studio = await openStudio(page, graphicFixture);
   await chooseModel(studio, graphicFixture);
   const original =
@@ -320,129 +317,6 @@ test("客户原话完整进入自定义比例设计，草稿与安全距离保�
   expect(graphicFixture.browserRunSubmissions).toEqual([]);
 });
 
-test("客户图片提取后必须核对，完整转录存档且不自动变成风格参考", async ({
-  page,
-  request,
-  graphicFixture,
-}) => {
-  await page.route("**/api/agent/models**", (route) =>
-    route.fulfill({
-      json: [
-        {
-          connectionId: "offline-extractor",
-          modelId: "offline-vision",
-          modelName: "离线提取测试",
-          connectionName: "测试连接",
-          supplierName: "测试",
-          available: true,
-          capabilities: { imageInput: true },
-        },
-      ],
-    }),
-  );
-  const original = "  客户要求所有小字保留。\n联络电话不能省略。  ";
-  const transcript =
-    "秋日市集\n限量80席\n电话：021-12345678\n条款1：儿童须由成人陪同。\n条款2：儿童须由成人陪同。";
-  let submitted: JsonRecord | undefined;
-  await page.route("**/api/graphic-design/extract", async (route) => {
-    submitted = route.request().postDataJSON() as JsonRecord;
-    await route.fulfill({
-      json: {
-        sourceText: original,
-        images: [
-          {
-            assetId: graphicFixture.reference.id,
-            text: transcript,
-            warnings: ["核对小字"],
-          },
-        ],
-        fields: {
-          headline: "自动标题",
-          subheadline: "",
-          body: "自动整理正文",
-          eventDate: "",
-          location: "",
-          callToAction: "",
-          brandName: "",
-          constraints: "",
-        },
-        warnings: ["请核对全部文字"],
-      },
-    });
-  });
-  const studio = await openStudio(page, graphicFixture);
-  await chooseModel(studio, graphicFixture);
-  await studio.getByLabel("客户原文", { exact: true }).fill(original);
-  await studio.getByLabel("主标题", { exact: true }).fill("手写标题保留");
-  await studio
-    .getByLabel("客户图片", { exact: true })
-    .selectOption(graphicFixture.reference.id);
-  await studio
-    .getByRole("button", { name: "添加客户图片", exact: true })
-    .click();
-  await studio
-    .getByRole("button", { name: "自动提取客户内容", exact: true })
-    .click();
-  const transcription = studio.getByLabel(
-    `图片转录 ${graphicFixture.reference.name}`,
-    { exact: true },
-  );
-  await expect(transcription).toHaveValue(transcript);
-  expect(submitted).toMatchObject({
-    text: original,
-    imageAssetIds: [graphicFixture.reference.id],
-    connectionId: "offline-extractor",
-    modelId: "offline-vision",
-  });
-  await expect(studio.getByLabel("主标题", { exact: true })).toHaveValue(
-    "手写标题保留",
-  );
-  await expect(studio.getByLabel("正文", { exact: true })).toHaveValue(
-    "自动整理正文",
-  );
-  await studio.getByRole("button", { name: "放入画布", exact: true }).click();
-  await expect(studio.getByRole("alert")).toContainText("核对");
-  const confirmation = studio.getByRole("checkbox", {
-    name: "我已对照原图逐字核对，确认全部文字完整无遗漏",
-    exact: true,
-  });
-  await confirmation.check();
-  const corrected = `${transcript}\n补充小字：不含停车费。`;
-  await transcription.fill(corrected);
-  await expect(confirmation).not.toBeChecked();
-  await confirmation.check();
-  await transcription.scrollIntoViewIfNeeded();
-  await studio.screenshot({
-    path: test.info().outputPath("customer-transcript.png"),
-  });
-  await studio.getByRole("button", { name: "放入画布", exact: true }).click();
-  await expect(studio).not.toBeVisible();
-  await expect
-    .poll(
-      async () =>
-        imageNodes(await savedCanvas(request, graphicFixture), graphicFixture)
-          .length,
-    )
-    .toBe(1);
-  const canvas = await savedCanvas(request, graphicFixture);
-  const node = imageNodes(canvas, graphicFixture)[0]!;
-  expect(promptFor(node)).toContain(original);
-  expect(promptFor(node)).toContain(corrected);
-  expect(node.data.graphicDesignBrief).toMatchObject({
-    customerImages: [{ assetId: graphicFixture.reference.id, text: corrected }],
-    customerConfirmed: true,
-    references: [],
-  });
-  const archived = addedNodes(canvas, graphicFixture).find(
-    (item) => item.data.graphicDesignCustomerSource,
-  );
-  expect(archived?.data.assetId).toBe(graphicFixture.reference.id);
-  expect(canvas.graph.edges.filter((edge) => edge.target === node.id)).toEqual(
-    [],
-  );
-  expect(graphicFixture.browserRunSubmissions).toEqual([]);
-});
-
 async function openStudio(
   page: Page,
   fixture: GraphicFixture,
@@ -454,34 +328,11 @@ async function openStudio(
   return studio;
 }
 
-test("超长客户原文不被截断，提取失败保留手填内容", async ({
+test("超长客户原文不被截断，保留手填内容", async ({
   page,
   request,
   graphicFixture,
 }) => {
-  await page.route("**/api/agent/models**", (route) =>
-    route.fulfill({
-      json: [
-        {
-          connectionId: "offline-extractor",
-          modelId: "offline-text",
-          modelName: "离线文字测试",
-          connectionName: "测试连接",
-          supplierName: "测试",
-          available: true,
-          capabilities: { imageInput: false },
-        },
-      ],
-    }),
-  );
-  let attempts = 0;
-  await page.route("**/api/graphic-design/extract", async (route) => {
-    attempts += 1;
-    await route.fulfill({
-      status: 502,
-      json: { error: "提取模型请求失败或返回不完整，请重试；原文未改动" },
-    });
-  });
   const studio = await openStudio(page, graphicFixture);
   await chooseModel(studio, graphicFixture);
   const tooLong = "客".repeat(60001);
@@ -491,24 +342,19 @@ test("超长客户原文不被截断，提取失败保留手填内容", async ({
   );
   await studio.getByRole("button", { name: "放入画布", exact: true }).click();
   await expect(studio.getByRole("alert")).toContainText("60000");
-  expect(attempts).toBe(0);
   expect(
     imageNodes(await savedCanvas(request, graphicFixture), graphicFixture),
   ).toHaveLength(0);
   const original = "  失败时也保留此段原文\n票价 ¥128，咨询 021-12345678。  ";
   await studio.getByLabel("客户原文", { exact: true }).fill(original);
   await studio.getByLabel("主标题", { exact: true }).fill("我填写的标题");
-  await studio
-    .getByRole("button", { name: "自动提取客户内容", exact: true })
-    .click();
-  await expect(studio.getByRole("alert")).toContainText("原文未改动");
+
   await expect(studio.getByLabel("客户原文", { exact: true })).toHaveValue(
     original,
   );
   await expect(studio.getByLabel("主标题", { exact: true })).toHaveValue(
     "我填写的标题",
   );
-  expect(attempts).toBe(1);
   expect(graphicFixture.browserRunSubmissions).toEqual([]);
 });
 

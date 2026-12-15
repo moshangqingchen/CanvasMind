@@ -1,5 +1,7 @@
 export * from "./supplier-verification.js";
 export * from "./types.js";
+export * from "./asset-query.js";
+export * from "./task-history.js";
 export * from "./catalog-observation.js";
 export * from "./supplier-state.js";
 export * from "./memory.js";

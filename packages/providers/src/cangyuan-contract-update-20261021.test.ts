@@ -10,7 +10,11 @@ import { StaticConnectionResolver } from "./credentials.js";
 import { modelPriceAmount, mediaExpressionPricing } from "./media-billing.js";
 import type { ModelDescriptor, NormalizedRequest, ProviderAssetInput } from "./contracts.js";
 
+const latestVideoRecords = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-video-20261214.json", import.meta.url), "utf8")) as
+  Record<string, { checkedAt: string; sha256: string; lastReviewed: string; fields: string[] }>;
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261021.json", import.meta.url), "utf8"));
+const latest = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261022.json", import.meta.url), "utf8"));
+const currentDocuments = JSON.parse(readFileSync(new URL("./fixtures/cangyuan-contract-update-20261028.json", import.meta.url), "utf8")).documents;
 const baseUrl = "https://ai.cangyuansuanli.cn";
 const video = (id: string, parameters: Record<string, unknown> = {}, assets?: ProviderAssetInput[]): NormalizedRequest => ({ connectionId: "offline", model: id,
   operation: "video.generate", prompt: "offline", parameters, assets, idempotencyKey: "offline" });
@@ -32,13 +36,28 @@ describe("Cangyuan exact 21 October schema updates", () => {
   it("retains all 42 exact documents and their per-field descriptions without granting inventory access", () => {
     expect(fixture.schemas).toHaveLength(42);
     for (const row of fixture.schemas) {
+      const current = currentDocuments[row.id];
+      const evidence = current ? { sha256: current.sha256, checkedAt: current.checkedAt, schema: current.body }
+        : latest.schemas.find((current: { id: string }) => current.id === row.id) ?? row;
       const contract = CANGYUAN_CURRENT_VIDEO_CONTRACTS[row.id]!;
-      expect(contract.sourceSha256).toBe(row.sha256);
-      expect(contract.checkedAt).toBe(row.checkedAt);
-      for (const p of contract.parameters) {
-        const documented = row.schema.params.find((raw: { name: string }) => raw.name === p.key);
-        // Native face_mode is separately declared in the existing common media guide.
-        if (documented) expect(p.description).toBe(documented.description);
+      const refreshed = latestVideoRecords[row.id];
+      if (refreshed) {
+        expect(contract.sourceSha256).toBe(refreshed.sha256);
+        expect(contract.checkedAt).toBe(refreshed.checkedAt);
+        expect(contract.fields).toEqual(refreshed.fields);
+      } else if (row.id === "wan3.0-video") {
+        // The December HappyWan guide supersedes the archived per-field wording.
+        expect(contract.sourceSha256).toBe("45a867fe9c2981b5e020b509936240ee02c07b8aa125b34ebb97c7c84d591dd6");
+        expect(contract.checkedAt).toBe("2026-12-09T00:17:27Z");
+        expect(contract.parameters.map(p => p.key)).toEqual(["duration", "aspect_ratio", "resolution", "generate_audio", "prompt_extend", "watermark", "seed", "file_url", "link_url"]);
+      } else {
+        expect(contract.sourceSha256).toBe(evidence.sha256);
+        expect(contract.checkedAt).toBe(evidence.checkedAt);
+        for (const p of contract.parameters) {
+          const documented = evidence.schema.params.find((raw: { name: string }) => raw.name === p.key);
+          // Native face_mode is separately declared in the existing common media guide.
+          if (documented) expect(p.description).toBe(documented.description);
+        }
       }
       const m = cangyuanVideoModel({ id: row.id, name: row.id, operations: [], metadata: { canvasRunnable: false } });
       expect(m.metadata?.canvasRunnable).toBe(false);

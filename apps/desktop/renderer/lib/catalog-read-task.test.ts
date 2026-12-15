@@ -36,6 +36,72 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("resumable logical catalog tasks", () => {
+  it.each(["https://ai.cangyuansuanli.cn", "https://ai.cangyuansuanli.cn/v1"])(
+    "uses Cangyuan's JSON directory directly for new and queued reads at %s", async base => {
+      const row = connection(base), task = keyTask(row), url = "https://ai.cangyuansuanli.cn/v1/models";
+      expect(task.spec.sourceUrl).toBe(url);
+      const scopes = catalogConnectionScopes(row);
+      const legacy = { spec: catalogReadItem("key-models", "https://ai.cangyuansuanli.cn/models", "key-membership", scopes.key, scopes.apply, true) };
+      for (const request of [task, legacy]) {
+        const transport = vi.fn<typeof fetch>(async () => Response.json({ data: [{ id: "gpt-image-2" }] }));
+        const result = await collectCatalogReadTask(request, row, undefined, [], dependencies(transport));
+        expect(result.observation.receipt).toMatchObject({ complete: true, attemptedUrls: [url] });
+        expect(transport).toHaveBeenCalledExactlyOnceWith(url, expect.anything());
+      }
+    });
+
+  it("keeps visible detail requests and ordering identical while hidden member details receive zero requests", async () => {
+    const row = connection();
+    const visible = { ...image, metadata: { documentationUrl: "https://docs.fixture.invalid/image" } };
+    const unknown = { id: "opaque-record", name: "Opaque", operations: [], metadata: { documentationUrl: "https://docs.fixture.invalid/opaque" } };
+    const text = { id: "text-record", name: "Text", operations: [], outputKinds: ["text" as const], metadata: {
+      outputKindsSource: "declared", documentationUrl: "https://docs.fixture.invalid/text" } };
+    const mixed = [unknown, visible, text];
+    const tasks = discoverCatalogModelTasks(row, undefined, mixed, false);
+    expect(tasks).toEqual(discoverCatalogModelTasks(row, undefined, [visible], false));
+    const requests = vi.fn<typeof fetch>(async () => new Response("<html>offline detail</html>"));
+    for (const task of tasks) await collectCatalogReadTask(task, row, undefined, mixed, dependencies(requests));
+    const actual = requests.mock.calls.map(([url]) => String(url));
+    expect(actual.filter(url => url === visible.metadata.documentationUrl)).toHaveLength(1);
+    expect(actual).not.toContain(unknown.metadata.documentationUrl);
+    expect(actual).not.toContain(text.metadata.documentationUrl);
+    requests.mockClear();
+    for (const task of tasks) await collectCatalogReadTask(task, row, undefined, [visible], dependencies(requests));
+    expect(requests.mock.calls.map(([url]) => String(url))).toEqual(actual);
+  });
+
+  it("rechecks persisted model detail tasks before transport and resumes after a current media signal appears", async () => {
+    const row = connection(), scopes = catalogConnectionScopes(row), url = "https://docs.fixture.invalid/opaque";
+    const hidden = { id: "opaque-record", name: "Opaque", operations: [], metadata: { documentationUrl: url, priceCheckedAt: "old" } };
+    const task: CatalogReadTask = { spec: catalogReadItem(`schema-document:${url}`, url, "schema", scopes.anonymous, scopes.apply), modelIds: [hidden.id] };
+    const original = JSON.stringify(hidden), transport = vi.fn<typeof fetch>(async () => new Response('<a href="/child.json">schema</a>'));
+    const fetchFor = vi.fn(() => transport);
+    const skipped = await collectCatalogReadTask(JSON.parse(JSON.stringify(task)), row, undefined, [hidden], dependencies(transport, { fetchFor }));
+    expect(skipped.skipped).toBe("hidden-model");
+    expect(skipped.observation.receipt).toMatchObject({ status: "deferred", complete: false, freshness: "unread", reason: "cancelled" });
+    expect(skipped.observation.receipt.attemptedUrls).toBeUndefined();
+    expect(fetchFor).not.toHaveBeenCalled(); expect(transport).not.toHaveBeenCalled();
+    const resumed = await collectCatalogReadTask(task, row, undefined, [{ ...hidden, outputKinds: ["image"], metadata: { ...hidden.metadata, outputKindsSource: "inferred" } }], dependencies(transport));
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(resumed.discovered[0]?.modelIds).toEqual([hidden.id]);
+    await collectCatalogReadTask(resumed.discovered[0]!, row, undefined, [hidden], dependencies(transport));
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(hidden)).toBe(original);
+    const legacyTask = { spec: task.spec };
+    await collectCatalogReadTask(legacyTask, row, undefined, [hidden], dependencies(transport));
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not dispatch a previously queued Miaowu schema for a currently hidden member", async () => {
+    const row = connection("https://api.miaowuai.store/v1"), scopes = catalogConnectionScopes(row);
+    const hidden = { id: "opaque-record", name: "Opaque", operations: [] };
+    const task = { spec: catalogReadItem(`miaowu-schema:${hidden.id}`, `https://api.miaowuai.store/v1/dream/model_schema?model=${hidden.id}`,
+      "schema", scopes.key, { ...scopes.apply, modelId: hidden.id }) };
+    const transport = vi.fn<typeof fetch>();
+    await collectCatalogReadTask(task, row, undefined, [hidden], dependencies(transport));
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("sends every equivalent Key fallback HTTP through one injected transport and one receipt", async () => {
     const row = connection("https://fixture.invalid");
     const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 404 }))

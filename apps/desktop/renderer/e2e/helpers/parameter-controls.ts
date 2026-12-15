@@ -71,3 +71,14 @@ export async function openParameterDetails(panel: Locator, label: string) {
   const summary = panel.locator("summary").filter({ hasText: new RegExp(`^${label}$`, "u") });
   if (await summary.count() && await summary.locator("..").getAttribute("open") === null) await summary.click();
 }
+
+/** S4 keeps independent dimensions mounted inside the single advanced section. */
+export async function openParameterAdvanced(panel: Locator) {
+  const trigger = panel.getByRole("button", { name: "高级设置", exact: true });
+  await expect(trigger).toBeVisible();
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  const contentId = await trigger.getAttribute("aria-controls");
+  expect(contentId, "Advanced settings exposes its owned content").toBeTruthy();
+  await expect(panel.locator(`[id=${JSON.stringify(contentId)}]`)).toBeVisible();
+}

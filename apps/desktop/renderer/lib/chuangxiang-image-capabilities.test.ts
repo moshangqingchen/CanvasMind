@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bindScannedModelProtocols } from "./scanned-model-protocols";
 import { normalizedParametersForModel } from "./model-parameters";
-import { resolutionTierShortcuts } from "../components/node-parameter-fields";
+import { resolutionTierShortcuts } from "../features/canvas/parameters/parameter-fields";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import type { SupplierVerificationCase } from "@super-canvas/db";
 import { effectiveImageCapabilities } from "./supplier-capabilities";

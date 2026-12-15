@@ -20,7 +20,7 @@ export interface CatalogPipelineState {
   sources: Record<string, CatalogPipelineSourceState>;
   entries: Record<string, JsonObject>;
 }
-export type CatalogCheckMode = "off" | "upgrade" | "daily";
+export type CatalogCheckMode = "off" | "upgrade" | "daily" | "live";
 export interface CatalogObservationIdentity {
   supplierId: string;
   supplierIdentity: string;
@@ -69,6 +69,7 @@ export type CatalogSupplierFields = Pick<SupplierRecord,
 /** Deliberately excludes defaultModel, transport, templates, secrets and user values. */
 export interface CatalogConnectionFields {
   modelCatalogModels?: unknown;
+  modelScopeCurrentModels?: unknown;
   scannedModelIds?: unknown;
   modelScanGroups?: unknown;
   modelScanStatus?: unknown;
@@ -81,6 +82,9 @@ export interface CatalogConnectionFields {
   modelScanHttpStatus?: unknown;
   modelScanUpstreamErrorCode?: unknown;
   modelCatalogSource?: unknown;
+  modelAddedIds?: unknown;
+  modelRemovedModels?: unknown;
+  modelScanPendingBaseline?: unknown;
 }
 export interface CatalogFieldPatch<T> {
   /** Compare exactly the fields being set; omitted values mean absent. */
@@ -140,9 +144,9 @@ export interface CatalogObservationPrepared {
   pipeline: CatalogPipelineState;
 }
 const supplierFields = ["scanStatus", "scanComplete", "scannedAt", "scanLastSuccessAt", "scanError", "scanErrorCode", "scanRetryable"] as const;
-const connectionFields = ["modelCatalogModels", "scannedModelIds", "modelScanGroups", "modelScanStatus", "modelScanAttemptStatus", "modelScanComplete", "modelScanCheckedAt", "modelScanLastSuccessAt", "modelScanError", "modelScanErrorCode", "modelScanHttpStatus", "modelScanUpstreamErrorCode", "modelCatalogSource"] as const;
+const connectionFields = ["modelCatalogModels", "modelScopeCurrentModels", "scannedModelIds", "modelScanGroups", "modelScanStatus", "modelScanAttemptStatus", "modelScanComplete", "modelScanCheckedAt", "modelScanLastSuccessAt", "modelScanError", "modelScanErrorCode", "modelScanHttpStatus", "modelScanUpstreamErrorCode", "modelCatalogSource", "modelAddedIds", "modelRemovedModels", "modelScanPendingBaseline"] as const;
 const groupFields = ["label", "status", "source", "models"] as const;
-const groupDetailFields = ["source", "description", "referencePrice", "supportedResolutions", "unsupportedResolutions", "nativeResolutions", "upscaledResolutions", "exclusiveResolutions", "imagePrices", "rateMultiplier", "imageRateMultiplier", "concurrencyLimit", "rpmLimit", "stale"] as const;
+const groupDetailFields = ["source", "accountGroupName", "description", "referencePrice", "supportedResolutions", "unsupportedResolutions", "nativeResolutions", "upscaledResolutions", "exclusiveResolutions", "imagePrices", "rateMultiplier", "imageRateMultiplier", "concurrencyLimit", "rpmLimit", "stale"] as const;
 const object = (value: unknown): JsonObject => value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : {};
 const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)])) : value;

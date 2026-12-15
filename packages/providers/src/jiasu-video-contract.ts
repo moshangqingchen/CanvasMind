@@ -2,6 +2,9 @@ import type { ModelDescriptor, ModelParameterDescriptor, NormalizedRequest, Prov
 import type { RestModelConnectorOverride } from "./rest.js";
 import { JIASU_VIDEO_CATALOG } from "./jiasu-video-catalog-data.js";
 import { JIASU_VIDEO_UPDATE_20261021 } from "./jiasu-video-update-20261021.js";
+import { JIASU_VIDEO_UPDATE_20261025 } from "./jiasu-video-update-20261025.js";
+import { JIASU_VIDEO_UPDATE_20261028 } from "./jiasu-video-update-20261028.js";
+import { JIASU_VIDEO_UPDATE_20261029 } from "./jiasu-video-update-20261029.js";
 import { jiasuVideoApiExampleContract, latestJiasuVideoApiExampleContract, type JiasuVideoApiExampleContract } from "./jiasu-api-example-contract.js";
 export { latestJiasuVideoApiExampleContract } from "./jiasu-api-example-contract.js";
 import { seedanceDurationFallback, seedanceDurationFallbackDescription, seedanceDurationFallbackMetadata } from "./seedance-duration-fallback.js";
@@ -11,6 +14,12 @@ export const JIASU_VIDEO_QUERY_DOCS = "https://aijiasu.apifox.cn/api-511071739";
 const specialMinimax = "minimax-h3-933-2k-支持真人";
 const october14CatalogIds = new Set(["sd-2.0-mini-503-J3", "ov-Seedance 2.0-720p-nsp-gz-15s", "seedance2.5-xing特惠"]);
 const october21CatalogIds = new Set(JIASU_VIDEO_UPDATE_20261021.map(row => row.id));
+const october25CatalogIds = new Set<string>(JIASU_VIDEO_UPDATE_20261025.map(row => row.id));
+const october25CatalogAt = "2026-10-26T03:49:39.852Z";
+const october28CatalogIds = new Set<string>(JIASU_VIDEO_UPDATE_20261028.map(row => row.id));
+const october28CatalogAt = "2026-10-28T06:12:03.928Z";
+const october29CatalogIds = new Set<string>(JIASU_VIDEO_UPDATE_20261029.map(row => row.id));
+const october29CatalogAt = "2026-10-29T08:00:03.242Z";
 const compatibleProtocolEvidence = {
   sourceUrl: "https://ai.jiasuapi.com/static/js/index.238e22c636.js",
   checkedAt: "2026-10-14T23:32:27.812Z", sourceSha256: "654cea5eb78c5f8634027ac1b6c13fd5351ef49e4268a4c7d8300dd63400e10c",
@@ -19,7 +28,7 @@ const compatibleProtocolEvidence = {
 type Row = Record<string, unknown>;
 const record = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const catalog = new Map<string, { id: string; description: string; apiParameters: unknown }>([...JIASU_VIDEO_CATALOG, ...JIASU_VIDEO_UPDATE_20261021].map(row => [row.id, row]));
+const catalog = new Map<string, { id: string; description: string; apiParameters: unknown }>([...JIASU_VIDEO_CATALOG, ...JIASU_VIDEO_UPDATE_20261021, ...JIASU_VIDEO_UPDATE_20261025, ...JIASU_VIDEO_UPDATE_20261028, ...JIASU_VIDEO_UPDATE_20261029].map(row => [row.id, row]));
 export const jiasuVideoModelIds = (): string[] => [...catalog.keys(), specialMinimax];
 
 interface ResolutionEvidence {
@@ -78,16 +87,20 @@ function parseParameters(value: unknown): Row[] {
   if (typeof value === "string") { try { value = JSON.parse(value); } catch { return []; } }
   return array(value).map(record).filter(row => typeof row.name === "string");
 }
-function declaration(id: string, model?: ModelDescriptor): { description: string; apiParameters: Row[]; apiExampleContract?: JiasuVideoApiExampleContract } | undefined {
+function declaration(id: string, model?: ModelDescriptor): { description: string; apiParameters: Row[]; checkedAt?: string; apiExampleContract?: JiasuVideoApiExampleContract } | undefined {
   if (["manual", "paid-test"].includes(String(model?.metadata?.source)) || model?.metadata?.protocolEvidence === "paid-test") return undefined;
   const live = record(model?.metadata?.jiasuCatalogRecord), snapshot = catalog.get(id);
   const endpoints = array(live.supportedEndpointTypes ?? model?.metadata?.endpointTypes ?? model?.metadata?.supported_endpoint_types);
   if (!snapshot && id !== specialMinimax && !endpoints.includes("openai-video")) return undefined;
-  const description = model?.metadata?.jiasuCatalogDescription ?? live.description ?? snapshot?.description ?? "";
+  const liveAt = Date.parse(String(model?.metadata?.jiasuCatalogCheckedAt ?? ""));
+  const snapshotAt = october29CatalogIds.has(id) ? october29CatalogAt : october28CatalogIds.has(id) ? october28CatalogAt : october25CatalogIds.has(id) ? october25CatalogAt : undefined;
+  const snapshotIsNewer = snapshotAt !== undefined && (!Number.isFinite(liveAt) || liveAt < Date.parse(snapshotAt));
+  const description = snapshotIsNewer ? snapshot?.description : model?.metadata?.jiasuCatalogDescription ?? live.description ?? snapshot?.description ?? "";
   const example = latestJiasuVideoApiExampleContract(id, model?.metadata?.jiasuApiExampleContract, live.apiExampleContract)
     ?? (id === specialMinimax ? undefined : jiasuVideoApiExampleContract(id));
   return { description: typeof description === "string" ? description : "",
-    apiParameters: parseParameters(model?.metadata?.jiasuApiParameters ?? live.apiParameters ?? snapshot?.apiParameters),
+    ...(snapshotIsNewer && snapshotAt ? { checkedAt: snapshotAt } : Number.isFinite(liveAt) ? { checkedAt: String(model?.metadata?.jiasuCatalogCheckedAt) } : {}),
+    apiParameters: parseParameters(snapshotIsNewer ? snapshot?.apiParameters : model?.metadata?.jiasuApiParameters ?? live.apiParameters ?? snapshot?.apiParameters),
     ...(example ? { apiExampleContract: example } : {}) };
 }
 export const isJiasuVideoModel = (id: string | undefined, model?: ModelDescriptor): boolean => Boolean(id && declaration(id, model));
@@ -108,7 +121,7 @@ function limitsFromDescription(description: string): Partial<NonNullable<ModelDe
   return limits;
 }
 function declaredRange(parameters: Row[], key: string): Row | undefined { return parameters.find(parameter => parameter.name === key); }
-const baseWireFields = ["duration", "ratio", "resolution", "size", "images", "videos", "audios", "materials", "face"] as const;
+const baseWireFields = ["duration", "ratio", "resolution", "size", "images", "videos", "audios", "materials", "face", "routing_order", "routing_preference"] as const;
 function additionalDeclarations(parameters: Row[]): Row[] {
   return parameters.filter(parameter => typeof parameter.name === "string" && /^[a-zA-Z][a-zA-Z\d_]{0,63}$/u.test(parameter.name) &&
     !["model", "prompt", "aspect_ratio", "seconds", ...baseWireFields].includes(parameter.name));
@@ -163,6 +176,10 @@ function durationParameter(id: string, facts: { description: string; apiParamete
     descriptor.min = 4; descriptor.max = 30;
     descriptor.description = "当前型号逐档描述明确4–30秒；同页通用参数range仍为1–60，采用型号专属范围，保留原始冲突。";
   }
+  if (id === "sd-2.5-J4-m1-官转") {
+    descriptor.min = 4; descriptor.max = 25;
+    descriptor.description = "此完整型号描述同时写4–30秒及480P支持4–25秒，当前唯一480P档采用共同允许的4–25秒，保留旧输入。";
+  }
   if (id === "minimax-h3" && declaredRange(facts.apiParameters, "resolution")?.default === "768p") {
     descriptor.description = "当前型号参数表为5–30秒、默认30秒、768p；同字段旧描述和通用文档仍为4–15秒/2k，保留冲突，按最新型号表发送。";
   }
@@ -191,6 +208,14 @@ export function jiasuVideoModel(id: string, current?: ModelDescriptor, group?: s
   const refs = { ...limitsFromDescription(facts.description), ...(totalAssets ? { maxInputAssets: Number(totalAssets[1]) } : {}),
     ...(totalVideo ? { maxTotalInputVideoDurationSeconds: Number(totalVideo[1]) } : {}),
     ...(id === specialMinimax ? { maxInputImages: 9, maxInputVideos: 3, maxInputAudios: 3, maxInputAssets: 10, maxTotalInputVideoDurationSeconds: 15, maxPromptCharacters: 6000 } : {}) };
+  const currentLimits = { ...current?.limits };
+  if (id === "sd-2.5-J3-doubao") {
+    // The latest 720p description omits its previous video/audio maxima. The
+    // 1080p-only limits must not leak into 720p or inherit the old contract.
+    delete refs.maxInputVideos; delete refs.maxInputAudios;
+    delete currentLimits.maxInputVideos; delete currentLimits.maxInputAudios;
+    refs.maxInputImages = 10;
+  }
   const ratioDeclaration = declaredRange(facts.apiParameters, "ratio"), ratios = enumValues(ratioDeclaration?.enum ?? ratioDeclaration?.range);
   const ratiosOrCommon = ratios.length ? ratios : ["16:9", "9:16", "1:1"];
   const declaredSizes = resolutions(id, facts), evidence = resolutionEvidence(id, current, group);
@@ -244,7 +269,7 @@ export function jiasuVideoModel(id: string, current?: ModelDescriptor, group?: s
   parameters.push(...additionalDeclarations(facts.apiParameters).flatMap(row => { const parameter = declaredScalarParameter(row); return parameter ? [parameter] : []; }));
   if (id === "sd-2.5-J3-doubao") {
     const resolution = parameters.find(p => p.key === "resolution");
-    if (resolution) resolution.description = "720p：30图/10视频/10音频且素材合计≤100MiB；1080p：9图/3音频，不提交参考视频；均4–30秒。";
+    if (resolution) resolution.description = "当前720p型号描述仅明确10图，未重述视频/音频限额，保留原字段由供应商校验；1080p明确9图/3音频、不提交参考视频；均4–30秒，720p素材合计≤100MiB。";
   }
   const supported = (kind: "image" | "video" | "audio") => refs[{ image: "maxInputImages", video: "maxInputVideos", audio: "maxInputAudios" }[kind] as keyof typeof refs] !== 0;
   const { jiasuResolutionEvidence: _previousEvidence, jiasuDeclaredResolutions: _previousDeclared, jiasuContractGroup: _previousGroup,
@@ -256,10 +281,12 @@ export function jiasuVideoModel(id: string, current?: ModelDescriptor, group?: s
     videoParameterConfirmedDefaults: _previousConfirmedDefaults, ...currentMetadata } = current?.metadata ?? {};
   return { ...current, id, name: current?.name ?? id, operations: supported("image") ? ["video.generate", "video.image-to-video"] : ["video.generate"], parameters,
     inputKinds: ["text", ...(supported("image") ? ["image" as const, "image[]" as const] : []), ...(supported("video") ? ["video" as const, "video[]" as const] : []), ...(supported("audio") ? ["audio" as const, "audio[]" as const] : [])], outputKinds: ["video"],
-    limits: { ...current?.limits, ...refs }, metadata: { ...currentMetadata, supplier: "jiasu", modality: "video", catalogCapability: "video", operationsSource: "declared", outputKindsSource: "declared",
+    limits: { ...currentLimits, ...refs }, metadata: { ...currentMetadata, supplier: "jiasu", modality: "video", catalogCapability: "video", operationsSource: "declared", outputKindsSource: "declared",
       protocol: "openai-videos", documentationUrl: id === specialMinimax ? "https://aijiasu.apifox.cn/api-520050937" : JIASU_VIDEO_DOCS,
       endpointPath: facts.apiExampleContract?.submitPath ?? "/v1/video/generations", endpointMethod: "POST", parameterSource: "supplier-documented-contract", protocolEvidence: "supplier-documentation", generationVerified: false,
-      videoContractCheckedAt: String(current?.metadata?.jiasuCatalogCheckedAt ?? (october21CatalogIds.has(id) ? "2026-10-21" : october14CatalogIds.has(id) ? "2026-10-14" : "2026-10-09")),
+      videoContractCheckedAt: facts.checkedAt ?? String(current?.metadata?.jiasuCatalogCheckedAt ?? (october28CatalogIds.has(id) ? "2026-10-28" : october25CatalogIds.has(id) ? "2026-10-25" : october21CatalogIds.has(id) ? "2026-10-21" : october14CatalogIds.has(id) ? "2026-10-14" : "2026-10-09")),
+      jiasuRoutingContract: { sourceUrl: "https://ai.jiasuapi.com/docs", checkedAt: "2026-10-25", parameters: ["routing_order", "routing_preference"],
+        quoteScope: "route-model-display-only", settlement: "landed-model-public-price-times-group-rate", reserve: "highest-eligible-price-refund-difference" },
       jiasuCompatibleProtocolEvidence: compatibleProtocolEvidence, videoSupportedResolutions: sizes, videoMinDuration: duration.min, videoMaxDuration: duration.max,
       ...(!duration.options?.length && (duration.min === undefined || duration.max === undefined) ? { durationRangeUnverified: true } : {}),
       ...seedanceDurationFallbackMetadata(durationFallback),
@@ -292,6 +319,8 @@ export function jiasuVideoTransport(model?: ModelDescriptor): RestModelConnector
 }
 
 const assetUrl = (asset: ProviderAssetInput) => asset.role === "firstFrame" || asset.role === "lastFrame" ? { url: asset.url, type: asset.role === "firstFrame" ? "first_frame" : "end_frame" } : asset.url;
+// The supplier accepts last_frame as an end_frame alias; retain the submitted spelling.
+const frameType = (type: unknown) => type === "first_frame" ? "first_frame" : type === "end_frame" || type === "last_frame" ? "end_frame" : undefined;
 /** Keep names and order: the supplier uses them to resolve @material references. */
 export function normalizeJiasuVideoParameters(request: NormalizedRequest, model?: ModelDescriptor, group?: string): Record<string, unknown> {
   const source = request.parameters ?? {}, p: Row = {};
@@ -308,7 +337,7 @@ export function normalizeJiasuVideoParameters(request: NormalizedRequest, model?
     const native = array(source[field]);
     const identity = (item: unknown) => {
       const row = record(item), url = typeof item === "string" ? item : row.url;
-      return JSON.stringify([url, row.type === "first_frame" || row.type === "end_frame" ? row.type : "reference"]);
+      return JSON.stringify([url, frameType(row.type) ?? "reference"]);
     };
     const known = new Set(native.map(identity)), values = [...native];
     for (const asset of (request.assets ?? []).filter(asset => asset.kind === kind)) {
@@ -319,7 +348,7 @@ export function normalizeJiasuVideoParameters(request: NormalizedRequest, model?
     }
     if (values.length) p[field] = values;
   }
-  for (const field of ["materials", "face"] as const) if (source[field] !== undefined) p[field] = source[field];
+  for (const field of ["materials", "face", "routing_order", "routing_preference"] as const) if (source[field] !== undefined) p[field] = source[field];
   for (const row of additionalDeclarations(declaration(request.model ?? "", model)?.apiParameters ?? [])) {
     const field = String(row.name), value = source[field] !== undefined ? source[field] : defaults[field];
     if (value !== undefined) p[field] = value;
@@ -341,6 +370,10 @@ export function jiasuVideoRequestIssues(request: NormalizedRequest, model?: Mode
   if (!request.operation.startsWith("video.")) add("operation", "此佳速型号只支持视频生成。");
   if (source.duration !== undefined && source.seconds !== undefined && source.duration !== source.seconds) add("parameters.duration", "duration 与 seconds 不能冲突。");
   if (source.aspect_ratio !== undefined && source.ratio !== undefined && source.aspect_ratio !== source.ratio) add("parameters.aspect_ratio", "aspect_ratio 与 ratio 不能冲突。");
+  if (source.routing_order !== undefined && (!Array.isArray(source.routing_order) || source.routing_order.some(value => typeof value !== "string" || !value.trim())))
+    add("parameters.routing_order", "路由候选顺序必须为完整型号名称数组；保留输入，不自动改选模型。");
+  if (source.routing_preference !== undefined && !["balanced", "price", "latency", "success"].includes(String(source.routing_preference)))
+    add("parameters.routing_preference", "路由偏好只支持balanced、price、latency或success。");
   if (p.size !== undefined && (typeof p.size !== "string" || !/^\d+x\d+$/u.test(p.size) || !p.size.split("x").every(value => Number.isSafeInteger(Number(value)) && Number(value) > 0)))
     add("parameters.size", "输出像素尺寸必须为正整数 WIDTHxHEIGHT，例如 1280x720。");
   const extraFields = additionalDeclarations(declaration(request.model ?? "", model)?.apiParameters ?? []);
@@ -381,8 +414,9 @@ export function jiasuVideoRequestIssues(request: NormalizedRequest, model?: Mode
     if (!publicHttps(url)) add(path, "佳速参考素材必须使用公网 HTTPS 地址。");
     if (row.name !== undefined && (typeof row.name !== "string" || !row.name.trim())) add(path, "素材 name 必须是非空文字。");
     if (row.type !== undefined && path !== "parameters.materials") {
-      if (kind !== "image" || !["first_frame", "end_frame"].includes(String(row.type))) add(path, "只有 images 可用 type=first_frame/end_frame 指定首尾帧。");
-      else frames[row.type as keyof typeof frames]++;
+      const frame = frameType(row.type);
+      if (kind !== "image" || !frame) add(path, "只有 images 可用 type=first_frame/end_frame/last_frame 指定首尾帧。");
+      else frames[frame]++;
     }
     if (kind === "video" && (request.model === specialMinimax || request.model === "minimax-h3")) {
       if (row.duration_seconds === undefined && request.model === "minimax-h3") videoSeconds += 5;
@@ -403,10 +437,12 @@ export function jiasuVideoRequestIssues(request: NormalizedRequest, model?: Mode
   for (const [kind, limit] of [["image", descriptor.limits?.maxInputImages], ["video", descriptor.limits?.maxInputVideos], ["audio", descriptor.limits?.maxInputAudios]] as const)
     if (limit !== undefined && counts[kind] > limit) add("assets", `当前佳速型号最多接受 ${limit} 个${kind === "image" ? "图片" : kind === "video" ? "视频" : "音频"}素材。`);
   if (request.model === "sd-2.5-J3-doubao") {
-    const limits = p.resolution === "1080p" ? { image: 9, video: 0, audio: 3 } : { image: 30, video: 10, audio: 10 };
-    for (const kind of ["image", "video", "audio"] as const) if (counts[kind] > limits[kind]) add("assets", `当前${String(p.resolution)}最多${limits[kind]}个${kind}参考素材。`);
+    const limits = p.resolution === "1080p" ? { image: 9, video: 0, audio: 3 } : { image: 10, video: undefined, audio: undefined };
+    for (const kind of ["image", "video", "audio"] as const) if (limits[kind] !== undefined && counts[kind] > limits[kind]!) add("assets", `当前${String(p.resolution)}最多${limits[kind]}个${kind}参考素材。`);
     if (p.resolution === "720p" && (request.assets ?? []).reduce((sum, a) => sum + (a.data?.byteLength ?? 0), 0) > 100 * 1024 * 1024) add("assets", "此型号720p参考素材总大小不能超过100MiB。");
   }
+  if (request.model === "sd-2.5-J2-1" && p.resolution === "720p" && counts.video)
+    add("assets", "此完整型号目录明确720P不支持参考视频；素材原值保留，请改选合法组合。");
   if (frames.first_frame > 1 || frames.end_frame > 1) add("assets", "首帧和尾帧分别最多一张。");
   if ((frames.first_frame > 0 || frames.end_frame > 0) && counts.audio > 0)
     add("assets", "佳速首尾帧生成不能同时使用参考音频，包括 audios 或 materials 中的 audio。");

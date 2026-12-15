@@ -35,7 +35,7 @@ export async function GET(_request?: Request) {
   const connections = await repository.listConnections();
   return Response.json(
     connections
-      .filter((c) => c.config.supplierArchived !== true)
+      .filter((c) => c.config.supplierArchived !== true && c.config.usage !== "agent")
       .map((connection) => {
         if (["fake", "cli"].includes(connection.provider)) return maskConnection(connection);
         const supplier = connection.config.supplierId
@@ -63,6 +63,7 @@ export async function POST(request: Request) {
 
   try {
     let config = { ...(parsed.data.config ?? {}) };
+    if (config.usage === "agent") return jsonError("此应用仅支持图片和视频模型", 422);
     let existing = parsed.data.id
       ? await repository.getConnection(parsed.data.id)
       : null;
@@ -185,7 +186,7 @@ export async function POST(request: Request) {
       apiKey: parsed.data.apiKey,
       config,
     });
-    // A new/changed supplier Key owns onboarding, including free agent discovery. Reading models or saving
+    // A new/changed supplier Key owns onboarding, including free media discovery. Reading models or saving
     // unrelated defaults never starts paid verification.
     const verificationScheduled = verificationRequested;
     if (verificationScheduled) {

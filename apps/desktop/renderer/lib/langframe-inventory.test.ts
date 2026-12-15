@@ -84,16 +84,6 @@ describe("Langframe current-Key inventory with independent live sources", () => 
     expect(JSON.stringify(savedSupplier)).toBe(beforeSupplier);
   });
 
-  it("retains fallback-order evidence and avoids assigning a single group's chat tariff", async () => {
-    connection.config.usage = "agent";
-    keyRows[0]!.groups = ["下游分组2", "下游分组1"];
-    keyRows[0]!.models = ["gpt-5.6-sol"];
-    const result = await readLangframeKeyInventory(connection);
-    expect(result.models.map(model => model.id)).toEqual(["gpt-5.6-sol"]);
-    expect(result.models[0]?.pricing).toBeUndefined();
-    expect(result.models[0]?.metadata?.langframeGroupCatalog).toMatchObject([{ groupName: "下游分组2" }, { groupName: "下游分组1" }]);
-  });
-
   it("uses current account restrictions rather than persisted unrestricted permissions after tightening", async () => {
     keyRows[0]!.groups = ["下游分组1"];
     keyRows[0]!.models = ["gpt-5.6-sol"];
@@ -121,18 +111,6 @@ describe("Langframe current-Key inventory with independent live sources", () => 
     connection.config.langframeKeyScope = false;
     connection.config.modelGroup = "nano-banana-2";
     expect((await readLangframeKeyInventory(connection)).models.map(model => model.id)).toEqual(["nano-banana-2"]);
-  });
-
-  it("does not treat a manually chosen category as a forced upstream route for a fallback Key", async () => {
-    connection.config.langframeKeyScope = false;
-    connection.config.modelGroup = "下游分组1";
-    connection.config.usage = "agent";
-    keyRows[0]!.groups = ["下游分组2", "下游分组1"];
-    keyRows[0]!.models = ["gpt-5.6-sol"];
-    const result = await readLangframeKeyInventory(connection);
-    expect(result.models.map(model => model.id)).toEqual(["gpt-5.6-sol"]);
-    expect(result.models[0]?.pricing).toBeUndefined();
-    expect(result.models[0]?.metadata?.langframeGroupCatalog).toMatchObject([{ groupName: "下游分组2" }, { groupName: "下游分组1" }]);
   });
 
   it.each(["revoked", "different-id", "different-secret", "missing-permissions"])("rejects %s account evidence before consulting public or Key model lists", async reason => {

@@ -1,3 +1,5 @@
+import type { ModelDescriptor } from "@super-canvas/providers";
+
 /** Keep the user's mask when choosing a different supplier or model. */
 export function preserveImageMaskParameters(
   next: Readonly<Record<string, unknown>>,
@@ -14,6 +16,7 @@ export function imageModeParameters(
   parameters: Readonly<Record<string, unknown>>,
   transparentSupported: boolean,
   mode?: "normal" | "transparent",
+  model?: Pick<ModelDescriptor, "metadata"> | null,
 ): Record<string, unknown> {
   const result = { ...parameters };
   if (transparentSupported) {
@@ -21,9 +24,15 @@ export function imageModeParameters(
     // The supplier's optional auto background remains the user's own choice.
     if (mode !== undefined || result.background !== "auto")
       result.background = selectedMode === "transparent" ? "transparent" : "opaque";
-    if (selectedMode === "transparent") {
-      result.output_format = "png";
-      delete result.output_compression;
+    // Banana 3 returns transparent PNG via background alone.
+    const implicitPng = model?.metadata?.cangyuanCurrentContract === "gemini-nano-banana-3" &&
+      model.metadata.imageOutputEncodingDeclared === false;
+    if (selectedMode === "transparent" && !implicitPng) {
+      // Keep an explicit alpha-capable format; the exact supplier validates it.
+      if (result.output_format !== "webp") {
+        result.output_format = "png";
+        delete result.output_compression;
+      }
     }
   } else if (mode === "normal") {
     delete result.background;

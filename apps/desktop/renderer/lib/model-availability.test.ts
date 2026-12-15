@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
-import { inventoryChanges, modelAvailability, savedModelAvailabilityError } from "./model-availability";
+import { inventoryChanges, modelAvailability, savedModelAvailabilityError, savedModelMediaError } from "./model-availability";
 const model = (id: string): ModelDescriptor => ({ id, name: id, operations: ["image.generate"] });
 describe("model availability after supplier refresh", () => {
+  it("uses a current same-ID media fact without changing history or accepting it outside the Key receipt", () => {
+    const old = { ...model("changed-output"), operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const current = { ...model(old.id), outputKinds: ["image"], metadata: { outputKindsSource: "declared" } };
+    const config = { modelScanStatus: "live", scannedModelIds: [old.id], modelCatalogModels: [old], modelScopeCurrentModels: [current] };
+    const before = JSON.stringify(config);
+    expect(savedModelAvailabilityError(config, old.id)).toBeNull();
+    expect(savedModelMediaError(config, old.id, "image")).toBeNull();
+    expect(savedModelMediaError({ ...config, scannedModelIds: [] }, old.id, "image")).not.toBeNull();
+    expect(savedModelAvailabilityError({ ...config, modelScanStatus: "unauthorized" }, old.id)).toContain("鉴权失败");
+    expect(JSON.stringify(config)).toBe(before);
+  });
+  it("does not persist text-only scope changes as removed IDs or newly discovered models", () => {
+    const text: ModelDescriptor = { id: "retired-text", name: "Text", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const previous = { modelCatalogModels: [text, model("media")], scannedModelIds: [text.id, "media"],
+      modelRemovedModels: [{ id: text.id, name: text.name }] };
+    const before = JSON.stringify(previous);
+    expect(inventoryChanges(previous, [model("media"), { ...text, id: "new-text" }]))
+      .toEqual({ modelAddedIds: [], modelRemovedModels: [], modelScanPendingBaseline: null });
+    expect(JSON.stringify(previous)).toBe(before);
+  });
   it("blocks a removed saved selection without selecting another model or group", () => {
     const config = { modelScanStatus: "live", modelCatalogModels: [model("gemini-image")],
       defaultModel: "gpt-image-2.5-sunburst", modelGroup: "geminiResponseUrl" };
@@ -30,6 +50,40 @@ describe("model availability after supplier refresh", () => {
     const second = inventoryChanges({ ...first, modelCatalogModels: [model("kept"), model("new")] }, [model("old"), model("new")]);
     expect(second.modelRemovedModels.map(m => m.id)).toEqual(["kept"]);
     expect(second.modelAddedIds).toEqual(["old"]);
+  });
+  it("retains minimal media evidence for opaque IDs across incomplete scans and restart", () => {
+    const old = [{ ...model("fixture-0"), metadata: { priceLabel: "do not persist" } },
+      { id: "fixture-1", name: "Video", operations: [], metadata: { catalogCapability: "video" } }];
+    const pending = inventoryChanges({ modelCatalogModels: old }, [], false);
+    expect(pending.modelRemovedModels).toEqual([]);
+    expect(JSON.stringify(pending.modelScanPendingBaseline)).not.toContain("priceLabel");
+    const next = inventoryChanges(JSON.parse(JSON.stringify(pending)), [], false);
+    const confirmed = inventoryChanges(next, [model("fixture-2")]);
+    expect(confirmed.modelRemovedModels.map(row => row.id)).toEqual(["fixture-0", "fixture-1"]);
+    expect(confirmed.modelAddedIds).toEqual(["fixture-2"]);
+    expect(confirmed.modelScanPendingBaseline).toBeNull();
+  });
+  it("checks ID-only scans independently of the public listing, saved descriptors and manual entries", () => {
+    const config = { modelScanStatus: "live", modelScanComplete: true, scannedModelIds: ["current"],
+      defaultModel: "old", manualModels: [model("old")], connector: { models: [model("old")] } };
+    expect(savedModelAvailabilityError(config)).toContain("已不在当前分组");
+    expect(savedModelAvailabilityError(config, "current")).toBeNull();
+    expect(savedModelAvailabilityError({ ...config, modelCatalogModels: [model("old")] })).toContain("已不在当前分组");
+    expect(savedModelAvailabilityError({ ...config, modelCatalogModels: [model("old")] }, "current")).toContain("尚未同步");
+    expect(savedModelAvailabilityError({ ...config, scannedModelIds: ["old"] })).toBeNull();
+    expect(savedModelAvailabilityError({ ...config, modelScanStatus: "unscanned" })).toBeNull();
+  });
+  it("distinguishes partial inventories and historical entries from confirmed removal", () => {
+    const config = { modelScanStatus: "failed", modelScanComplete: false,
+      scannedModelIds: ["kept"], modelCatalogModels: [model("kept")] };
+    expect(savedModelAvailabilityError(config, "kept")).toBeNull();
+    expect(savedModelAvailabilityError(config, "missing")).toContain("读取不完整");
+    expect(savedModelAvailabilityError({ ...config, modelCatalogModels: [
+      { ...model("kept"), metadata: { canvasRunnable: true, catalogMembershipVerified: false } },
+    ] }, "kept")).toContain("访问权限");
+    expect(savedModelAvailabilityError({ ...config, modelCatalogModels: [
+      { ...model("kept"), metadata: { publicCatalogOnly: true } },
+    ] }, "kept")).toContain("访问权限");
   });
   it("never labels cached models available after failed authentication or a network failure", () => {
     expect(modelAvailability(model("image"), "failed").label).toBe("待确认");

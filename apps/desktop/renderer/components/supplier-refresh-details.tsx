@@ -3,6 +3,7 @@
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, CircleAlert, Clock3, Layers3, LoaderCircle, RefreshCw, X } from "lucide-react";
 import type { SupplierRefreshResult } from "../lib/refresh-suppliers";
+import { supplierModelChangeCounts } from "../lib/supplier-refresh-report";
 import { billingAmount, billingSourceLabel, billingTodayAmount } from "../lib/supplier-billing-display";
 import { useDialogFocus } from "./use-dialog-focus";
 import styles from "./supplier-refresh-details.module.css";
@@ -42,15 +43,15 @@ export function SupplierRefreshDetails({ supplierName, result, running, canRefre
   const connections = result?.connections ?? [];
   const groups = result?.groupChanges;
   const firstDiscoveredGroups = groups?.firstDiscovered ?? [];
-  const added = connections.reduce((count, item) => count + item.modelAddedIds.length, 0);
-  const firstDiscoveredModels = connections.reduce((count, item) => count + (item.modelFirstDiscoveredIds?.length ?? 0), 0);
-  const missing = connections.reduce((count, item) => count + item.modelRemovedModels.length, 0);
+  const { catalog, keys } = supplierModelChangeCounts(result);
+  const directoryChanges = result?.directoryModelChanges ?? [];
   const interfaces = connections.reduce((count, item) => count + item.interfaceChanges.length, 0);
   const prices = connections.reduce((count, item) => count + item.priceChanges.length, 0);
-  const confirmed = connections.filter(item => item.status === "updated" || item.status === "empty").length;
+  const keyConnections = connections.filter(item => item.status !== "unconfigured");
+  const confirmed = keyConnections.filter(item => item.status === "updated" || item.status === "empty").length;
   const issues = [
     ...(result?.directory && result.directory.status !== "updated" ? [{ name: "供应商目录", message: result.directory.message }] : []),
-    ...connections.filter(item => !["updated", "empty"].includes(item.status)).map(item => ({ name: item.name, message: item.message })),
+    ...keyConnections.filter(item => !["updated", "empty"].includes(item.status)).map(item => ({ name: item.name, message: item.message })),
     ...connections.flatMap(item => item.modelIssues?.length ? [{
       name: `${item.name} · 接口`, message: `${item.modelIssues.length} 个模型的接口字段。${item.modelIssues[0]!.message}`,
     }] : []),
@@ -64,6 +65,7 @@ export function SupplierRefreshDetails({ supplierName, result, running, canRefre
   ];
   const groupChangeCount = (groups?.added.length ?? 0) + (groups?.missing.length ?? 0) + (groups?.renamed.length ?? 0);
   const changesAvailable = Boolean(result && !result.snapshotOnly);
+  const groupChangesKnown = groupChangeCount + firstDiscoveredGroups.length > 0 || result?.directory?.groupsComparable;
   const billingSource = billingSourceLabel(result?.billing);
   return createPortal(<div className={`${styles.backdrop} neural-settings`} onPointerDown={event => {
     if (event.target === event.currentTarget) onClose();
@@ -81,12 +83,36 @@ export function SupplierRefreshDetails({ supplierName, result, running, canRefre
           <small>{result?.checkedAt ? `最近读取：${checkedLabel(result.checkedAt)}` : "尚未取得刷新记录"}</small>
           {result?.snapshotOnly && <p className={styles.note}>仅展示已保存状态；刷新后可查看本次变化。</p>}
           <div className={styles.metrics}>
-            <div><span>目录读取成功</span><strong>{confirmed}<small> / {connections.length}</small></strong></div>
-            <div><span>分组变化</span><strong>{changesAvailable ? groupChangeCount : "—"}</strong>{changesAvailable && firstDiscoveredGroups.length > 0 && <small>首次发现 {firstDiscoveredGroups.length}</small>}</div>
-            <div><span>模型新增 / 未再返回</span><strong>{changesAvailable ? <>{added}<small> / {missing}</small></> : "—"}</strong>{changesAvailable && firstDiscoveredModels > 0 && <small>首次发现 {firstDiscoveredModels}</small>}</div>
-            <div><span>接口 / 价格变化</span><strong>{changesAvailable ? <>{interfaces}<small> / {prices}</small></> : "—"}</strong></div>
+            <div><span>Key 读取成功</span><strong>{confirmed}<small> / {keyConnections.length}</small></strong></div>
+            <div><span>官网新增 / 未再返回</span><strong>{changesAvailable && result?.directory?.status === "updated"
+              ? <>{catalog.added || (result.directory.modelsComparable ? 0 : "—")}<small> / {catalog.missing || (result.directory.modelsComparable ? 0 : "—")}</small></> : "—"}</strong>
+              {catalog.first > 0 && <small>首次发现 {catalog.first}</small>}</div>
+            <div><span>Key 新增 / 未再返回</span><strong>{changesAvailable && confirmed
+              ? <>{keys.added || (result?.keysComparable ? 0 : "—")}<small> / {keys.missing || (result?.keysComparable ? 0 : "—")}</small></> : "—"}</strong>
+              {keys.first > 0 && <small>首次发现 {keys.first}</small>}</div>
+            <div><span>接口 / 价格变化</span><strong>{changesAvailable && (interfaces || prices || result?.keysComparable) ? <>{interfaces}<small> / {prices}</small></> : "—"}</strong></div>
           </div>
         </section>
+        {changesAvailable && directoryChanges.length > 0 && <section className={styles.section} aria-label="官网型号变化">
+          <div className={styles.sectionHeading}><h3>官网型号变化</h3><small>{directoryChanges.length} 个分组</small></div>
+          <p>按分组和完整型号对比。各组 Key 的可见范围单独列在「连接与模型」。</p>
+          {catalog.first > 0 && <p>首次发现的型号缺少完整旧目录，无法确认何时新增。</p>}
+          <div className={styles.modelChanges}>{directoryChanges.map(change => (
+            <details key={change.supplierGroupId || change.id} open={directoryChanges.length < 4}>
+              <summary>
+                <strong>{change.label}</strong>{change.label !== change.id && <> · <code>{change.id}</code></>}
+                {change.supplierGroupId && <> · 编号 {change.supplierGroupId}</>}
+                {change.added.length > 0 && <> · 新增 {change.added.length}</>}
+                {change.missing.length > 0 && <> · 未再返回 {change.missing.length}</>}
+                {change.firstDiscovered.length > 0 && <> · 首次发现 {change.firstDiscovered.length}</>}
+              </summary>
+              {([["added", "新增"], ["missing", "未再返回"], ["firstDiscovered", "首次发现"]] as const).map(([key, label]) =>
+                change[key].length > 0 && <div key={key} className={styles.directoryIds} data-change={key}>
+                  <span>{label}</span><div>{change[key].map(id => <code key={id}>{id}</code>)}</div>
+                </div>)}
+            </details>
+          ))}</div>
+        </section>}
         {issues.length > 0 && <section className={styles.issues} aria-label="待处理事项">
           <h3><CircleAlert size={17} />读取详情（{issues.length}）</h3>
           <ul>{issues.map((issue, index) => <li key={`${issue.name}:${index}`}><strong>{issue.name}</strong><p>{issue.message}</p></li>)}</ul>
@@ -110,7 +136,7 @@ export function SupplierRefreshDetails({ supplierName, result, running, canRefre
           {result.billing.error && <p>{result.billing.error}</p>}
           {result.billing.todayError && <p>今日消耗：{result.billing.todayError}</p>}
         </section>}
-        {groups && !result?.snapshotOnly && <section className={styles.section} aria-label="分组变化详情">
+        {groups && groupChangesKnown && !result?.snapshotOnly && <section className={styles.section} aria-label="分组变化详情">
           <div className={styles.sectionHeading}><h3>分组变化</h3><small>{[
             ...(groupChangeCount ? [`${groupChangeCount} 项变化`] : []),
             ...(firstDiscoveredGroups.length ? [`首次发现 ${firstDiscoveredGroups.length}`] : []),
@@ -119,14 +145,14 @@ export function SupplierRefreshDetails({ supplierName, result, running, canRefre
             {firstDiscoveredGroups.length > 0 && <div><h4>首次发现分组（{firstDiscoveredGroups.length}）</h4><p>缺少完整旧基线，无法确认何时新增。</p><ul>{firstDiscoveredGroups.map(item => <li key={item.id}><strong>{item.label}</strong><code>{item.id}</code></li>)}</ul></div>}
             {groupChangeCount > 0 && <>
             <div><h4>新增分组（{groups.added.length}）</h4>{groups.added.length ? <ul>{groups.added.map(item => <li key={item.id}><strong>{item.label}</strong><code>{item.id}</code></li>)}</ul> : <p>无新增</p>}</div>
-            <div><h4>未再返回（{groups.missing.length}）</h4>{groups.missing.length ? <ul>{groups.missing.map(item => <li key={item.id}><strong>{item.label}</strong><code>{item.id}</code></li>)}</ul> : <p>无缺失</p>}</div>
+            <div><h4>未再返回（{groups.missing.length || (result?.directory?.groupsComparable ? 0 : "—")}）</h4>{groups.missing.length ? <ul>{groups.missing.map(item => <li key={item.id}><strong>{item.label}</strong><code>{item.id}</code></li>)}</ul> : <p>{result?.directory?.groupsComparable ? "无缺失" : "目录不完整"}</p>}</div>
             <div><h4>名称变化（{groups.renamed.length}）</h4>{groups.renamed.length ? <ul>{groups.renamed.map(item => <li key={item.id}><strong>{item.before} → {item.after}</strong><code>{item.id}</code></li>)}</ul> : <p>无更名</p>}</div>
             </>}
           </div> : <p>未发现公开分组变化。</p>}
           <p className={styles.note}>未再返回的分组保留在历史中；手动分组和自定义模型保持已有配置。</p>
         </section>}
         <section className={styles.section} aria-label="连接与模型详情">
-          <div className={styles.sectionHeading}><h3>连接与模型</h3><small>{connections.length} 个连接</small></div>
+          <div className={styles.sectionHeading}><h3>连接与模型</h3><small>{keyConnections.length} 个已配置 Key{connections.length > keyConnections.length && <> · {connections.length - keyConnections.length} 项未配置</>}</small></div>
           {connections.length ? <div className={styles.connections}>{connections.map(item => <article key={item.id} className={styles.connection}>
             <div className={styles.connectionHeading}><div><h4>{item.name}</h4></div><SupplierRefreshIndicator status={item.status} /></div>
             <InformationGrid items={[

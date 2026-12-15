@@ -130,7 +130,10 @@ describe("CLI shared contracts", () => {
   });
 });
 
-describe("CLI process and task integration", () => {
+// These scenarios launch several separate CLI processes. Vitest's wall clock also includes OS process startup.
+const multiProcessTestTimeout = 20_000;
+
+describe("CLI process and task integration", { timeout: multiProcessTestTimeout }, () => {
   it("only reads saved catalogs until an explicit action, including unconfigured connections", async () => {
     const connection = { id: "draft", provider: "cli", settings: { cli: { ...config(), executable: "", enabled: false }, modelCatalogModels: [] } };
     const adapter = new CliProviderAdapter({ resolve: async () => connection }, { jobRoot: join(tmpdir(), "not-created-by-list") });
@@ -152,7 +155,8 @@ describe("CLI process and task integration", () => {
     const recovered = await restarted.restoreTask(request.connectionId, request.idempotencyKey, first.providerTaskId);
     expect((await restarted.submit(request)).providerTaskId).toBe(first.providerTaskId);
     const running = await restarted.poll(recovered);
-    expect(running.status).toBe("running");
+    expect(running).toMatchObject({ status: "running", progress: 0.5, result: { remote: { progress: 50 } } });
+    expect((await restarted.restoreTask(request.connectionId, request.idempotencyKey)).progress).toBe(0.5);
     const done = await restarted.poll(running);
     expect(done.status).toBe("succeeded");
     const outputs = await restarted.extractOutputs(done.result);

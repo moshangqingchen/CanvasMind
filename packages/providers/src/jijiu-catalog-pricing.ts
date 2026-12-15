@@ -27,10 +27,29 @@ function mediaKind(row: Row): "image" | "video" | undefined {
 
 type DecodedExpression = { tiers: StructuredPriceTier[]; unit: "request" | "second"; timeMultipliers?: StructuredModelPricing["timeMultipliers"] };
 const numberSource = "(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
-const leaf = new RegExp(`^tier\\("([^"\\\\]{1,80})",\\s*u\\("(seconds|videos)"\\)\\s*\\*\\s*(${numberSource})\\s*\\)`, "u");
+const leaf = new RegExp(`^tier\\("([^"\\\\]{1,80})",\\s*u\\("(seconds|videos|video_count)"\\)\\s*\\*\\s*(${numberSource})\\s*\\)`, "u");
 const condition = /^u\("resolution"\)\s*==\s*"([^"\\]{1,80})"\s*\?\s*/u;
 const fixed = new RegExp(`^tier\\("[^"\\\\]{1,80}",\\s*fixed\\(\\s*(${numberSource})\\s*\\)\\s*\\)$`, "u");
 const timeSuffix = new RegExp(`\\s*\\*\\s*\\(hour\\("Asia/Shanghai"\\)\\s*>=\\s*18\\s*&&\\s*hour\\("Asia/Shanghai"\\)\\s*<\\s*22\\s*\\?\\s*(${numberSource})\\s*:\\s*1\\)\\s*\\*\\s*\\(hour\\("Asia/Shanghai"\\)\\s*>=\\s*22\\s*\\?\\s*(${numberSource})\\s*:\\s*1\\)\\s*$`, "u");
+
+/** Two explicitly published reference branches; unknown syntax is never evaluated. */
+function referenceExpression(source: string, row: Row): DecodedExpression | undefined {
+  const schema = record(row.billing_usage_schema), resolution = record(schema?.resolution)?.enum;
+  if (record(schema?.has_video_ref)?.type !== "boolean" || !Array.isArray(resolution) ||
+      resolution.length !== 2 || !resolution.includes("720p") || !resolution.includes("1080p")) return undefined;
+  const term = `tier\\("([^"\\\\]{1,80})",\\s*u\\("seconds"\\)\\s*\\*\\s*(${numberSource})\\s*\\)`;
+  const branch = `\\(\\s*u\\("resolution"\\)\\s*==\\s*"720p"\\s*\\?\\s*${term}\\s*:\\s*${term}\\s*\\)`;
+  const match = new RegExp(`^u\\("has_video_ref"\\)\\s*==\\s*true\\s*\\?\\s*${branch}\\s*:\\s*${branch}$`, "u").exec(source);
+  if (!match) return undefined;
+  const tiers: StructuredPriceTier[] = [];
+  for (const [index, reference, tier] of [[1, true, "720p"], [3, true, "1080p"], [5, false, "720p"], [7, false, "1080p"]] as const) {
+    const price = amount(match[index + 1]); if (price === undefined) return undefined;
+    tiers.push({ id: `${tier}:${reference}`, label: match[index]!, price, conditionMode: "all", conditions: [
+      { parameter: "resolution", operator: "equals", value: tier }, { parameter: "has_video_ref", operator: "equals", value: String(reference) },
+    ] });
+  }
+  return { unit: "second", tiers };
+}
 
 /** This is a finite documented grammar, not an expression evaluator. */
 function decodeExpression(expression: string, row: Row): DecodedExpression | undefined {
@@ -47,10 +66,18 @@ function decodeExpression(expression: string, row: Row): DecodedExpression | und
     source = source.slice(0, timed.index).trim();
   }
   if (source.startsWith("(") && source.endsWith(")")) source = source.slice(1, -1).trim();
+  if (source.startsWith('u("has_video_ref")')) return timeMultipliers ? undefined : referenceExpression(source, row);
   const constant = fixed.exec(source);
   if (constant) {
     const price = amount(constant[1]);
     return price === undefined || timeMultipliers ? undefined : { unit: "request", tiers: [{ id: "fixed", label: "按次", dimension: "fixed", price }] };
+  }
+  // Current 301010 uses an explicit zero-duration term plus video count.
+  // Accept this exact finite grammar; no general arithmetic is evaluated.
+  const counted = new RegExp(`^tier\\("([^"\\\\]{1,80})",\\s*u\\("seconds"\\)\\s*\\*\\s*0\\s*\\+\\s*u\\("video_count"\\)\\s*\\*\\s*(${numberSource})\\s*\\)$`, "u").exec(source);
+  if (counted) {
+    const price = amount(counted[2]);
+    return price === undefined || timeMultipliers ? undefined : { unit: "request", tiers: [{ id: "fixed", label: counted[1]!, dimension: "fixed", price }] };
   }
   const declaredResolutions = record(record(row.billing_usage_schema)?.resolution)?.enum;
   const resolutions = Array.isArray(declaredResolutions) && declaredResolutions.length <= 32 && declaredResolutions.every(value => typeof value === "string" && value.length <= 80)
@@ -79,8 +106,16 @@ function decodeExpression(expression: string, row: Row): DecodedExpression | und
       // The supplier's final else denotes its one remaining published billing tier.
       // Invalid or missing resolution must not silently receive that price.
       const remaining = resolutions.filter(value => !tiers.some(tier => tier.value === value));
-      if (remaining.length !== 1) return undefined;
-      tiers.push({ id: remaining[0]!, label: term[1]!, dimension: "resolution", value: remaining[0]!, price });
+      // D now explicitly declares all three *_video billing inputs. Its
+      // published final else prices those inputs at the final branch rate.
+      const declaredVideoElse = row.model_name === "稳定seedance-2.5全参D" && term[1] === "1080p" &&
+        resolutions.length === 6 && ["480p", "720p", "1080p", "480p_video", "720p_video", "1080p_video"].every(value => resolutions.includes(value)) &&
+        tiers.length === 2 && tiers[0]?.value === "480p" && tiers[1]?.value === "720p";
+      if (remaining.length !== 1 && !declaredVideoElse) return undefined;
+      for (const resolution of remaining) tiers.push({ id: resolution, label: resolution, dimension: "resolution", value: resolution, price });
+    } else if (resolutions.length === 1 && term[1] === resolutions[0]) {
+      const resolution = resolutions[0]!;
+      tiers.push({ id: resolution, label: resolution, dimension: "resolution", value: resolution, price });
     } else tiers.push({ id: "fixed", label: "基础", dimension: "fixed", price });
     return { tiers, unit: quantity === "seconds" ? "second" : "request", ...(timeMultipliers ? { timeMultipliers } : {}) };
   }

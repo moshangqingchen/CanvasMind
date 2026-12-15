@@ -1,0 +1,204 @@
+{
+  "gpt-image-2.6-sunburst-xhigh": {
+    "id": "gpt-image-2.6-sunburst-xhigh",
+    "name": "gpt-image-2.6-sunburst-xhigh",
+    "display_name": "gpt-image-2.6-sunburst-xhigh",
+    "type": "image",
+    "request_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "audio_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "minItems": 0,
+              "type": "array"
+            },
+            "image_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 15,
+              "minItems": 0,
+              "type": "array"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "ratio": {
+              "enum": [
+                "1:1",
+                "9:16",
+                "16:9",
+                "4:3",
+                "3:4",
+                "21:9"
+              ],
+              "type": "string"
+            },
+            "size": {
+              "enum": [
+                "2K"
+              ],
+              "type": "string"
+            },
+            "video_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "model",
+        "params"
+      ],
+      "type": "object",
+      "x-dream-pricing": {
+        "rules": [
+          {
+            "price": 0.028571428571428574,
+            "size": "2K"
+          }
+        ],
+        "unit": "per_call"
+      },
+      "x-dream-schema-version": 1
+    },
+    "group_ratio": {
+      "default": 1
+    },
+    "pricing_display": {
+      "currency": "CNY",
+      "symbol": "¥",
+      "usd_exchange_rate": 7,
+      "groups": {
+        "default": {
+          "unit": "per_call",
+          "rules": [
+            {
+              "size": "2K",
+              "price": 0.2
+            }
+          ]
+        }
+      }
+    }
+  },
+  "gpt-image-2.6-flare-xhigh": {
+    "id": "gpt-image-2.6-flare-xhigh",
+    "name": "gpt-image-2.6-flare-xhigh",
+    "display_name": "gpt-image-2.6-flare-xhigh",
+    "type": "image",
+    "request_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": false,
+          "properties": {
+            "audio_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "minItems": 0,
+              "type": "array"
+            },
+            "image_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 15,
+              "minItems": 0,
+              "type": "array"
+            },
+            "prompt": {
+              "type": "string"
+            },
+            "ratio": {
+              "enum": [
+                "1:1",
+                "16:9",
+                "9:16",
+                "4:3",
+                "3:4",
+                "21:9"
+              ],
+              "type": "string"
+            },
+            "size": {
+              "enum": [
+                "2K"
+              ],
+              "type": "string"
+            },
+            "video_urls": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 0,
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "model",
+        "params"
+      ],
+      "type": "object",
+      "x-dream-pricing": {
+        "rules": [
+          {
+            "price": 0.028571428571428574,
+            "size": "2K"
+          }
+        ],
+        "unit": "per_call"
+      },
+      "x-dream-schema-version": 1
+    },
+    "group_ratio": {
+      "default": 1
+    },
+    "pricing_display": {
+      "currency": "CNY",
+      "symbol": "¥",
+      "usd_exchange_rate": 7,
+      "groups": {
+        "default": {
+          "unit": "per_call",
+          "rules": [
+            {
+              "size": "2K",
+              "price": 0.2
+            }
+          ]
+        }
+      }
+    }
+  }
+}

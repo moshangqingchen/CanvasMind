@@ -2,6 +2,7 @@ import type { ModelDescriptor, ModelParameterDescriptor, ModelParameterOption, P
 import type { DiscoveredSupplierGroup, DiscoveredSupplierModel } from "./supplier-catalog.js";
 import { supplierDirectoryPayloadComplete } from "./supplier-directory-completeness.js";
 import { imageSizeForTier, userImageSizeOptions, type ImageSizeTier } from "./image-size-presets.js";
+export { langframeInputVideoRates } from "./langframe-input-video-pricing.js";
 
 export const LANGFRAME_ORIGIN = "https://vipprompt.cn";
 export const LANGFRAME_CATALOG_URL = `${LANGFRAME_ORIGIN}/api/relay/groups?stats=1`;
@@ -28,8 +29,9 @@ export function isLangframeCatalogSource(...sources: (string | undefined)[]): bo
 
 /** These are public response fields, never login tokens or arbitrary server properties. */
 const publicFields = ["id", "name", "groups", "showPrice", "price", "billingMode", "tokenPrices", "tierPrices", "desc", "canvasPriority",
-  "secPrices", "trafficPrices", "referenceVideoSecPrices", "mtokenPricing", "imagePrices", "resolutions", "durations", "ratios",
-  "referenceMediaPolicy", "maxImages", "maxVideos", "maxAudios", "maxImageOnly", "maxReferences", "requestFormat", "faceProcessing", "runtimeStats", "details"] as const;
+  "requestPrices", "secPrices", "trafficPrices", "referenceVideoSecPrices", "mtokenPricing", "imagePrices", "resolutions", "durations", "ratios",
+  "referenceMediaPolicy", "referenceMediaRequiresImage", "referenceLimits", "customerMaterialLimits", "videoSecondsBilling", "videoSecondsPreauthorization",
+  "maxImages", "maxVideos", "maxAudios", "maxImageOnly", "maxReferences", "requestFormat", "faceProcessing", "runtimeStats", "details"] as const;
 const rawParams = (row: Row): Row => Object.fromEntries(publicFields.filter(key => row[key] !== undefined).map(key => [key, structuredClone(row[key])]));
 const rateBook = (value: unknown): [string, number][] => Object.entries(object(value) ?? {}).flatMap(([tier, value]) => {
   const rate = amount(value);
@@ -70,11 +72,56 @@ function publishedPricing(row: Row, type: string, options: LangframeCatalogOptio
   }
   if (type === "video") {
     if (["request", "per_request"].includes(text(row.billingMode))) {
+      const rates = object(row.requestPrices);
+      if (rates && Object.keys(rates).length) {
+        const declared = new Set(strings(row.resolutions).map(resolutionValue));
+        const tiers = rateBook(rates).flatMap(([key, price]) => {
+          const resolution = resolutionValue(key);
+          return declared.has(resolution) ? [{ id: resolution, label: resolution, dimension: "resolution" as const, value: resolution, price }] : [];
+        });
+        if (!tiers.length || new Set(tiers.map(tier => tier.value)).size !== tiers.length) return {};
+        return { pricing: { ...base, kind: "tiered", billingUnit: "request", tiers },
+          priceLabel: tiers.map(tier => `${tier.label} ¥${money(tier.price)}/次`).join(" · ") };
+      }
+      // This exact published line describes two resolution tariffs rather
+      // than one flat price. Require every declared resolution to be priced.
+      if (text(row.name) === "MiniMax-H3-VIP通道") {
+        const resolutions = strings(row.resolutions), description = text(row.desc);
+        const tiers = resolutions.flatMap(resolution => {
+          const escaped = resolution.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+          const match = new RegExp(`${escaped}每条(${String.raw`\d+(?:\.\d+)?`})元`, "u").exec(description);
+          const price = match ? amount(match[1]) : undefined;
+          return price === undefined ? [] : [{ id: resolution, label: resolution, dimension: "resolution" as const, value: resolution, price }];
+        });
+        if (resolutions.length !== 2 || tiers.length !== resolutions.length) return {};
+        return { pricing: { ...base, kind: "tiered", billingUnit: "request", tiers },
+          priceLabel: tiers.map(tier => `${tier.label} ¥${money(tier.price)}/次`).join(" · ") };
+      }
       const value = amount(row.price);
       return value === undefined ? {} : { pricing: { ...base, kind: "per-request", billingUnit: "request", unitAmount: value }, priceLabel: `¥${money(value)}/次` };
     }
     if (["traffic", "token"].includes(text(row.billingMode))) {
       const mtoken = object(row.mtokenPricing), traffic = object(row.trafficPrices) ?? object(row.tokenPrices);
+      if (mtoken?.method === "103token-video-usage" && mtoken.unit === "MTOKEN") {
+        const declared = new Set(strings(row.resolutions).map(resolutionValue));
+        const tiers: StructuredPriceTier[] = [];
+        for (const [key, tariff] of Object.entries(object(mtoken.tiers) ?? {})) {
+          const resolution = resolutionValue(key);
+          if (!declared.has(resolution)) continue;
+          for (const [field, withVideo] of [["withoutReferenceVideo", false], ["withReferenceVideo", true]] as const) {
+            const price = amount(object(tariff)?.[field]);
+            if (price === undefined) continue;
+            tiers.push({ id: `${resolution}:${field}`, label: `${resolution} ${withVideo ? "含参考视频" : "无参考视频"}`, price,
+              conditionMode: "all", conditions: [
+                { parameter: "token_kind", operator: "equals", value: "output" },
+                { parameter: "resolution", operator: "equals", value: resolution },
+                { parameter: "has_reference_video", operator: "equals", value: String(withVideo) },
+              ] });
+          }
+        }
+        return tiers.length ? { pricing: { ...base, kind: "token", tiers },
+          priceLabel: tiers.map(tier => `${tier.label} ¥${money(tier.price)}/1M Token`).join(" · ") } : {};
+      }
       const ordinary = amount(mtoken?.withoutReferenceVideo ?? traffic?.output);
       const reference = amount(mtoken?.withReferenceVideo ?? traffic?.referenceVideo);
       if (ordinary === undefined && reference === undefined) return {};
@@ -87,7 +134,10 @@ function publishedPricing(row: Row, type: string, options: LangframeCatalogOptio
       return { pricing: { ...base, kind: "token", tiers }, priceLabel: tiers.map(tier => `${tier.label} ¥${money(tier.price)}/1M Token`).join(" · ") };
     }
     if (row.billingMode !== "second") return {};
-    const ordinary = rateBook(row.secPrices), reference = rateBook(row.referenceVideoSecPrices);
+    // The current combined tariff uses secPrices for both input and output.
+    // Legacy routes with no such flag still have two alternative output rates.
+    const combined = row.videoSecondsBilling === "input-plus-output";
+    const ordinary = rateBook(row.secPrices), reference = combined ? [] : rateBook(row.referenceVideoSecPrices);
     if (!ordinary.length && !reference.length) return {};
     const tiers: StructuredPriceTier[] = [];
     for (const [isReference, entries] of [[false, ordinary], [true, reference]] as const) {
@@ -117,6 +167,38 @@ function publishedPricing(row: Row, type: string, options: LangframeCatalogOptio
   return {};
 }
 
+/** A directory rule can vary by both duration and resolution. With no selected
+ * values, expose it only if it covers every published combination. */
+export function langframeScopedReferenceLimits(row: Row, resolution?: unknown, duration?: unknown): NonNullable<ModelDescriptor["limits"]> {
+  const limits: NonNullable<ModelDescriptor["limits"]> = {};
+  // /pricing displays zero as prohibited, null as inherited and "varies"
+  // as conditional. Intersect concrete caps with the selected route rules.
+  const customer = object(row.customerMaterialLimits);
+  if (customer) {
+    for (const [field, target] of [["maxImages", "maxInputImages"], ["maxVideos", "maxInputVideos"],
+        ["maxAudios", "maxInputAudios"], ["maxMedia", "maxInputAssets"]] as const) {
+      const maximum = positiveInteger(customer[field]);
+      if (maximum !== undefined) limits[target] = maximum;
+    }
+  }
+  if (!Array.isArray(row.referenceLimits)) return limits;
+  const resolutions = resolution === undefined ? strings(row.resolutions) : [String(resolution)];
+  const durations = duration === undefined ? row.durations : [duration];
+  if (!resolutions.length || !Array.isArray(durations) || !durations.length) return limits;
+  for (const item of row.referenceLimits) {
+    const rule = object(item);
+    if (!rule || !Array.isArray(rule.durations)) continue;
+    const seconds = new Set(rule.durations), tiers = new Set(strings(rule.resolutions).map(resolutionValue));
+    if (!durations.every(value => seconds.has(value)) || !resolutions.every(value => tiers.has(resolutionValue(value)))) continue;
+    for (const [field, target] of [["maxImages", "maxInputImages"], ["maxVideos", "maxInputVideos"],
+        ["maxAudios", "maxInputAudios"], ["maxReferences", "maxInputAssets"]] as const) {
+      const maximum = positiveInteger(rule[field]);
+      if (maximum !== undefined) limits[target] = Math.min(limits[target] ?? maximum, maximum);
+    }
+  }
+  return limits;
+}
+
 function declaredLimits(row: Row, type: string): ModelDescriptor["limits"] {
   const description = text(row.desc), limits: NonNullable<ModelDescriptor["limits"]> = {};
   const count = (raw: unknown, patterns: readonly RegExp[]) => positiveInteger(raw) ?? patterns.map(pattern => {
@@ -132,22 +214,40 @@ function declaredLimits(row: Row, type: string): ModelDescriptor["limits"] {
   if (audios !== undefined) limits.maxInputAudios = audios;
   const all = positiveInteger(row.maxReferences);
   if (all !== undefined) limits.maxInputAssets = all;
-  if (/至少\s*1\s*张参考/u.test(description)) limits.requiresInputImage = true;
+  if (/至少\s*1\s*张参考/u.test(description) && row.referenceMediaRequiresImage !== true && !/使用参考视频或音频时/u.test(description)) limits.requiresInputImage = true;
   if (/不支持参考视频/u.test(description)) limits.maxInputVideos = 0;
   if (type === "video" && /单段视频、音频不超过15秒/u.test(description)) {
     limits.maxInputVideoDurationSeconds = 15;
     limits.maxInputAudioDurationSeconds = 15;
+  }
+  const scoped = langframeScopedReferenceLimits(row);
+  for (const field of ["maxInputImages", "maxInputVideos", "maxInputAudios", "maxInputAssets"] as const) {
+    const maximum = scoped[field];
+    if (maximum !== undefined) limits[field] = Math.min(limits[field] ?? maximum, maximum);
   }
   return Object.keys(limits).length ? limits : undefined;
 }
 
 function catalogConflicts(row: Row, groupName: string): string[] {
   const name = text(row.name), notes: string[] = [];
-  if (["SD2.5-X-满参支持人脸", "SD2.5-C-满参支持人脸"].includes(name)) {
-    const description = /时长\s*(\d+)\s*[-–—]\s*(\d+)\s*秒/u.exec(text(row.desc));
+  {
+    const description = /(?:时长(?:范围)?\s*[:：]?\s*|支持\s*)?[\[（(]?\s*(\d+)\s*[-–—]\s*(\d+)\s*[\]）)]?\s*(?:秒|s|[，,；;])/iu.exec(text(row.desc));
     const durations = Array.isArray(row.durations) ? row.durations.filter(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0) as number[] : [];
     if (description && durations.length && (Number(description[1]) !== Math.min(...durations) || Number(description[2]) !== Math.max(...durations)))
       notes.push(`描述时长${description[1]}–${description[2]}秒，目录枚举${Math.min(...durations)}–${Math.max(...durations)}秒；保留原文并按显式枚举校验。`);
+  }
+  for (const [label, field] of [["图片", "maxImages"], ["视频", "maxVideos"], ["音频", "maxAudios"]] as const) {
+    const described = new RegExp(`${label}\\s*≤\\s*(\\d+)`, "u").exec(text(row.desc));
+    const maximum = positiveInteger(row[field]);
+    if (described && maximum !== undefined && Number(described[1]) !== maximum)
+      notes.push(`描述列参考${label}最多 ${described[1]} 个，结构化目录列 ${maximum} 个；按结构化限制校验。`);
+  }
+  if (["request", "per_request"].includes(text(row.billingMode))) {
+    const described = /(?:[¥￥]\s*)?(\d+(?:\.\d+)?)\s*(?:元)?\s*(?:一条|\/次|\/条)/u.exec(text(row.desc))
+      ?? /(?:\/次|\/条)\s*(\d+(?:\.\d+)?)/u.exec(text(row.desc));
+    const price = amount(row.price);
+    if (described && price !== undefined && Number(described[1]) !== price)
+      notes.push(`描述价格${described[1]}元/次，目录计费字段${money(price)}元/次；保留原文并采用目录计费字段报价。`);
   }
   if (name === "veo-omni-flash") notes.push("描述3/4/5/6/8/10秒，目录枚举仅10秒；保留原文并按显式枚举校验。");
   if (["veo-3.1-fast", "veo-3.1-lite"].includes(name)) notes.push("描述4/6/8秒，目录枚举仅8秒；保留原文并按显式枚举校验。");
@@ -157,6 +257,29 @@ function catalogConflicts(row: Row, groupName: string): string[] {
   if (name === "image-2-4K官网/0.15积分") notes.push("名称含0.15积分；公开逐档人民币报价为1K 0.15元、2K 0.18元、4K 0.20元。");
   if (object(row.mtokenPricing) && /草稿未启用、未公开/u.test(text(row.desc))) notes.push("描述仍称草稿未启用且售价单位待确认，公开目录已经返回MTOKEN报价；未将报价当作真实生成验证。");
   return notes;
+}
+
+/** Shared POST /v1/images/generations example from https://vipprompt.cn/image-api-docs.html. */
+export function langframeImageQualityExamples(id: string): ModelParameterOption[] | undefined {
+  if (["nano-banana-2", "nano-banana-PRO", "nano-banana-2.1", "qwen-image-3.0", "qwen-image-3-pro"].includes(id))
+    return [{ value: "high", label: "高（接口文档示例）" }];
+}
+
+/** The canvas may render a saved connection descriptor before opening the model-list API. */
+export function restoreLangframeImageQualityExamples(model: ModelDescriptor, baseUrl: unknown): ModelDescriptor {
+  const md = model.metadata;
+  if (!/^https:\/\/vipprompt\.cn(?:\/v1)?\/?$/u.test(String(baseUrl ?? "")) || md?.langframeCatalog !== true ||
+      md.imageQualitySource !== "open-api-string" || md.langframeSubmitPath !== "/v1/images/generations" ||
+      md.imageQualityParameterUnsupported === true || md.fixedQuality !== undefined || md.imageQualityOptionsCompleteEnum === true ||
+      md.qualitySupport === "provider-decided" || Array.isArray(md.imageUnsupportedParameters) && md.imageUnsupportedParameters.includes("quality")) return model;
+  const open = model.parameters?.find(p => p.key === "quality" && p.control === "text" && p.valueType === "string" &&
+    p.allowCustomValue === true && p.default === undefined && !p.options?.length && p.examples === undefined);
+  const documented = langframeImageQualityExamples(model.id);
+  if (!open || !documented) return model;
+  const rejected = [md.imageRejectedQualities, md.imageUnsupportedQualities].flatMap(values => Array.isArray(values) ? values : []);
+  const examples = documented.filter(example => !rejected.includes(example.value));
+  if (!examples.length) return model;
+  return { ...model, parameters: model.parameters!.map(parameter => parameter === open ? { ...open, examples } : parameter) };
 }
 
 function parameters(row: Row, type: string): ModelParameterDescriptor[] {
@@ -173,8 +296,10 @@ function parameters(row: Row, type: string): ModelParameterDescriptor[] {
       description: "文档接受宽x高字符串；目录没有逐比例像素表、宽高范围或步长。应用尺寸预设不代表供应商已实测输出。" });
     const name = text(row.name), quality = /^image-2\.5-/iu.test(name) ? ["auto", "low", "medium", "high", "xhigh", "max"]
       : /^image-2-/iu.test(name) ? ["auto", "low", "medium", "high"] : [];
+    const examples = langframeImageQualityExamples(name);
     values.push({ key: "quality", label: "质量", control: quality.length ? "select" : "text", valueType: "string", allowCustomValue: true, operations,
       ...(quality.length ? { options: quality.map(value => ({ value, label: value })), default: quality.at(-1)! } : {}),
+      ...(examples ? { examples } : {}),
       description: quality.length ? "质量字段为开放字符串；这些选项及最高质量来自用户指定应用预设，未作为供应商完整枚举或实测。" : "供应商文档质量字段为开放字符串，示例high不是完整枚举或默认值。" });
     values.push({ key: "n", label: "输出数量", control: "number", valueType: "integer", min: 1, step: 1, operations,
       description: "文档公开n字段；未公布当前型号最大输出数量。" });
@@ -206,7 +331,7 @@ function descriptor(row: Row, type: string, groupName: string, options: Langfram
       langframeGroupCatalog: [groupEvidence], langframeParameters: params, langframeOperations: operations, langframeInputKinds: inputKinds,
       langframeOutputKinds: outputKinds, langframeDescription: description, ...(limits ? { langframeLimits: limits } : {}),
       ...(quote.pricing ? { langframePricing: quote.pricing } : {}), ...(quote.priceLabel ? { priceLabel: quote.priceLabel } : {}),
-      ...(notes.length ? { langframeCatalogConflicts: notes } : {}), langframeRuntimeStats: row.runtimeStats ?? null,
+      ...(notes.length ? { langframeCatalogConflicts: notes } : {}), langframeRuntimeStats: row.performanceStats ?? row.runtimeStats ?? null,
       langframeRuntimeStatsSource: "unmodified-api", langframePublicSuccessRateDisplayAdjusted: type === "video" &&
         Number(object(row.runtimeStats)?.completed) > 0 && typeof object(row.runtimeStats)?.successRate === "number" && Number(object(row.runtimeStats)?.successRate) < 70,
       langframeRequestFormat: text(row.requestFormat), langframeDeclaredModes: type === "video" ? description : "image.generate,image.edit",

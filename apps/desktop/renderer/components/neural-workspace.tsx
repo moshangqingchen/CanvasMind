@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownWideNarrow,
@@ -13,7 +14,6 @@ import {
   Layers3,
   List,
   LoaderCircle,
-  MessageCircle,
   Network,
   Pause,
   Pencil,
@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -57,7 +58,6 @@ import {
   QUICK_STARTS,
   searchWorkspace,
   sortWorkspaceProjects,
-  umbrellaCurve,
   WORKSPACE_MODULES,
   workspaceCount,
   workspaceTransition,
@@ -70,16 +70,16 @@ import {
   type NeuralModule,
 } from "../lib/neural-tokens";
 import {
-  neuralLayout,
   stepNeuralSpring,
-  type NeuralPoint,
+  type NeuralLayout,
 } from "../lib/neural-motion";
 import {
   modelPickerPriceCompact,
   modelPickerPriceData,
 } from "../lib/model-picker-data";
-import { saveWorkspaceAgentDraft } from "../lib/workspace-agent-draft";
+
 import { useCanvasMotion } from "./canvas-motion";
+import { StudioMascot } from "./studio-mascot";
 import { ThemeControl } from "./theme-control";
 import { SettingsModal } from "./settings-modal";
 import {
@@ -87,6 +87,7 @@ import {
   ProjectCover,
   type ProjectDialog,
 } from "./workspace-project-ui";
+import { WorkspaceCurves, type CurveAnchor } from "./workspace-curves";
 import styles from "./neural-workspace.module.css";
 
 const NeuralScene = dynamic(
@@ -99,6 +100,25 @@ const ICONS = {
   accounts: UserRound,
   starts: Sparkles,
 };
+const CHARACTERS = {
+  canvases: "dora",
+  suppliers: "penguin",
+  accounts: "shiro",
+  starts: "fish",
+} as const satisfies Record<NeuralModule, ComponentProps<typeof StudioMascot>["character"]>;
+
+// Keep the figure inside the native button. The same projected transform
+// positions the artwork, hit area and card without a React update per frame.
+const ModuleMascot = memo(function ModuleMascot({ module, animated }: {
+  module: NeuralModule; animated: boolean;
+}) {
+  const character = CHARACTERS[module];
+  return (
+    <span className={styles.mascot} data-neural-mascot={character} aria-hidden="true">
+      <StudioMascot character={character} animated={animated} />
+    </span>
+  );
+});
 const VIEW_KEY = "supercanvas.workspace-view.v1",
   SORT_KEY = "supercanvas.workspace-sort.v1";
 let sessionEntered = false;
@@ -112,16 +132,13 @@ function savePreference(key: string, value: string) {
 function projectUrl(id: string) {
   return `/canvas/${encodeURIComponent(id)}`;
 }
+const shortDate = new Intl.DateTimeFormat("zh-CN", {
+  month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+});
 function dateLabel(value?: string) {
-  return value && Number.isFinite(Date.parse(value))
-    ? new Date(value).toLocaleString("zh-CN", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "—";
+  return value && Number.isFinite(Date.parse(value)) ? shortDate.format(new Date(value)) : "—";
 }
+
 function Bilingual({ label, english }: { label: string; english: string }) {
   return (
     <span className={styles.bilingual}>
@@ -134,7 +151,7 @@ type SettingsLocation = Omit<
   ComponentProps<typeof SettingsModal>,
   "open" | "onClose"
 >;
-type Item = { id: string; title: string; detail: string };
+type Item = { id: string; title: string; detail: string; project?: ProjectSummaryView };
 
 /** One-shot procedural film grain; no asset, network access or animated texture. */
 function FilmGrain() {
@@ -228,8 +245,10 @@ export function NeuralWorkspace() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [dialog, setDialog] = useState<ProjectDialog | null>(null);
   const [settings, setSettings] = useState<SettingsLocation | null>(null);
-  const [hovered, setHovered] = useState<NeuralModule | null>(null);
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const [pointed, setPointed] = useState<NeuralModule | null>(null);
+  const [focused, setFocused] = useState<NeuralModule | null>(null);
+  const hovered = pointed ?? focused;
+
   const [starting, setStarting] = useState<string | null>(null);
   const [departing, setDeparting] = useState(false);
   const [notice, setNotice] = useState<{
@@ -243,11 +262,7 @@ export function NeuralWorkspace() {
     search = useRef<HTMLInputElement>(null),
     list = useRef<HTMLDivElement>(null);
   const satellites = useRef(new Map<NeuralModule, HTMLButtonElement>());
-  const paths = useRef(new Map<string, SVGPathElement>());
-  const rows = useRef(new Map<string, HTMLElement>());
-  const ends = useRef(new Map<string, NeuralPoint>());
-  const curveOffset = useRef(172);
-  const lastPositions = useRef<Record<NeuralModule, NeuralPoint> | null>(null);
+  const curves = useRef<CurveAnchor>(null);
   const moduleRef = useRef<NeuralModule | null>(null);
   const version = useRef(0),
     navigating = useRef(false),
@@ -273,17 +288,16 @@ export function NeuralWorkspace() {
   );
   const resultsKey = results.map((r) => r.id).join("\n");
   const matches = useMemo(() => new Set(results.map((r) => r.id)), [results]);
-  const entities = useMemo(
-    () =>
-      index
-        .filter((e) => e.kind === "item")
-        .map((e) => ({
-          id: e.id,
-          module: e.module,
-          match: searchOpen && (matches.has(e.id) || results.some(result => result.kind === "model" && result.module === e.module && result.itemId === e.itemId)),
-        })),
-    [index, matches, searchOpen, results],
-  );
+  const entities = useMemo(() => {
+    const matchedModels = new Set(results
+      .filter(result => result.kind === "model")
+      .map(result => result.module + ":" + result.itemId));
+    return index.filter(e => e.kind === "item").map(e => ({
+      id: e.id,
+      module: e.module,
+      match: searchOpen && (matches.has(e.id) || matchedModels.has(e.module + ":" + e.itemId)),
+    }));
+  }, [index, matches, searchOpen, results]);
   const selectedProject =
     state.module === "canvases"
       ? projects?.find((p) => p.id === state.itemId)
@@ -311,6 +325,7 @@ export function NeuralWorkspace() {
         ? visibleProjects.map((p) => ({
             id: p.id,
             title: p.title,
+            project: p,
             detail: `${p.nodeCount === undefined ? "—" : workspaceCount(p.nodeCount)} 节点 NODES · ${dateLabel(p.updatedAt)}`,
           }))
         : state.module === "suppliers"
@@ -380,7 +395,9 @@ export function NeuralWorkspace() {
       attributeFilter: ["data-theme"],
     });
     window.addEventListener("focus", load);
+    window.addEventListener("supplier-catalog-upgraded", load);
     const resetDeparture = () => {
+      clearTimeout(navigationTimer.current);
       navigating.current = false;
       setDeparting(false);
       setStarting(null);
@@ -395,6 +412,7 @@ export function NeuralWorkspace() {
       invalidateRead();
       clearTimeout(navigationTimer.current);
       window.removeEventListener("focus", load);
+      window.removeEventListener("supplier-catalog-upgraded", load);
       window.removeEventListener("pageshow", resetDeparture);
       window.removeEventListener("popstate", resetDeparture);
       observer.disconnect();
@@ -423,68 +441,20 @@ export function NeuralWorkspace() {
   }, [state.module]);
 
   const updatePositions = useCallback(
-    (positions: Record<NeuralModule, NeuralPoint>) => {
-      lastPositions.current = positions;
+    (positions: NeuralLayout["modules"]) => {
       for (const moduleId of NEURAL_MODULES) {
-        const point = positions[moduleId],
-          card = satellites.current.get(moduleId);
-        if (card) {
-          card.style.left = `${point.x}px`;
-          card.style.top = `${point.y}px`;
-        }
+        const point = positions[moduleId], card = satellites.current.get(moduleId);
+        if (!card) continue;
+        const translate = point.x.toFixed(1) + "px " + point.y.toFixed(1) + "px";
+        if (card.style.translate !== translate) card.style.translate = translate;
+        const radius = point.radius.toFixed(1) + "px";
+        if (card.style.getPropertyValue("--module-radius") !== radius)
+          card.style.setProperty("--module-radius", radius);
       }
-      const active = moduleRef.current;
-      if (active)
-        for (const [id, path] of paths.current) {
-          const end = ends.current.get(id);
-          if (end)
-            path.setAttribute(
-              "d",
-              umbrellaCurve(
-                {
-                  x: positions[active].x + curveOffset.current,
-                  y: positions[active].y,
-                },
-                end,
-              ),
-            );
-        }
+      if (moduleRef.current) curves.current?.move(positions[moduleRef.current]);
     },
     [],
   );
-  const measureCurves = useCallback(() => {
-    const bounds = root.current?.getBoundingClientRect();
-    if (!bounds) return;
-    const active = moduleRef.current;
-    const label = active
-      ? satellites.current
-          .get(active)
-          ?.querySelector<HTMLElement>("[data-satellite-card]")
-      : null;
-    if (label) curveOffset.current = 70 + label.offsetWidth;
-    ends.current.clear();
-    for (const [id, row] of rows.current) {
-      const rect = row.getBoundingClientRect();
-      ends.current.set(id, {
-        x: rect.left - bounds.left - 14,
-        y: rect.top - bounds.top + rect.height / 2,
-      });
-    }
-    updatePositions(
-      lastPositions.current ??
-        neuralLayout(bounds.width, bounds.height, moduleRef.current).modules,
-    );
-  }, [updatePositions]);
-  useLayoutEffect(() => {
-    const frame = requestAnimationFrame(measureCurves);
-    const observer = new ResizeObserver(measureCurves);
-    if (root.current) observer.observe(root.current);
-    if (list.current) observer.observe(list.current);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [state.module, state.itemId, items, view, measureCurves]);
   const closeSearch = useCallback(() => {
     search.current?.focus();
     setSearchOpen(false);
@@ -552,21 +522,28 @@ export function NeuralWorkspace() {
       navigating.current = true;
       setDeparting(true);
       setSearchOpen(false);
+      const url = projectUrl(id) + suffix;
+      if (!motion) {
+        router.push(url);
+        return;
+      }
+      router.prefetch(url);
       navigationTimer.current = window.setTimeout(
         () => {
-          router.push(`${projectUrl(id)}${suffix}`);
+          router.push(url);
           // The router may preserve this component on history traversal.
           navigationTimer.current = window.setTimeout(() => {
             navigating.current = false;
             setDeparting(false);
+            setStarting(null);
           }, 800);
         },
-        motion ? 700 : 150,
+        460,
       );
     },
     [router, motion],
   );
-  const startTask = async (id: string, draft = "") => {
+  const startTask = async (id: string) => {
     if (navigating.current || starting) return;
     if (id === "blank") {
       setDialog({ kind: "create" });
@@ -577,27 +554,16 @@ export function NeuralWorkspace() {
     try {
       const currentProjects = await fetchProjects();
       const label =
-        id === "chat"
-          ? "创作对话"
-          : QUICK_STARTS.find((q) => q.id === id)?.title;
+        QUICK_STARTS.find((q) => q.id === id)?.title;
       if (!label) throw Error("创作入口不存在");
       const project = await createProject(
         nextWorkspaceTitle(label, currentProjects),
       );
-      if (id === "chat" && draft.trim()) {
-        try {
-          saveWorkspaceAgentDraft(project.id, draft, window.sessionStorage);
-        } catch {
-          setNotice({
-            message: "草稿暂存失败，请在对话中粘贴内容",
-            error: true,
-          });
-        }
-      }
+
       navigating.current = false;
       openCanvas(
         project.id,
-        id === "chat" ? "?agent=chat" : `?design=${encodeURIComponent(id)}`,
+        `?design=${encodeURIComponent(id)}`,
       );
     } catch (error) {
       navigating.current = false;
@@ -732,6 +698,7 @@ export function NeuralWorkspace() {
           )}
         </nav>
         <div className={styles.headerActions}>
+          <Link href="/create" className={styles.creativeLink} aria-label="创作台" title="打开创作台"><Sparkles size={15} /><span>创作台</span></Link>
           <ThemeControl compact />
           <button
             className={styles.iconButton}
@@ -770,7 +737,7 @@ export function NeuralWorkspace() {
               <span /> PERSONAL CREATIVE NETWORK
             </div>
             <h1>
-              你的创作空间<span>，正在连接。</span>
+              你的创作空间，<span>正在连接。</span>
             </h1>
             <p>每一个想法，都有自己的引力。</p>
           </div>
@@ -809,28 +776,35 @@ export function NeuralWorkspace() {
               className={styles.satellite}
               data-testid={`neural-module-${module}`}
               data-selected={state.module === module}
+              data-highlighted={hovered === module}
               data-match={
                 searchOpen && results.some((result) => result.module === module)
               }
               data-dimmed={Boolean(
-                (state.module && state.module !== module) ||
-                (hovered && hovered !== module),
+                (state.module || hovered) && state.module !== module && hovered !== module,
               )}
               style={
                 {
                   "--module-color": neuralCssColor(module),
-                  left: `${(module === "canvases" ? 0.28 : module === "suppliers" ? 0.71 : module === "accounts" ? 0.77 : 0.24) * 100}%`,
-                  top: `${(module === "canvases" ? 0.29 : module === "suppliers" ? 0.27 : module === "accounts" ? 0.56 : 0.57) * 100}%`,
+                  translate: `${module === "canvases" ? 28 : module === "suppliers" ? 71 : module === "accounts" ? 77 : 24}vw ${module === "canvases" ? 29 : module === "suppliers" ? 27 : module === "accounts" ? 56 : 57}vh`,
                 } as CSSProperties
               }
               aria-label={`${label.label} ${moduleCount(module)}，${moduleDetail(module)}`}
-              onPointerEnter={() => setHovered(module)}
-              onPointerLeave={() => setHovered(null)}
-              onFocus={() => setHovered(module)}
-              onBlur={() => setHovered(null)}
+              onPointerEnter={() => setPointed(module)}
+              onPointerLeave={() => setPointed(null)}
+              onPointerCancel={() => setPointed(null)}
+              onFocus={event => {
+                if (event.currentTarget.matches(":focus-visible")) {
+                  setPointed(null);
+                  setFocused(module);
+                }
+              }}
+              onBlur={() => setFocused(null)}
               onClick={() => dispatch({ type: "module", module })}
             >
-              <span className={styles.satelliteHit} aria-hidden="true" />
+              {state.level === "hub"
+                ? <ModuleMascot module={module} animated={motion} />
+                : <span className={styles.moduleLight} aria-hidden="true" />}
               <span className={styles.satelliteCard} data-satellite-card>
                 <span className={styles.satelliteMetric}>
                   <Icon size={14} strokeWidth={1.5} />
@@ -847,57 +821,17 @@ export function NeuralWorkspace() {
         })}
         {state.module ? (
           <>
-            <svg
-              className={styles.umbrella}
-              aria-hidden="true"
-              style={
-                {
-                  "--module-color": neuralCssColor(state.module),
-                } as CSSProperties
-              }
-            >
-              <defs>
-                <linearGradient id="umbrella-light">
-                  <stop stopColor="var(--module-color)" stopOpacity=".14" />
-                  <stop
-                    offset="1"
-                    stopColor="var(--module-color)"
-                    stopOpacity=".8"
-                  />
-                </linearGradient>
-              </defs>
-              {[...items, { id: "__new", title: "", detail: "" }].map(
-                (item, i) => (
-                  <g
-                    key={`${state.module}:${item.id}`}
-                    data-active={
-                      state.itemId === item.id || hoveredItem === item.id
-                    }
-                    style={{ "--curve-delay": `${i * 12}ms` } as CSSProperties}
-                  >
-                    <path
-                      id={`curve-${state.module}-${i}`}
-                      ref={(node) => {
-                        if (node) paths.current.set(item.id, node);
-                        else paths.current.delete(item.id);
-                      }}
-                      pathLength={1}
-                    />
-                    <circle r="2.4">
-                      <animateMotion
-                        dur={`${4 + (i % 4)}s`}
-                        repeatCount="indefinite"
-                        keyPoints="0;1;0"
-                        keyTimes="0;0.5;1"
-                        calcMode="linear"
-                      >
-                        <mpath href={`#curve-${state.module}-${i}`} />
-                      </animateMotion>
-                    </circle>
-                  </g>
-                ),
-              )}
-            </svg>
+            <WorkspaceCurves
+              key={state.module}
+              ref={curves}
+              moduleId={state.module}
+              list={list}
+              satellites={satellites}
+              items={items}
+              view={view}
+              selected={state.itemId}
+              motion={motion}
+            />
             <section
               className={styles.moduleList}
               data-inspecting={state.level === "item"}
@@ -977,7 +911,6 @@ export function NeuralWorkspace() {
               <div
                 ref={list}
                 className={styles.items}
-                onScroll={measureCurves}
                 data-view={state.module === "canvases" ? view : "list"}
               >
                 {items.map((item) => (
@@ -986,23 +919,16 @@ export function NeuralWorkspace() {
                     aria-label={item.title}
                     className={styles.item}
                     data-selected={state.itemId === item.id}
-                    ref={(node) => {
-                      if (node) rows.current.set(item.id, node);
-                      else rows.current.delete(item.id);
-                    }}
+                    data-curve-id={item.id}
                     style={
                       {
                         "--module-color": neuralCssColor(state.module!),
                       } as CSSProperties
                     }
-                    onMouseEnter={() => setHoveredItem(item.id)}
-                    onMouseLeave={() => setHoveredItem(null)}
                   >
                     <button
                       data-testid={`neural-item-${item.id}`}
                       aria-label={`查看${item.title}`}
-                      onFocus={() => setHoveredItem(item.id)}
-                      onBlur={() => setHoveredItem(null)}
                       onClick={(event) =>
                         selectItem(item.id, event.currentTarget)
                       }
@@ -1010,11 +936,7 @@ export function NeuralWorkspace() {
                       <span className={styles.endpoint} />
                       {state.module === "canvases" && view === "grid" ? (
                         <span className={styles.itemCover}>
-                          <ProjectCover
-                            project={visibleProjects.find(
-                              (p) => p.id === item.id,
-                            )!}
-                          />
+                          <ProjectCover project={item.project!} />
                         </span>
                       ) : null}
                       <span className={styles.itemCopy}>
@@ -1034,10 +956,7 @@ export function NeuralWorkspace() {
                   </p>
                 ) : null}
                 <div
-                  ref={(node) => {
-                    if (node) rows.current.set("__new", node);
-                    else rows.current.delete("__new");
-                  }}
+                  data-curve-id="__new"
                   className={styles.ghostEntry}
                 >
                   <button
@@ -1385,21 +1304,11 @@ export function NeuralWorkspace() {
                 })}
                 {!results.length ? (
                   <p className={styles.noResults}>
-                    没有找到相关内容。也可以把想法带到创作助手。
+                    没有找到相关内容，请尝试其他关键词。
                   </p>
                 ) : null}
               </div>
-              <button
-                className={styles.assistantLink}
-                disabled={Boolean(starting)}
-                onClick={() => void startTask("chat", query)}
-              >
-                <MessageCircle size={15} />
-                <span>
-                  交给创作助手<small>草稿预填 · 由你发送</small>
-                </span>
-                <ArrowRight size={15} />
-              </button>
+
             </section>
           ) : null}
           <div className={styles.dock}>
@@ -1518,13 +1427,7 @@ export function NeuralWorkspace() {
                 <ArrowRight size={10} />
               </button>
             ) : null}
-            <button
-              onClick={() => void startTask("chat")}
-              disabled={Boolean(starting)}
-            >
-              聊聊创作想法
-              <ArrowRight size={10} />
-            </button>
+
           </div>
         </div>
         <details className={styles.legend}>

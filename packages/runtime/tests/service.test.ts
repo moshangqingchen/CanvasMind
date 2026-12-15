@@ -21,6 +21,7 @@ import * as remoteDownloads from "../src/remote-download.js";
 import * as localMedia from "../src/media-duration.js";
 import { validPngBytes } from "./fixtures/image-bytes.js";
 import { validWebmBytes } from "./fixtures/video-bytes.js";
+import { cangyuanCurrentModel, cangyuanCurrentTransport } from "@super-canvas/providers/cangyuan-current-models";
 
 async function testRepository() {
   const repository = new MemoryRepository();
@@ -750,7 +751,7 @@ class AdapterRunService extends RunService {
     storage: ObjectStorage,
     executionMode: "inline" | "queue" = "inline",
     private readonly providerName = "runway",
-    options: Pick<RuntimeOptions, "shutdownSignal" | "retryBaseDelayMs" | "pollIntervalMs"> = {},
+    options: Pick<RuntimeOptions, "shutdownSignal" | "retryBaseDelayMs" | "pollIntervalMs" | "videoPollRetryTimeoutMs"> = {},
   ) {
     super({
       repository,
@@ -1078,6 +1079,91 @@ async function waitForRun(service: RunService, runId: string) {
 }
 
 describe("RunService", () => {
+  it.each([
+    { name: "withdrawn model", update: { scannedModelIds: ["replacement"] }, code: "model_unavailable" },
+    { name: "revoked Key", update: { modelScanStatus: "unauthorized" }, code: "model_unavailable" },
+    { name: "different group with the same model", update: { accountKeyGroupId: "8" }, code: "connection_changed" },
+    { name: "renamed group with stale prices", update: { modelGroup: "new", modelScanStatus: "failed", modelScanComplete: false }, code: null },
+  ])("checks the exact frozen selection before submitting a queued run with $name", async ({ update, code }) => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    const connection = await repository.saveConnection({ ...(await repository.getConnection("runway-test"))!,
+      config: { modelGroup: "original", accountKeyGroupId: "7", defaultModel: "original-image",
+        modelScanStatus: "live", modelScanComplete: true, scannedModelIds: ["original-image"],
+        modelCatalogModels: [{ id: "original-image", name: "Original", operations: ["image.generate"] }] } });
+    const graph = resumableNodeGraph();
+    Object.assign(graphNodeData(graph, "image"), { parameters: { quality: "high" } });
+    await repository.saveCanvas({ id: canvas.id, graph });
+    const adapter = synchronousAdapter(), submit = vi.spyOn(adapter, "submit");
+    const service = new AdapterRunService(adapter, repository, new MemoryStorage(), "queue");
+    const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "queue-inventory", scope: "node", nodeId: "image" });
+    await repository.saveConnection({ ...connection, config: { ...connection.config, ...update, defaultModel: "replacement" } });
+    await service.resumeRun(run.id);
+    const result = await waitForRun(service, run.id);
+    expect(graphNodeData(result.run.revisionGraph, "image")).toMatchObject({
+      model: "original-image", parameters: { quality: "high" },
+    });
+    if (code) {
+      expect(result.run.status).toBe("failed");
+      expect(result.nodes[0]?.errorJson).toMatchObject({ code, charge: { status: "not_charged", source: "not_submitted" } });
+      expect(submit).not.toHaveBeenCalled();
+    } else {
+      expect(result.run.status).toBe("succeeded");
+      expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: "original-image" }));
+    }
+  });
+  it("rechecks membership on a safe retry after the first attempt never left the machine", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    const connection = (await repository.getConnection("runway-test"))!;
+    await repository.saveCanvas({ id: canvas.id, graph: resumableNodeGraph() });
+    const adapter = synchronousAdapter();
+    const submit = vi.spyOn(adapter, "submit").mockImplementationOnce(async () => {
+      await repository.saveConnection({ ...connection, config: { modelScanStatus: "empty", scannedModelIds: [] } });
+      throw new ProviderHttpError("connection not established", {
+        kind: "network", phase: "submit", retryable: true, submissionMayHaveOccurred: false, requestNotSent: true,
+      });
+    });
+    const service = new AdapterRunService(adapter, repository, new MemoryStorage());
+    const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "inventory-retry", scope: "all" });
+    const result = await waitForRun(service, run.id);
+    expect(result.nodes[0]?.errorJson).toMatchObject({ code: "model_unavailable", charge: { source: "not_submitted" } });
+    expect(submit).toHaveBeenCalledOnce();
+  });
+  it("continues to poll an already accepted task after the Key loses access", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id);
+    await repository.saveConnection({ ...(await repository.getConnection("runway-test"))!, config: { modelScanStatus: "unauthorized" } });
+    const provider = pollingAdapter([]);
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage());
+    await service.resumeRun("resumable-run");
+    const result = await waitForRun(service, "resumable-run");
+    expect(result.run.status).toBe("succeeded");
+    expect(provider.calls()).toEqual({ submit: 0, poll: 1 });
+  });
+  it.each(["live", "unauthorized"] as const)(
+    "uses the complete new We-AI model ID and never re-lists it on late completion after a %s scan", async status => {
+      const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+      const model = "gpt-image-2.5-sunburst";
+      const connection = await repository.saveConnection({ id: "weai-test", name: "Mock We-AI", provider: "weai", encryptedSecret: null,
+        config: { modelGroup: "AZURE-openai", accountKeyGroupId: "19", defaultModel: "gpt-image-2",
+          modelScanStatus: "live", scannedModelIds: ["gpt-image-2", model] } });
+      const graph = resumableNodeGraph();
+      Object.assign(graphNodeData(graph, "image"), { provider: "weai", connectionId: connection.id, model,
+        parameters: { size: "3840x2160", quality: "max" } });
+      await repository.saveCanvas({ id: canvas.id, graph });
+      const gated = gatedSubmitAdapter(), submit = vi.spyOn(gated.adapter, "submit");
+      const service = new AdapterRunService(gated.adapter, repository, new MemoryStorage(), "inline", "weai");
+      const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "weai-current", scope: "all" });
+      await gated.submitStarted;
+      const refreshed = await repository.saveConnection({ ...connection, config: { ...connection.config, modelScanStatus: status,
+        scannedModelIds: ["gpt-image-2"], modelRemovedModels: [{ id: model, name: model }] } });
+      gated.release();
+      const result = await waitForRun(service, run.id);
+      expect(result.run.status).toBe("succeeded");
+      expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        model, parameters: expect.objectContaining({ size: "3840x2160", quality: "max" }),
+      }));
+      expect(await repository.getConnection(connection.id)).toEqual(refreshed);
+    });
   it.each([1, 2, 3])("recovers checkpoint %s when the repository throws before retaining the receipt", async checkpointNumber => {
     const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
     await repository.saveCanvas({ id: canvas.id, graph: resumableNodeGraph() });
@@ -1426,8 +1512,8 @@ describe("RunService", () => {
     await service.resumeRun("resumable-run");
     await entered;
     await service.cancelRun("resumable-run");
-    // Image cancellation must finish without waiting for the outstanding query.
-    if (kind === "image") await vi.waitFor(async () => {
+    // Local image/video cancellation must not wait for the outstanding query.
+    await vi.waitFor(async () => {
       expect((await repository.getNodeRun("resumable-node-run"))?.status).toBe("cancelled");
     });
     release();
@@ -2036,11 +2122,11 @@ describe("RunService", () => {
     expect(provider.calls()).toEqual({ submit: 0, poll: 3 });
   });
 
-  it("keeps querying an image task past 240 running responses without resubmitting", async () => {
+  it.each(["image", "video"] as const)("keeps querying a %s task past 240 running responses without resubmitting", async kind => {
     const repository = await testRepository();
     const storage = new MemoryStorage();
     const canvas = await repository.ensureDefaultCanvas();
-    await seedResumableRun(repository, canvas.id);
+    await seedResumableRun(repository, canvas.id, kind);
     const provider = pollingAdapter([]);
     const finish = provider.adapter.poll!;
     let polls = 0;
@@ -2054,6 +2140,169 @@ describe("RunService", () => {
     expect(polls).toBe(246);
     expect(provider.calls().submit).toBe(0);
     expect(snapshot.nodes[0]?.providerTaskId).toBe("remote-task-1");
+  });
+
+  it("publishes actual normalized progress without rewriting the desktop database each poll", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id, "video");
+    const provider = pollingAdapter([]), nodeId = "resumable-node-run";
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage());
+    const writes = vi.spyOn(repository, "updateNodeRun");
+    const observations: number[] = [];
+    const stop = service.subscribe(event => {
+      if (event.nodeRunId === nodeId && typeof event.payload.providerProgress === "number")
+        observations.push(service.getProviderProgress(nodeId)!.providerProgress);
+    });
+    let index = 0;
+    provider.adapter.poll = async task => {
+      const value = [0, 0.01, 0.01, 0.642, 0.99999, undefined, NaN, -1, 5][index++];
+      if (index <= 9) return { ...task, status: "running", progress: value };
+      expect(service.getProviderProgress(nodeId)).toMatchObject({
+        providerTaskStatus: "running", providerProgress: 99.99, providerProgressAt: expect.any(String),
+      });
+      return { ...task, status: "succeeded", progress: 1, result: {} };
+    };
+    try {
+      await service.resumeRun("resumable-run");
+      const result = await waitForRun(service, "resumable-run");
+      expect(result.run.status).toBe("succeeded");
+      expect(result.nodes[0]?.inputJson).toMatchObject({
+        providerProgress: 100, providerTaskStatus: "succeeded", providerProgressAt: expect.any(String), submissionPhase: "downloading",
+      });
+      expect(service.getProviderProgress(nodeId)).toBeUndefined();
+      expect(observations).toEqual([0, 1, 64.2, 99.99]);
+      expect(writes.mock.calls.filter(([, patch]) => patch.inputJson?.providerProgress === 64.2)).toHaveLength(0);
+      expect(provider.calls().submit).toBe(0);
+    } finally {
+      stop();
+      writes.mockRestore();
+    }
+  });
+
+  it("restores a paid legacy timeout from disk and archives the verified original video exactly once", { timeout: 30_000 }, async () => {
+    const root = await mkdtemp(join(tmpdir(), "canvas-existing-video-"));
+    const path = join(root, "state.json"), repository = new FileRepository(path), storage = new MemoryStorage();
+    const provider = pollingAdapter([]), runId = "resumable-run";
+    const download = vi.spyOn(remoteDownloads, "consumeRemoteArtifact").mockImplementation(async (_url, consume) =>
+      consume((async function* () { yield validWebmBytes; })(), "video/webm"));
+    let stop: (() => void) | undefined;
+    try {
+      await repository.saveConnection({ id: "runway-test", name: "Local fixture", provider: "runway", encryptedSecret: null, config: {} });
+      const canvas = await repository.ensureDefaultCanvas();
+      await seedResumableRun(repository, canvas.id, "video");
+      const providerCharge = { status: "charged", source: "provider_response", amount: 7.5, currency: "CNY" };
+      await repository.updateNodeRun("resumable-node-run", {
+        status: "needs_attention",
+        inputJson: { providerCharge, prompt: "unchanged", provider: "runway", connectionId: "runway-test",
+          providerTask: { providerTaskId: "remote-task-1", status: "queued", result: { connectionId: "runway-test" } } },
+        errorJson: { message: "供应商任务轮询超时；已保留远端任务 ID，禁止自动重新提交", charge: providerCharge },
+      });
+      await repository.updateRun(runId, { status: "needs_attention" });
+      const poll = vi.spyOn(provider.adapter, "poll").mockResolvedValueOnce({
+        providerTaskId: "remote-task-1", status: "running", progress: 0.83,
+      });
+      provider.adapter.extractOutputs = async () => [{ kind: "video", url: "https://fixture.example/original.webm" }];
+      const resumed = new AdapterRunService(provider.adapter, new FileRepository(path), storage);
+      let settled: unknown;
+      stop = resumed.subscribe(event => { if (event.type === "run" && event.runId === runId) settled = event.payload.status; });
+      await resumed.resumeInterruptedProviderRuns();
+      await vi.waitFor(() => expect(settled).toBe("succeeded"), { timeout: 20_000 });
+      const reloaded = new FileRepository(path);
+      expect((await reloaded.getRun(runId))?.status).toBe("succeeded");
+      const node = (await reloaded.listNodeRuns(runId))[0]!;
+      expect(node).toMatchObject({ status: "succeeded", providerTaskId: "remote-task-1", attempt: 1,
+        inputJson: { providerCharge, prompt: "unchanged" }, errorJson: null });
+      const asset = await reloaded.getAsset(node.outputAssetIds[0]!);
+      expect(asset?.metadata).toMatchObject({ archiveComplete: true, videoMediaVerified: true, videoDecodeStatus: "full-video-decoded" });
+      expect(Buffer.from(storage.values.get(asset!.storageKey)!.bytes)).toEqual(validWebmBytes);
+      await new AdapterRunService(provider.adapter, reloaded, storage).resumeInterruptedProviderRuns();
+      expect(poll).toHaveBeenCalledTimes(2);
+      expect(poll.mock.calls.map(([task]) => task.providerTaskId)).toEqual(["remote-task-1", "remote-task-1"]);
+      expect(download).toHaveBeenCalledOnce();
+      expect(provider.calls().submit).toBe(0);
+    } finally {
+      stop();
+      download.mockRestore();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("recovers an old timed-out receipt once without scheduling unpaid siblings or descendants, even across a second restart", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    const revisionGraph = resumableNodeGraph("video");
+    const [original] = revisionGraph.nodes as JsonObject[];
+    revisionGraph.nodes = [original, { ...original, id: "downstream" }, { ...original, id: "sibling" }];
+    revisionGraph.edges = [{ id: "edge", source: "image", target: "downstream" }];
+    const runId = "v174-task";
+    await repository.createRun({ id: runId, clientRequestId: runId, scope: "all", canvasId: canvas.id, revisionGraph, status: "needs_attention" });
+    const providerTask = { providerTaskId: "original-video", status: "queued", result: { connectionId: "runway-test" } };
+    await repository.createNodeRun({ id: "receipt", workflowRunId: runId, nodeId: "image", status: "needs_attention", attempt: 1,
+      providerTaskId: providerTask.providerTaskId, inputJson: { provider: "runway", providerTask, operation: "video.generate" },
+      outputAssetIds: [], errorJson: { message: "供应商任务轮询超时；已保留远端任务 ID，禁止自动重新提交" } });
+    for (const id of ["downstream", "sibling"]) await repository.createNodeRun({ id, workflowRunId: runId, nodeId: id,
+      status: id === "downstream" ? "blocked" : "queued", attempt: 0, providerTaskId: null,
+      inputJson: {}, outputAssetIds: [], errorJson: null });
+    const storage = new MemoryStorage(), provider = pollingAdapter([]), shutdown = new AbortController();
+    const first = new AdapterRunService(provider.adapter, repository, storage, "inline", "runway", { shutdownSignal: shutdown.signal });
+    const parallel = new AdapterRunService(provider.adapter, repository, storage);
+    provider.adapter.poll = vi.fn(() => new Promise<ProviderTask>(() => {}));
+    await Promise.all([first.resumeInterruptedProviderRuns(), parallel.resumeInterruptedProviderRuns()]);
+    await expect.poll(() => provider.adapter.poll).toHaveBeenCalledOnce();
+    expect(provider.adapter.poll).toHaveBeenCalledWith(expect.objectContaining({ providerTaskId: providerTask.providerTaskId }));
+    shutdown.abort();
+    const nextProvider = pollingAdapter([]);
+    const second = new AdapterRunService(nextProvider.adapter, repository, storage);
+    await expect.poll(async () => {
+      await second.resumeRun(runId);
+      return (await repository.getNodeRun("receipt"))?.status;
+    }).toBe("succeeded");
+    const result = await waitForRun(second, runId);
+    expect(result.run.status).toBe("needs_attention");
+    expect(result.nodes[0]).toMatchObject({ errorJson: null, attempt: 1, providerTaskId: "original-video" });
+    expect(result.nodes[0]?.outputAssetIds).toHaveLength(1);
+    expect(result.nodes.map(node => node.status)).toEqual(["succeeded", "blocked", "queued"]);
+    await second.resumeInterruptedProviderRuns();
+    expect(provider.calls().submit).toBe(0);
+    expect(nextProvider.calls()).toEqual({ submit: 0, poll: 1 });
+  });
+
+  it("restarts a saved successful download without querying, validating or resubmitting inputs", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id);
+    const provider = pollingAdapter([]), service = new AdapterRunService(provider.adapter, repository, new MemoryStorage());
+    const validate = vi.spyOn(provider.adapter, "validate");
+    await repository.updateRun("resumable-run", { status: "needs_attention" });
+    await repository.updateNodeRun("resumable-node-run", {
+      status: "needs_attention",
+      inputJson: { providerTask: { providerTaskId: "remote-task-1", status: "succeeded", result: { completed: true } } },
+      errorJson: { code: "artifact_archive_failed", message: "Provider output download failed with HTTP 503" },
+    });
+    await service.resumeInterruptedProviderRuns();
+    const result = await waitForRun(service, "resumable-run");
+    expect(result.run.status).toBe("succeeded");
+    expect(result.nodes[0]?.outputAssetIds).toHaveLength(1);
+    expect(provider.calls()).toEqual({ submit: 0, poll: 0 });
+    expect(validate).not.toHaveBeenCalled();
+  });
+
+  it("retries temporary original downloads beyond three failures without submitting or polling", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id);
+    const provider = pollingAdapter([]), service = new AdapterRunService(provider.adapter, repository, new MemoryStorage());
+    await repository.updateNodeRun("resumable-node-run", {
+      status: "archiving",
+      inputJson: { providerTask: { providerTaskId: "remote-task-1", status: "succeeded", result: {} } },
+    });
+    provider.adapter.extractOutputs = async () => [{ kind: "image", url: "https://fixture.example/download" }];
+    const read = vi.spyOn(remoteDownloads, "downloadRemoteArtifact");
+    for (let i = 0; i < 3; i++) read.mockRejectedValueOnce(new Error("Provider output download failed with HTTP 503"));
+    read.mockResolvedValue({ bytes: validPngBytes, contentType: "image/png" });
+    try {
+      await service.resumeRun("resumable-run");
+      expect((await waitForRun(service, "resumable-run")).run.status).toBe("succeeded");
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(provider.calls()).toEqual({ submit: 0, poll: 0 });
+    } finally { read.mockRestore(); }
   });
 
   it("keeps an image task running through more than three transient poll failures", async () => {
@@ -3492,6 +3741,38 @@ describe("RunService", () => {
     }
   });
 
+  it("uses the original linked Topaz image pixels and leaves an asset-only prompt empty", async () => {
+    const repository = await testRepository(), storage = new MemoryStorage();
+    const canvas = await repository.ensureDefaultCanvas();
+    const id = "topaz-upscale-precision", group = "IMAGE", semantics = cangyuanCurrentModel({ id, name: id, operations: [] });
+    const transport = cangyuanCurrentTransport(id)!;
+    await repository.saveConnection({ id: "topaz", name: "IMAGE", provider: "rest", config: {
+      baseUrl: "https://ai.cangyuansuanli.cn", accountKeyGroup: group, modelGroup: group, scannedModelIds: [id], defaultModel: id,
+      modelCatalogModels: [semantics], connector: { ...transport, models: [semantics], modelOverrides: { [id]: transport } },
+    } });
+    const bytes = await sharp({ create: { width: 200, height: 100, channels: 3, background: "#aad" } }).png().toBuffer();
+    await storage.put("original", bytes, "image/png");
+    await repository.saveAsset({ id: "ref", kind: "image", name: "photo.png", mimeType: "image/png", size: bytes.length, storageKey: "original", metadata: {} });
+    await repository.saveCanvas({ id: canvas.id, graph: { schemaVersion: 1, nodes: [
+      { id: "source", type: "workflow", data: { nodeType: "asset-input", assetId: "ref", assetKind: "image", outputs: [port("asset", "image")] } },
+      { id: "process", type: "workflow", data: { nodeType: "image-generation", provider: "rest", connectionId: "topaz", model: id,
+        parts: [{ type: "asset", assetId: "ref", role: "reference" }], parameters: { upscale_factor: 1.5, face_enhancement: false },
+        inputs: [port("references", "image[]")], outputs: [port("image", "image")] } },
+    ], edges: [{ id: "r", source: "source", sourceHandle: "asset", target: "process", targetHandle: "references" }] } });
+    const submit = vi.fn<ProviderAdapter["submit"]>(async () => ({ status: "succeeded", providerTaskId: "test", result: {} }));
+    const service = new AdapterRunService({ async testConnection() {}, async listModels() { return []; },
+      async validate() { return { valid: true, issues: [] }; }, submit,
+      async extractOutputs() { return [{ kind: "image", data: bytes, mimeType: "image/png" }]; } }, repository, storage, "inline", "rest");
+    const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "topaz", scope: "all" });
+    const result = await waitForRun(service, run.id);
+    expect(submit.mock.calls[0]?.[0], JSON.stringify(result.nodes.map(row => row.errorJson))).toMatchObject({
+      model: id, operation: "image.edit", prompt: "", assets: [{ width: 200, height: 100, role: "reference" }],
+      parameters: { source_megapixels: 0.02, output_megapixels: 0.045, upscale_factor: 1.5, face_enhancement: false },
+    });
+    expect(result.run.status).toBe("succeeded");
+    expect(submit.mock.calls[0]![0].parameters).not.toHaveProperty("n");
+  });
+
   it.each([
     { prompt: "跟随参考图生成海报", expected: "2160x3840" },
     { prompt: "生成 16:9 横图，沿用参考图风格", expected: "3840x2160" },
@@ -3699,7 +3980,7 @@ describe("RunService", () => {
     });
   });
 
-  it("preserves the three-failure pause for video polling", async () => {
+  it("recovers more than three transient video query failures without resubmitting", async () => {
     const repository = await testRepository();
     const storage = new MemoryStorage();
     const canvas = await repository.ensureDefaultCanvas();
@@ -3712,11 +3993,7 @@ describe("RunService", () => {
         retryable: true,
         submissionMayHaveOccurred: false,
       });
-    const provider = pollingAdapter([
-      unavailable(),
-      unavailable(),
-      unavailable(),
-    ]);
+    const provider = pollingAdapter(Array.from({ length: 5 }, unavailable));
     const service = new AdapterRunService(
       provider.adapter,
       repository,
@@ -3724,16 +4001,101 @@ describe("RunService", () => {
     );
     service.resumeRun("resumable-run");
     const snapshot = await waitForRun(service, "resumable-run");
-    expect(snapshot.run.status).toBe("needs_attention");
-    expect(snapshot.nodes[0]?.status).toBe("needs_attention");
+    expect(snapshot.run.status).toBe("succeeded");
+    expect(snapshot.nodes[0]?.status).toBe("succeeded");
     expect(snapshot.nodes[0]?.providerTaskId).toBe("remote-task-1");
-    expect(provider.calls()).toEqual({ submit: 0, poll: 3 });
+    expect(snapshot.nodes[0]?.inputJson).not.toHaveProperty("videoPollRetryDeadlineAt");
+    expect(provider.calls()).toEqual({ submit: 0, poll: 6 });
+  });
 
+  it.each(["cancel", "shutdown"] as const)("interrupts video query backoff on %s while retaining the original task", async action => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id, "video");
+    const provider = pollingAdapter([]), shutdown = new AbortController();
+    provider.adapter.poll = vi.fn(async () => {
+      throw new ProviderHttpError("offline", { kind: "network", phase: "poll", retryable: true, submissionMayHaveOccurred: false });
+    });
+    provider.adapter.cancel = vi.fn(async () => {});
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage(), "inline", "runway",
+      { retryBaseDelayMs: 60_000, shutdownSignal: shutdown.signal });
+    await service.resumeRun("resumable-run");
+    await expect.poll(async () => typeof (await repository.getNodeRun("resumable-node-run"))?.inputJson.videoPollRetryDeadlineAt).toBe("number");
+    const before = (await repository.getNodeRun("resumable-node-run"))!;
+    if (action === "cancel") {
+      await service.cancelRun("resumable-run");
+      await expect.poll(async () => (await repository.getNodeRun(before.id))?.status).toBe("cancelled");
+      expect(provider.adapter.cancel).toHaveBeenCalledOnce();
+    } else {
+      shutdown.abort();
+      await expect.poll(async () => (await service.getRun("resumable-run"))?.nodes[0]?.status).toBe("running");
+      expect(provider.adapter.cancel).not.toHaveBeenCalled();
+    }
+    expect((await repository.getNodeRun(before.id))?.providerTaskId).toBe("remote-task-1");
+    expect((await repository.getNodeRun(before.id))?.inputJson.videoPollRetryDeadlineAt).toBe(before.inputJson.videoPollRetryDeadlineAt);
+    expect(provider.adapter.poll).toHaveBeenCalledOnce();
+    expect(provider.calls().submit).toBe(0);
+  });
+
+  it("persists a bounded video query outage and does not renew it when recovery still fails", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id, "video");
+    const provider = pollingAdapter([]);
+    provider.adapter.poll = vi.fn(async () => { throw new ProviderHttpError("rate limited", {
+      kind: "rate_limit", phase: "poll", status: 429, retryable: true, submissionMayHaveOccurred: false,
+    }); });
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage(), "inline", "runway",
+      { retryBaseDelayMs: 60_000, videoPollRetryTimeoutMs: 20 });
+    await service.resumeRun("resumable-run");
+    const paused = await waitForRun(service, "resumable-run");
+    expect(paused.run.status).toBe("needs_attention");
+    expect(paused.nodes[0]?.providerTaskId).toBe("remote-task-1");
+    const deadline = paused.nodes[0]?.inputJson.videoPollRetryDeadlineAt;
+    expect(typeof deadline).toBe("number");
+    expect(Number(deadline)).toBeLessThanOrEqual(Date.now());
+    expect(provider.adapter.poll).toHaveBeenCalledOnce();
     await service.retryRun("resumable-run");
     const recovered = await waitForRun(service, "resumable-run");
-    expect(recovered.run.status).toBe("succeeded");
-    expect(recovered.nodes[0]?.status).toBe("succeeded");
-    expect(provider.calls()).toEqual({ submit: 0, poll: 4 });
+    expect(recovered.run.status).toBe("needs_attention");
+    expect(recovered.nodes[0]?.inputJson.videoPollRetryDeadlineAt).toBe(deadline);
+    expect(provider.adapter.poll).toHaveBeenCalledTimes(2); // One free original-task query after expiry.
+    expect(provider.calls().submit).toBe(0);
+  });
+
+  it("bounds a hanging retry query by the persisted video outage deadline", async () => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id, "video");
+    const provider = pollingAdapter([]);
+    let calls = 0, release!: (task: ProviderTask) => void;
+    provider.adapter.poll = vi.fn(async () => {
+      if (++calls === 1) throw new ProviderHttpError("timeout", { kind: "timeout", phase: "poll", retryable: true, submissionMayHaveOccurred: false });
+      return new Promise<ProviderTask>(resolve => { release = resolve; });
+    });
+    provider.adapter.extractOutputs = vi.fn(async () => []);
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage(), "inline", "runway", { videoPollRetryTimeoutMs: 60 });
+    await service.resumeRun("resumable-run");
+    const paused = await waitForRun(service, "resumable-run");
+    expect(paused.run.status).toBe("needs_attention");
+    expect(provider.adapter.poll).toHaveBeenCalledTimes(2);
+    release({ providerTaskId: "remote-task-1", status: "succeeded" });
+    await Promise.resolve();
+    expect(provider.adapter.extractOutputs).not.toHaveBeenCalled();
+    expect(provider.calls().submit).toBe(0);
+  });
+
+  it.each([401, 403])("never retries a video HTTP %i even if the adapter marks it retryable", async status => {
+    const repository = await testRepository(), canvas = await repository.ensureDefaultCanvas();
+    await seedResumableRun(repository, canvas.id, "video");
+    const provider = pollingAdapter([new ProviderHttpError("denied", {
+      kind: "network", phase: "poll", status, retryable: true, submissionMayHaveOccurred: false,
+    })]);
+    const service = new AdapterRunService(provider.adapter, repository, new MemoryStorage());
+    await service.resumeRun("resumable-run");
+    const paused = await waitForRun(service, "resumable-run");
+    expect(paused.run.status).toBe("needs_attention");
+    expect(paused.nodes[0]?.inputJson).not.toHaveProperty("videoPollRetryDeadlineAt");
+    await service.resumeInterruptedProviderRuns();
+    expect((await service.getRun("resumable-run"))?.run.status).toBe("needs_attention");
+    expect(provider.calls()).toEqual({ submit: 0, poll: 1 });
   });
 
   it("reuses the latest successful upstream output from node runs", async () => {
@@ -4163,7 +4525,7 @@ describe("RunService", () => {
     );
     expect(submitCalls).toBe(1);
     await expect(service.retryRun(run.id)).rejects.toThrow(
-      "必须重新报价并确认",
+      "付费调用失败后必须重新确认，不能直接重试",
     );
     expect(submitCalls).toBe(1);
   });

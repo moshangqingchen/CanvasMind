@@ -37,10 +37,9 @@ export function supplierConnectionDraft(
   };
   if (isLangframeCatalogSource(apiUrl)) return { provider: "langframe", config: {
     ...base, baseUrl: `${new URL(apiUrl).origin}/v1`,
-    ...(usage === "agent" ? { protocol: "chat-completions", directorProtocol: "openai-chat-completions" } : {}),
   } };
   if (usage !== "canvas" || group.source === "manual" || !matchesSupplierTemplate({ provider: "openai", config: base }))
-    return { provider: usage === "agent" ? "rest" : "openai", config: base };
+    return { provider: "openai", config: base };
   let preset: { provider: string; config: Record<string, unknown> } | undefined;
   if (supplierKey === "cangyuan" && isCangyuanImageGroup(group.id))
     preset = {

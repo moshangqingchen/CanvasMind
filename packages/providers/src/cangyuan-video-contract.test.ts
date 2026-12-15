@@ -43,11 +43,24 @@ describe("fresh Cangyuan per-model video contracts", () => {
   });
   it("corrects legacy audio fields and removes SD10 camera fields absent from current documents", () => {
     expect(normalizeCangyuanVideoParameters(request("sd11-seedance-2.0", { audio: false, seconds: 8 }))).toEqual({ generate_audio: false, duration: 8 });
-    expect(validateCangyuanVideoRequest(request("sd10-seedance-2.0", { duration: 7 }))).not.toEqual([]);
+    expect(validateCangyuanVideoRequest(request("sd10-seedance-2.0", { duration: 7 }))).toEqual([]);
+    expect(validateCangyuanVideoRequest(request("sd10-seedance-2.5", { duration: 13, resolution: "720p" }))).toEqual([expect.objectContaining({ path: "parameters.duration" })]);
+    expect(validateCangyuanVideoRequest(request("sd10-seedance-2.5", { duration: 28, resolution: "480p" }))).toEqual([]);
     expect(validateCangyuanVideoRequest(request("sd10-seedance-2.0", { duration: 10, camera_movement: "fixed" }))).not.toEqual([]);
     expect(validateCangyuanVideoRequest(request("sd10-seedance-2.0", { duration: 10, generate_audio: true }))).not.toEqual([]);
     expect(model("sd10-seedance-2.0").parameters?.find(p => p.key === "camera_movement")).toBeUndefined();
     expect(model("sd8-seedance-2.5").parameters?.some(p => p.key === "resolution")).toBe(false);
+  });
+  it("maps an SD18 source video into its own edit or extend field", () => {
+    const video = { id: "video", kind: "video" as const, mimeType: "video/mp4", url: "https://assets.example/source.mp4" };
+    for (const mode of ["edit", "extend"]) {
+      const input = { ...request("sd18-seedance-2.5", { mode, duration: 8, resolution: "720p", generate_audio: false }), assets: [video] };
+      expect(validateCangyuanVideoRequest(input)).toEqual([]);
+      expect(normalizeCangyuanVideoParameters(input)).toEqual({ mode, duration: 8, resolution: "720p", generate_audio: false, video: video.url });
+      expect(validateCangyuanVideoRequest({ ...input, assets: [] })).toContainEqual(expect.objectContaining({ path: "parameters.video" }));
+    }
+    expect(normalizeCangyuanVideoParameters({ ...request("sd18-seedance-2.5", { mode: "" }), assets: [video] })).toEqual({ reference_videos: [video.url] });
+    expect(model("sd18-seedance-2.5").parameters?.find(p => p.key === "mode")?.default).toBe("");
   });
   it("supports frame-only Kling while preserving reference/audio exclusions", () => {
     expect(model("kl1-kling-3.0").operations).toContain("video.image-to-video");
@@ -71,7 +84,8 @@ describe("fresh Cangyuan per-model video contracts", () => {
   it("checks exact Wan, HappyHouse and SD4 480p reference limits without substituting output duration", () => {
     const video = (durationSeconds: number) => ({ id: "v", kind: "video" as const, mimeType: "video/mp4", url: "https://assets.example/v.mp4", durationSeconds });
     const audio = (durationSeconds: number) => ({ id: "a", kind: "audio" as const, mimeType: "audio/mpeg", url: "https://assets.example/a.mp3", durationSeconds });
-    expect(validateCangyuanVideoRequest({ ...request("wan3.0-video", { duration: 30 }), assets: [video(15), audio(15)] })).toEqual([]);
+    expect(validateCangyuanVideoRequest({ ...request("wan3.0-video", { duration: 15 }), assets: [video(15), audio(15)] })).toEqual([]);
+    expect(validateCangyuanVideoRequest({ ...request("wan3.0-video", { duration: 16 }), assets: [video(15)] })).toContainEqual(expect.objectContaining({ path: "parameters.reference_videos" }));
     expect(validateCangyuanVideoRequest({ ...request("wan3.0-video", { duration: 5 }), assets: [audio(15.1)] })).not.toEqual([]);
     for (const seconds of [3, 10]) expect(validateCangyuanVideoRequest({ ...request("happyhouse-1.0"), assets: [video(seconds)] })).toEqual([]);
     for (const seconds of [2.9, 10.1]) expect(validateCangyuanVideoRequest({ ...request("happyhouse-1.0"), assets: [video(seconds)] })).not.toEqual([]);
@@ -191,22 +205,26 @@ describe("fresh Cangyuan per-model video contracts", () => {
     }
   });
 
-  it("keeps the deprecated SD8 S contract distinct without clearing the saved choice or guessing a price", () => {
+  it("keeps the current SD8 S contract distinct without clearing the saved choice or guessing a price", () => {
     const current = model(sd8s);
     expect(current.operations).toEqual(["video.generate", "video.image-to-video"]);
     expect(current.outputKinds).toEqual(["video"]);
     expect(current.inputKinds).toEqual(["text", "image", "image[]", "video", "video[]", "audio", "audio[]"]);
     expect(current.limits).toMatchObject({ maxInputImages: 30, maxInputVideos: 10, maxInputAudios: 10 });
-    expect(current.parameters?.map(p => p.key)).toEqual(["duration", "aspect_ratio"]);
-    expect(current.parameters?.find(p => p.key === "duration")).toMatchObject({ default: 30, options: [{ label: "30 秒", value: 30 }] });
-    expect(current.metadata).toMatchObject({ canvasRunnable: false, canvasUnavailableReason: "403 权限不足", facePolicy: "open", videoFixedResolution: "720p",
-      supportsFirstLastFrames: false, referenceNeedsDuration: false, videoContractSourceLastReviewed: "2026-10-18", videoContractSourceStatus: "deprecated",
+    expect(current.parameters?.map(p => p.key)).toEqual(["duration", "aspect_ratio", "resolution"]);
+    expect(current.parameters?.find(p => p.key === "resolution")).toMatchObject({ default: "720p",
+      options: ["480p", "720p", "1080p", "4K"].map(value => ({ label: value, value })) });
+    expect(current.metadata?.videoFixedResolution).toBeUndefined();
+    expect(validateCangyuanVideoRequest(request(sd8s, { duration: 29, resolution: "4K" }))).toEqual([]);
+    expect(current.parameters?.find(p => p.key === "duration")).toMatchObject({ default: 5, min: 4, max: 30 });
+    expect(current.metadata).toMatchObject({ canvasRunnable: false, canvasUnavailableReason: "403 权限不足", facePolicy: "open",
+      supportsFirstLastFrames: false, referenceNeedsDuration: false, videoContractSourceLastReviewed: "2026-11-29", videoContractSourceStatus: "current",
       documentationUrl: "https://ai.cangyuansuanli.cn/docs-static/models/sd8-seedance-2.5-s.json", videoPollingTimeoutMs: 1_800_000 });
     expect(current.pricing).toBeUndefined();
     const price: StructuredModelPricing = { kind: "per-request", currency: "CNY", billingUnit: "request", unitAmount: 3, checkedAt: "fixture", confidence: "exact" };
     expect(cangyuanVideoModel({ ...current, pricing: price }).pricing).toBe(price);
-    expect(model("sd8-seedance-2.5").limits).toMatchObject({ maxInputImages: 9, maxInputVideos: 0, maxInputAudios: 0 });
-    expect(model("sd8-seedance-2.5").metadata?.cangyuanVideoContractCheckedAt).toMatch(/^2026-10-21T/u);
+    expect(model("sd8-seedance-2.5").limits).toMatchObject({ maxInputImages: 30, maxInputVideos: 10, maxInputAudios: 10 });
+    expect(model("sd8-seedance-2.5").metadata?.cangyuanVideoContractCheckedAt).toMatch(/^2026-12-07T/u);
     expect(isCangyuanVideoModel("sd8-seedance-2.5-s-fast")).toBe(false);
     expect(isCangyuanVideoRequest(sd8s, "https://another-supplier.test/v1")).toBe(false);
   });
@@ -226,9 +244,9 @@ describe("fresh Cangyuan per-model video contracts", () => {
   });
 
   it.each([
-    { name: "29-second output", parameters: { duration: 29 } },
+    { name: "31-second output", parameters: { duration: 31 } },
     { name: "string duration", parameters: { duration: "30" } },
-    { name: "resolution despite fixed output", parameters: { resolution: "720p" } },
+    { name: "unsupported 8K output", parameters: { resolution: "8K" } },
     { name: "first frame", parameters: { first_image_url: "https://media.test/first.jpg" } },
     { name: "last frame", parameters: { last_image_url: "https://media.test/last.jpg" } },
     { name: "borrowed face switch", parameters: { face_mode: true } },
@@ -295,11 +313,14 @@ describe("2026-10-12 Cangyuan native input contracts", () => {
       for (const duration of [0, 16, 4.5, "7"]) expect(validateCangyuanVideoRequest(request(id, { duration }))).not.toEqual([]);
     }
   });
-  it("maps a stored Grok first-frame asset to its exact reference-image field", () => {
+  it("preserves a stored Grok first-frame role and requires an explicit reference instead", () => {
     const input = { ...request("grok-imagine-video", { duration: 7 }), operation: "video.image-to-video" as const,
       assets: [{ id: "frame", kind: "image" as const, role: "firstFrame" as const, mimeType: "image/png", url: "https://assets.example/first.png" }] };
-    expect(normalizeCangyuanVideoParameters(input)).toEqual({ duration: 7, reference_image_urls: ["https://assets.example/first.png"] });
-    expect(validateCangyuanVideoRequest(input)).toEqual([]);
+    expect(normalizeCangyuanVideoParameters(input)).toEqual({ duration: 7, first_image_url: "https://assets.example/first.png" });
+    expect(validateCangyuanVideoRequest(input)).not.toEqual([]);
+    const reference = { ...input, assets: [{ ...input.assets[0]!, role: "reference" as const }] };
+    expect(normalizeCangyuanVideoParameters(reference)).toEqual({ duration: 7, reference_image_urls: ["https://assets.example/first.png"] });
+    expect(validateCangyuanVideoRequest(reference)).toEqual([]);
     expect(cangyuanVideoTransport(input.model!)?.submit?.mappings?.some(mapping => mapping.target === "/reference_image_urls")).toBe(true);
     expect(cangyuanVideoTransport(input.model!)?.submit?.mappings?.some(mapping => mapping.target === "/first_image_url")).toBe(false);
   });

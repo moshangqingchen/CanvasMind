@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Brush, CopyPlus, Download, FileText, LoaderCircle, MoreHorizontal, RotateCcw, ScanText, ZoomIn, ZoomOut } from "lucide-react";
+import { Brush, CopyPlus, Download, FileText, LoaderCircle, MoreHorizontal, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { CanvasNodeData } from "./types";
 import { assetDownloadPath, downloadAssetPreferLocal } from "../lib/asset-download";
-import { ImageDownloadButton } from "./image-download-button";
+import { OriginalImageDownloadButton } from "../features/canvas/preview/image-download-controls";
 import styles from "./result-feedback.module.css";
 
-export function canReverseResultPrompt(data: Pick<CanvasNodeData, "onPrepareReversePrompt">, hasMedia: boolean) {
-  return hasMedia && typeof data.onPrepareReversePrompt === "function";
-}
+
 
 export function ResultActions({ data, filename, prompt, hasMedia, zoom, onZoom }: {
   data: CanvasNodeData;
@@ -55,7 +53,7 @@ export function ResultActions({ data, filename, prompt, hasMedia, zoom, onZoom }
         <button type="button" aria-label="还原图片缩放" title="还原图片缩放" disabled={zoom === 1} onClick={() => onZoom(1)}><RotateCcw size={14} aria-hidden="true" /></button>
         <button type="button" aria-label="放大图片" title="放大图片" disabled={zoom >= 3} onClick={() => onZoom(zoom + 0.25)}><ZoomIn size={14} aria-hidden="true" /></button>
       </div> : null}
-      {data.assetId && data.assetKind === "image" ? <ImageDownloadButton assetId={data.assetId} filename={filename} className={styles.downloadButton} ariaLabel={`下载 ${data.label}`} onOpenChange={data.onConfigurationOpenChange} /> : data.assetId ? <a href={assetDownloadPath(data.assetId)} download={filename ?? true} aria-label={`下载 ${data.label}`} title="下载结果" onClick={event => { event.preventDefault(); void downloadAssetPreferLocal(data.assetId!, filename); }}><Download size={14} aria-hidden="true" /></a> : null}
+      {data.assetId && data.assetKind === "image" ? <OriginalImageDownloadButton assetId={data.assetId} filename={filename} className={styles.downloadButton} ariaLabel={`下载 ${data.label}`} /> : data.assetId ? <a href={assetDownloadPath(data.assetId)} download={filename ?? true} aria-label={`下载 ${data.label}`} title="下载结果" onClick={event => { event.preventDefault(); void downloadAssetPreferLocal(data.assetId!, filename); }}><Download size={14} aria-hidden="true" /></a> : null}
       <button ref={moreButton} type="button" aria-label="更多结果操作" title="更多结果操作" aria-haspopup="menu" aria-expanded={moreOpen} aria-controls={moreOpen ? menuId : undefined} onClick={() => moreOpen ? close() : setMoreOpen(true)} onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setMoreOpen(true); } }}><MoreHorizontal size={17} aria-hidden="true" /></button>
     </div>
     {moreOpen ? <div id={menuId} className={styles.menu} role="menu" aria-label="更多结果操作" onKeyDown={event => {
@@ -71,7 +69,7 @@ export function ResultActions({ data, filename, prompt, hasMedia, zoom, onZoom }
         try { await data.onReusePrompt?.(); close(); }
         finally { setReusing(false); }
       }}>{reusing ? <LoaderCircle size={14} aria-hidden="true" /> : <CopyPlus size={14} aria-hidden="true" />}复用提示词</button>
-      <button type="button" role="menuitem" aria-label={`反推 ${data.label} 提示词`} disabled={!canReverseResultPrompt(data, hasMedia)} onClick={() => { data.onPrepareReversePrompt?.(); close(); }}><ScanText size={14} aria-hidden="true" />反推提示词</button>
+      
       {promptOpen ? <div className={styles.prompt} role="note" aria-label="原提示词">{prompt}</div> : null}
     </div> : null}
   </div>;

@@ -329,6 +329,37 @@ describe("FileRepository", () => {
     expect(restoredNodeRun?.outputAssetIds).toEqual(["asset-1"]);
   });
 
+  it("persists thread inputs across restarts and revision pruning without retaining terminal credentials", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "super-canvas-thread-"));
+    temporaryDirectories.push(directory);
+    const path = join(directory, "state.json"), repository = new FileRepository(path);
+    const id = "creative-thread-e1ed12e7-6ae6-46c3-96ab-5a6e88cec134";
+    const input = { nodeType: "asset-input", assetId: "original" };
+    const graph = { nodes: [{ id: "asset", data: input }], edges: [] };
+    await repository.saveCanvas({ id, graph, title: "原话", creativeThread: true, expectedRevision: 0 });
+    const frozen = { nodes: [{ id: "asset", data: { ...input, __runtimeConnection: { encryptedSecret: "private" } } }], edges: [] };
+    for (const status of ["succeeded", "cancelled"] as const) {
+      await repository.createRun({ id: status, canvasId: id, clientRequestId: status, scope: "all", status, revisionGraph: frozen });
+    }
+    await repository.createNodeRun({ id: "node", workflowRunId: "succeeded", nodeId: "generation", status: "succeeded",
+      inputJson: {}, outputAssetIds: ["output"], attempt: 1 });
+    for (let index = 0; index < LOCAL_CANVAS_REVISION_LIMIT; index++) {
+      await repository.saveCanvas({ id, graph: { nodes: [], edges: [] }, creativeThread: true, expectedRevision: index + 1 });
+    }
+    for (let index = 0; index <= LOCAL_RETRYABLE_RUN_LIMIT; index++) {
+      await repository.createRun({ id: "retry-" + index, canvasId: id, clientRequestId: "retry-" + index,
+        scope: "all", status: "failed", revisionGraph: frozen });
+    }
+    const restored = new FileRepository(path);
+    expect(await restored.listCanvasTitles()).toEqual([]);
+    expect((await restored.ensureDefaultCanvas()).id).not.toBe(id);
+    expect((await restored.getRun("succeeded"))?.revisionGraph).toEqual(graph);
+    expect((await restored.getRun("cancelled"))?.revisionGraph).toEqual(graph);
+    expect((await restored.getRun("retry-0"))?.revisionGraph).toEqual({ ...graph, localRecoveryExpired: true });
+    expect((await restored.getRun("retry-1"))?.revisionGraph).toEqual(frozen);
+    expect(await restored.deleteUnreferencedAssets(["original", "output"])).toEqual({ referencedIds: ["original", "output"], deletedIds: [] });
+  });
+
   it("bounds retryable local run snapshots while retaining history rows", async () => {
     const directory = await mkdtemp(join(tmpdir(), "super-canvas-db-"));
     temporaryDirectories.push(directory);
@@ -478,99 +509,21 @@ describe("FileRepository", () => {
     ]);
   });
 
-  it("migrates version 1 files and restores director state", async () => {
+  it("migrates version 1 files without creating agent records", async () => {
     const directory = await mkdtemp(join(tmpdir(), "super-canvas-db-"));
     temporaryDirectories.push(directory);
     const path = join(directory, "state.json");
-    await writeFile(
-      path,
-      JSON.stringify({
-        version: 1,
-        canvases: [],
-        revisions: [],
-        assets: [],
-        connections: [],
-        runs: [],
-        nodeRuns: [],
-        webhookKeys: [],
-      }),
-      "utf8",
-    );
+    await writeFile(path, JSON.stringify({ version: 1, canvases: [], revisions: [], assets: [], connections: [], runs: [], nodeRuns: [], webhookKeys: [] }), "utf8");
     const repository = new FileRepository(path);
-    const canvas = await repository.ensureDefaultCanvas();
-    await repository.saveConnection({
-      id: "director-brain",
-      name: "Director brain",
-      provider: "anthropic",
-      encryptedSecret: "encrypted",
-      config: {},
-    });
-    await repository.saveDirectorProfile({
-      id: "default",
-      brainConnectionId: "director-brain",
-      brainModelId: "claude-director",
-      researchConnectionId: null,
-      config: {},
-    });
-    await repository.createDirectorSession({
-      id: "director-session",
-      canvasId: canvas.id,
-      profileId: "default",
-      title: "Director session",
-      metadata: {},
-    });
-    await repository.createDirectorMessage({
-      id: "director-message",
-      sessionId: "director-session",
-      role: "user",
-      content: "Make a storyboard",
-      metadata: {},
-    });
-    await repository.createDirectorProposal({
-      id: "director-proposal",
-      sessionId: "director-session",
-      canvasId: canvas.id,
-      version: 1,
-      status: "awaiting_approval",
-      baseCanvasRevision: canvas.revision,
-      plan: { nodes: [] },
-      quote: { maximum: 0 },
-      knowledgeVersion: "knowledge-1",
-      catalogFingerprint: "catalog-1",
-      expiresAt: "2026-08-30T12:15:00.000Z",
-      workflowRunId: null,
-    });
-
-    const persisted = JSON.parse(await readFile(path, "utf8")) as {
-      version: number;
-      directorProfiles: unknown[];
-    };
+    await repository.ensureDefaultCanvas();
+    const persisted = JSON.parse(await readFile(path, "utf8"));
     expect(persisted.version).toBe(2);
-    expect(persisted.directorProfiles).toHaveLength(1);
-
-    const restored = new FileRepository(path);
-    await expect(restored.getDirectorProfile("default")).resolves.toMatchObject(
-      {
-        brainConnectionId: "director-brain",
-        brainModelId: "claude-director",
-      },
-    );
-    await expect(
-      restored.listDirectorMessages("director-session"),
-    ).resolves.toEqual([
-      expect.objectContaining({ id: "director-message", role: "user" }),
-    ]);
-    await expect(
-      restored.listDirectorProposals("director-session"),
-    ).resolves.toEqual([
-      expect.objectContaining({
-        id: "director-proposal",
-        status: "awaiting_approval",
-      }),
-    ]);
+    for (const field of ["directorProfiles", "directorSessions", "directorMessages", "directorProposals"])
+      expect(persisted[field]).toEqual([]);
+    await expect(new FileRepository(path).listDirectorSessions()).resolves.toEqual([]);
   });
 
-  it("preserves historical director field bytes through normal saves without hiding current agent edits", async () => {
+  it("preserves historical director field bytes through normal saves and read-only access", async () => {
     const directory = await mkdtemp(join(tmpdir(), "super-canvas-db-"));
     temporaryDirectories.push(directory);
     const path = join(directory, "state.json");
@@ -607,22 +560,18 @@ describe("FileRepository", () => {
     }
     expect(JSON.parse(saved.toString("utf8")).canvases[0].title).toBe("正常保存");
 
-    // These persisted tables also hold the current creative agent's records.
-    // Their genuine edits must not be replaced by the historical source text.
     const restored = new FileRepository(path);
-    await restored.updateDirectorMessage("old-message", { content: "智能体更新" });
-    const edited = await readFile(path, "utf8");
-    const parsed = JSON.parse(edited);
-    expect(parsed.directorMessages[0].content).toBe("智能体更新");
-    expect(parsed.directorMessages[0].metadata).toEqual(JSON.parse(historicalFields.directorMessages)[0].metadata);
-    expect(parsed.directorSessions[0]).toMatchObject({
-      title: "旧对话",
-      metadata: { unknown: { b: 2, a: 1 } },
-    });
-    expect(parsed.directorSessions[0].updatedAt).not.toBe("before");
-    for (const key of ["directorProfiles", "directorProposals"] as const)
-      expect(edited).toContain(`${JSON.stringify(key)}:${historicalFields[key]}`);
-    await expect(new FileRepository(path).getDirectorMessage("old-message")).resolves.toMatchObject({ content: "智能体更新" });
+    const message = await restored.getDirectorMessage("old-message");
+    expect(message).toEqual(JSON.parse(historicalFields.directorMessages)[0]);
+    message!.content = "caller mutation";
+    await expect(restored.getDirectorMessage("old-message")).resolves.toEqual(JSON.parse(historicalFields.directorMessages)[0]);
+    await expect(restored.getDirectorProfile("old-profile")).resolves.toEqual(JSON.parse(historicalFields.directorProfiles)[0]);
+    await expect(restored.listDirectorSessions("canvas")).resolves.toEqual(JSON.parse(historicalFields.directorSessions));
+    await expect(restored.listDirectorProposals("old-session")).resolves.toEqual(JSON.parse(historicalFields.directorProposals));
+    await restored.saveCanvas({ id: canvas.id, title: "再次保存", graph: { nodes: [] } });
+    const savedAgain = await readFile(path, "utf8");
+    for (const [key, value] of Object.entries(historicalFields))
+      expect(savedAgain).toContain(`${JSON.stringify(key)}:${value}`);
   });
 
   it("continues saving after one persistence failure", async () => {

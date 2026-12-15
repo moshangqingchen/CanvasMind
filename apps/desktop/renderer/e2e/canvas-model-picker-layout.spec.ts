@@ -41,6 +41,9 @@ async function fixture(page: Page, request: APIRequestContext) {
   } });
   expect(providerResponse.ok()).toBeTruthy();
   const connection = await providerResponse.json();
+  // This fixture exercises the single-supplier route picker, including its initial focus.
+  await page.route(/\/api\/providers(?:\?.*)?$/u, route => route.request().method() === "GET"
+    ? route.fulfill({ json: [connection] }) : route.fallback());
   await page.route(`**/api/providers/${connection.id}/models*`, route => route.fulfill({
     json: models, headers: { "X-Model-Scan-Status": "live" },
   }));
@@ -73,11 +76,6 @@ async function fixture(page: Page, request: APIRequestContext) {
   const panel = page.getByRole("dialog", { name: "列表布局 模型与参数", exact: true });
   const picker = panel.getByRole("combobox", { name: "列表布局 模型", exact: false });
   await expect(picker).toContainText(lastFamily);
-  // Read the initial desktop drawer state after the canvas and picker are ready,
-  // so its first-frame initialization cannot reopen it after this user action.
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
-  await expect(sidebar).toHaveAttribute("aria-expanded", "false");
   return {
     panel, picker,
     list: panel.getByRole("listbox"),

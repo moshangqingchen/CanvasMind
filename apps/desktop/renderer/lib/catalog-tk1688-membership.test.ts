@@ -8,6 +8,8 @@ import { reduceCatalogInventory, type CatalogInventoryState } from "./catalog-in
 import { applyCatalogTk1688Descriptors, projectCatalogTk1688Membership } from "./catalog-tk1688-membership";
 import { createCatalogPipelineService } from "./catalog-pipeline-service";
 import { mergeTk1688ModelInventory } from "./tk1688-catalog";
+import { selectModelQuote } from "@super-canvas/providers/media-billing";
+import { reduceCatalogPrices } from "./catalog-price-observations";
 
 const base = "gpt-image-2", alias = `${base}@s1c581`, excluded = `${base}@s1c582`, foreign = "gpt-image-2.5-sunburst@s1c583";
 const at = "2026-10-22T12:00:00.000Z", identityEpoch = "fixture-epoch", observationCycleId = "fixture-cycle";
@@ -43,12 +45,88 @@ async function fixture() {
     connection, supplier, [], { enabled: true, apiKey: "fixture-only", fetchFor: () => fetcher,
       now: () => at, context: { identityEpoch, observationCycleId, dispatchSeq, runId: "fixture" } })).observation;
   const observations = async () => Promise.all([read("key-models", 1), read("tk1688-marketplace", 2), read("tk1688-account-models", 3)]);
-  return { repository, supplier, connection, fetcher, observations,
+  return { repository, supplier, connection, fetcher, observations, read,
     setAccount(body: unknown) { accountBody = body; }, setMarket(body: unknown) { marketBody = body; }, setKey(body: unknown) { keyBody = body; },
     setStatus(code: number) { statusCode = code; } };
 }
 
 describe("Tk1688 pipeline's derived merchant membership", () => {
+  it("uses current same-ID media for stale display without deriving any Key membership", async () => {
+    const value = await fixture();
+    const text = { id: alias, name: "Historical text", operations: [], outputKinds: ["text"],
+      metadata: { outputKindsSource: "declared", priceLabel: "old text quote" } };
+    const current: ModelDescriptor = { ...keyModel, id: alias, outputKinds: ["image"], metadata: { tk1688Catalog: true, priceLabel: "current image quote" } };
+    const connection = { ...value.connection, config: { ...value.connection.config, scannedModelIds: [alias],
+      modelCatalogModels: [text], modelScopeCurrentModels: [current] as never } };
+    const before = JSON.stringify(connection);
+    const result = projectCatalogTk1688Membership(connection, value.supplier, [], { identityEpoch, observationCycleId });
+    expect(result.observations).toEqual([]);
+    expect(result.descriptors).toEqual([{ ...current, metadata: { ...current.metadata, tk1688CatalogStale: true } }]);
+    expect(JSON.stringify(connection)).toBe(before);
+  });
+  it("publishes all seven video base and exact-merchant per-second quotes only after current membership and same-cycle FX", async () => {
+    const value = await fixture(), ids = ["tx2.0-480p", "tx2.0-720p", "tx2.0-1080p", "tx2.0f-720p", "tx2.5-480p", "tx2.5-720p", "tx2.5-1080p"];
+    const rates = [.052253, .114956, .289132, .092314, .076637, .174175, .433697];
+    value.setKey({ data: ids.map(id => ({ id })) });
+    value.setAccount({ success: true, data: ids.flatMap(id => [id, `${id}@s56c673`]) });
+    value.setMarket(marketplace(ids.map((id, index) => listing(`${id}@s56c673`, { id: 3000 + index, base_model: id,
+      charge_type: "per_second", input_price_usd: rates[index], description: id.startsWith("tx2.5") ? "SD2.5官渠" : "SD2.0官渠" }))));
+    value.setStatus(503);
+    let now = Date.parse(at);
+    const service = createCatalogPipelineService({ repository: value.repository, environment: {},
+      clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => undefined }, sessionStartedAt: now - 60_000,
+      readers: async () => ({ apiKey: "fixture-only", fetchFor: () => async (...args) => { const result = await value.fetcher(...args); now += 2_000; return result; } }), random: () => .5 });
+    try {
+      await service.run(value.connection.id, { observationCycleId: "without-video-fx", revision: "fixture", budget: 4 });
+      const withoutFx = (await value.repository.getConnection(value.connection.id))!.config.modelCatalogModels as ModelDescriptor[];
+      expect(withoutFx.map(model => model.id).sort()).toEqual(ids.flatMap(id => [id, `${id}@s56c673`]).sort());
+      for (const model of withoutFx) expect(selectModelQuote(model).estimatePricing).toBeUndefined();
+      value.setStatus(200); now += 86_400_000;
+      await service.run(value.connection.id, { observationCycleId: "with-video-fx", revision: "fixture" });
+      const current = (await value.repository.getConnection(value.connection.id))!.config.modelCatalogModels as ModelDescriptor[];
+      for (const [index, id] of ids.entries()) for (const fullId of [id, `${id}@s56c673`]) {
+        const model = current.find(model => model.id === fullId)!;
+        expect(model.operations).toEqual(["video.generate", "video.image-to-video"]);
+        expect(model.pricing, JSON.stringify({ id: fullId, original: model.metadata?.tk1688OriginalPricing, permission: model.metadata?.catalogMembershipDerivation,
+          aliases: model.metadata?.tk1688EligibleMerchantAliases, stale: model.metadata?.tk1688CatalogStale, quote: model.metadata?.priceStatus })).toMatchObject({ currency: "CNY", kind: "per-second", billingUnit: "second" });
+        expect(model.pricing?.unitAmount).toBeCloseTo(rates[index]! * 6.8896, 8);
+        expect(selectModelQuote(model).estimatePricing).toBeDefined();
+      }
+    } finally { service.close(); }
+  });
+
+  it("does not price a bare video Key from an account-ineligible public merchant", async () => {
+    const value = await fixture(), id = "tx2.5-720p";
+    value.setKey({ data: [{ id }] }); value.setAccount({ success: true, data: [] });
+    value.setMarket(marketplace([listing(`${id}@s56c673`, { base_model: id, charge_type: "per_second", input_price_usd: .174175, description: "SD2.5官渠" })]));
+    let now = Date.parse(at);
+    const service = createCatalogPipelineService({ repository: value.repository, environment: {},
+      clock: { now: () => now, setTimeout: () => 0, clearTimeout: () => undefined }, sessionStartedAt: now - 60_000,
+      readers: async () => ({ apiKey: "fixture-only", fetchFor: () => async (...args) => { const result = await value.fetcher(...args); now += 2_000; return result; } }), random: () => .5 });
+    try {
+      await service.run(value.connection.id, { observationCycleId: "no-account-video", revision: "fixture", budget: 4 });
+      const current = (await value.repository.getConnection(value.connection.id))!.config.modelCatalogModels as ModelDescriptor[];
+      expect(current.map(model => model.id)).toEqual([id]);
+      expect(selectModelQuote(current[0]!).estimatePricing).toBeUndefined();
+    } finally { service.close(); }
+  });
+
+  it("never pairs a smart video quote with another cycle's FX or stale membership", async () => {
+    const value = await fixture(), id = "tx2.5-720p";
+    value.setKey({ data: [{ id }] }); value.setAccount({ success: true, data: [id, `${id}@s56c673`] });
+    value.setMarket(marketplace([listing(`${id}@s56c673`, { base_model: id, charge_type: "per_second", input_price_usd: .174175, description: "SD2.5官渠" })]));
+    const rows = await value.observations(), fx = await value.read("tk1688-status", 4);
+    const projected = projectCatalogTk1688Membership(value.connection, value.supplier, rows, { identityEpoch, observationCycleId });
+    const current = projected.observations[0]!.facts.models;
+    const reduce = (models: ModelDescriptor[], rate: CatalogReadObservation) => reduceCatalogPrices(undefined, { connection: value.connection,
+      supplier: value.supplier, models, observations: [...rows, rate], identityEpoch, mode: "daily", observedAt: at });
+    expect(reduce(current, fx).models.find(model => model.id === id)?.pricing?.unitAmount).toBeCloseTo(.174175 * 6.8896, 8);
+    const otherCycle = structuredClone(fx); otherCycle.receipt.context.observationCycleId = "another-cycle";
+    expect(reduce(current, otherCycle).models.find(model => model.id === id)?.pricing).toBeUndefined();
+    const stale = current.map(model => ({ ...model, metadata: { ...model.metadata, tk1688CatalogStale: true } }));
+    expect(reduce(stale, fx).models.find(model => model.id === id)?.pricing).toBeUndefined();
+  });
+
   it("shares the manual refresh join and refreshes the exact medium-only descriptor without changing raw Key facts", async () => {
     const value = await fixture(), rows = await value.observations(), original = structuredClone(rows);
     const projected = projectCatalogTk1688Membership(value.connection, value.supplier, rows, { identityEpoch, observationCycleId });

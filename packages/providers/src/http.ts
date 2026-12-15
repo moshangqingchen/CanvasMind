@@ -3,6 +3,8 @@ import { isIP } from "node:net";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { channel } from "node:diagnostics_channel";
 import type { Readable } from "node:stream";
+import { beginProviderTransfer } from "./provider-transfer.js";
+export { getProviderTransfer, type ProviderTransfer } from "./provider-transfer.js";
 import { createAutoNetworkConnector } from "./direct-network.js";
 import { providerResponseRequestEvidence, type ProviderRequestEvidence } from "./provider-request-evidence.js";
 
@@ -102,10 +104,11 @@ export function withProviderSubmitTransport<T>(transport: ProviderSubmitTranspor
 }
 export const providerSubmitTransportActive = () => Boolean(submitTransport.getStore());
 export type ProviderSubmissionPhase = "cloud_queued" | "waiting_provider" | "generating" | "receiving" | "cloud_saving" | "downloading";
-const submissionProgress = new AsyncLocalStorage<(phase: ProviderSubmissionPhase) => Promise<void>>();
+type SubmissionProgress = (phase: ProviderSubmissionPhase, evidence?: ProviderRequestEvidence) => Promise<void>;
+const submissionProgress = new AsyncLocalStorage<{progress: SubmissionProgress; nodeRunId: string | undefined}>();
 const submissionSignal = new AsyncLocalStorage<AbortSignal>();
-export function withProviderSubmissionProgress<T>(progress: (phase: ProviderSubmissionPhase) => Promise<void>, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-  return submissionProgress.run(progress, () => signal ? submissionSignal.run(signal, work) : work());
+export function withProviderSubmissionProgress<T>(progress: SubmissionProgress, work: () => Promise<T>, signal?: AbortSignal, nodeRunId?: string): Promise<T> {
+  return submissionProgress.run({ progress, nodeRunId }, () => signal ? submissionSignal.run(signal, work) : work());
 }
 
 const DEFAULT_JSON_RESPONSE_BYTES = 16 * 1024 * 1024;
@@ -815,6 +818,7 @@ export async function fetchProviderJson<T>(
   const callerSignal = signals.length ? AbortSignal.any(signals) : undefined;
   const controller = new AbortController();
   const cloudTransport = options.phase === "submit" ? submitTransport.getStore() : undefined;
+  const submission = options.phase === "submit" && !cloudTransport ? submissionProgress.getStore() : undefined;
   const timeoutMs = cloudTransport ? 31 * 60_000 : options.timeoutMs ?? 60_000;
   const timeout = timeoutMs === 0 ? undefined : setTimeout(() => controller.abort(), timeoutMs);
   const signal = callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal;
@@ -840,7 +844,7 @@ export async function fetchProviderJson<T>(
       signal,
       redirect: "error",
     };
-    const progress = options.phase === "submit" && !cloudTransport ? submissionProgress.getStore() : undefined;
+    const progress = submission?.progress;
     if (progress) await withRequestSignal(progress("waiting_provider"), signal);
     // Progress persistence can yield to cancellation; no supplier call may
     // start after that boundary, even if a custom transport ignores signals.
@@ -851,7 +855,8 @@ export async function fetchProviderJson<T>(
       : transportTrace.scope.run(trace, () => requestTransportTimeout.run(timeoutMs, () => fetchImpl(url, requestInit))), signal);
     receivedResponse = response;
     captureRequestEvidence();
-    if (progress && response.ok) await withRequestSignal(progress("receiving"), signal);
+    if (progress && response.ok) await withRequestSignal(upstreamRequestEvidence
+      ? progress("receiving", upstreamRequestEvidence) : progress("receiving"), signal);
   } catch (error) {
     // The body reader has not taken ownership while a progress callback is
     // running. Release the response here if that callback fails or stalls.
@@ -902,11 +907,17 @@ export async function fetchProviderJson<T>(
 
   let body: unknown;
   let responseBytes = 0;
+  const readStart = Date.now();
+  // Fetch decodes content-encoding. Its wire length cannot be used as the decoded total.
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+  const meter = response.ok && submission?.nodeRunId
+    ? beginProviderTransfer(submission.nodeRunId, !encoding || encoding === "identity" ? responseContentLength(response) : undefined)
+    : undefined;
   try {
     body = await readResponseBody(
       response,
       options.maxResponseBytes ?? DEFAULT_JSON_RESPONSE_BYTES,
-      bytes => { responseBytes = bytes; },
+      bytes => { responseBytes = bytes; meter?.update(bytes); },
       signal,
     );
   } catch (error) {
@@ -949,8 +960,11 @@ export async function fetchProviderJson<T>(
         },
       );
     }
+  } finally {
+    meter?.finish();
   }
   clearTimeout(timeout);
+  if (response.ok && !cloudTransport) autoNetworkConnector.recordTransfer(trace.origin, trace.path.route, responseBytes, Date.now() - readStart);
   captureRequestEvidence(body);
   if (!response.ok) {
     throw new ProviderHttpError(`Provider returned HTTP ${response.status}`, {
@@ -1071,12 +1085,14 @@ async function fetchProviderBinaryResponse(
         },
       );
     }
+    const readStart = Date.now();
     const data = await readResponseBytes(
       response,
       options.maxResponseBytes ?? DEFAULT_BINARY_RESPONSE_BYTES,
       bytes => { responseBytes = bytes; },
       signal,
     );
+    autoNetworkConnector.recordTransfer(trace.origin, trace.path.route, responseBytes, Date.now() - readStart);
     const mimeType = response.headers.get("content-type") ?? undefined;
     return mimeType === undefined ? { data } : { data, mimeType };
   } catch (error) {

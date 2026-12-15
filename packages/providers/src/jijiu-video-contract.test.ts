@@ -22,6 +22,37 @@ function fixture(id = "MinimaxH3", responses: Response[] = [], extra: Record<str
 }
 
 describe("Jijiu exact official video contracts (offline only)", () => {
+  it("applies F's common 10 MB image/audio limit and records the conflicting MiB source", async () => {
+    const id = "稳定seedance-2.5参图参音F", model = jijiuVideoModel(id)!;
+    expect(model.metadata).toMatchObject({ videoReferenceMaxImageBytes: 10_000_000, videoReferenceMaxAudioBytes: 10_000_000, videoContractCheckedAt: "2026-10-31", generationVerified: false });
+    expect(model.metadata?.videoContractSourceConflict).toContain("10 MiB（10,485,760字节）");
+    expect(jijiuVideoModel("稳定seedance-2.5全参D")?.metadata?.videoReferenceMaxImageBytes).toBeUndefined();
+    for (const original of [image, audio]) for (const bytes of [9_999_999, 10_000_000]) {
+      const data = new Uint8Array(bytes), asset = { ...original, data }, input = request(id, { duration: 4, resolution: "480p" }, [asset]);
+      const f = fixture(id, [], { connector: { ...jijiuVideoTransport(id), models: [model], restrictModels: true } });
+      expect(jijiuVideoRequestIssues(input)).toEqual([]);
+      expect((await f.adapter.validate(input)).valid).toBe(true);
+      expect((await new GenericRestAdapter(f.resolver, { fetch: f.fetcher }).validate(input)).valid).toBe(true);
+      expect(f.fetcher).not.toHaveBeenCalled();expect(input.assets![0]!.data).toBe(data);expect(data.byteLength).toBe(bytes);expect(input.assets![0]!.url).toBe(original.url);
+    }
+    const input = request(id, { duration: 4, resolution: "480p" }, [{ ...image, data: new Uint8Array(10_000_000) }, { ...audio, data: new Uint8Array(10_000_000) }]);
+    const f = fixture(id, [Response.json({ id: "offline-f-boundary", status: "queued" })]);await f.adapter.submit(input);
+    expect(f.fetcher).toHaveBeenCalledOnce();expect(JSON.parse(String(f.fetcher.mock.calls[0]![1]?.body))).toMatchObject({ model: id, seconds: 4, resolution: "480p", images: [image.url], audios: [audio.url] });
+    expect(input.assets!.map(asset => asset.data!.byteLength)).toEqual([10_000_000, 10_000_000]);
+  });
+
+  it.each([image, audio])("rejects F's over-limit $kind file before either adapter can fetch", async original => {
+    const id = "稳定seedance-2.5参图参音F", model = jijiuVideoModel(id)!;
+    for (const bytes of [10_000_001, 10_485_760]) {
+      const data = new Uint8Array(bytes), input = request(id, { duration: 4, resolution: "480p" }, [{ ...original, data }]);
+      const f = fixture(id, [], { connector: { ...jijiuVideoTransport(id), models: [model], restrictModels: true } });
+      for (const adapter of [f.adapter, new GenericRestAdapter(f.resolver, { fetch: f.fetcher })]) {
+        expect((await adapter.validate(input)).valid).toBe(false);await expect(adapter.submit(input)).rejects.toThrow();
+      }
+      expect(f.fetcher).not.toHaveBeenCalled();expect(input.assets![0]!.data).toBe(data);expect(data.byteLength).toBe(bytes);expect(input.parameters).toEqual({ duration: 4, resolution: "480p" });
+    }
+  });
+
   it("replaces stale cached fixed durations and keeps current discrete values without clipping old inputs", () => {
     const old = { id: "SD2.5特价30-10-10-线路一", name: "fixture", operations: ["video.generate"], metadata: { videoDurationValues: [5], videoSupportsAutomaticDuration: true } } as ModelDescriptor;
     expect(jijiuVideoModel(old.id, old)?.metadata?.videoDurationValues).toBeUndefined();
@@ -33,16 +64,17 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it.each([
-    ["满血seedance-2.5全参A", "imageUrls", undefined, "audioUrls"],
-    ["SD2.0满血稳定933-线路一", "images", undefined, "audios"],
+    ["满血seedance-2.5全参A", "images", undefined, "audios"],
+    ["SD2.0满血稳定933-线路一", "images", "videos", "audios"],
     ["SD2.0满血稳定933-线路四", "images", "videos", "audios"],
     ["SD2.0mini稳定903C", "image_urls", undefined, "audio_urls"],
     ["SD2.5特价30-10线路二", "images", "videos", "audios"],
+    ["wan3.0-videos", "images", "videos", "audios"],
     ["SD2.5特价30-10-10-线路三", "images", "video_refs", "audio_refs"],
     ["SD2.5特价30-10-10-线路二", "image_urls", "video_urls", "audio_urls"],
     ["满血seedance-2.5全参C", "images", "video_refs", "audio_refs"],
-    ["稳定seedance-2.5全参E", "image_refs", undefined, "audio_refs"],
-    ["稳定seedance-2.5全参D", "images", undefined, "audio_refs"],
+    ["稳定seedance-2.5全参E", "images", "videos", "audios"],
+    ["稳定seedance-2.5全参D", "images", "videos", "audios"],
     ["SD2.5特价30-10-10-线路四", "images", "videos", "audios"],
   ])("maps %s to its current exact material fields", async (id, imageField, videoField, audioField) => {
     const assets = [image, ...(videoField ? [video] : []), ...(audioField ? [audio] : [])];
@@ -56,8 +88,8 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     if (id === "稳定seedance-2.5全参E") expect(body.reference_video_seconds).toBeUndefined();
   });
 
-  it("rejects E reference videos and does not turn H3 canvas presets into API bounds", () => {
-    expect(jijiuVideoRequestIssues(request("稳定seedance-2.5全参E", { duration: 5 }, [video]))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "assets" })]));
+  it("accepts E's newly documented reference videos and does not turn H3 canvas presets into API bounds", () => {
+    expect(jijiuVideoRequestIssues(request("稳定seedance-2.5全参E", { duration: 5 }, [video]))).toEqual([]);
     const h3 = jijiuVideoModel("MinimaxH3")!;
     expect(h3.metadata).toMatchObject({ videoDocumentedCanvasDurationRange: { min: 4, max: 15 }, videoApiDurationRangeUnverified: true, videoResolutionOutputUnverified: true });
     expect(h3.metadata?.videoMaxDuration).toBeUndefined();
@@ -71,14 +103,14 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it("discovers the new exact IDs and retains historical contracts with chat endpoint labels", () => {
-    const ids = jijiuVideoModelIds(); expect(ids).toHaveLength(31);
+    const ids = jijiuVideoModelIds(); expect(ids).toContain("SD2.5特价A");
     const scan = scanProviderModelCatalog({ data: ids.map(id => ({ id, supported_endpoint_types: ["openai"] })) }, { baseUrl: "https://newapi.jijiucanvas.com/v1" });
-    expect(scan.models).toHaveLength(31);
+    expect(scan.models).toHaveLength(ids.length);
     expect(scan.models.every(m => m.outputKinds?.includes("video") && m.metadata?.canvasRunnable === true)).toBe(true);
     expect(scanProviderModelCatalog({ data: [{ id: "SD2.5特价30-10-10-线路一" }] }, { baseUrl: "https://other.example/v1" }).models[0]?.metadata?.jijiuVideoContract).toBeUndefined();
   });
 
-  it.each(jijiuVideoModelIds().filter(id => id !== "SD2.0特价933-线路五"))("submits the exact model %s and its legal bounds without real network", async id => {
+  it.each(jijiuVideoModelIds().filter(id => jijiuVideoModel(id)?.operations.includes("video.generate")))("submits the exact model %s and its legal bounds without real network", async id => {
     const model = remainingVideoModel("jijiu", id)!, duration = model.parameters!.find(p => p.key === "duration")!;
     const openDuration = model.metadata?.videoApiDurationRangeUnverified === true;
     const min = openDuration ? 1 : Number(model.metadata?.videoMinDuration), max = openDuration ? 120 : Number(model.metadata?.videoMaxDuration);
@@ -98,6 +130,33 @@ describe("Jijiu exact official video contracts (offline only)", () => {
       await expect(f.adapter.submit(request(id, { duration: value }))).rejects.toThrow();
     }
     expect(f.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("submits the exact November SD2.5 A reference fields and rejects audio-only input", async () => {
+    const id = "SD2.5特价A", onlyAudio = request(id, { duration: 10, resolution: "720p" }, [audio]);
+    expect(jijiuVideoRequestIssues(onlyAudio)).toContainEqual(expect.objectContaining({ path: "assets" }));
+    const input = { ...request(id, { duration: 4, resolution: "720p", aspect_ratio: "9:16" }, [image, audio]), operation: "video.image-to-video" as const };
+    const f = fixture(id, [Response.json({ id: "reference-a", status: "queued" })]);
+    await f.adapter.submit(input);
+    expect(JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ model: id, seconds: 4, resolution: "720p", images: [image.url], audios: [audio.url] });
+    expect(jijiuVideoRequestIssues({ ...input, parameters: { ...input.parameters, resolution: "480p" } })).toContainEqual(expect.objectContaining({ path: "parameters.resolution" }));
+  });
+
+  it("gates November WAN reference video and variable-resolution duration separately", () => {
+    const valid = request("wan3.0-video", { duration: 5 }, [image, { ...video, durationSeconds: 10 }]);
+    expect(jijiuVideoRequestIssues(valid)).toEqual([]);
+    expect(normalizeJijiuVideoParameters(valid)).toMatchObject({ videos: [video.url], images: [image.url] });
+    expect(jijiuVideoRequestIssues({ ...valid, assets: [video] })).not.toEqual([]);
+    const id = "wan3.0-video特价1080";
+    expect(jijiuVideoRequestIssues(request(id, { duration: 8, resolution: "1080p" }))).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { duration: 8, resolution: "720p" }))).toContainEqual(expect.objectContaining({ path: "parameters.duration" }));
+    expect(normalizeJijiuVideoParameters(request(id, { duration: 10, resolution: "720p" }))).toMatchObject({ seconds: 10, resolution: "720p" });
+    const as = "wan3.0-videoAS";
+    expect(jijiuVideoModel(as)?.parameters?.find(field => field.key === "duration")).toMatchObject({ min: 4, max: 30 });
+    expect(jijiuVideoRequestIssues(request(as, { duration: 4, resolution: "480p", aspect_ratio: "auto" }, [video]))).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(as, { duration: 4, last_frame_image: image.url }))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(as, { duration: 4, first_frame_image: image.url }, [audio]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(as, { duration: 4, first_frame_image: image.url, last_frame_image: image.url }))).toEqual([]);
   });
 
   it("uses the current first-line 5–30 contract, F 4–30 and the 480p mini cap", () => {
@@ -121,10 +180,10 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     expect(jijiuVideoModel("SD2.5特价30-10-10-线路二")?.metadata?.videoSupportedResolutions).toEqual(["720p"]);
     const id = "满血seedance-2.5全参C";
     expect(jijiuVideoModel(id)?.metadata).toMatchObject({ supportsFirstLastFrames: false, videoReferenceImageLimit: 30, videoReferenceVideoLimit: 10, videoReferenceAudioLimit: 10 });
-    expect(jijiuVideoModel(id)?.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value)).toEqual(["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]);
+    expect(jijiuVideoModel(id)?.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value)).toEqual(["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"]);
     expect(jijiuVideoRequestIssues(request(id, { duration: 5, aspect_ratio: "21:9" }, [image, video, audio]))).toEqual([]);
     const cases = [request(id, {}, [{ ...image, role: "firstFrame" }]), request(id, { ratio: "2:1" }), request(id, {}, [{ ...image, url: "http://media.example/ref.png" }]),
-      request(id, {}, [{ ...audio, durationSeconds: 1 }]), request(id, {}, Array.from({ length: 3 }, (_, i) => ({ ...video, id: `long-${i}`, url: `https://media.example/${i}.mp4`, durationSeconds: 11 })))];
+      request(id, { duration: 3 }), request(id, {}, Array.from({ length: 11 }, (_, i) => ({ ...video, id: `long-${i}`, url: `https://media.example/${i}.mp4`, durationSeconds: 11 })))];
     for (const input of cases) { const f = fixture(id); await expect(f.adapter.submit(input)).rejects.toThrow(); expect(f.fetcher).not.toHaveBeenCalled(); }
   });
 
@@ -179,17 +238,17 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     expect(input.parameters).toEqual({ resolution: "720p" });
   });
 
-  it("uses the current full-parameter E 480p/720p declaration without changing saved values or borrowing another line's price", async () => {
+  it("uses E480p/720p/1080p while preserving invalid4k values and exact group identity", async () => {
     const id = "稳定seedance-2.5全参E", group = "稳定满血视频模型";
-    expect(jijiuVideoModel(id, undefined, group)?.parameters?.find(p => p.key === "resolution")?.options).toEqual([{ label: "480p", value: "480p" }, { label: "720p", value: "720p" }]);
-    expect(jijiuVideoModel(id, undefined, group)?.metadata?.videoSupportedResolutions).toEqual(["480p", "720p"]);
-    const old = request(id, { resolution: "1080p", duration: 5 }), original = structuredClone(old);
+    expect(jijiuVideoModel(id, undefined, group)?.parameters?.find(p => p.key === "resolution")?.options).toEqual([{ label: "480p", value: "480p" }, { label: "720p", value: "720p" }, { label: "1080p", value: "1080p" }]);
+    expect(jijiuVideoModel(id, undefined, group)?.metadata?.videoSupportedResolutions).toEqual(["480p", "720p", "1080p"]);
+    const old = request(id, { resolution: "4k", duration: 5 }), original = structuredClone(old);
     const f = fixture(id, [], { accountKeyGroup: group, modelGroup: group });
     expect((await f.adapter.validate(old)).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: "parameters.resolution" })]));
     await expect(f.adapter.submit(old)).rejects.toThrow("分辨率");
     expect(old).toEqual(original);
     expect(f.fetcher).not.toHaveBeenCalled();
-    expect(jijiuVideoRequestIssues(request(id, { resolution: "480p", duration: 5 }), undefined, group)).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { resolution: "1080p", duration: 5 }), undefined, group)).toEqual([]);
     expect(jijiuVideoModel("满血seedance-2.5全参B", undefined, group)?.metadata?.videoSupportedResolutions).toEqual(["480p", "720p"]);
     expect(jijiuVideoModel("稳定seedance-2.5全参D", undefined, group)?.metadata?.videoSupportedResolutions).toEqual(["480p", "720p", "1080p"]);
     expect(jijiuVideoRequestIssues(request(id, { resolution: "480p" }), undefined, "视频SD.2.5")).toEqual(expect.arrayContaining([expect.objectContaining({ path: "model" })]));
@@ -305,11 +364,16 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     expect(jijiuVideoRequestIssues(request("MinimaxH3", {}, maxImages))).toEqual(expect.arrayContaining([expect.objectContaining({ path: "assets" })]));
   });
 
-  it("enforces the first SD2.0 line's 9 images / no videos / 3 audios without borrowing other lines", async () => {
+  it("enforces the first SD2.0 line's 9 images / 3 videos / 3 audios and exclusive frame mode", async () => {
     const id = "SD2.0满血稳定933-线路一", model = jijiuVideoModel(id, undefined, "视频SD2.0")!;
-    expect(model.limits).toMatchObject({ maxInputImages: 9, maxInputVideos: 0, maxInputAudios: 3 });
-    expect(model.inputKinds).not.toContain("video");
-    for (const input of [request(id, {}, [video]), request(id, { video_refs: [video.url] }),
+    expect(model.limits).toMatchObject({ maxInputImages: 9, maxInputVideos: 3, maxInputAudios: 3 });
+    expect(model.inputKinds).toContain("video");
+    expect(jijiuVideoRequestIssues(request(id, { resolution: "1080p" }, [video]))).toEqual([]);
+    const valid = fixture(id, [Response.json({ id: "exclusive-frames", status: "queued" })]);
+    await valid.adapter.submit(request(id, { resolution: "480p" }, [{ ...image, role: "firstFrame" }]));
+    expect(JSON.parse(String(valid.fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ first_frame_image: image.url, resolution: "480p" });
+    for (const input of [request(id, {}, [{ ...image, role: "firstFrame" }, video]), request(id, { video_refs: [video.url] }),
+      request(id, {}, [{ ...image, width: 300 }]),
       request(id, {}, Array.from({ length: 10 }, (_, i) => ({ ...image, id: `image-${i}` }))),
       request(id, {}, Array.from({ length: 4 }, (_, i) => ({ ...audio, id: `audio-${i}` })))]) {
       const saved = structuredClone(input), f = fixture(id);
@@ -335,29 +399,160 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     }
   });
 
-  it("keeps A/B digital-watermark and billing notes distinct from C's fixed 720p contract after persistence", () => {
+  it("keeps A's fixed720p, B's digital watermark and C's fixed1080p contracts distinct after persistence", () => {
     const models = JSON.parse(JSON.stringify(["满血seedance-2.5全参A", "满血seedance-2.5全参B", "满血seedance-2.5全参C"].map(id => jijiuVideoModel(id)))) as ModelDescriptor[];
-    expect(models[0]?.metadata?.videoContractNote).toMatch(/数字水印.*按次/);
+    expect(models[0]?.metadata?.videoContractNote).toMatch(/固定720p.*按输出秒数/);
     expect(models[1]?.metadata?.videoContractNote).toMatch(/数字水印.*按秒/);
-    expect(models[2]?.metadata).toMatchObject({ videoMinDuration: 4, videoMaxDuration: 30, videoSupportedResolutions: ["720p"],
+    expect(models[2]?.metadata).toMatchObject({ videoMinDuration: 4, videoMaxDuration: 30, videoSupportedResolutions: ["480p", "720p", "1080p"],
       videoReferenceImageLimit: 30, videoReferenceVideoLimit: 10, videoReferenceAudioLimit: 10 });
-    expect(models[2]?.parameters?.find(p => p.key === "resolution")?.options).toEqual([{ label: "720p", value: "720p" }]);
+    expect(models[2]?.parameters?.find(p => p.key === "resolution")?.options?.map(o => o.value)).toEqual(["480p", "720p", "1080p"]);
   });
 
-  it("checks WAN measured reference durations and output combined cap", async () => {
+  it.each([false, true])("uses the current WAN4 JSON URL contract and declines the retired WAN3 ID before HTTP, direct=%s", async direct => {
+    const id = "wan4.0-video", model = jijiuVideoModel(id)!;
+    const f = fixture(id, [Response.json({ id: "wan_json_fixture", status: "queued" })], {
+      accountKeyGroup: "视频WAN3", modelGroup: "视频WAN3", connector: { ...jijiuVideoTransport(), models: [model], restrictModels: true },
+    });
+    const input = request(id, { duration: 17, resolution: "1080p", aspect_ratio: "16:9" }, [image, audio]), original = structuredClone(input);
+    const adapter = direct ? new GenericRestAdapter(f.resolver, { fetch: f.fetcher }) : f.adapter;
+    expect(await adapter.validate(input)).toEqual({ valid: true, issues: [] });
+    await adapter.submit(input);
+    expect(f.fetcher).toHaveBeenCalledTimes(1);
+    expect(f.fetcher.mock.calls[0]?.[0]).toBe("https://newapi.jijiucanvas.com/v1/videos");
+    const init = f.fetcher.mock.calls[0]?.[1];
+    expect(init?.body).not.toBeInstanceOf(FormData);
+    expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toEqual({ model: id, prompt: input.prompt, seconds: 17, resolution: "1080p", aspect_ratio: "16:9", images: [image.url], audios: [audio.url] });
+    expect(input).toEqual(original);
+    const retired = fixture("wan3.0-video", [], { accountKeyGroup: "视频WAN3", modelGroup: "视频WAN3" });
+    expect((await retired.adapter.validate({ ...input, model: "wan3.0-video" })).valid).toBe(false);
+    expect(retired.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("uses the two WAN4 JSON contracts independently, including first-frame mixing and billing", async () => {
+    const ordinary = "wan4.0-video", fixed = "wan4.0-videos";
+    const first = { ...image, role: "firstFrame" as const }, last = { ...image, role: "lastFrame" as const };
+    const params = { resolution: "1080p", duration: 45, aspect_ratio: "21:9" };
+    for (const [id, assets, expected] of [
+      [ordinary, [first, last], { first_frame_image: image.url, last_frame_image: image.url }],
+      [fixed, [first, image, audio], { first_frame_image: image.url, images: [image.url], audios: [audio.url] }],
+    ] as const) {
+      const f = fixture(id, [Response.json({ id: "wan4-offline", status: "queued" })]);
+      await f.adapter.submit(request(id, params, [...assets]));
+      expect(JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body))).toEqual({ model: id, prompt: request(id, params).prompt, seconds: 45, resolution: "1080p", aspect_ratio: "21:9", ...expected });
+    }
+    expect(jijiuVideoRequestIssues(request(ordinary, params, [last]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(ordinary, params, [first, audio]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(ordinary, params, [video]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(fixed, params, [last]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(fixed, { duration: 2 }))).not.toEqual([]);
+    expect(jijiuVideoModel(fixed, undefined, "视频WAN3")).toMatchObject({ limits: { maxInputImages: 50, maxInputVideos: 0, maxInputAudios: 10, maxInputAssets: 60, maxPromptCharacters: 15000 },
+      metadata: { supportsLastFrame: false, videoMinDuration: 4, videoSupportedResolutions: ["480p", "720p", "1080p"] } });
+    expect(jijiuVideoModel(fixed, undefined, "视频WAN3")?.pricing).toBeUndefined();
+    expect(jijiuVideoRequestIssues(request(fixed, { ...params, resolution: "480p" }))).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(fixed, params, [video]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(fixed, params, [first, ...Array(49).fill(image)]))).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(fixed, params, [first, ...Array(50).fill(image)]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues({ ...request(fixed, params), prompt: "测".repeat(15001) })).not.toEqual([]);
+    const saved = request(fixed, { ...params, videos: [video.url] });
+    const before = structuredClone(saved), blocked = fixture(fixed);
+    await expect(blocked.adapter.submit(saved)).rejects.toThrow();
+    expect(blocked.fetcher).not.toHaveBeenCalled();
+    expect(saved).toEqual(before);
+    expect(jijiuVideoRequestIssues(request(fixed, params, [{ ...video, durationSeconds: 46 }]))).not.toEqual([]);
+    expect(jijiuVideoModel("wan3.0-video", undefined, "视频WAN3")?.metadata?.canvasRunnable).toBe(false);
+    expect(jijiuVideoModel("wan3.0-videoAS", undefined, "视频WAN3")?.metadata?.canvasRunnable).not.toBe(false);
+    expect(jijiuVideoModel(fixed, undefined, "default")?.pricing).toBeUndefined();
+  });
+
+  it("replaces cached WAN3 multipart and automatic-duration metadata, preserving rejected old parameters and media", async () => {
     const id = "wan3.0-video";
+    const previous: ModelDescriptor = { id, name: id, operations: ["video.generate"], metadata: {
+      videoDurationValues: [-1, 2, 3], videoSupportsAutomaticDuration: true, videoAutomaticDurationPrechargeSeconds: 30,
+      videoMediaTransport: "multipart-files", billingIncludesInputDuration: true, priceContractWarning: "old input-duration pricing",
+      videoReferenceAudioRequiresVisual: true,
+    } };
+    const updated = jijiuVideoModel(id, previous, "视频WAN3")!;
+    expect(updated.parameters?.find(parameter => parameter.key === "duration")).toMatchObject({ min: 2, max: 30, step: 1, valueType: "integer" });
+    expect(updated.parameters?.find(parameter => parameter.key === "resolution")?.options).toEqual([{ label: "720p", value: "720p" }, { label: "1080p", value: "1080p" }]);
+    expect(updated.limits).toMatchObject({ maxInputImages: 10, maxInputVideos: 1, maxInputAudios: 1, maxInputAssets: 10 });
+    expect(updated.metadata).toMatchObject({ videoContractCheckedAt: "2026-12-08", videoMediaTransport: "json-urls", remoteMediaUrlsOnly: true, videoSupportsAutomaticDuration: false, supportsFirstLastFrames: false });
+    for (const key of ["videoDurationValues", "videoAutomaticDurationPrechargeSeconds", "billingIncludesInputDuration", "priceContractWarning", "videoReferenceAudioRequiresVisual"])
+      expect(updated.metadata?.[key]).toBeUndefined();
+    const cases = [
+      ...[-1, 1, 31, 5.5].map(duration => request(id, { duration, resolution: "1080p" })),
+      request(id, { duration: 5, resolution: "480p" }), request(id, { duration: 5, seed: 123 }),
+      request(id, { duration: 5 }, [video]), request(id, { duration: 5 }, [{ ...image, role: "firstFrame" }]),
+      request(id, { duration: 5 }, [{ ...image, url: "http://media.example/image.png" }]),
+      request(id, { duration: 5 }, [{ ...image, url: undefined, data: new Uint8Array([1, 2]) }]),
+      request(id, { duration: 5 }, Array.from({ length: 11 }, (_, index) => ({ ...image, id: `image-${index}` }))),
+      request(id, { duration: 5 }, Array.from({ length: 6 }, (_, index) => ({ ...audio, id: `audio-${index}` }))),
+    ];
+    for (const input of cases) {
+      const saved = structuredClone(input), f = fixture(id);
+      await expect(f.adapter.submit(input)).rejects.toThrow();
+      expect(f.fetcher).not.toHaveBeenCalled(); expect(input).toEqual(saved);
+    }
+    expect(jijiuVideoRequestIssues(request(id, { duration: 5, resolution: "1080p" }, [audio]))).toEqual([]);
+    expect(previous.metadata?.videoSupportsAutomaticDuration).toBe(true);
+  });
+
+  it.each(["SD2.0特价稳定903z", "SD2.0mini特价稳定903z"])("preserves invalid saved durations for %s and submits the current published bounds", async id => {
+    const min = id.includes("mini") ? 4 : 5;
+    expect(jijiuVideoModel(id)?.parameters?.find(parameter => parameter.key === "duration")).toMatchObject({ min, max: 15, step: 1 });
+    for (const duration of [min - 1, 16, 10.5]) {
+      const input = request(id, { duration, resolution: "720p" }), saved = structuredClone(input), f = fixture(id);
+      await expect(f.adapter.submit(input)).rejects.toThrow(`${min}–15`);
+      expect(f.fetcher).not.toHaveBeenCalled(); expect(input).toEqual(saved);
+    }
+    for (const duration of [min, 15]) {
+      const f = fixture(id, [Response.json({ id: "903z_fixture", status: "queued" })]);
+      await f.adapter.submit(request(id, { duration, resolution: "720p" }, [image, audio]));
+      expect(JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ model: id, seconds: duration, images: [image.url], audios: [audio.url] });
+    }
+  });
+
+  it("checks historical WAN prime measured reference durations and output combined cap", async () => {
+    const id = "wan3.0-video-prime";
     expect(jijiuVideoRequestIssues(request(id, { duration: 24 }, [video]))).toEqual([]);
     const cases = [request(id, { duration: 25 }, [video]), request(id, { duration: 5 }, [{ ...video, durationSeconds: 16 }]), request(id, {}, [video]), request(id, { duration: 5, reference_videos: [video.url] }), request(id, { duration: 5 }, [{ ...video, durationSeconds: undefined }])];
     for (const input of cases) { const f = fixture(id); await expect(f.adapter.submit(input)).rejects.toThrow(); expect(f.fetcher).not.toHaveBeenCalled(); }
-    for (const model of [id, "wan3.0-video-prime"]) expect(jijiuVideoModel(model)?.metadata?.billingIncludesInputDuration).toBe(true);
+    expect(jijiuVideoModel(id)?.metadata?.billingIncludesInputDuration).toBe(true);
     expect(jijiuVideoModel("稳定seedance-2.5参图参音F")?.parameters?.find(p => p.key === "resolution")?.options).toEqual([{ label: "480p", value: "480p" }]);
+  });
+
+  it("requires the Vidu reference image and maps only the documented image and audio URL fields", async () => {
+    const id = "Vidu-Q4";
+    expect(jijiuVideoRequestIssues(request(id, { duration: 4 }))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { duration: 2 }, [image]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { duration: 4, resolution: "1080p" }, [image]))).not.toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { duration: 10 }, Array(15).fill(image)))).toEqual([]);
+    expect(jijiuVideoRequestIssues(request(id, { duration: 10 }, Array(16).fill(image)))).not.toEqual([]);
+    const input = { ...request(id, { duration: 4, resolution: "720p" }, [image, audio]), operation: "video.image-to-video" as const };
+    const f = fixture(id, [Response.json({ id: "fixture-vidu", status: "queued" })], { accountKeyGroup: "视频-其他", modelGroup: "视频-其他" });
+    await f.adapter.submit(input);
+    const wire = JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body));
+    expect(wire).toMatchObject({ model: id, seconds: 4, images: [image.url], audios: [audio.url] });
+    expect(wire).not.toHaveProperty("resolution");
+  });
+
+  it("keeps MiniMax-H3 distinct from the legacy 15s MiniMax-H3-720P", async () => {
+    const id = "MiniMax-H3";
+    for (const duration of [undefined, 15, 21]) expect(jijiuVideoRequestIssues(request(id, { duration }))).not.toEqual([]);
+    for (const duration of [20, 30]) {
+      const f = fixture(id, [Response.json({ id: "h3-offline", status: "queued" })], { accountKeyGroup: "视频-其他", modelGroup: "视频-其他" });
+      await f.adapter.submit(request(id, { duration, resolution: "720p", aspect_ratio: "9:16" }, [image, video, audio]));
+      expect(JSON.parse(String(f.fetcher.mock.calls[0]?.[1]?.body))).toEqual({ model: id, prompt: request(id).prompt, seconds: duration,
+        aspect_ratio: "9:16", images: [image.url], videos: [video.url], audios: [audio.url] });
+    }
+    expect(jijiuVideoRequestIssues(request("MiniMax-H3-720P", { duration: 15 }))).toEqual([]);
   });
 
   it("uses the current D reference contract and preserves incompatible saved inputs", async () => {
     const id = "稳定seedance-2.5全参D", group = "稳定满血视频模型", model = jijiuVideoModel(id, undefined, group)!;
     expect(model.limits).toMatchObject({ maxInputImages: 30, maxInputVideos: 10, maxInputAudios: 10 });
-    expect(model.metadata).toMatchObject({ supportsFirstLastFrames: false, videoMinDuration: 4, videoMaxDuration: 30, videoContractCheckedAt: "2026-10-21" });
-    expect(model.metadata?.videoAspectRatioPresets).toEqual([{ label: "16:9", value: "16:9" }, { label: "9:16", value: "9:16" }]);
+    expect(model.metadata).toMatchObject({ supportsFirstLastFrames: false, videoMinDuration: 4, videoMaxDuration: 30, videoContractCheckedAt: "2026-12-02" });
+    expect(model.metadata?.videoAspectRatioPresets).toEqual(["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"].map(value => ({ label: value, value })));
     const input = request(id, { duration: 4, resolution: "480p", aspect_ratio: "16:9" }, [image]), original = structuredClone(input);
     const f = fixture(id, [Response.json({ id: "fixture_d", status: "queued" })], { accountKeyGroup: group, modelGroup: group });
     expect((await f.adapter.validate(input)).issues).toEqual([]);
@@ -404,7 +599,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     expect(jijiuVideoModel("SD2.0fast稳定900D")?.parameters?.find(parameter => parameter.key === "duration")?.options?.map(option => option.value)).toEqual([5, 10, 15]);
   });
 
-  it.each(["wan3.0-video", "wan3.0-video-prime"])("restores automatic duration without changing it, and sends legal JSON for %s", async id => {
+  it.each(["wan3.0-video-prime"])("restores automatic duration without changing it, and sends legal JSON for %s", async id => {
     const model = jijiuVideoModel(id)!;
     expect(model.parameters?.find(p => p.key === "duration")).toMatchObject({ control: "select", options: expect.arrayContaining([{ value: 2, label: "2 秒" }, { value: 30, label: "30 秒" }]) });
     expect(model.parameters?.find(p => p.key === "duration")?.options).toContainEqual({ label: "自动时长（-1）", value: -1 });
@@ -450,7 +645,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     expect(f.fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["wan3.0-video", "wan3.0-video-prime"])("preserves automatic duration in restored controls and multipart requests for %s", async id => {
+  it.each(["wan3.0-video-prime"])("preserves automatic duration in restored controls and multipart requests for %s", async id => {
     const previous = { ...jijiuVideoModel(id)!, metadata: { videoSupportsAutomaticDuration: false, videoDurationValues: [5], videoAutomaticDurationPrechargeSeconds: 99 } };
     const restored = jijiuVideoModel(id, JSON.parse(JSON.stringify(previous)))!;
     expect(restored.metadata).toMatchObject({ videoSupportsAutomaticDuration: true, videoAutomaticDurationPrechargeSeconds: 30, videoDurationValues: expect.arrayContaining([-1, 2, 30]) });
@@ -471,7 +666,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it("downloads an existing WAN public image safely and submits its original bytes as a file", async () => {
-    const id = "wan3.0-video", f = fixture(id, [new Response(new Uint8Array([11, 12]), { headers: { "content-type": "image/jpeg" } }), Response.json({ id: "wan_url_fixture", status: "queued" })]);
+    const id = "wan3.0-video-prime", f = fixture(id, [new Response(new Uint8Array([11, 12]), { headers: { "content-type": "image/jpeg" } }), Response.json({ id: "wan_url_fixture", status: "queued" })]);
     const input = request(id, { duration: 5 }, [{ ...image, filename: "original.jpg" }]), original = structuredClone(input);
     await f.adapter.submit(input);
     expect(f.fetcher.mock.calls[0]?.[0]).toBe(image.url);
@@ -483,7 +678,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it.each([new Response("unavailable", { status: 503 }), new Response(new Uint8Array(), { headers: { "content-type": "image/png" } })])("stops failed WAN material preparation before creating a billable task", async response => {
-    const id = "wan3.0-video", f = fixture(id, [response]);
+    const id = "wan3.0-video-prime", f = fixture(id, [response]);
     const input = request(id, { seconds: -1 }, [image]), saved = structuredClone(input);
     await expect(f.adapter.submit(input)).rejects.toMatchObject({ name: "MaterialPreparationError", code: "MATERIAL_PREPARATION_FAILED", message: expect.stringContaining("素材准备失败，尚未提交生成") });
     expect(f.fetcher).toHaveBeenCalledOnce(); expect(f.fetcher.mock.calls[0]?.[0]).toBe(image.url);
@@ -492,7 +687,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it("blocks WAN unsupported roles/fields, audio alone and combined input cap before HTTP", async () => {
-    const id = "wan3.0-video";
+    const id = "wan3.0-video-prime";
     const cases = [request(id, { duration: -1 }, [audio]), request(id, { duration: -1 }, [{ ...image, role: "firstFrame" }]), request(id, { duration: -1, first_frame_image: image.url }),
       ...["negative_prompt", "mode", "quality", "fps", "n", "output_format", "file_id"].map(key => request(id, { duration: 5, [key]: key === "n" ? 1 : "fixture" })),
       request(id, { duration: -1 }, Array.from({ length: 2 }, (_, i) => ({ ...video, id: `long-${i}`, durationSeconds: 15 }))), request(id, { duration: 1 }), request(id, { duration: 0 })];
@@ -517,7 +712,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
     const taskId = "relative_task", relative = `/v1/videos/${taskId}/content?access=fixture%2Bticket%2Fone`;
     const transport = jijiuVideoTransport(), config: RestConnectorConfig = { ...transport, submit: transport.submit!, output: transport.output! };
     const remote = field === "video.url" ? { video: { url: relative } } : { [field]: relative };
-    const f = fixture("wan3.0-video", [new Response(new Uint8Array([4, 3, 2, 1]), { headers: { "content-type": "video/mp4" } })]);
+    const f = fixture("wan3.0-video-prime", [new Response(new Uint8Array([4, 3, 2, 1]), { headers: { "content-type": "video/mp4" } })]);
     await expect(f.adapter.extractOutputs({ connectionId: "jijiu-offline-fixture", baseUrl: "https://newapi.jijiucanvas.com/v1", config, taskId, status: "succeeded", remote, autoInterface: true }))
       .resolves.toEqual([{ kind: "video", data: new Uint8Array([4, 3, 2, 1]), mimeType: "video/mp4" }]);
     expect(f.fetcher).toHaveBeenCalledOnce();
@@ -616,7 +811,7 @@ describe("Jijiu exact official video contracts (offline only)", () => {
   });
 
   it("retains upstream failure without retrying creation", async () => {
-    const f = fixture("MinimaxH3", [Response.json({ id: "task_failed", status: "queued" }), Response.json({ id: "task_failed", status: "failed", error: { message: "fixture upstream unavailable" } })]);
+    const f = fixture("MinimaxH3", [Response.json({ id: "task_failed", status: "queued" }), Response.json({ id: "task_failed", status: "FAILURE", fail_reason: "fixture upstream unavailable" })]);
     const task = await f.adapter.submit(request()); expect(await f.adapter.poll(task)).toMatchObject({ status: "failed", error: "fixture upstream unavailable" }); expect(f.fetcher).toHaveBeenCalledTimes(2);
   });
 

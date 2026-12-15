@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/server", () => ({
+  inlineRecoveryReady: undefined,
   repository: mocks.repository,
   runService: mocks.runService,
   saveProviderConnection: mocks.saveProviderConnection,

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import { isTk1688ApiUrl, isTk1688CatalogSource, type ModelDescriptor } from "@super-canvas/providers";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { catalogConnectionScopes } from "./catalog-source-plan";
 import { catalogInventoryModelsValid } from "./catalog-inventory-policy";
 import type { CatalogReadObservation } from "./catalog-read-contracts";
@@ -10,8 +11,7 @@ const denied = (model: ModelDescriptor) => /401|403|权限|未开通|拒绝|下�
   .test(String(model.metadata?.canvasUnavailableReason ?? ""));
 const witness = (row: CatalogReadObservation) => ({ sourceKey: row.receipt.spec.sourceKey, sourceUrl: row.receipt.spec.sourceUrl,
   checkedAt: row.receipt.checkedAt, dispatchSeq: row.receipt.context.dispatchSeq });
-const saved = (connection: ProviderConnectionRecord): ModelDescriptor[] => Array.isArray(connection.config.modelCatalogModels)
-  ? structuredClone(connection.config.modelCatalogModels) as ModelDescriptor[] : [];
+const saved = (connection: ProviderConnectionRecord): ModelDescriptor[] => structuredClone(currentModelCatalog(connection.config));
 
 export interface CatalogTk1688MembershipProjection {
   observations: CatalogReadObservation[];
@@ -65,12 +65,32 @@ export function projectCatalogTk1688Membership(connection: ProviderConnectionRec
   const marketValue = marketplace?.facts.sourceFacts?.kind === "tk1688" ? marketplace.facts.sourceFacts.value : undefined;
   const accountIds = accountValue?.accountVisibleModelIds;
   const offers = marketValue?.catalogOffers, marketModels = marketValue?.models;
-  const complete = !!account && !!marketplace && Array.isArray(accountIds) && new Set(accountIds).size === accountIds.length &&
-    !!offers && new Set(offers.map(offer => offer.modelId)).size === offers.length && !!marketModels && catalogInventoryModelsValid(marketModels);
+  const marketComplete = !!marketplace && !!offers &&
+    !!marketModels && catalogInventoryModelsValid(marketModels);
+  const complete = marketComplete && !!account && Array.isArray(accountIds) && new Set(accountIds).size === accountIds.length;
   const permittedKeys = key.facts.models.filter(model => !denied(model));
   const refusedIds = new Set(key.facts.models.filter(denied).map(model => model.id));
   const active = new Map(offers?.filter(offer => offer.active).map(offer => [offer.modelId, offer.baseModelId]));
-  const catalog = { models: (marketModels ?? []).filter(model => model.metadata?.tk1688Routing === "merchant" &&
+  const offerCounts = new Map<string, number>();
+  for (const offer of offers ?? []) offerCounts.set(offer.modelId, (offerCounts.get(offer.modelId) ?? 0) + 1);
+  const exactOffers = (marketModels ?? []).filter(model => ["merchant", "self-operated"].includes(String(model.metadata?.tk1688Routing)) &&
+    // A duplicate/contradictory offer blocks its own SKU, not unrelated exact
+    // self-operated IDs in this complete response.
+    offerCounts.get(model.id) === 1 && !refusedIds.has(model.id) && active.get(model.id) === model.metadata?.tk1688BaseModel);
+  if (!complete && marketComplete) {
+    // An exact SKU already returned by this Key needs no account-derived alias
+    // expansion. Keep the original complete Key receipt and enrich only those
+    // identical IDs; a bare smart family never grants a merchant this way.
+    const keys = new Map(permittedKeys.map(model => [model.id, model]));
+    const exact = exactOffers.filter(model => keys.has(model.id)).map(model => ({ ...keys.get(model.id)!, ...model,
+      metadata: { ...keys.get(model.id)!.metadata, ...model.metadata, tk1688CatalogStale: false,
+        tk1688PermissionSource: "key-inventory+marketplace-exact", tk1688ExactKeyMarketplaceEvidence: {
+          key: witness(key), marketplace: witness(marketplace!), modelId: model.id,
+        } } }));
+    if (exact.length) return { ...unchanged,
+      descriptors: [...new Map([...stale, ...exact].map(model => [model.id, model])).values()] };
+  }
+  const catalog = { models: exactOffers.filter(model =>
       !refusedIds.has(model.id) && active.get(model.id) === model.metadata?.tk1688BaseModel), excludedModelIds: marketValue?.excludedModelIds ?? [],
     complete, checkedAt: marketplace?.receipt.checkedAt ?? key.receipt.checkedAt };
   let models = mergeTk1688NormalizedModelInventory(permittedKeys, catalog,

@@ -14,6 +14,8 @@ export interface MiaowuVideoSchemaContract {
   /** Already converted by the supplier for this exact account group. */
   pricingDisplay?: { currency: "CNY" | "USD"; groups: Record<string, {
     unit: "per_call" | "per_second"; rules: { resolution: string; price: number }[];
+    videoInput?: { resolution?: string; price: number }[];
+    videoInputInvalid?: true;
   }> };
 }
 export interface MiaowuVideoSchemaReceipt {
@@ -24,6 +26,7 @@ export interface MiaowuVideoSchemaReceipt {
   httpStatus?: number;
   error?: string;
   normalizedSchemaSha256?: string;
+  schemaEndpointFailure?: { sourceUrl: string; checkedAt: string; httpStatus?: number; error?: string };
   contract?: MiaowuVideoSchemaContract;
   stale?: boolean;
   lastSuccessfulCheckedAt?: string;
@@ -33,6 +36,11 @@ const positive = (value: unknown): number | undefined => typeof value === "numbe
 const maximum = (value: unknown): number | undefined => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 const enumStrings = (value: unknown): string[] | undefined => Array.isArray(value) && value.length && value.every(item => typeof item === "string" && item.trim()) ? [...new Set(value)] as string[] : undefined;
 
+export function isMiaowuSchemaSource(id: string, sourceUrl: string): boolean {
+  return sourceUrl === `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(id)}` ||
+    sourceUrl === "https://api.miaowuai.store/v1/dream/model_list";
+}
+
 function displayPricing(response: Record<string, unknown>, contract: MiaowuVideoSchemaContract): MiaowuVideoSchemaContract["pricingDisplay"] {
   const display = object(response.pricing_display), groups = object(display?.groups);
   if (!groups || !["CNY", "USD"].includes(String(display?.currency))) return undefined;
@@ -40,7 +48,7 @@ function displayPricing(response: Record<string, unknown>, contract: MiaowuVideo
   for (const [group, value] of Object.entries(groups)) {
     const quote = object(value);
     if (!quote || !["per_call", "per_second"].includes(String(quote.unit)) || !Array.isArray(quote.rules) || !quote.rules.length ||
-        Object.keys(quote).some(key => !["unit", "rules"].includes(key))) continue;
+        Object.keys(quote).some(key => !["unit", "rules", "video_input"].includes(key))) continue;
     const rules: { resolution: string; price: number }[] = [];
     let invalid = false;
     for (const value of quote.rules) {
@@ -54,8 +62,28 @@ function displayPricing(response: Record<string, unknown>, contract: MiaowuVideo
       if (rule.seconds_max !== undefined && (secondsMax === undefined || maxDuration === undefined || secondsMax < maxDuration)) { invalid = true; break; }
       rules.push({ resolution, price: rule.price });
     }
-    if (!invalid && contract.resolutions.every(resolution => rules.some(rule => rule.resolution === resolution)))
-      valid[group] = { unit: quote.unit as "per_call" | "per_second", rules };
+    if (!invalid && contract.resolutions.every(resolution => rules.some(rule => rule.resolution === resolution))) {
+      let videoInput: { resolution?: string; price: number }[] | undefined;
+      let videoInputInvalid = false;
+      if (quote.video_input !== undefined) {
+        const rows = quote.video_input;
+        // Input-video seconds are a separate charge even when output is per call.
+        if (!Array.isArray(rows) || !rows.length || contract.maxInputVideos === 0) videoInputInvalid = true;
+        else {
+          videoInput = [];
+          for (const value of rows) {
+            const rule = object(value);
+            if (!rule || Object.keys(rule).some(key => !["size", "price"].includes(key)) ||
+                rule.size !== undefined && (typeof rule.size !== "string" || !contract.resolutions.includes(rule.size)) ||
+                typeof rule.price !== "number" || !Number.isFinite(rule.price) || rule.price < 0 ||
+                videoInput.some(r => r.resolution === rule.size)) { videoInputInvalid = true; break; }
+            videoInput.push({ ...(rule.size === undefined ? {} : { resolution: rule.size as string }), price: rule.price });
+          }
+        }
+      }
+      valid[group] = { unit: quote.unit as "per_call" | "per_second", rules,
+        ...(videoInputInvalid ? { videoInputInvalid: true } : videoInput ? { videoInput } : {}) };
+    }
   }
   return Object.keys(valid).length ? { currency: display!.currency as "CNY" | "USD", groups: valid } : undefined;
 }
@@ -104,11 +132,12 @@ export function parseMiaowuVideoSchema(id: string, payload: unknown): MiaowuVide
 /** Caller supplies only same-Key, same-source, same-group receipts for visible IDs. */
 export function applyMiaowuVideoSchema(model: ModelDescriptor, receipt: MiaowuVideoSchemaReceipt | undefined): ModelDescriptor {
   if (!receipt || receipt.id !== model.id || !model.outputKinds?.includes("video") ||
-      receipt.sourceUrl !== `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(model.id)}`) return model;
+      !isMiaowuSchemaSource(model.id, receipt.sourceUrl)) return model;
   if (model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
       /401|403|权限|未开通|拒绝|下架|停用|unauthorized|forbidden/iu.test(String(model.metadata?.canvasUnavailableReason ?? ""))) return model;
   const evidence = { videoSchemaStatus: receipt.status, videoSchemaCheckedAt: receipt.checkedAt, videoSchemaSourceUrl: receipt.sourceUrl,
     videoSchemaError: receipt.error ?? null, videoSchemaStale: receipt.stale === true,
+    ...(receipt.schemaEndpointFailure ? { videoSchemaEndpointFailure: receipt.schemaEndpointFailure } : {}),
     ...(receipt.lastSuccessfulCheckedAt ? { videoSchemaLastSuccessfulCheckedAt: receipt.lastSuccessfulCheckedAt } : {}),
     ...(receipt.normalizedSchemaSha256 ? { videoSchemaNormalizedSha256: receipt.normalizedSchemaSha256 } : {}) };
   if (!receipt.contract || receipt.status !== "live" && !receipt.stale) return { ...model, metadata: { ...model.metadata, ...evidence } };
@@ -131,9 +160,18 @@ export function applyMiaowuVideoSchema(model: ModelDescriptor, receipt: MiaowuVi
   if (c.maxPromptCharacters !== undefined) limits.maxPromptCharacters = c.maxPromptCharacters;
   const group = model.metadata?.marketplaceGroup;
   const display = typeof group === "string" ? c.pricingDisplay?.groups[group] : undefined;
+  delete metadata.miaowuInputVideoPricing;
+  if (display && c.pricingDisplay && (display.videoInput || display.videoInputInvalid)) metadata.miaowuInputVideoPricing = {
+    version: 1, modelId: model.id, group, currency: c.pricingDisplay.currency, unit: "second", sourceUrl: receipt.sourceUrl,
+    checkedAt: receipt.lastSuccessfulCheckedAt ?? receipt.checkedAt,
+    ...(display.videoInputInvalid ? { status: "invalid" } : { rules: display.videoInput }),
+  };
   let pricing: StructuredModelPricing | undefined = model.pricing;
   let name = model.name;
   if (display && c.pricingDisplay) {
+    delete metadata.miaowuCatalogPricingGroupRatioMissing;
+    delete metadata.miaowuCatalogPricingIncomplete;
+    metadata.officialCatalogPriceGroupVerified = true;
     const perSecond = display.unit === "per_second", currency = c.pricingDisplay.currency;
     pricing = { kind: perSecond ? "per-second" : "per-request", currency, billingUnit: perSecond ? "second" : "request",
       unitAmount: Math.max(...display.rules.map(rule => rule.price)),
@@ -146,7 +184,7 @@ export function applyMiaowuVideoSchema(model: ModelDescriptor, receipt: MiaowuVi
     metadata.billingLabel = perSecond ? "按秒计费" : "按次计费";
     metadata.pricingCheckedAt = pricing.checkedAt;
     metadata.pricingSource = "dream.video_schema.pricing_display";
-    name = `${name.replace(/（(?:价格以平台为准|[¥$][\d.]+(?:–[\d.]+)?\/(?:次|秒))）$/u, "")}（${metadata.priceLabel}）`;
+    name = `${name.replace(/（(?:—|价格以平台为准|[¥$][\d.]+(?:–[\d.]+)?\/(?:次|秒))）$/u, "")}（${metadata.priceLabel}）`;
   }
   return { ...model, name, operations: c.maxInputImages ? ["video.generate", "video.image-to-video"] : ["video.generate"], outputKinds: ["video"],
     inputKinds: ["text", ...(c.maxInputImages ? ["image" as const, "image[]" as const] : []), ...(c.maxInputVideos ? ["video" as const, "video[]" as const] : []), ...(c.maxInputAudios ? ["audio" as const, "audio[]" as const] : [])],

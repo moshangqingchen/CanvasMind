@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import {
-  modelResolutionFamily,
-  modelResolutionPrice,
   parametersForResolutionModelChange,
 } from "./model-resolution-family";
 
@@ -34,28 +32,6 @@ const model = (tier: string): ModelDescriptor => ({
       ],
     },
   ],
-});
-
-it("shows only the same connection's runnable family, with unavailable tiers disabled", () => {
-  const current = model("1K"),
-    high = model("4K");
-  const denied = { ...model("2K"), metadata: { canvasRunnable: false } };
-  const otherGroup = {
-    ...model("2K"),
-    metadata: { modelGroup: "IMAGE-备用分组" },
-  };
-  const otherFamily = { ...high, id: "gpt-image-2.5-sunburst-2k" };
-  expect(
-    modelResolutionFamily(
-      [current, denied, otherGroup, otherFamily, high],
-      current,
-    ),
-  ).toEqual([
-    { tier: "1K", model: current },
-    { tier: "2K", model: undefined },
-    { tier: "4K", model: high },
-  ]);
-  expect(modelResolutionFamily([current, otherFamily], current)).toEqual([]);
 });
 
 it("keeps shape and automatic behavior while changing fixed billing model", () => {
@@ -108,24 +84,4 @@ it("selects destination-tier pixels when an open model also lists other tiers", 
   expect(parametersForResolutionModelChange(model("1K"), next, {
     size: "768x1360", size_tier: "1K",
   })).toEqual({ size: "2160x3840", size_tier: "4K" });
-});
-
-it("displays each tier's stated price without treating unknown token billing as free", () => {
-  expect(modelResolutionPrice(model("4K"))).toBe("¥0.095/张");
-  expect(
-    modelResolutionPrice({
-      ...model("1K"),
-      metadata: {},
-      pricing: {
-        kind: "per-image",
-        unitAmount: 0.08,
-        currency: "USD",
-        checkedAt: "2026-09-15",
-        confidence: "snapshot",
-      },
-    }),
-  ).toBe("$0.08/张");
-  expect(modelResolutionPrice({ ...model("1K"), metadata: {} })).toBe(
-    "价格以渠道为准",
-  );
 });

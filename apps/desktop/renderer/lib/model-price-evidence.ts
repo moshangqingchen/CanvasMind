@@ -1,7 +1,10 @@
+import { modelPriceNote } from "./model-price-sources";
 import type { ModelDescriptor, StructuredModelPricing } from "@super-canvas/providers";
+import { cangyuanSeedream55PriceLabel } from "@super-canvas/providers/cangyuan-current-models";
 import { selectModelQuote } from "@super-canvas/providers/media-billing";
 import type { CatalogModelPriceEvidence } from "./catalog-price-observations";
 import { modelPickerPriceData } from "./model-picker-data";
+import { miaowuInputVideoRates } from "./miaowu-price-context";
 
 export interface ModelPriceEvidenceRow {
   kind: "published" | "historical" | "measured";
@@ -35,6 +38,42 @@ function parameterScope(value: unknown): string {
 export function modelPriceEvidenceRows(model: ModelDescriptor | null | undefined): ModelPriceEvidenceRow[] {
   if (!model) return [];
   const rows: ModelPriceEvidenceRow[] = [], quote = selectModelQuote(model);
+  const md = model.metadata, dynamicGroup = md?.cangyuanConditionalPriceGroup;
+  const note = modelPriceNote(model);
+  // A plaza with raw tier rows already supplies all the amounts below.
+  if (note && (note.kind !== "conflict" || model.id === "doubao-seedream-5-5-x")) rows.push({ kind: note.kind === "charges" ? "measured" : "published",
+    label: note.kind === "charges" ? "历史实扣 · 仅原档位" : note.kind === "directory" ? "账号分组目录参考" : "计价依据冲突",
+    amount: note.label, scope: note.hint, sourceUrl: note.sourceUrl, checkedAt: note.checkedAt });
+  const declaration = object(md?.priceDeclaration);
+  if (declaration.modelId === model.id && declaration.groupId === md?.supplierPriceGroupId &&
+      md?.priceSource === "supplier-group" && typeof declaration.text === "string") rows.push({
+    kind: "published", label: "分组说明", amount: declaration.text, scope: String(md.supplierPriceGroup),
+    sourceUrl: source(declaration.sourceUrl), checkedAt: instant(declaration.checkedAt) });
+  if (!model.pricing && md?.supplierPriceConflict !== true && md?.priceStatus !== "conflict" &&
+      md?.cangyuanConditionalPriceSource === "https://ai.cangyuansuanli.cn/api/pricing" &&
+      (dynamicGroup === "IMAGE" || dynamicGroup === "全模型-无claude/gpt") && (!md.supplierPriceGroup || dynamicGroup === md.supplierPriceGroup) &&
+      typeof md.cangyuanConditionalPriceMultiplier === "number" && instant(md.cangyuanConditionalPriceCheckedAt)) {
+    const amount = cangyuanSeedream55PriceLabel(model.id, md.cangyuanConditionalPriceExpression, md.cangyuanConditionalPriceMultiplier);
+    if (amount && amount === md.priceLabel && !["partial", "unknown", "explicit-unpublished"].includes(String(md.priceStatus))) rows.push({
+      kind: "published", label: "按实际输出结算", amount, scope: "按输出图片的实际像素与数量，加上参考图费用",
+      sourceUrl: md.cangyuanConditionalPriceSource, checkedAt: instant(md.cangyuanConditionalPriceCheckedAt) });
+  }
+  rows.push(...miaowuInputVideoRates(model).map(rate => ({ kind: "published" as const, ...rate, scope: "参考视频原始总时长，另加输出视频费用" })));
+  if (model.metadata?.supplierPriceConflict === true && Array.isArray(model.metadata.supplierPriceAlternatives)) {
+    for (const value of model.metadata.supplierPriceAlternatives) {
+      const item = object(value);
+      if (typeof item.text === "string" && item.text.trim()) rows.push({ kind: "published", label: `冲突来源 · ${String(item.label ?? "供应商资料")}`,
+        amount: item.text, sourceUrl: source(item.sourceUrl), checkedAt: instant(item.checkedAt ?? model.metadata.priceCheckedAt) });
+      const values = Array.isArray(item.values) ? item.values.map(object) : [{ rawAmount: item.rawAmount }];
+      for (const alternative of values) {
+        const amount = alternative.rawAmount;
+        if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) continue;
+        rows.push({ kind: "published", label: `冲突来源 · ${String(item.label ?? "供应商资料")}${typeof alternative.resolution === "string" ? ` · ${alternative.resolution}` : ""}`,
+          amount: `${amount}${typeof item.rawCurrency === "string" ? ` ${item.rawCurrency}` : "（来源原值，币种未注明）"}`,
+          sourceUrl: source(item.sourceUrl), checkedAt: instant(item.checkedAt ?? model.metadata.priceCheckedAt), scope: typeof item.fieldPath === "string" ? item.fieldPath : undefined });
+      }
+    }
+  }
   const currentLabel = model.metadata?.customBilling === true ? "自定义计费" : model.metadata?.priceSource === "manual" || model.metadata?.source === "manual" ? "人工保存报价" : "公布价";
   if (quote.pricing) {
     const pricing = quote.pricing;

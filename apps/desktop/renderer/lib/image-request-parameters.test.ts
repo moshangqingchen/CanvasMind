@@ -7,7 +7,7 @@ import type { CanvasNode } from "../components/types";
 import { withCurrentImageRequestParameters } from "./image-request-parameters";
 import { normalizedParametersForModel, parameterDescriptorsFor, parameterValueForModel, setParameterValue } from "./model-parameters";
 import { jijiuGptImageRequestIssues, jijiuGptImageParameters } from "@super-canvas/providers/jijiu-image-contract";
-import { NodeParameterFields, isGenimageNativeImageContractModel, undeclaredGenimageNativeImageParameterKeys, resolutionTierForValue, resolutionTierShortcuts } from "../components/node-parameter-fields";
+import { NodeParameterFields, isGenimageNativeImageContractModel, undeclaredGenimageNativeImageParameterKeys, resolutionTierForValue, resolutionTierShortcuts } from "../features/canvas/parameters/parameter-fields";
 import { applyBananaImageCapabilities } from "@super-canvas/providers/banana-image-contract";
 
 const cached: ModelDescriptor = { id: "gpt-image-2", name: "Cached pDog GPT", operations: ["image.generate", "image.edit"],
@@ -47,9 +47,9 @@ describe("current image contracts in saved canvas catalogs", () => {
     expect(isGenimageNativeImageContractModel({ ...model, metadata: { ...model.metadata, imageContractParameterCoverage: undefined } })).toBe(false);
   });
 
-  it("shows Gen unknown native fields for explicit clearing even with advanced UI hidden", () => {
+  it.each(["gemini-3-pro-image-preview", "gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1"])("shows Gen unknown native fields for explicit clearing even with advanced UI hidden for %s", id => {
     const model = applyBananaImageCapabilities({ provider: "openai", config: { baseUrl: "https://genimage.pro/v1" } },
-      { id: "gemini-3-pro-image-preview", name: "Gen Pro", operations: ["image.generate", "image.edit"] });
+      { id, name: id, operations: ["image.generate", "image.edit"] });
     const current = { quality: "max", output_format: "auto", image_size: "4K", size_tier: "2K", aspectRatio: "16:9", n: 1 };
     const onChange = vi.fn();
     const html = renderToStaticMarkup(React.createElement(NodeParameterFields, { nodeId: "gen-native", nodeType: "image-generation", provider: "openai", model,
@@ -61,13 +61,31 @@ describe("current image contracts in saved canvas catalogs", () => {
     expect(current.quality).toBe("max"); expect(current.size_tier).toBe("2K");
   });
 
+  it.each(["gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1"])("retains Gen open-size identity only with exact user preset evidence for %s", id => {
+    const model = applyBananaImageCapabilities({ provider: "openai", config: { baseUrl: "https://genimage.pro/v1" } },
+      { id, name: id, operations: ["image.generate", "image.edit"] });
+    expect(isGenimageNativeImageContractModel(model)).toBe(true);
+    for (const metadata of [{ imageUserNativeSizePresets: false }, { imageUserNativeSizePresetSource: "supplier" },
+      { imageSizeFieldContract: "declared-tiers" }, { documentationUrl: "https://other.invalid/docs" }])
+      expect(isGenimageNativeImageContractModel({ ...model, metadata: { ...model.metadata, ...metadata } })).toBe(false);
+    const current = { image_size: "Supplier-Native-Exact", quality: "max", output_format: "png", n: 1 };
+    const data = { ...source().data, model: id, provider: "openai", connectionId: "gen-native", parameters: current };
+    const next = { ...data, ...canvasModule.modelDiscoveryMigrationPatch("image-generation", data, "openai", model) };
+    expect(next.parameters).toMatchObject(current);
+    const restored = JSON.parse(JSON.stringify(next));
+    expect(canvasModule.modelDiscoveryMigrationPatch("image-generation", restored, "openai", model)?.parameters).toBeUndefined();
+    expect(restored.parameters.image_size).toBe("Supplier-Native-Exact");
+  });
+
   it.each(["3240x2160", "3840x1646", "2560x1097", "1440x1440"])("retains Mikoto source pixels %s and invalid saved quality through refresh and run", size => {
     const mikoto = { ...connection, id: "mikoto-image", config: { baseUrl: "https://api.mikoto.vip/v1", supplierKey: "mikoto",
-      modelGroup: "生图（2k4k 中质量）", usage: "canvas", defaultModel: cached.id, modelCatalogModels: [cached] } };
+      accountKeyGroupId: "16", modelGroup: "生图（2k4k 中质量）", usage: "canvas", defaultModel: cached.id, modelCatalogModels: [cached] } };
     const model = withCurrentImageRequestParameters(mikoto, [cached])[0]!;
     const descriptor = model.parameters!.find(p => p.key === "size")!;
     expect(descriptor.step).toBe(1);
-    expect(resolutionTierForValue(resolutionTierShortcuts(descriptor), size)).toBe(["1440x1440", "2560x1097"].includes(size) ? "2K" : "4K");
+    expect(resolutionTierShortcuts(descriptor).map(tier => tier.label)).toEqual(["2K"]);
+    expect(resolutionTierForValue(resolutionTierShortcuts(descriptor), size)).toBe(["1440x1440", "2560x1097"].includes(size) ? "2K" : undefined);
+    expect(descriptor.options?.some(option => option.label.startsWith("4K"))).toBe(false);
     const saved = { size, quality: "max", response_format: "b64_json", n: 2 };
     expect(normalizedParametersForModel("image-generation", "openai", model, saved)).toMatchObject(saved);
     const restored = { ...source(), data: { ...source().data, connectionId: mikoto.id, parameters: saved } } as CanvasNode;

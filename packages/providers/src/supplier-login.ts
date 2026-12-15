@@ -141,7 +141,13 @@ export async function loginSupplierSite(
       )
     )
       kind = "newapi";
-    else {
+    else if (["https://platform.frimodel.com", "https://genimage.pro", "https://ai.jiasuapi.com"].includes(base) && !detectionErrors.some(error =>
+      error instanceof ProviderHttpError && [401, 403, 429].includes(error.details.status ?? 0))) {
+      // These exact official origins publish verified NewAPI account/API
+      // contract. Its optional public status read may time out independently of
+      // account authentication; do not misclassify that as a different platform.
+      kind = "newapi";
+    } else {
       const setup = record(await read("/setup/status").catch(detectionFailure));
       if (record(setup?.data)?.needs_setup !== undefined) kind = "sub2api";
     }
@@ -406,6 +412,7 @@ function createSupplierSiteSession(base: string, kind: "newapi" | "sub2api", hea
       ...(base === "https://tk1688.com" && kind === "newapi" ? ["/api/user/models"] : []),
       "/api/v1/model-plaza",
       "/api/v1/groups/available",
+      ...(kind === "sub2api" && base === "https://token.secure-skill.com" ? ["/api/v1/pricing/channels"] : []),
       // These deployed AvailableChannelsView clients read this exact endpoint.
       // Keep website credentials bounded to those official origins and GETs.
       ...((kind === "sub2api" || (kind === "newapi" && base === "https://tu.988236.xyz")) && [
@@ -416,8 +423,8 @@ function createSupplierSiteSession(base: string, kind: "newapi" | "sub2api", hea
         ? ["/api/v1/channels/available"] : []),
       ...(kind === "sub2api" && base === "https://vapi.chuangxiangai.asia" ? ["/api/v1/channels/media-pricing"] : []),
       ...(kind === "sub2api" && [
-        "https://api.eaheng.com", "https://vapi.chuangxiangai.asia",
-        "https://api.hangzhale.com", "https://synoralink.com", "https://ai.whyshy.cn", "https://token.secure-skill.com",
+        "https://api.eaheng.com", "https://vapi.chuangxiangai.asia", "https://api.mikoto.vip",
+            "https://api.hangzhale.com", "https://synoralink.com", "https://ai.whyshy.cn", "https://token.secure-skill.com", "https://asian-acc.we-token.cc",
       ].includes(base) ? ["/api/v1/announcements"] : []),
     ].map((path) => `${base}${path}`),
   );

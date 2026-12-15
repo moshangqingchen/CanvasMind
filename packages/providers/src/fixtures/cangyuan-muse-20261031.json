@@ -1,0 +1,1529 @@
+{
+  "description": "Fresh public supplier documents and exact pricing rows; no generation performed.",
+  "documents": {
+    "mu1-muse-image": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-image",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-image.json",
+      "sampledAt": "2026-10-31T11:16:49.407Z",
+      "status": 200,
+      "sha256": "64f35657e1e471f4724c46257a41b11b7c0e4f109db7a979084cab195d2caf61",
+      "bytes": 1944,
+      "bodyFile": "mu1-muse-image.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-image",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "intro": "文生图和参考图编辑。按张计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-image。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 4。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 16:9 / 9:16 / 4:3 / 3:4 / 3:2 / 2:3；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "16:9",
+              "9:16",
+              "4:3",
+              "3:4",
+              "3:2",
+              "2:3"
+            ]
+          },
+          {
+            "name": "output_format",
+            "description": "输出图片格式。支持值：png / jpeg / webp。无法识别的值按未传处理。",
+            "type": "string",
+            "enum": [
+              "png",
+              "jpeg",
+              "webp"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-image",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-image",
+        "description": "文生图和参考图编辑。¥0.06 / 张。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.06,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "IMAGE",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-image"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 0.06)",
+        "billing_capability": "image",
+        "image_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜文生图和参考图编辑，一次 1–4 张。"
+            },
+            {
+              "text": "使用注意｜画幅用 1:1、16:9、9:16、4:3、3:4、3:2、2:3。参考图最多 4 张。"
+            }
+          ],
+          "id": "mu1-muse-image",
+          "params": {
+            "aspectRatio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                },
+                {
+                  "value": "3:2"
+                },
+                {
+                  "value": "2:3"
+                }
+              ]
+            },
+            "count": {
+              "enabled": true,
+              "max": 4,
+              "min": 1
+            },
+            "outputFormat": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "png"
+                },
+                {
+                  "value": "jpeg"
+                },
+                {
+                  "value": "webp"
+                }
+              ]
+            }
+          },
+          "referenceLimits": {
+            "images": 4,
+            "mask": 0
+          }
+        }
+      }
+    },
+    "mu1-muse-video": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video.json",
+      "sampledAt": "2026-10-31T11:16:49.407Z",
+      "status": 200,
+      "sha256": "642b243ee84b0ad7b2d19958cca8d97a618cfa94ac15d5fc615ddf7fc22f716b",
+      "bytes": 1812,
+      "bodyFile": "mu1-muse-video.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "有声短视频，按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 10。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video",
+        "description": "有声短视频。¥0.60 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "VIDEO",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 0.60)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜有声短视频，1–10 秒。"
+            },
+            {
+              "text": "使用注意｜画幅用 16:9、9:16、1:1、4:3、3:4。运镜字段是 camera_movement。参考图最多 4 张，可只传首帧。"
+            }
+          ],
+          "id": "mu1-muse-video",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 10,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 0
+          }
+        }
+      }
+    },
+    "mu1-muse-video-20s": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video-20s",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video-20s.json",
+      "sampledAt": "2026-10-31T11:16:49.408Z",
+      "status": 200,
+      "sha256": "171f4da0c2d085202315f2f6ff3bb81dad2ed4d565e0600565d31b618b2c97d4",
+      "bytes": 2013,
+      "bodyFile": "mu1-muse-video-20s.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video-20s",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "20 秒有声视频，可从一段较短的成片末尾续写。按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video-20s。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 20。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video-20s",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video-20s",
+        "description": "20 秒有声视频，可续写。¥1.00 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "VIDEO",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 1.00)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜成片总长不超过 20 秒，可从较短视频末尾续写。"
+            },
+            {
+              "text": "使用注意｜参考视频 1 段。源片要比成片至少短 1 秒。"
+            }
+          ],
+          "id": "mu1-muse-video-20s",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 20,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 1
+          }
+        }
+      }
+    },
+    "mu1-muse-video-30s": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video-30s",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video-30s.json",
+      "sampledAt": "2026-10-31T11:16:49.408Z",
+      "status": 200,
+      "sha256": "7e48fe876f4d98a36329e106f58c3e2803e74cc66f3292b516b48de91eaa56df",
+      "bytes": 2013,
+      "bodyFile": "mu1-muse-video-30s.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video-30s",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "30 秒有声视频，可从一段较短的成片末尾续写。按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video-30s。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 30。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video-30s",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video-30s",
+        "description": "30 秒有声视频，可续写。¥1.20 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1.2,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "VIDEO",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 1.20)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜成片总长不超过 30 秒，可从较短视频末尾续写。"
+            },
+            {
+              "text": "使用注意｜参考视频 1 段。源片要比成片至少短 1 秒。"
+            }
+          ],
+          "id": "mu1-muse-video-30s",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 30,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 1
+          }
+        }
+      }
+    },
+    "mu1-muse-video-40s": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video-40s",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video-40s.json",
+      "sampledAt": "2026-10-31T11:16:49.679Z",
+      "status": 200,
+      "sha256": "3cc91c252f293cc8ce5380396dcda7b7ce2f947818138ab1739b5b8b554d84a0",
+      "bytes": 2013,
+      "bodyFile": "mu1-muse-video-40s.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video-40s",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "40 秒有声视频，可从一段较短的成片末尾续写。按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video-40s。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 40。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video-40s",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video-40s",
+        "description": "40 秒有声视频，可续写。¥1.60 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "VIDEO",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 1.60)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜成片总长不超过 40 秒，可从较短视频末尾续写。"
+            },
+            {
+              "text": "使用注意｜参考视频 1 段。源片要比成片至少短 1 秒。"
+            }
+          ],
+          "id": "mu1-muse-video-40s",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 40,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 1
+          }
+        }
+      }
+    },
+    "mu1-muse-video-50s": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video-50s",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video-50s.json",
+      "sampledAt": "2026-10-31T11:16:49.892Z",
+      "status": 200,
+      "sha256": "839835b9fa97d902e17687e34f9b1d25b9e87c63c118c1b8b89c52bf902ff46c",
+      "bytes": 2013,
+      "bodyFile": "mu1-muse-video-50s.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video-50s",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "50 秒有声视频，可从一段较短的成片末尾续写。按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video-50s。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 50。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video-50s",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video-50s",
+        "description": "50 秒有声视频，可续写。¥2.00 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 2,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "VIDEO",
+          "全模型-无claude/gpt"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 2.00)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜成片总长不超过 50 秒，可从较短视频末尾续写。"
+            },
+            {
+              "text": "使用注意｜参考视频 1 段。源片要比成片至少短 1 秒。"
+            }
+          ],
+          "id": "mu1-muse-video-50s",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 50,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 1
+          }
+        }
+      }
+    },
+    "mu1-muse-video-60s": {
+      "supplierId": "supplier-afb81cb25dc70dfd4a77617d",
+      "supplierName": "沧元算力",
+      "modelId": "mu1-muse-video-60s",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-video-60s.json",
+      "sampledAt": "2026-10-31T11:16:49.944Z",
+      "status": 200,
+      "sha256": "e1ef495d353398b312f58e4973cc234cf58233c1c4e3e2ac27becc631beae7e8",
+      "bytes": 2013,
+      "bodyFile": "mu1-muse-video-60s.json",
+      "lastModified": null,
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "mu1-muse-video-60s",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "intro": "60 秒有声视频，可从一段较短的成片末尾续写。按条计费。",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 mu1-muse-video-60s。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 1。最大 60。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 4 个。",
+            "type": "array",
+            "maxItems": 4
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首帧图片 HTTPS URL。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧图片 HTTPS URL。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "mu1-muse-video-60s",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-31"
+      },
+      "pricing": {
+        "model_name": "mu1-muse-video-60s",
+        "description": "60 秒有声视频，可续写。¥2.40 / 条。",
+        "icon": "Meta.Color",
+        "vendor_id": 38,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 2.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "全模型-无claude/gpt",
+          "VIDEO"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_mode": "tiered_expr",
+        "billing_expr": "tier(\"default\", n * 2.40)",
+        "billing_capability": "video",
+        "video_ui_params": {
+          "hints": [
+            {
+              "text": "适合用途｜成片总长不超过 60 秒，可从较短视频末尾续写。"
+            },
+            {
+              "text": "使用注意｜参考视频 1 段。源片要比成片至少短 1 秒。"
+            }
+          ],
+          "id": "mu1-muse-video-60s",
+          "params": {
+            "duration": {
+              "enabled": true,
+              "max": 60,
+              "min": 1
+            },
+            "faceMode": {
+              "enabled": false
+            },
+            "faceSplit": {
+              "enabled": false
+            },
+            "frameInputs": {
+              "allowFirstOnly": true,
+              "allowWithReferences": true,
+              "enabled": true
+            },
+            "generateAudio": {
+              "enabled": false
+            },
+            "ratio": {
+              "enabled": true,
+              "options": [
+                {
+                  "value": "16:9"
+                },
+                {
+                  "value": "9:16"
+                },
+                {
+                  "value": "1:1"
+                },
+                {
+                  "value": "4:3"
+                },
+                {
+                  "value": "3:4"
+                }
+              ]
+            },
+            "resolution": {
+              "enabled": false
+            },
+            "seed": {
+              "enabled": true
+            },
+            "watermark": {
+              "enabled": false
+            },
+            "widthHeight": {
+              "enabled": false
+            }
+          },
+          "poll": {
+            "delayMs": 5000,
+            "maxAttempts": 120
+          },
+          "referenceLimits": {
+            "audios": 0,
+            "images": 4,
+            "videos": 1
+          }
+        }
+      }
+    }
+  }
+}

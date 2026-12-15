@@ -112,7 +112,7 @@ describe("original reference transparency and exact supplier identities", () => 
   });
 
   it.each(["H119-highest", "H090-highest", "H091-highest", "H092-highest", "H049-high", "H035-highest", "H099"])(
-    "sends $0 original bytes and actual highest fields through the formal adapter", async caseId => {
+    "preserves $0 original proof and sends original bytes under the current exact contract", async caseId => {
       const e = proof(caseId), source = scope(caseId);
       const connector: RestConnectorConfig = { auth: { type: "bearer" }, models: [model(e.model)], restrictModels: true,
         submit: { path: "/v1/images/edits/async", method: "POST", bodyMode: "multipart", template: { n: 1 },
@@ -131,7 +131,13 @@ describe("original reference transparency and exact supplier identities", () => 
       const resolver = new StaticConnectionResolver([{ id: "one", provider: source.provider, baseUrl: String(source.config.baseUrl), apiKey: "offline-only",
         settings: { ...source.config, ...(supplierKey ? { supplierKey } : {}), connector, scannedModelIds: [e.model], modelCatalogModels: [model(e.model)] } }]);
       const adapter = createDefaultProviderRegistry(resolver, { fetch }).get(source.provider);
-      const chosen = { ...request, model: e.model, parameters: e.request };
+      const original = structuredClone(e);
+      const currentCodex = caseId === "H099";
+      if (currentCodex) {
+        await expect(adapter.submit({ ...request, model: e.model, parameters: e.request })).rejects.toThrow(/自动/u);
+        expect(fetch).not.toHaveBeenCalled();
+      }
+      const chosen = { ...request, model: e.model, parameters: currentCodex ? { ...e.request, size: "auto", quality: "auto" } : e.request };
       expect((await adapter.validate(chosen)).issues).toEqual([]);
       const task = await adapter.submit(chosen);
       expect(fetch).toHaveBeenCalledOnce();
@@ -140,12 +146,15 @@ describe("original reference transparency and exact supplier identities", () => 
       expect(body).toBeInstanceOf(FormData);
       expect(body.get("image")).toBeInstanceOf(Blob);
       expect([...new Uint8Array(await (body.get("image") as Blob).arrayBuffer())]).toEqual([...reference.data]);
-      for (const key of ["size", "quality", "background", "output_format"]) if (e.request[key] !== undefined)
-        expect(body.get(key), key).toBe(String(e.request[key]));
+      for (const key of ["size", "quality", "background", "output_format"]) if (e.request[key] !== undefined) {
+        if (currentCodex && ["size", "quality"].includes(key)) expect(body.has(key), key).toBe(false);
+        else expect(body.get(key), key).toBe(String(e.request[key]));
+      }
       if (e.hostname === "api.mikoto.vip") {
         await adapter.poll!(task);
         expect(String(fetch.mock.calls[1]![0])).toBe("https://api.mikoto.vip/v1/images/tasks/original-task");
       }
-      expect(chosen.parameters).toBe(e.request);
+      if (!currentCodex) expect(chosen.parameters).toBe(e.request);
+      expect(e).toEqual(original);
     });
 });

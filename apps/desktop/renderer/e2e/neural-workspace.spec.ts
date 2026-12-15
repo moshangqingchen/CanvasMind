@@ -31,33 +31,30 @@ async function captureRuntimeAvatars(page: Page, theme: "dark" | "light") {
   await expect(scene(page)).toHaveAttribute("data-renderer", "webgl");
   await expect(scene(page)).toHaveAttribute("data-avatars", "4");
   const viewport = page.viewportSize()!;
-  const radius = Math.min(viewport.width, viewport.height) * .0832;
   const directory = join(output, "avatars", theme);
   await mkdir(directory, { recursive: true });
   const captures = [];
   for (const moduleId of ["canvases", "suppliers", "accounts", "starts"] as const) {
-    const bounds = await moduleButton(page, moduleId).boundingBox();
-    expect(bounds, `${moduleId} DOM projection must be present`).not.toBeNull();
-    const center = { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 };
-    // Contours occupy y[-1.20,.52] × radius; leave breathing/relief margins.
-    // The lower edge stops before the glass card at center.y+48, preserving
-    // the full silhouette without mistaking the card for part of the avatar.
+    const figure = moduleButton(page, moduleId).locator("[data-neural-mascot] > svg");
+    await expect(figure).toBeVisible();
+    const bounds = (await figure.boundingBox())!;
+    // Use the actual projected figure, including room for hair and headwear.
     const clip = {
-      x: Math.floor(Math.max(0, center.x - radius * 1.12)),
-      y: Math.floor(Math.max(0, center.y - radius * 1.32)),
-      width: Math.ceil(Math.min(radius * 2.24, viewport.width - Math.max(0, center.x - radius * 1.12))),
-      height: Math.ceil(Math.min(radius * 1.94, viewport.height - Math.max(0, center.y - radius * 1.32))),
+      x: Math.floor(Math.max(0, bounds.x - 6)),
+      y: Math.floor(Math.max(0, bounds.y - 8)),
+      width: Math.ceil(bounds.width + 12),
+      height: Math.ceil(bounds.height + 14),
     };
     const filename = `${moduleId}-runtime.png`;
     await page.screenshot({ path: join(directory, filename), clip, animations: "allow", scale: "css" });
-    captures.push({ module: moduleId, filename, viewport, center, satelliteRadiusCssPx: radius, clip, source: "Live single WebGL2 scene; four validated avatar data files ready; screenshot clip at native CSS resolution", contourLocalBounds: { x: [-.86, .86], y: [-1.2, .52] } });
+    captures.push({ module: moduleId, filename, viewport, clip, bounds, character: await figure.getAttribute("data-character"), source: "Projected particle portrait over the live WebGL2 scene" });
   }
   const webgl = await scene(page).locator("canvas").evaluate(element => {
     const context = (element as HTMLCanvasElement).getContext("webgl2")!;
     const error = context.getError();
     return { error, lost: context.isContextLost(), contexts: window.__superCanvasNeuralMetrics?.activeContexts, currentProgramBound: context.getParameter(context.CURRENT_PROGRAM) !== null };
   });
-  expect(webgl.error, "角色三角带着色器绘制不能留下 WebGL 错误").toBe(0);
+  expect(webgl.error, "角色环光和日冕绘制不应产生 WebGL 错误").toBe(0);
   expect(webgl.lost).toBe(false);
   expect(webgl.contexts).toBe(1);
   await writeFile(join(directory, "runtime-captures.json"), JSON.stringify({ at: new Date().toISOString(), theme, webgl, captures }, null, 2));
@@ -88,6 +85,45 @@ async function expectNoOverflow(page: Page) {
     );
   }
 }
+
+test("四个发光粒子角色与投影按钮共用位置和键盘焦点，不请求旧线稿", async ({ page }) => {
+  const obsolete: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/neural-avatars/")) obsolete.push(request.url());
+  });
+  const fixture = await installNeuralFixture(page, { motion: false });
+  await openHome(page);
+  for (const [width, height] of [[1440, 900], [1024, 700], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const [id, character] of [["canvases", "dora"], ["suppliers", "penguin"], ["accounts", "shiro"], ["starts", "fish"]] as const) {
+      const target = moduleButton(page, id);
+      const figure = target.locator("[data-neural-mascot] > svg");
+      await expect(figure).toHaveAttribute("data-character", character);
+      await expect(figure).toHaveAttribute("data-particles", "");
+      await expect(figure).toHaveCSS("filter", /drop-shadow/);
+      await expect(figure.locator("g > path").first()).toHaveCSS("stroke-dasharray", /[0-9]/);
+      await expect(figure).toHaveAttribute("aria-hidden", "true");
+      await expect(figure).toBeInViewport({ ratio: .99 });
+      await expect.poll(() => target.evaluate(button => {
+        const bounds = button.querySelector("[data-neural-mascot] > svg")!.getBoundingClientRect();
+        const card = button.querySelector("[data-satellite-card]")!.getBoundingClientRect();
+        const center = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        return bounds.height >= 48 && bounds.bottom <= card.top + 1 && center !== null && button.contains(center);
+      })).toBe(true);
+    }
+  }
+  const target = moduleButton(page, "starts");
+  await target.focus();
+  await expect(target).toHaveAttribute("data-highlighted", "true");
+  await page.keyboard.press("Enter");
+  await expect(workspace(page)).toHaveAttribute("data-module", "starts");
+  await expect(page.locator("[data-character]")).toHaveCount(0);
+  await expect(scene(page)).toHaveAttribute("data-avatars", "0");
+  await page.keyboard.press("Escape");
+  await expect(scene(page)).toHaveAttribute("data-avatars", "4");
+  expect(obsolete).toEqual([]);
+  fixture.assertSafe();
+});
 
 test("三层工作台通过键盘进入与逐层返回，读取已有数据且不扫描", async ({
   page,
@@ -137,28 +173,10 @@ test("图谱检索匹配完整型号 ID，键盘选中结果后定位供应商",
   await page.keyboard.press("Escape");
   await search.fill("不存在的图谱条目");
   await expect(results).toBeVisible();
-  await expect(results).toContainText("交给创作助手");
+  await expect(results).toContainText("没有找到相关内容，请尝试其他关键词。");
+  await expect(results.getByRole("listbox").getByRole("option")).toHaveCount(0);
   await search.press("Escape");
   await expect(results).toHaveCount(0);
-  fixture.assertSafe();
-});
-
-test("交给创作助手只预填草稿，不发送任务或生成请求", async ({ page }) => {
-  const fixture = await installNeuralFixture(page);
-  await openHome(page);
-  const prompt = "想聊聊秋天的海报，先不要生成";
-  await page.getByTestId("graph-search").fill(prompt);
-  await page
-    .getByTestId("graph-results")
-    .getByRole("button", { name: /交给创作助手/u })
-    .click();
-  await expect(page).toHaveURL(/\/canvas\/neural-created-1(?:\?.*)?$/u);
-  const agent = page.getByRole("region", { name: "通用创作智能体" });
-  await expect(agent.getByLabel("创作任务要求")).toHaveValue(prompt);
-  await expect(
-    agent.getByRole("button", { name: "聊天", exact: true }),
-  ).toHaveCount(0);
-  expect(fixture.createdTitles).toEqual(["创作对话"]);
   fixture.assertSafe();
 });
 
@@ -242,12 +260,20 @@ test("减少动态效果和隐藏页面停止渲染，恢复后只有有效循�
   await openHome(page);
   await expect(scene(page)).toHaveAttribute("data-animating", "false");
   await page.waitForTimeout(200);
+  const figure = moduleButton(page, "canvases").locator("[data-neural-mascot]");
+  await expect(figure.locator("svg")).toHaveAttribute("data-animated", "false");
+  const playback = () => figure.evaluate(element => ({
+    state: getComputedStyle(element).getPropertyValue("--mascot-play").trim(),
+    active: element.getAnimations({ subtree: true }).filter(animation => animation.playState === "running").length,
+  }));
+  await expect.poll(playback).toEqual({ state: "paused", active: 0 });
   const still = await scene(page).getAttribute("data-frame");
   await page.waitForTimeout(250);
   expect(await scene(page).getAttribute("data-frame")).toBe(still);
   await capture(page, "reduced-motion");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(scene(page)).toHaveAttribute("data-animating", "true");
+  await expect.poll(async () => (await playback()).active).toBeGreaterThan(0);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", {
       configurable: true,
@@ -257,6 +283,7 @@ test("减少动态效果和隐藏页面停止渲染，恢复后只有有效循�
   });
   await expect(scene(page)).toHaveAttribute("data-animating", "false");
   await page.waitForTimeout(100);
+  await expect.poll(playback).toEqual({ state: "paused", active: 0 });
   const hidden = await scene(page).getAttribute("data-frame");
   await page.waitForTimeout(200);
   expect(await scene(page).getAttribute("data-frame")).toBe(hidden);
@@ -265,6 +292,7 @@ test("减少动态效果和隐藏页面停止渲染，恢复后只有有效循�
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await expect(scene(page)).toHaveAttribute("data-animating", "true");
+  await expect.poll(async () => (await playback()).active).toBeGreaterThan(0);
   fixture.assertSafe();
 });
 
@@ -276,6 +304,7 @@ test("WebGL 不可用时保留 Canvas2D 场景和完整 DOM 交互", async ({ pa
   await openHome(page);
   await expect(scene(page)).toHaveAttribute("data-renderer", "canvas2d");
   await expect(scene(page).locator("canvas")).toBeVisible();
+  await expect(workspace(page).locator("[data-neural-mascot] > svg")).toHaveCount(4);
   await capture(page, "webgl-fallback");
   await canvasPanel(page);
   await expect(
@@ -298,6 +327,7 @@ test("WebGL 上下文丢失后释放场景资源并切换到 Canvas2D", async ({
       extension.loseContext();
     });
   await expect(scene(page)).toHaveAttribute("data-renderer", "canvas2d");
+  await expect(workspace(page).locator("[data-neural-mascot] > svg")).toHaveCount(4);
   await canvasPanel(page);
   await expect(inspector(page)).toContainText("秋日品牌视觉");
   expect(

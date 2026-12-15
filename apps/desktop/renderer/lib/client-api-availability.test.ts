@@ -18,6 +18,20 @@ beforeEach(() => {
 });
 
 describe("shared node availability requests", () => {
+  it("menu memory reads never fetch, preserve sampling time and expire without refreshing", async () => {
+    let now = 1000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const fetcher = vi.fn().mockResolvedValue(Response.json(fixture()));
+    vi.stubGlobal("fetch", fetcher);
+    const { fetchCangyuanAvailability, getCachedCangyuanAvailability } = await import("./client-api");
+    expect(getCachedCangyuanAvailability("memory-only")).toBeUndefined();
+    expect(fetcher).not.toHaveBeenCalled();
+    await fetchCangyuanAvailability("memory-only");
+    expect(getCachedCangyuanAvailability("memory-only")).toMatchObject({ source: "cache", checkedAt: fixture().checkedAt });
+    now += 30_001;
+    expect(getCachedCangyuanAvailability("memory-only")).toMatchObject({ source: "stale", checkedAt: fixture().checkedAt });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
   it("coalesces parallel requests, caches for 30 seconds and sends no window_days", async () => {
     let now = 1000;
     vi.spyOn(Date, "now").mockImplementation(() => now);

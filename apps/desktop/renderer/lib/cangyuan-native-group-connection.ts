@@ -15,8 +15,10 @@ export function reconcileCangyuanNativeGroupConnection(connection: ProviderConne
       c.supplierArchived === true || c.usage !== "canvas" || c.manualProtocol === true || c.autoProtocol === false ||
       c.connector !== undefined || c.preset !== undefined || c.protocol !== undefined || c.modelInterfaces !== undefined ||
       Array.isArray(c.manualModels) && c.manualModels.length > 0) return connection;
-  const config: ProviderConnectionRecord["config"] = { ...c, ...cangyuanImageConnectionConfig(CANGYUAN_AZURE_IMAGE_GROUP),
-    baseUrl: c.baseUrl, ...(typeof c.defaultModel === "string" && c.defaultModel ? { defaultModel: c.defaultModel } : {}),
+  const preset = cangyuanImageConnectionConfig(CANGYUAN_AZURE_IMAGE_GROUP) as unknown as ProviderConnectionRecord["config"];
+  delete preset.defaultModel;
+  const config: ProviderConnectionRecord["config"] = { ...c, ...preset,
+    baseUrl: c.baseUrl,
     customGroup: false } as unknown as ProviderConnectionRecord["config"];
   // Generic auto-discovery on the old OpenAI adapter must not override the
   // exact native JSON submit/poll contract. Explicit manual interfaces above

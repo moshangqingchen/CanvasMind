@@ -106,7 +106,7 @@ export class ProjectCoordinator {
     // treating its title as authority or removing the recovery record.
     await this.repository.flush?.();
     const canvas = await this.repository.getCanvas(intent.canvasId);
-    if (!canvas || (canvas.title !== intent.oldTitle && canvas.title !== intent.newTitle)) throw new Error("数据库标题与重命名意图不一致");
+    if (!canvas || canvas.creativeThread || (canvas.title !== intent.oldTitle && canvas.title !== intent.newTitle)) throw new Error("数据库标题与重命名意图不一致");
     const canvases = await this.repository.listCanvasTitles();
     const reserved = new Set([projectTitleKey(intent.oldTitle), projectTitleKey(intent.newTitle)]);
     if (canvases.some(other => other.id !== canvas.id && reserved.has(projectTitleKey(other.title)))) throw new Error("重命名目录已被其他项目占用");
@@ -142,6 +142,7 @@ export class ProjectCoordinator {
 
   async saveCanvas(input: Parameters<Repository["saveCanvas"]>[0], ensureDirectory = false): Promise<CanvasRecord> {
     const current = await this.repository.getCanvas(input.id);
+    if (current?.creativeThread || input.creativeThread) throw new ProjectMutationError("项目不存在", 404);
     if (current && (input.title === undefined || input.title === current.title)) {
       // Do not put graph saves behind directory streams or the name queue. An
       // internal CAS and omitted title prevent concurrent delete resurrection
@@ -156,6 +157,7 @@ export class ProjectCoordinator {
     }
     return this.run(async () => {
       const [canvases, previous] = await Promise.all([this.repository.listCanvasTitles(), this.repository.getCanvas(input.id)]);
+      if (previous?.creativeThread) throw new ProjectMutationError("项目不存在", 404);
       const title = input.title ?? previous?.title ?? "未命名画布";
       // Let the repository preserve its revision conflict / lost-response path.
       const revisionMatches = input.expectedRevision === undefined || input.expectedRevision === (previous?.revision ?? 0);

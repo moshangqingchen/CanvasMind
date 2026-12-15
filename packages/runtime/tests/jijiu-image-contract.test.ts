@@ -57,7 +57,7 @@ async function fixture(model: string, parameters: JsonObject, options: { provide
   const fetch = vi.fn<FetchImplementation>(async (url, init) => {
     if (init?.method !== "POST" || ![`${baseUrl}/images/generations`, `https://newapi.jijiucanvas.com/v1beta/models/${model}:generateContent`].includes(String(url)))
       throw new Error("Unexpected request in offline Jijiu runtime fixture");
-    return Response.json(model.startsWith("gemini")
+    return Response.json(model.startsWith("gemini") && model !== "gemini-nano-banana-2.1"
       ? { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: validPngBase64 } }] } }] }
       : { data: [{ b64_json: validPngBase64 }] });
   });
@@ -123,6 +123,33 @@ describe("Jijiu image parameters through the execution runtime (no network)", ()
     expect(result.nodes[0]?.inputJson.parameters).toEqual(parameters);
     expect(JSON.parse(String(f.fetch.mock.calls[0]![1]?.body))).toEqual({ model: highTier, prompt: "16:9 landscape fixture", n: 1, size: "4K", quality: "high" });
   });
+  it("uses the existing native edit contract when a historical catalog only listed generation", async () => {
+    const f = await fixture(highTier, { size: "4K", quality: "high" });
+    const saved = (await f.repository.getConnection("jijiu"))!;
+    const oldModels = saved.config.modelCatalogModels as JsonObject[];
+    await f.repository.saveConnection({ ...saved, config: { ...saved.config,
+      modelCatalogModels: oldModels.map(model => ({ ...model, operations: ["image.generate"] })),
+    } });
+    const bytes = new Uint8Array(Buffer.from(validPngBase64, "base64"));
+    await f.storage.put("reference.png", bytes, "image/png");
+    await f.repository.saveAsset({ id: "reference", name: "Synthetic reference.png", kind: "image", mimeType: "image/png",
+      size: bytes.length, storageKey: "reference.png", metadata: {} });
+    await f.repository.saveCanvas({ id: "canvas", title: "Historical native edit", graph: { schemaVersion: 1, nodes: [{
+      id: "image", type: "workflow", data: { nodeType: "image-generation", provider: "openai", connectionId: "jijiu", model: highTier,
+        parts: [{ type: "text", text: "Offline reference fixture" }, { type: "asset", assetId: "reference", role: "reference" }],
+        parameters: { size: "4K", quality: "high" }, outputs: [{ id: "image", kind: "image" }] },
+    }], edges: [] } });
+    f.fetch.mockImplementation(async (url, init) => {
+      expect(String(url)).toBe(`${baseUrl}/images/edits`);
+      expect(init?.body).toBeInstanceOf(FormData);
+      return Response.json({ data: [{ b64_json: validPngBase64 }] });
+    });
+    const connectionBefore = await f.repository.getConnection("jijiu");
+    const result = await finished(f, "succeeded");
+    expect(result.nodes[0]?.inputJson.operation).toBe("image.edit");
+    expect(f.fetch).toHaveBeenCalledOnce();
+    expect(await f.repository.getConnection("jijiu")).toEqual(connectionBefore);
+  });
   const oldBindings = (["openai", "rest"] as const).flatMap(provider =>
     (["missing-fields", "auto-only"] as const).map(binding => ({ provider, binding })));
   it.each(oldBindings.flatMap(example => ["2K", "4K"].map(size => ({ ...example, size }))))(
@@ -147,7 +174,7 @@ describe("Jijiu image parameters through the execution runtime (no network)", ()
     expect(((await f.repository.getCanvas("canvas"))!.graph.nodes[0]!.data as JsonObject).parameters).toEqual(parameters);
   });
   it.each(["gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-sunburst", highTier,
-    "gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1"])("retains %s native auto/tier without inventing pixels or prompt ratios", async model => {
+    "gemini-3-pro-image", "gemini-3.1-flash-image"])("retains %s native auto/tier without inventing pixels or prompt ratios", async model => {
     const gemini = model.startsWith("gemini"), parameters = gemini ? { image_size: "2K", aspect_ratio: "auto" } : { size: "auto" };
     const f = await fixture(model, parameters), result = await finished(f, "succeeded");
     // Native Gemini normalization supplies its declared single-image default.
@@ -157,6 +184,16 @@ describe("Jijiu image parameters through the execution runtime (no network)", ()
     const body = JSON.parse(String(f.fetch.mock.calls[0]![1]?.body));
     if (gemini) expect(body.generationConfig).toEqual({ responseModalities: ["IMAGE"], imageConfig: { imageSize: "2K" } });
     else expect(body).toEqual({ model, prompt: "16:9 landscape fixture", n: 1 });
+  });
+  it.each(["openai", "rest"] as const)("retains saved Nano 2.1 tier and routes %s to the Images endpoint", async provider => {
+    const model = "gemini-nano-banana-2.1", parameters = { image_size: "2K", aspect_ratio: "auto" };
+    const f = await fixture(model, parameters, { provider, binding: "auto-only" });
+    await finished(f, "succeeded");
+    expect(f.fetch).toHaveBeenCalledOnce();
+    const [url, init] = f.fetch.mock.calls[0]!;
+    expect(String(url)).toBe(`${baseUrl}/images/generations`);
+    expect(JSON.parse(String(init?.body))).toEqual({ model, prompt: "16:9 landscape fixture", n: 1, size: "2048x2048" });
+    expect(((await f.repository.getCanvas("canvas"))!.graph.nodes[0]!.data as JsonObject).parameters).toEqual(parameters);
   });
   it.each([
     { size: "4K", resolution: "2K" }, { size: "auto", image_size: "4K" }, { size: "4096x4096" }, { size: "8K" },

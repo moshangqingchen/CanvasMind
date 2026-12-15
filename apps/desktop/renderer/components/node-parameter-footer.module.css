@@ -1,0 +1,3 @@
+.runningIcon { flex-shrink:0; animation:parameter-run-spin 1.2s linear infinite; }
+@keyframes parameter-run-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .runningIcon { animation:none; } }

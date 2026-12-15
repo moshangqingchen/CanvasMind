@@ -1,8 +1,12 @@
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import { supplierGroupPriceLabel, supplierGroupResolutionLabel } from "@super-canvas/providers/supplier-group-details";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { modelPickerPriceData } from "./model-picker-data";
 import { catalogGroupIdentity, catalogPriceDescriptor } from "./supplier-catalog-price-merge";
 import type { CatalogChange, CatalogCheckMode, CatalogFailureReason } from "./supplier-catalog-contracts";
+import { isCatalogCheckMode } from "./supplier-catalog-contracts";
+import { catalogGroupHasScope, catalogScopeComparison } from "./catalog-scope-comparison";
+import { connectionModelScopeIdentity } from "./model-product-scope";
 
 export const CATALOG_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const CATALOG_HISTORY_RETENTION_MS = 30 * CATALOG_CHECK_INTERVAL_MS;
@@ -41,7 +45,7 @@ function priceText(value: unknown): string {
   return modelPickerPriceData(catalogPriceDescriptor(value));
 }
 const parameterFields = ["key", "label", "control", "valueType", "default", "min", "max", "step", "options", "allowCustomValue", "operations", "required", "visibleWhen", "constraints"];
-const modelFieldLabels: Record<string, string> = { name: "名称", provider: "提供方", capability: "目录分类", protocol: "接口协议", operations: "操作", capabilities: "能力", inputKinds: "输入素材类型", outputKinds: "输出类型", parameters: "参数", limits: "素材与输入限制", isDefault: "目录默认型号", canvasRunnable: "可用于画布", agentCapabilities: "已记录的助手能力", reasoningOptions: "已记录的思考档位" };
+const modelFieldLabels: Record<string, string> = { name: "名称", provider: "提供方", capability: "目录分类", protocol: "接口协议", operations: "操作", capabilities: "能力", inputKinds: "输入素材类型", outputKinds: "输出类型", parameters: "参数", limits: "素材与输入限制", isDefault: "目录默认型号", canvasRunnable: "可用于画布" };
 const factLabels: Record<string, string> = { key: "字段", label: "名称", control: "控件", valueType: "类型", default: "默认值", min: "最小值", max: "最大值", step: "步长", options: "可选值", value: "值", allowCustomValue: "允许自定义", operations: "适用操作", required: "必填", visibleWhen: "显示条件", constraints: "条件限制", when: "条件", parameter: "字段", values: "取值" };
 function stringSet(value: unknown): string[] {
   return [...new Set((Array.isArray(value) ? value : []).filter((item): item is string => typeof item === "string"))].sort();
@@ -56,8 +60,7 @@ function modelFacts(value: unknown): Record<string, unknown> {
     operations: stringSet(row.operations), capabilities: stringSet(row.capabilities),
     inputKinds: stringSet(row.inputKinds), outputKinds: stringSet(row.outputKinds), limits: object(row.limits),
     isDefault: typeof row.isDefault === "boolean" ? row.isDefault : undefined,
-    canvasRunnable: typeof metadata.canvasRunnable === "boolean" ? metadata.canvasRunnable : undefined, agentCapabilities: object(metadata.agentCapabilities),
-    reasoningOptions: Array.isArray(metadata.reasoningOptions) ? metadata.reasoningOptions : [],
+    canvasRunnable: typeof metadata.canvasRunnable === "boolean" ? metadata.canvasRunnable : undefined,
     parameters: (Array.isArray(row.parameters) ? row.parameters : []).map(parameter => {
       const field = object(parameter);
       return Object.fromEntries(parameterFields.filter(key => field[key] !== undefined).map(key => [key, field[key]]));
@@ -74,8 +77,10 @@ export function catalogChanges(before: ProviderConnectionRecord, after: Provider
   oldSupplier?: SupplierRecord, newSupplier?: SupplierRecord): CatalogChange[] {
   const changes: CatalogChange[] = [];
   const compareModels = (oldModels: unknown[], newModels: unknown[], groupId?: string) => {
-    const old = new Map(oldModels.map(model => [String(object(model).id), model]));
-    const next = new Map(newModels.map(model => [String(object(model).id), model]));
+    const rows = (items: unknown[]) => items.filter((item): item is Record<string, unknown> & { id: string } => typeof object(item).id === "string");
+    const compared = catalogScopeComparison(rows(oldModels), rows(newModels),
+      id => connectionModelScopeIdentity(before, id, groupId), id => connectionModelScopeIdentity(after, id, groupId));
+    const old = compared.before, next = compared.after;
     for (const [modelId, model] of next) {
       if (!old.has(modelId)) changes.push({ kind: "model-added", modelId, groupId, after: priceText(model) });
       else {
@@ -91,8 +96,7 @@ export function catalogChanges(before: ProviderConnectionRecord, after: Provider
     }
     for (const [modelId, model] of old) if (!next.has(modelId)) changes.push({ kind: "model-removed", modelId, groupId, before: priceText(model) });
   };
-  compareModels(Array.isArray(before.config.modelCatalogModels) ? before.config.modelCatalogModels : [],
-    Array.isArray(after.config.modelCatalogModels) ? after.config.modelCatalogModels : []);
+  compareModels(currentModelCatalog(before.config), currentModelCatalog(after.config));
   if (oldSupplier && newSupplier) {
     const groupValue = (group: SupplierRecord["catalog"]["groups"][number]) => canonical({ id: group.id, label: group.label,
       referencePrice: group.details?.referencePrice, imagePrices: group.details?.imagePrices,
@@ -114,6 +118,14 @@ export function catalogChanges(before: ProviderConnectionRecord, after: Provider
         group.details?.rpmLimit !== undefined ? `每分钟请求上限：${group.details.rpmLimit}` : ""].filter(Boolean).join(" · ");
     const old = new Map(oldSupplier.catalog.groups.map(group => [catalogGroupIdentity(group), group]));
     const next = new Map(newSupplier.catalog.groups.map(group => [catalogGroupIdentity(group), group]));
+    for (const key of new Set([...old.keys(), ...next.keys()])) {
+      const previous = old.get(key), current = next.get(key);
+      const hasScope = (group: NonNullable<typeof previous>, connection: ProviderConnectionRecord) => catalogGroupHasScope(group.models,
+        id => connectionModelScopeIdentity(connection, id, group.supplierGroupId ?? group.id));
+      if (current && !hasScope(current, after) || previous && !hasScope(previous, before) && (!current || current.models.length === 0)) {
+        old.delete(key); next.delete(key);
+      }
+    }
     for (const [key, group] of next) {
       const previous = old.get(key);
       if (!previous) changes.push({ kind: "group-added", groupId: group.id, after: group.label });
@@ -146,7 +158,7 @@ export function classifyCatalogFailure(status?: number, code?: unknown): Catalog
   return "upstream";
 }
 export function catalogMode(value: unknown): CatalogCheckMode {
-  return value === "off" || value === "upgrade" ? value : "daily";
+  return isCatalogCheckMode(value) ? value : "daily";
 }
 export function clearCatalogManualMarker(config: ProviderConnectionRecord["config"]): ProviderConnectionRecord["config"] {
   return { ...config, catalogCheckManualRequired: false, catalogCheckPaused: false,

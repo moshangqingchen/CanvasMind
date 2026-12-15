@@ -11,6 +11,20 @@ import {
 } from "./miaowu-catalog";
 import { modelPriceAmount } from "@super-canvas/providers";
 
+it("preserves published Token units and leaves an unquoted media request blank", () => {
+  const catalog = miaowuCatalogFromPricing({ group_ratio: { default: 1 }, data: [
+    { model_name: "seedance-2", quota_type: 0, model_ratio: 37.5, completion_ratio: 1, enable_groups: ["default", "deal"] },
+    { model_name: "happywan-prime", quota_type: 0, model_ratio: 37.5, model_price: 0,
+      enable_groups: ["default"], video_api: { pricing: { unit: "per_call" } } },
+  ] });
+  const def = miaowuModelsForGroup(catalog, "default");
+  expect(def.find(m => m.id === "seedance-2")?.metadata).toMatchObject({ priceLabel: "输入 ¥525/1M · 输出 ¥525/1M", billingLabel: "按 Token 计费" });
+  expect(miaowuModelsForGroup(catalog, "deal")[0]?.metadata).toMatchObject({ priceLabel: "—", billingLabel: "按 Token 计费" });
+  const unpriced = def.find(m => m.id === "happywan-prime");
+  expect(unpriced?.pricing).toBeUndefined();
+  expect(unpriced?.metadata).toMatchObject({ priceLabel: "—", billingLabel: "按次计费" });
+});
+
 // Public /api/pricing captured at 2026-10-08T14:33:14Z. Its generic
 // `openai` endpoint label is not the declared image/video output contract.
 const CURRENT_PUBLIC_FIXTURE = JSON.parse(readFileSync(new URL("./miaowu-catalog-20261008.fixture.json", import.meta.url), "utf8"));
@@ -167,7 +181,7 @@ it("keeps only unambiguous published image dimensions and never synthesizes unsu
   expect(catalog.models[0]?.metadata?.imageOutputDimensions).toEqual([
     { resolution: "1080p", aspectRatio: "1:1", width: 1080, height: 1080 },
   ]);
-  expect(catalog.models[1]?.name).toBe("unknown-image-model（价格以平台为准）");
+  expect(catalog.models[1]?.name).toBe("unknown-image-model（—）");
   expect(catalog.models[1]?.metadata?.imageOutputDimensions).toBeUndefined();
   for (const model of catalog.models) {
     expect(model.parameters?.map(parameter => parameter.key)).toEqual(["resolution", "aspect_ratio"]);
@@ -359,6 +373,22 @@ function okFetch(payload: unknown = FIXTURE) {
 }
 
 describe("miaowuCatalogFromPricing", () => {
+  it("retains every unclassified pricing ID and price without inventing video or reference capability", () => {
+    const ids = ["niji7", "mjv8.2", "future-opaque-model", "future-video-sounding-name"];
+    const snapshot = miaowuCatalogFromPricing({ group_ratio: { default: 1 }, data: ids.map(model_name => ({
+      model_name, quota_type: 1, model_price: 0.028571428571428574,
+      enable_groups: ["default"], supported_endpoint_types: ["openai"],
+    })) });
+    expect(snapshot.marketplaceModels.map(model => model.capability)).toEqual(ids.map(() => "other"));
+    expect(snapshot.marketplaceGroups[0]).toMatchObject({ canvasSupported: false, canvasModelCount: 0 });
+    const connector = miaowuConnectorForModels(snapshot.models);
+    for (const model of snapshot.models) {
+      expect(model).toMatchObject({ operations: [], inputKinds: [], outputKinds: [], limits: {},
+        metadata: { canvasRunnable: false, miaowuDirectoryOnly: true, priceLabel: "¥0.2/次" } });
+      expect(model.name).toBe(`${model.id}（¥0.2/次）`);
+      expect(connector.modelOverrides?.[model.id]).toBeUndefined();
+    }
+  });
   it("preserves the documented image_api media type and native single-image parameters", () => {
     const snapshot = miaowuCatalogFromPricing({ group_ratio: { default: 1 }, data: [{
       model_name: "GPT-image-2", quota_type: 0, model_price: 0.02, enable_groups: ["default"],
@@ -435,20 +465,20 @@ describe("miaowuCatalogFromPricing", () => {
     expect(model.metadata?.billingLabel).toBe("按秒计费");
   });
 
-  it("keeps vip-only video models without inventing parameter controls", () => {
+  it("keeps vip-only unclassified models without inventing media capability or parameter controls", () => {
     // 0.625 × 7 × 0.8 = ¥3.5
     const marketplace = snapshot.marketplaceModels.find(
       (item) => item.id === "seedance-2.0v",
     );
     expect(marketplace).toMatchObject({
-      capability: "video",
+      capability: "other",
       priceLabel: "¥3.5/次",
       tags: ["vip"],
     });
     expect(byId.get("seedance-2.0v")).toMatchObject({
       parameters: [],
-      inputKinds: ["text"],
-      outputKinds: ["video"],
+      inputKinds: [],
+      outputKinds: [],
       metadata: {
         parameterControlsUnavailable: true,
         parameterSource: "pricing.model-detail",
@@ -542,7 +572,7 @@ describe("miaowuCatalogFromPricing", () => {
     expect(resolution?.options?.map((option) => option.value)).toEqual([
       "720p",
     ]);
-    expect(model.description).toBe("喵呜模型广场的按次计费视频模型。");
+    expect(model.description).toBe("喵呜模型广场的视频模型。");
     expect(model.inputKinds).toEqual(["text", "image", "image[]"]);
     expect(model.limits).toEqual({
       maxInputImages: 3,
@@ -557,7 +587,7 @@ describe("miaowuCatalogFromPricing", () => {
     });
   });
 
-  it("keeps models without video_api as unparameterized video descriptors", () => {
+  it("keeps models without media declarations as directory descriptors", () => {
     const catalog = miaowuCatalogFromPricing({
       group_ratio: { default: 1, vip: 0.8 },
       data: [
@@ -573,15 +603,15 @@ describe("miaowuCatalogFromPricing", () => {
     expect(catalog.models).toHaveLength(1);
     expect(catalog.models[0]).toMatchObject({
       id: "seedance-2.0-min",
-      operations: ["video.generate", "video.image-to-video"],
-      inputKinds: ["text"],
-      outputKinds: ["video"],
+      operations: [],
+      inputKinds: [],
+      outputKinds: [],
       parameters: [],
-      metadata: { parameterControlsUnavailable: true },
+      metadata: { parameterControlsUnavailable: true, canvasRunnable: false, miaowuDirectoryOnly: true },
     });
     expect(catalog.marketplaceModels[0]).toMatchObject({
       id: "seedance-2.0-min",
-      capability: "video",
+      capability: "other",
     });
   });
 
@@ -613,7 +643,7 @@ describe("miaowuCatalogFromPricing", () => {
     expect(vipGroup).toMatchObject({
       ratio: 0.8,
       canvasSupported: true,
-      canvasModelCount: 6,
+      canvasModelCount: 5,
     });
     expect(vipGroup.models).toHaveLength(6);
     expect(
@@ -736,9 +766,7 @@ describe("miaowuConnectorForModels", () => {
     );
     expect(connector.submit.path).toBe("/v1/videos");
     expect(connector.allowedHosts).toEqual(["api.miaowuai.store"]);
-    expect(connector.modelOverrides?.["seedance-2.0v"]?.submit?.path).toBe(
-      "/v1/chat/completions",
-    );
+    expect(connector.modelOverrides?.["seedance-2.0v"]).toBeUndefined();
     connector.models = [];
     (connector.statusMap as Record<string, string>).queued = "mutated";
     expect(MIAOWU_CONNECTOR.models?.length ?? 0).toBeGreaterThan(0);

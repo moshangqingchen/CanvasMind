@@ -8,6 +8,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createJpegWithExifThumbnailFixture } from "../renderer/app/api/assets/jpeg-test-fixture.ts";
 import { captureRenderedHome } from "./smoke-rendering.mjs";
+import { settledSmokeScreenshot } from "./smoke-settled.mjs";
+import { smokeCanvasConnections, prepareCanvasPersistence, verifyCanvasPersistenceAfterRestart } from "./smoke-canvas.mjs";
+import { installSmokeChromiumGuard, recordSmokeChromiumGuard } from "./smoke-network.mjs";
 import { runWindowedSmoke } from "./smoke-windowed.mjs";
 import { captureSmokeProfileDiagnostics, diagnoseFailedSmokeProfile } from "./smoke-profile-diagnostics.mjs";
 import { smokeBundledVideo } from "./smoke-video.mjs";
@@ -42,6 +45,7 @@ const profileDiagnostics = async (phase) => {
 };
 try {
   const page = await application.firstWindow();
+  await installSmokeChromiumGuard(application, page, report, "before-first-setup-confirmation");
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.getByRole("button", { name: "从空白开始" }).waitFor({ state: "visible", timeout: 15000 });
@@ -55,7 +59,7 @@ try {
   clearTimeout(duplicateTimeout);
   await profileDiagnostics("setup-after-duplicate-exit");
   report.checks.push("single instance lock");
-  await page.screenshot({ path: join(output, "smoke-setup.png") });
+  await settledSmokeScreenshot(page, { path: join(output, "smoke-setup.png") });
   report.checks.push("first-run setup");
   assert.equal(await page.evaluate(() => typeof window.require), "undefined");
   report.checks.push("renderer has no Node.js require access");
@@ -117,7 +121,7 @@ try {
         };
       });
       homeLayouts.push(layout);
-      await page.screenshot({ path: join(output, screenshot) });
+      await settledSmokeScreenshot(page, { path: join(output, screenshot) });
       assert.equal(layout.brandDisplay, "flex", "packaged brand text must use the neural homepage stylesheet");
       assert.equal(layout.brandDirection, "column", "packaged bilingual brand text must retain its stacked layout");
       assert.equal(layout.actionsDisplay, "flex", "packaged header controls must use the matching homepage stylesheet");
@@ -181,99 +185,6 @@ try {
   const imageSize = await page.evaluate(async (id) => (await (await fetch(`/api/assets/${id}/content`)).arrayBuffer()).byteLength, imageId);
   assert.ok(imageSize > 0);
   report.checks.push("Fake Provider generation, archival, download and idempotent resubmission");
-  // This runs only against the fresh --smoke-test profile and the local Fake
-  // adapter. Exercise Chromium media and Electron's authenticated download
-  // path, which the browser test runner's download context does not share.
-  const musicCanvas = await api("/api/canvas", { title: "桌面音乐离线验收", graph: {
-    schemaVersion: 1, viewport: { x: 0, y: 0, zoom: 1 }, edges: [], nodes: [
-      { id: "music-smoke", type: "workflow", position: { x: 150, y: 160 }, style: { width: 420, height: 230 }, data: {
-        nodeType: "music-generation", label: "桌面音乐 mock", provider: "fake", connectionId: "fake-default", model: "fake-music-v1",
-        parts: [{ type: "text", text: "舒缓的钢琴与弦乐" }], parameters: {}, inputs: [{ id: "prompt", kind: "text", label: "音乐描述" }], outputs: [{ id: "audio", kind: "audio", label: "音乐" }],
-      } },
-    ],
-  } });
-  await page.goto(`${origin}/canvas/${musicCanvas.id}`);
-  const musicNode = page.locator('.react-flow__node[data-id="music-smoke"]');
-  await musicNode.waitFor({ state: "visible", timeout: 30000 });
-  const musicResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/runs" && response.request().method() === "POST");
-  await musicNode.getByRole("button", { name: "运行 桌面音乐 mock 节点", exact: true }).click();
-  const musicSubmission = await musicResponse;
-  assert.equal(musicSubmission.status(), 201, "packaged UI must submit the isolated fake music node");
-  const musicInitial = await musicSubmission.json();
-  let musicRun;
-  for (let attempt = 0; attempt < 60; attempt++) {
-    musicRun = await api(`/api/runs/${musicInitial.run.id}`);
-    if (!["queued", "running"].includes(musicRun.run.status)) break;
-    await new Promise(resolve => setTimeout(resolve, 300));
-  }
-  assert.equal(musicRun.run.status, "succeeded", JSON.stringify(musicRun));
-  const musicOutput = musicRun.nodes.find(node => node.nodeId === "music-smoke");
-  assert.equal(musicOutput.request.provider, "fake", "desktop music smoke must never use a paid supplier");
-  const musicId = musicOutput.outputAssetIds[0];
-  const musicAsset = await api(`/api/assets/${musicId}`);
-  assert.equal(musicAsset.kind, "audio");
-  assert.equal(musicAsset.mimeType, "audio/wav");
-  await page.getByRole("button", { name: "Fit View", exact: true }).click();
-  const musicResult = page.locator('.react-flow__node:has(.generated-result-node audio)');
-  await musicResult.waitFor({ state: "visible", timeout: 15000 });
-  const musicAudio = musicResult.locator("audio");
-  await page.waitForFunction(() => {
-    const audio = document.querySelector(".generated-result-node audio");
-    return audio instanceof HTMLAudioElement && audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0;
-  }, undefined, { timeout: 15000 });
-  const musicPlayback = await musicAudio.evaluate(async audio => {
-    audio.loop = true;
-    await audio.play();
-    return { duration: audio.duration, controls: audio.controls, src: audio.currentSrc };
-  });
-  await page.waitForFunction(() => {
-    const audio = document.querySelector(".generated-result-node audio");
-    return audio instanceof HTMLAudioElement && !audio.paused && audio.currentTime > 0;
-  }, undefined, { timeout: 10000 });
-  await musicAudio.evaluate(audio => { audio.pause(); audio.loop = false; });
-  assert.equal(musicPlayback.controls, true);
-  assert.equal(new URL(musicPlayback.src).origin, origin, "audio playback must use the authenticated local archive");
-  report.musicPlayback = { duration: musicPlayback.duration, controls: musicPlayback.controls };
-  await application.evaluate(({ BrowserWindow }, assetId) => {
-    const session = BrowserWindow.getAllWindows()[0].webContents.session;
-    globalThis.__musicSmokeDownload = null;
-    const listener = (_event, item) => {
-      const url = new URL(item.getURL());
-      if (url.pathname !== `/api/assets/${assetId}/content` || url.searchParams.get("download") !== "1") return;
-      globalThis.__musicSmokeDownload = { state: "progressing", filename: item.getFilename() };
-      item.once("done", (_event, state) => {
-        globalThis.__musicSmokeDownload = { state, filename: item.getFilename(), path: item.getSavePath(), receivedBytes: item.getReceivedBytes(), mimeType: item.getMimeType() };
-      });
-    };
-    globalThis.__musicSmokeDownloadListener = listener;
-    session.on("will-download", listener);
-  }, musicId);
-  let musicDownload;
-  try {
-    await musicResult.locator(".generated-result-node").click({ position: { x: 15, y: 12 } });
-    await page.getByRole("toolbar", { name: "生成结果操作", exact: true }).getByRole("link", { name: /^下载 /u }).click();
-    for (let attempt = 0; attempt < 100; attempt++) {
-      musicDownload = await application.evaluate(() => globalThis.__musicSmokeDownload);
-      if (musicDownload && musicDownload.state !== "progressing") break;
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    assert.equal(musicDownload?.state, "completed", `Electron music download must complete: ${JSON.stringify(musicDownload)}`);
-    assert.match(musicDownload.filename, /\.wav$/u);
-    const musicBytes = await readFile(musicDownload.path);
-    assert.equal(musicBytes.byteLength, musicAsset.size);
-    assert.equal(musicDownload.receivedBytes, musicBytes.byteLength);
-    assert.equal(musicBytes.subarray(0, 4).toString(), "RIFF");
-    assert.equal(musicBytes.subarray(8, 12).toString(), "WAVE");
-    report.musicDownload = { state: musicDownload.state, filename: musicDownload.filename, bytes: musicBytes.byteLength };
-  } finally {
-    await application.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].webContents.session.removeListener("will-download", globalThis.__musicSmokeDownloadListener);
-      delete globalThis.__musicSmokeDownloadListener;
-      delete globalThis.__musicSmokeDownload;
-    });
-  }
-  await page.getByRole("button", { name: "画布自动保存状态" }).filter({ hasText: "已保存" }).waitFor({ timeout: 15000 });
-  report.checks.push("packaged fake music generation, local audio playback and completed Electron WAV download");
   const reviewedImage = await api(`/api/assets/${imageId}/design-review`, {
     status: "approved", note: "桌面图片设计验收：保留这一版", expectedRevision: 0,
   }, "PATCH");
@@ -352,7 +263,7 @@ try {
   } });
   await page.goto(`${origin}/canvas/${imageDownloadCanvas.id}`);
   // Verify real Electron files, including the authenticated original transfer
-  // and Blob transfers used by the format picker.
+  // and Blob transfers used by explicit inline preview conversions.
   const originalImageBytes = Buffer.from(await page.evaluate(async (id) => {
     const response = await fetch(`/api/assets/${id}/content`);
     if (!response.ok) throw new Error(`Cannot read original smoke image: ${response.status}`);
@@ -382,18 +293,43 @@ try {
     globalThis.__imageSmokeDownloadListener = listener;
     session.on("will-download", listener);
   }, { assetId: downloadImageId, origin });
+  await page.evaluate(() => {
+    globalThis.__assetReceiptSmoke = [];
+    globalThis.__removeAssetReceiptSmoke = window.superCanvasDesktop.onAssetDownload(receipt => globalThis.__assetReceiptSmoke.push(receipt));
+  });
+  await application.evaluate(({ shell }) => {
+    globalThis.__downloadRevealOriginal = shell.showItemInFolder;
+    globalThis.__downloadRevealCalls = [];
+    shell.showItemInFolder = path => { globalThis.__downloadRevealCalls.push(path); };
+  });
   report.imageDownloads = [];
+  const imagePreview = page.getByRole("dialog", { name: "素材预览", exact: true });
+  const captureDownloadPreview = async () => {
+    report.imageDownloadScreenshotMotion = await settledSmokeScreenshot(page, { path: join(output, "smoke-image-download-format.png") });
+  };
   try {
     for (const format of ["original", "png", "jpg", "webp"]) {
       await application.evaluate(() => { globalThis.__imageSmokeDownload = null; });
-      await page.getByRole("toolbar", { name: "生成结果操作", exact: true }).getByRole("button", { name: /^下载 /u }).click();
-      const downloadDialog = page.getByRole("dialog", { name: "下载图片", exact: true });
-      await downloadDialog.getByRole("combobox", { name: "下载格式", exact: true }).selectOption(format);
-      if (format === "jpg") {
-        assert.match(await downloadDialog.innerText(), /透明.*白/u);
-        await page.screenshot({ path: join(output, "smoke-image-download-format.png") });
+      if (format === "original") {
+        await page.getByRole("toolbar", { name: "生成结果操作", exact: true }).getByRole("button", { name: /^下载 /u }).click();
+        assert.equal(await imagePreview.count(), 0, "original download must not open a preview or format dialog");
+      } else {
+        if (format === "png") {
+          await imageResult.locator(".previewable-image").dblclick({ delay: 100 });
+          await imagePreview.waitFor({ state: "visible" });
+          assert.equal(await imagePreview.locator(".asset-stage img").getAttribute("src"), `/api/assets/${downloadImageId}/content`,
+            "preview must read original content without download archival");
+        }
+        const label = format === "webp" ? "WebP" : format.toUpperCase();
+        await imagePreview.getByRole("combobox", { name: "转换格式", exact: true }).click();
+        await imagePreview.getByRole("listbox", { name: "转换格式选项", exact: true }).getByRole("option", { name: label, exact: true }).click();
+        if (format === "jpg") {
+          assert.match(await imagePreview.innerText(), /透明.*白/u);
+          await captureDownloadPreview();
+        }
+        await imagePreview.getByRole("button", { name: `转换为 ${label}`, exact: true }).click();
       }
-      await downloadDialog.getByRole("button", { name: "下载", exact: true }).click();
+      assert.equal(await page.getByRole("dialog", { name: "下载图片", exact: true }).count(), 0, "conversion must not create a second dialog");
       let downloaded;
       for (let attempt = 0; attempt < 100; attempt++) {
         downloaded = await application.evaluate(() => globalThis.__imageSmokeDownload);
@@ -401,6 +337,21 @@ try {
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       assert.equal(downloaded?.state, "completed", `Electron ${format} image download must complete: ${JSON.stringify(downloaded)}`);
+      await page.waitForFunction(filename => globalThis.__assetReceiptSmoke.some(receipt => receipt.state === "completed" && receipt.filename === filename), downloaded.filename);
+      const receipt = await page.evaluate(filename => globalThis.__assetReceiptSmoke.findLast(value => value.state === "completed" && value.filename === filename), downloaded.filename);
+      assert.equal(Object.hasOwn(receipt, "path"), false, "preload receipt must not expose a filesystem path");
+      const feedbackScope = await imagePreview.isVisible() ? imagePreview : page.locator("[data-dynamic-island]");
+      if (!await imagePreview.isVisible() && await feedbackScope.getAttribute("data-open") !== "true")
+        await feedbackScope.getByRole("button", { name: /^任务与保存状态/u }).click();
+      const feedback = feedbackScope.locator(`[data-download-id="${receipt.id}"][data-download-state="completed"]`);
+      await feedback.waitFor({ state: "visible" });
+      assert.ok((await feedback.innerText()).includes(downloaded.filename), "completed feedback must show the actual native saved filename");
+      await feedback.getByRole("button", { name: "打开所在文件夹", exact: true }).click();
+      const revealed = await application.evaluate(() => globalThis.__downloadRevealCalls.at(-1));
+      assert.equal(revealed, downloaded.path, "actual preload/main ID lookup must reveal only the native saved file");
+      assert.equal(await page.evaluate(async path => {
+        try { await window.superCanvasDesktop.revealAssetDownload(path); return false; } catch { return true; }
+      }, downloaded.path), true, "renderer must not be allowed to pass an arbitrary filesystem path");
       assert.equal(dirname(resolve(downloaded.path)), resolve(report.profileRoot), "smoke image downloads must stay inside the isolated smoke profile");
       const downloadedBytes = await readFile(downloaded.path);
       const metadata = await sharp(downloadedBytes).metadata();
@@ -420,12 +371,39 @@ try {
         assert.equal(downloaded.filename, imageAsset.name);
         assert.deepEqual(downloadedBytes, originalImageBytes, "original download must retain every original byte");
       }
-      report.imageDownloads.push({ format, state: downloaded.state, filename: downloaded.filename, bytes: downloadedBytes.byteLength, width: metadata.width, height: metadata.height, hasAlpha: metadata.hasAlpha, mimeType: downloaded.mimeType });
-      await downloadDialog.waitFor({ state: "hidden" });
+      report.imageDownloads.push({ format, state: downloaded.state, receiptId: receipt.id, receiptState: receipt.state, revealById: true,
+        filename: downloaded.filename, bytes: downloadedBytes.byteLength, width: metadata.width, height: metadata.height, hasAlpha: metadata.hasAlpha, mimeType: downloaded.mimeType });
+      if (format !== "original") await imagePreview.waitFor({ state: "visible" });
     }
+    // The real native item is cancelled; no simulated success or receipt is emitted.
+    await application.evaluate(({ BrowserWindow }, assetId) => {
+      const session = BrowserWindow.getAllWindows()[0].webContents.session;
+      const cancel = (_event, item) => {
+        const url = new URL(item.getURL());
+        if (url.pathname !== `/api/assets/${assetId}/content` || !url.searchParams.has("desktopDownloadId")) return;
+        session.removeListener("will-download", cancel); item.cancel();
+      };
+      globalThis.__assetCancelSmoke = cancel;
+      session.on("will-download", cancel);
+    }, downloadImageId);
+    await imagePreview.getByRole("button", { name: "下载原图", exact: true }).click();
+    await page.waitForFunction(() => globalThis.__assetReceiptSmoke.at(-1)?.state === "cancelled");
+    const cancelled = await page.evaluate(() => globalThis.__assetReceiptSmoke.at(-1));
+    await imagePreview.getByRole("button", { name: "关闭", exact: true }).click();
+    const downloadIsland = page.locator("[data-dynamic-island]");
+    if (await downloadIsland.getAttribute("data-open") !== "true") await downloadIsland.getByRole("button", { name: /^任务与保存状态/u }).click();
+    const cancelledFeedback = downloadIsland.locator(`[data-download-id="${cancelled.id}"][data-download-state="cancelled"]`);
+    await cancelledFeedback.waitFor({ state: "visible" });
+    assert.ok((await cancelledFeedback.innerText()).includes("已取消下载"), "cancel receipt must survive preview closure");
+    assert.equal(await cancelledFeedback.getByRole("button", { name: "打开所在文件夹", exact: true }).count(), 0);
+    report.imageDownloadCancellation = { state: cancelled.state, survivesPreviewClose: true, revealUnavailable: true };
   } finally {
-    await application.evaluate(({ BrowserWindow }) => {
+    await page.evaluate(() => { globalThis.__removeAssetReceiptSmoke?.(); delete globalThis.__removeAssetReceiptSmoke; delete globalThis.__assetReceiptSmoke; });
+    await application.evaluate(({ BrowserWindow, shell }) => {
       BrowserWindow.getAllWindows()[0].webContents.session.removeListener("will-download", globalThis.__imageSmokeDownloadListener);
+      if (globalThis.__assetCancelSmoke) BrowserWindow.getAllWindows()[0].webContents.session.removeListener("will-download", globalThis.__assetCancelSmoke);
+      shell.showItemInFolder = globalThis.__downloadRevealOriginal;
+      delete globalThis.__downloadRevealOriginal; delete globalThis.__downloadRevealCalls; delete globalThis.__assetCancelSmoke;
       delete globalThis.__imageSmokeDownloadListener;
       delete globalThis.__imageSmokeDownload;
     });
@@ -436,7 +414,7 @@ try {
     return [...new Uint8Array(await response.arrayBuffer())];
   }, downloadImageId));
   assert.deepEqual(preservedOriginalBytes, originalImageBytes, "format downloads must never replace the saved original");
-  report.checks.push("packaged image format picker completes native original, PNG, JPG and WebP downloads at 800x400, preserving the source and PNG/WebP transparency with white JPG fill");
+  report.checks.push("packaged direct original download and inline preview conversions complete native original, PNG, JPG and WebP files at 800x400, preserving all source bytes and PNG/WebP transparency with white JPG fill");
   await page.goto(`${origin}/canvas/${canvas.id}`);
   await page.locator('.react-flow__node[data-id="prompt"]').waitFor({ timeout: 30000 });
   const projectFilesResponse = page.waitForResponse((response) =>
@@ -461,72 +439,7 @@ try {
   await projectFilesDialog.getByRole("button", { name: "关闭项目文件", exact: true }).click();
   await projectFilesDialog.waitFor({ state: "hidden" });
   report.checks.push("project files opens from the top toolbar, loads the scoped API and decodes an archived finished thumbnail");
-  assert.equal(await page.locator(".studio-edge-motion").count(), 0, "unselected desktop links must have no moving overlay");
-  await page.getByRole("button", { name: "Fit View", exact: true }).click();
-  await page.locator('.react-flow__node[data-id="prompt"] .node-title').click();
-  const selectedOverlay = page.locator('.studio-edge-motion[data-edge-id="link"]');
-  const selectedLight = selectedOverlay.locator(".studio-edge-light");
-  const staticEdge = page.locator('.react-flow__edge[data-id="link"] .react-flow__edge-path');
-  await selectedLight.waitFor({ state: "visible" });
-  const animation = await selectedLight.evaluate((element, path) => {
-    const style = getComputedStyle(element);
-    // Let the CSS parser normalize both paths instead of depending on its
-    // serialization of commas and whitespace in SVG path commands.
-    const expected = document.createElement("div");
-    expected.style.offsetPath = `path("${path}")`;
-    return { name: style.animationName, state: style.animationPlayState,
-      path: style.offsetPath, expectedPath: expected.style.offsetPath };
-  }, await staticEdge.getAttribute("d"));
-  assert.ok(animation.expectedPath, "the actual static edge curve must be a valid CSS motion path");
-  assert.equal(animation.path, animation.expectedPath, "moving light must follow the actual static edge curve");
-  // CSS modules scope keyframe names in the production build.
-  assert.match(animation.name, /edge-light-flow/u);
-  assert.equal(animation.state, "running");
-  const featherPaint = await selectedLight.locator("ellipse").evaluateAll(elements => elements.map(element => {
-    const fill = element.getAttribute("fill")?.match(/^url\(#([^)]*)\)$/u);
-    return { rx: element.rx.baseVal.value, ry: element.ry.baseVal.value,
-      gradient: fill ? document.getElementById(fill[1])?.tagName : null };
-  }));
-  assert.equal(featherPaint.length, 2, "the moving light must paint both feather ellipses");
-  assert.ok(featherPaint.every(ellipse => ellipse.rx > 0 && ellipse.ry > 0 && ellipse.gradient === "radialGradient"), "both feathers must have nonzero geometry and a real gradient paint server");
-  assert.equal(await selectedOverlay.locator(".studio-edge-terminal-halo").count(), 2);
-  const terminalDistances = await staticEdge.evaluate(path => {
-    const endpoints = [path.getPointAtLength(0), path.getPointAtLength(path.getTotalLength())]
-      .map(point => new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM()));
-    return [...document.querySelectorAll('.studio-edge-motion[data-edge-id="link"] .studio-edge-terminal')]
-      .map((terminal, index) => {
-        const center = new DOMPoint(0, 0).matrixTransform(terminal.getScreenCTM());
-        return Math.hypot(center.x - endpoints[index].x, center.y - endpoints[index].y);
-      });
-  });
-  assert.equal(terminalDistances.length, 2, "the focused edge must retain both endpoint lights");
-  assert.ok(terminalDistances.every(distance => distance < 2), "the separate light layer must align with both static edge endpoints");
-  const flowPositions = await selectedLight.evaluate(async (element) => {
-    const positions = [];
-    for (let frame = 0; frame < 6; frame++) {
-      await new Promise(requestAnimationFrame);
-      positions.push(getComputedStyle(element).offsetDistance);
-    }
-    return positions;
-  });
-  assert.ok(flowPositions.every(position => position.endsWith("%") && Number.isFinite(parseFloat(position))), "moving light must expose an animated percentage along its curve");
-  assert.ok(new Set(flowPositions).size > 3, "selected desktop light must move continuously across consecutive frames");
-  const staticStates = await staticEdge.evaluate(async element => {
-    const states = [];
-    for (let frame = 0; frame < 6; frame++) {
-      await new Promise(requestAnimationFrame);
-      const style = getComputedStyle(element);
-      states.push({ path: element.getAttribute("d"), dash: style.strokeDasharray, offset: style.strokeDashoffset, animation: style.animationName });
-    }
-    return states;
-  });
-  assert.equal(new Set(staticStates.map(state => JSON.stringify(state))).size, 1, "main SVG edge must remain static while its separate overlay moves");
-  assert.equal(staticStates[0].dash, "none");
-  assert.equal(staticStates[0].animation, "none");
-  await page.locator(".react-flow__pane").click({ position: { x: 600, y: 700 } });
-  await selectedOverlay.waitFor({ state: "detached" });
-  assert.equal(await page.locator(".studio-edge-motion").count(), 0, "clearing selection must remove moving overlays");
-  report.checks.push("selected connections alone show continuously moving bounded feather lights aligned with unchanged static curves and clear with selection");
+  await smokeCanvasConnections(application, page, report);
   await page.getByRole("button", { name: "打开项目菜单", exact: true }).click();
   await page.getByRole("menuitem", { name: "导出结构 JSON", exact: true }).click();
   let exported;
@@ -573,15 +486,17 @@ try {
   assert.ok(designNode.data.parts[0].text.includes("画面比例为 210:289。主要元素以及文字必须在居中的 203:282 范围之内"));
   report.checks.push("customer source stays verbatim with the requested 203:282 safe area in the packaged app");
   report.checks.push("poster design studio creates a configured image workflow in the packaged app");
-  await page.screenshot({ path: join(output, "smoke-canvas.png") });
-  await smokeCustomSuppliers(page, api, origin);
+  await settledSmokeScreenshot(page, { path: join(output, "smoke-canvas.png") });
+  report.customSupplierIdentity = await smokeCustomSuppliers(page, api, origin);
   report.checks.push("custom supplier names, rename propagation, group/model selection and saved connection identity");
+  const canvasPersistence = await prepareCanvasPersistence(page, output, report);
   await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
   assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
   assert.equal((await api("/api/health")).ok, true);
   report.checks.push("close hides to tray and backend remains available");
   await profileDiagnostics("before-normal-quit");
+  await recordSmokeChromiumGuard(application, report, "before-normal-quit");
   const closed = application.waitForEvent("close", { timeout: 30000 });
   await application.evaluate(({ app }) => { app.quit(); });
   await closed;
@@ -599,6 +514,7 @@ try {
   application = await _electron.launch({ executablePath, args: [...args, `--smoke-profile=${report.profileRoot}`], env: environment, timeout: 90000 });
   await profileDiagnostics("profile-restart-launched");
   const reopened = await application.firstWindow();
+  await installSmokeChromiumGuard(application, reopened, report, "after-restart-first-window");
   const restartErrors = [];
   reopened.on("pageerror", error => restartErrors.push(error.message));
   await reopened.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/$/, { timeout: 90000 });
@@ -634,10 +550,12 @@ try {
   assert.equal(restoredBrief.customerText, customerBrief);
   assert.deepEqual(restoredBrief.layout, { enabled: true, width: "210", height: "289", safety: "7" });
   report.checks.push("structured poster design requirements survive a desktop restart");
+  await verifyCanvasPersistenceAfterRestart(reopened, canvasPersistence, output, report);
   report.checks.push("restart reuses DPAPI key, database and archived media");
   assert.equal(restartErrors.length, 0, restartErrors.join("\n"));
   report.checks.push("no renderer exceptions after restart");
   await profileDiagnostics("before-restart-normal-quit");
+  await recordSmokeChromiumGuard(application, report, "before-restart-normal-quit");
   const finalClose = application.waitForEvent("close", { timeout: 30000 });
   await application.evaluate(({ app }) => { app.quit(); });
   await finalClose;
@@ -645,6 +563,8 @@ try {
   succeeded = true;
 } catch (error) {
   report.error = error.stack;
+  await recordSmokeChromiumGuard(application, report, "failure", false)
+    .catch(failure => { report.chromiumNetworkReadError = String(failure); });
   if (restarting) {
     await profileDiagnostics("profile-restart-failed");
     let timer;
@@ -659,7 +579,7 @@ try {
   const page = await application.firstWindow().catch(() => null);
   if (page && !page.isClosed()) {
     report.visibleText = await page.locator("body").innerText().catch(() => "");
-    await page.screenshot({ path: join(output, "smoke-failure.png") }).catch(() => {});
+    await settledSmokeScreenshot(page, { path: join(output, "smoke-failure.png") }).catch(error => { report.failureScreenshotError = String(error); });
   }
   throw error;
 } finally {

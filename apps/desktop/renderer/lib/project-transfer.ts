@@ -334,6 +334,9 @@ export function remapGraphAssetIds(
           ...(data.parts === undefined
             ? {}
             : { parts: remapParts(data.parts, assetIds) }),
+          ...(data.prompt === undefined
+            ? {}
+            : { prompt: remapParts(data.prompt, assetIds) }),
           ...(data.generatedPromptParts === undefined
             ? {}
             : {

@@ -28,7 +28,7 @@ import {
 import type { AssetView } from "./types";
 import type { DeleteAssetsResult } from "../lib/client-api";
 import { selectLibraryRange } from "../lib/library-selection";
-import { imageResultVersions, type ProjectResult } from "../lib/project-results";
+import { imageResultVersions, projectResultFamilies, type ProjectResult } from "../lib/project-results";
 import { DesignDeliveryCheck } from "./design-delivery-check";
 import { ImageDesignCompare, type ImageDesignCompareHandle } from "./image-design-compare";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -40,12 +40,15 @@ import {
 } from "../lib/generation-history";
 import { ReadableName } from "./result-information";
 import "./image-library.css";
+import { useAssetPage } from "../lib/use-asset-page";
+import { fetchAssetsByIds, mergeAssetPage } from "../lib/asset-pages";
 
 type Props = {
   canvasId: string | null;
   open: boolean;
   onClose: () => void;
   assets: AssetView[];
+  onAssetsLoaded: (assets: AssetView[]) => void;
   onPreview: (asset: AssetView, orderedAssets?: AssetView[]) => void;
   onReuseAsset: (id: string, offset?: number) => void;
   onDropAsset: (id: string, position: { x: number; y: number }) => void;
@@ -321,6 +324,7 @@ export function GenerationHistoryModal(props: Props) {
     canvasId,
     open,
     assets,
+    onAssetsLoaded,
     onClose,
     onPreview,
     onReuseAsset,
@@ -393,21 +397,32 @@ export function GenerationHistoryModal(props: Props) {
   const suppressedClick = useRef(false);
   useEffect(() => { if (open) suppressedClick.current = false; }, [open]);
   const cardRefs = useRef(new Map<string, HTMLElement>());
+  const remote = useAssetPage({
+    limit: 80, mediaOnly: true, historicalOnly: scope !== "assets", oldest,
+    ...(scope === "project" && canvasId ? { canvasId } : {}),
+    ...(query.trim() ? { query: query.trim() } : {}),
+    ...(mediaType !== "all" ? { kind: mediaType } : {}),
+    ...(filter !== "all" ? { review: filter } : tab === "review" ? { review: "unreviewed" as const } : {}),
+    ...(tab === "starred" ? { ids: [...starred].sort() } : {}),
+  }, open, resultsRevision, onAssetsLoaded);
+  const cached = useMemo(() => mergeAssetPage(remote.page.items, assets), [remote.page.items, assets]);
+  const pageIds = useMemo(() => new Set(remote.page.items.map(asset => asset.id)), [remote.page.items]);
   const all = useMemo(
     () =>
-      assets.filter(
+      cached.filter(
         (asset) =>
           ["image", "video", "audio"].includes(asset.kind) &&
           asset.metadata.purpose !== "supplier-verification",
       ),
-    [assets],
+    [cached],
   );
   const images = useMemo(
     () =>
       all.filter(asset => {
+        if (!pageIds.has(asset.id)) return false;
         const review = readImageDesignReview(asset.metadata);
         const historical = typeof asset.metadata.runId === "string" || review.revision > 0;
-        return (scope === "assets" || (historical && (scope === "all" || resultById.has(asset.id)))) &&
+        return (scope === "assets" || historical) &&
           (mediaType === "all" || asset.kind === mediaType) &&
           (filter === "all" || (asset.kind === "image" && review.status === filter)) &&
           (!query.trim() || `${asset.name}\n${review.note}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
@@ -422,11 +437,24 @@ export function GenerationHistoryModal(props: Props) {
         .sort(
           (a, b) => (oldest ? 1 : -1) * a.createdAt.localeCompare(b.createdAt),
         ),
-    [all, query, filter, tab, starred, oldest, scope, resultById, mediaType],
+    [all, pageIds, query, filter, tab, starred, oldest, scope, mediaType],
   );
   const selectedImages = images.filter((asset) => selected.has(asset.id));
   const selectedIds = new Set(selectedImages.map((asset) => asset.id));
-  const detail = images.find((asset) => asset.id === focused);
+  const detail = all.find((asset) => asset.id === focused);
+  useEffect(() => {
+    if (!open || !focused || !results) return;
+    const families = projectResultFamilies(results);
+    const family = families.get(focused);
+    if (!family) return;
+    const missing = results.filter(result => families.get(result.assetId) === family && !assets.some(asset => asset.id === result.assetId)).map(result => result.assetId);
+    if (!missing.length) return;
+    const controller = new AbortController();
+    void fetchAssetsByIds(missing, controller.signal).then(items => {
+      if (!controller.signal.aborted) onAssetsLoaded(items);
+    }).catch(() => { if (!controller.signal.aborted) setMessages(current => ({ ...current, [focused]: "历史版本读取失败，请重新打开详情" })); });
+    return () => controller.abort();
+  }, [open, focused, results, assets, onAssetsLoaded]);
   const cols = Math.max(
     viewport.width < 520 ? 2 : 1,
     Math.floor((viewport.width - 40 + 16) / 226),
@@ -514,6 +542,7 @@ export function GenerationHistoryModal(props: Props) {
         return next;
       });
       setMessages((current) => ({ ...current, [id]: "评审已保存" }));
+      setResultsRevision(value => value + 1);
       return true;
     } catch (error) {
       setMessages((current) => ({
@@ -603,6 +632,7 @@ export function GenerationHistoryModal(props: Props) {
           : `已删除 ${result.deletedIds.length} 张图片`,
       );
       setConfirmDelete(false);
+      setResultsRevision(value => value + 1);
       setDrafts((current) =>
         Object.fromEntries(
           Object.entries(current).filter(
@@ -661,7 +691,7 @@ export function GenerationHistoryModal(props: Props) {
               <div className="library-title">
                 <ImageIcon size={23} />
                 <h2>{scope === "project" ? "项目成果" : "图片库"}</h2>
-                <span>{images.length} 张</span>
+                <span>{remote.page.total} 项</span>
               </div>
               <nav className="library-tabs" aria-label="图片分类">
                 {(
@@ -719,7 +749,7 @@ export function GenerationHistoryModal(props: Props) {
                   <div className="library-media-tabs" role="group" aria-label="素材类型">
                     {([['all', '全部'], ['image', '图片'], ['video', '视频'], ['audio', '音频']] as const).map(([value, label]) => <button type="button" key={value} data-media-type={value} aria-pressed={mediaType === value} onClick={() => { setMediaType(value); saveView({ oldest, mediaType: value }); resetScroll(); }}><span className="library-kind-dot" aria-hidden="true" />{label}</button>)}
                   </div>
-                  <span>{images.length} 张作品</span>
+                  <span>{remote.page.total} 项作品</span>
                   <select
                     aria-label="筛选评审状态"
                     value={filter}
@@ -752,13 +782,15 @@ export function GenerationHistoryModal(props: Props) {
                       setSelected(new Set(images.map((asset) => asset.id)))
                     }
                   >
-                    全选
+                    全选已加载
                   </button>
                 </div>
                 {scope === "project" && resultsError && <div role="alert" className="library-feedback">{resultsError}
                   <button type="button" className="button small" onClick={() => setResultsRevision(value => value + 1)}>重新读取项目成果</button>
                 </div>}
                 {scope === "project" && results === null && !resultsError && <p role="status">正在读取项目成果…</p>}
+                {remote.error && <div role="alert" className="library-feedback">{remote.error}<button type="button" className="button small" onClick={() => setResultsRevision(value => value + 1)}>重新读取素材</button></div>}
+                {remote.loading && <p role="status">正在读取素材…</p>}
                 <div
                   className="library-scroll"
                   ref={scrollRef}
@@ -772,7 +804,7 @@ export function GenerationHistoryModal(props: Props) {
                     setSelectionBox(null);
                   }}
                 >
-                  {!images.length ? (
+                  {!images.length && !remote.loading && !remote.error ? (
                     <div className="empty-state generation-history-empty">
                       <ImageIcon size={30} />
                       <strong>
@@ -989,6 +1021,7 @@ export function GenerationHistoryModal(props: Props) {
                       })}
                     </div>
                   )}
+                  {remote.page.nextCursor && <button type="button" className="button small" disabled={remote.loading} onClick={() => void remote.more()}>加载更多素材（已加载 {remote.page.items.length} / {remote.page.total}）</button>}
                 </div>
                 {message && (
                   <div

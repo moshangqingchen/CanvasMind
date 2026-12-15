@@ -141,7 +141,7 @@ test("键盘进入自动展开内容后保持打开，Esc收起并归还焦点",
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   // The search button follows the island in DOM order. A real backward Tab
   // enters its visible content without invoking the manual expansion button.
-  await page.getByRole("button", { name: "搜索操作与节点", exact: true }).focus();
+  await page.getByRole("button", { name: "搜索模型、节点与操作", exact: true }).focus();
   await page.keyboard.press("Shift+Tab");
   const taskCenter = island.getByRole("button", { name: "打开任务中心", exact: true });
   await expect(taskCenter).toBeFocused();

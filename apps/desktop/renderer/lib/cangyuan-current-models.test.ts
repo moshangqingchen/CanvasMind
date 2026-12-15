@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { cangyuanCatalogFromPricing, cangyuanConnectorForModels } from "./cangyuan-catalog";
+import { cangyuanCurrentModel, cangyuanCurrentTransport } from "@super-canvas/providers/cangyuan-current-models";
 import { cangyuanImageConnectionConfig } from "./provider-presets";
 import { bindScannedModelProtocols } from "./scanned-model-protocols";
 import { modelPriceSummary } from "./model-display";
@@ -13,6 +14,29 @@ const catalog = () => cangyuanCatalogFromPricing(fixture);
 const connection = () => ({ provider: "rest", config: cangyuanImageConnectionConfig("IMAGE") });
 
 describe("current Cangyuan image catalog and saved scan integration", () => {
+  it.each(["IMAGE", "全模型-无claude/gpt"])("binds a newly visible Midjourney ID in both saved %s templates", group => {
+    const model = cangyuanCurrentModel({ id: "midjourney", name: "midjourney", operations: ["image.generate", "image.edit"] });
+    const first = cangyuanCurrentTransport("doubao-seedream-5-0-pro")!;
+    const root = { auth: { type: "bearer" }, submit: first.submit, poll: first.poll, output: first.output, pollIntervalMs: first.pollIntervalMs,
+      assetsRequirePublicUrls: true, restrictModels: true, models: [], modelOverrides: {},
+      statusMap: { queued: "queued", in_progress: "running", completed: "succeeded", failed: "failed" } };
+    const old = { provider: "rest", config: { baseUrl: "https://ai.cangyuansuanli.cn", preset: "cangyuan-gpt-image-2", modelGroup: group,
+      usage: "canvas", modelScanStatus: "live", scannedModelIds: ["doubao-seedream-5-0-pro"], connector: root, modelProtocolTemplate: root } };
+    const current = { ...old, config: { ...old.config, scannedModelIds: [...old.config.scannedModelIds, model.id], modelCatalogModels: [model] } };
+    const expected = cangyuanCurrentTransport(model.id)!;
+    const bound = bindScannedModelProtocols(current, [model], old);
+    expect(bound.connector?.modelOverrides?.[model.id]).toEqual(expected);
+    expect(bound.templateConnector?.modelOverrides?.[model.id]).toEqual(expected);
+    const saved = { ...current, config: { ...current.config, connector: bound.connector!, modelProtocolTemplate: bound.templateConnector! } };
+    expect(bindScannedModelProtocols(saved, [model], saved).connector?.modelOverrides?.[model.id]).toEqual(expected);
+    for (const protectedConfig of [{ manualProtocol: true }, { usage: "agent" }, { modelGroup: "VIDEO" }, { scannedModelIds: [] },
+      { manualModels: [{ id: model.id }] }, { modelScanStatus: "unauthorized" },
+      { connector: { ...root, auth: { type: "query", key: "custom-key" } } },
+      { modelProtocolTemplate: { ...root, modelOverrides: { midjourney: { submit: { ...first.submit!, path: "/custom/edit" } } } } }]) {
+      const protectedConnection = { ...current, config: { ...current.config, ...protectedConfig } };
+      expect(bindScannedModelProtocols(protectedConnection, [model], protectedConnection).connector?.modelOverrides?.[model.id]).not.toEqual(expected);
+    }
+  });
   it("shows the actual conditional price instead of only the web starting price", () => {
     const models = catalog().groups.IMAGE;
     const image = models.find(m => m.id === "gpt-image-2-x")!;

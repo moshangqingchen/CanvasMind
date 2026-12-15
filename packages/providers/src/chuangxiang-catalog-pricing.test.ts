@@ -69,9 +69,16 @@ describe("Chuangxiang plaza prices", () => {
     expect(priced.resolutions).toBeUndefined();
     expect(priced.pricing.tiers).toBeUndefined();
     const model = chuangxiangVideoModel(row.name, { id: row.name, name: row.name, operations: [], pricing: priced.pricing });
-    expect(model.parameters?.some(p => p.key === "resolution")).toBe(false);
+    expect(model.parameters?.find(p => p.key === "resolution")?.options?.map(o => o.value)).toEqual(["480p", "720p"]);
     expect(modelPriceAmount(model.pricing!, { duration: 30, n: 1 })).toBe(5.2);
     expect(parseSupplierCatalog({ data: { groups: [{ name: "视频", models: [row] }] } }, { supplierSiteUrl: "https://vapi.chuangxiangai.asia" }).groups[0]?.models[0]?.priceLabel).toBe("¥5.2/次");
+  });
+  it("quotes the fixed Muse output without exposing its billing label as an input", () => {
+    const row = { name: "mu1-muse-video-60s", effective_rate_multiplier: .1,
+      video_capabilities: { resolutions: [] }, video_pricing: { billing_mode: "per_request", prices: { "720p": 28.23529412 } } };
+    const priced = chuangxiangCatalogPricing(row)!;
+    expect(priced.resolutions).toBeUndefined();
+    expect(modelPriceAmount(priced.pricing, {})).toBe(2.823529412);
   });
   it("multiplies raw prices once by the model's effective rate and preserves video units", () => {
     const result = chuangxiangCatalogPricing({ effective_rate_multiplier: .1, pricing: { billing_mode: "video" }, video_pricing: { billing_mode: "per_request", prices: { "720p": 52, "1080p": 252 } } })!;

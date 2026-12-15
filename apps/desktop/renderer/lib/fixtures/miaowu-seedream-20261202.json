@@ -1,0 +1,10 @@
+{
+  "id": "seedream_5.5",
+  "catalogCheckedAt": "2026-12-02T09:28:57Z",
+  "schemaCheckedAt": "2026-12-02T09:30:11.097Z",
+  "group": "default",
+  "resolutions": ["2K", "1080p"],
+  "dollarExchange": 7,
+  "display": { "unit": "per_call", "rules": [{"size":"2K","price":0.08},{"size":"1080p","price":0.06}] },
+  "public": { "unit": "per_call", "rules": [{"size":"2K","price":0.011428571428571429},{"size":"1080p","price":0.008571428571428572}] }
+}

@@ -12,6 +12,10 @@ vi.mock("../../../lib/server", () => ({
 }));
 vi.mock("../../../lib/supplier-service", () => ({ assertCurrentSupplierConnection: vi.fn() }));
 vi.mock("../../../lib/cyberafei-server", () => ({ scanCyberAfeiConnection: mocks.scan }));
+vi.mock("../../../lib/chentu-server", () => ({ scanChentuConnection: mocks.scan }));
+vi.mock("../../../lib/mikoto-server", () => ({ scanMikotoConnection: mocks.scan }));
+vi.mock("../../../lib/miaowu-server", () => ({ scanMiaowuConnection: mocks.scan }));
+vi.mock("../../../lib/frimodel-server", () => ({ scanFriModelConnection: mocks.scan }));
 vi.mock("../../../lib/supplier-template-source", () => ({ matchesSupplierTemplate: () => true }));
 import { POST } from "./route";
 beforeEach(() => {
@@ -72,6 +76,32 @@ describe("saved model inventory before paid canvas runs", () => {
     const response = await POST(request());
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ error: expect.stringContaining("已不在当前分组") });
+    expect(mocks.createRun).not.toHaveBeenCalled();
+  });
+  it.each(["cyberafei-api", "chentu-openai-images", "mikoto-pro", "miaowu-openai-videos", "frimodel-openai-images"])(
+    "checks the saved default against the new %s scan when the node omits a model", async preset => {
+      mocks.repository.getCanvas.mockResolvedValue({ graph: { edges: [], nodes: [
+        { id: "image", type: "workflow", data: { nodeType: "image-generation", provider: "openai", connectionId: "key" } },
+      ] } });
+      mocks.repository.getConnection.mockResolvedValue({ id: "key", provider: "openai", config: {
+        preset, modelScanStatus: "live", scannedModelIds: ["gpt-image-2"], defaultModel: "gpt-image-2",
+      } });
+      mocks.scan.mockResolvedValue({ status: "live", modelIds: ["other"], canvasModels: [{ id: "other" }] });
+      const response = await POST(request());
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining("gpt-image-2"), submissionPhase: "not_started" });
+      expect(mocks.createRun).not.toHaveBeenCalled();
+      if (preset === "mikoto-pro") expect(mocks.scan).toHaveBeenCalledWith("key", { force: true });
+    });
+  it("rejects a stale descriptor when a successful per-Key scan has only newer IDs", async () => {
+    mocks.repository.getConnection.mockResolvedValue({ id: "genimage-gemini", provider: "openai", config: {
+      modelScanStatus: "live", scannedModelIds: ["other"], modelCatalogModels: [
+        { id: "gpt-image-2.5-sunburst", operations: ["image.generate"] },
+      ],
+    } });
+    const response = await POST(request());
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: "RUN_PREFLIGHT_REJECTED", submissionPhase: "not_started" });
     expect(mocks.createRun).not.toHaveBeenCalled();
   });
   it("preserves idempotent access to a run submitted before the inventory changed", async () => {

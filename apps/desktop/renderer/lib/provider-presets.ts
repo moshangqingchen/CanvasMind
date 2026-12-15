@@ -4,7 +4,7 @@ import type {
   ModelParameterOption,
   RestConnectorConfig,
 } from "@super-canvas/providers";
-import { cangyuanCurrentModel } from "@super-canvas/providers/cangyuan-current-models";
+import { cangyuanCurrentModel, cangyuanCurrentTransport } from "@super-canvas/providers/cangyuan-current-models";
 
 export const CANGYUAN_IMAGE_PRESET_ID = "cangyuan-gpt-image-2";
 export const CANGYUAN_IMAGE_LEGACY_4K_PRESET_ID = "cangyuan-gpt-image-2-4k";
@@ -15,6 +15,7 @@ export const WEAI_IMAGE_DEFAULT_MODEL = "gpt-image-2";
 
 export const CANGYUAN_IMAGE_GROUP = "IMAGE";
 export const CANGYUAN_AZURE_IMAGE_GROUP = "IMAGE-GPT-Azure";
+export const CANGYUAN_OFFICIAL_IMAGE_GROUP = "IMAGE-GPT-OpenAiKey";
 export const CANGYUAN_VIDEO_GROUP = "VIDEO";
 export const CANGYUAN_ALL_MODELS_GROUP = "全模型-无claude/gpt";
 export const CANGYUAN_BACKUP_IMAGE_GROUP = "IMAGE-备用分组";
@@ -39,6 +40,7 @@ export const CANGYUAN_NANO_BANANA_2_4K_MODEL = "nano-banana2-4k";
 export type CangyuanImageGroup =
   | typeof CANGYUAN_IMAGE_GROUP
   | typeof CANGYUAN_AZURE_IMAGE_GROUP
+  | typeof CANGYUAN_OFFICIAL_IMAGE_GROUP
   | typeof CANGYUAN_VIDEO_GROUP
   | typeof CANGYUAN_ALL_MODELS_GROUP
   | typeof CANGYUAN_BACKUP_IMAGE_GROUP;
@@ -49,6 +51,7 @@ export const CANGYUAN_IMAGE_GROUP_OPTIONS: readonly {
 }[] = [
   { value: CANGYUAN_IMAGE_GROUP, label: "IMAGE" },
   { value: CANGYUAN_AZURE_IMAGE_GROUP, label: "IMAGE-GPT-Azure" },
+  { value: CANGYUAN_OFFICIAL_IMAGE_GROUP, label: "IMAGE-GPT-OpenAiKey" },
   { value: CANGYUAN_VIDEO_GROUP, label: "VIDEO" },
   {
     value: CANGYUAN_ALL_MODELS_GROUP,
@@ -587,6 +590,11 @@ export function cangyuanImageConnectorForGroup(
   if (group === CANGYUAN_AZURE_IMAGE_GROUP) connector.models = [
     "gpt-image-2-az", "gpt-image-2.5-flare-az", "gpt-image-2.5-sunburst-az",
   ].map(id => cangyuanCurrentModel({ id, name: id, operations: ["image.generate", "image.edit"] }));
+  if (group === CANGYUAN_OFFICIAL_IMAGE_GROUP) {
+    const ids = ["gpt-image-2-o", "gpt-image-2.5-flare-o", "gpt-image-2.5-sunburst-o", "gpt-image-2.6-flare-o", "gpt-image-2.6-sunburst-o"];
+    connector.models = ids.map(id => cangyuanCurrentModel({ id, name: id, operations: ["image.generate", "image.edit"] }));
+    connector.modelOverrides = Object.fromEntries(ids.map(id => [id, cangyuanCurrentTransport(id)!]));
+  }
   if (
     group === CANGYUAN_VIDEO_GROUP ||
     group === CANGYUAN_ALL_MODELS_GROUP
@@ -600,6 +608,7 @@ export function cangyuanDefaultModelForGroup(
   group: CangyuanImageGroup,
 ): string {
   if (group === CANGYUAN_AZURE_IMAGE_GROUP) return "gpt-image-2-az";
+  if (group === CANGYUAN_OFFICIAL_IMAGE_GROUP) return "gpt-image-2.6-sunburst-o";
   if (group === CANGYUAN_VIDEO_GROUP) return "sd5-seedance-2.0";
   if (group === CANGYUAN_ALL_MODELS_GROUP) return CANGYUAN_IMAGE_4K_MODEL;
   return group === CANGYUAN_BACKUP_IMAGE_GROUP

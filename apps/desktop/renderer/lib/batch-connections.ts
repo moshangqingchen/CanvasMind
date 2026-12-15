@@ -1,7 +1,7 @@
-import { arePortKindsCompatible, wouldCreateCycle, type PortKind } from "@super-canvas/core";
+import { arePortKindsCompatible, createConnectionCycleCheck, getEdgeTargetPortId, resolveNodePort, type PortKind } from "@super-canvas/core";
 import type { Connection } from "@xyflow/react";
 import type { CanvasEdge, CanvasNode } from "../components/types";
-import { hasEdgeForNodePair } from "./canvas-connections";
+import { indexCanvasGraph, type CanvasGraphIndex } from "../features/canvas/document/graph-index";
 
 export interface BatchConnectionSource {
   nodeId: string;
@@ -12,27 +12,70 @@ export interface BatchConnectionSource {
 export type ConnectionSkipReason = "incompatible" | "cycle" | "duplicate" | "occupied" | "limit";
 
 export function checkCanvasConnection(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], connection: Connection) {
-  const source = nodes.find(node => node.id === connection.source);
-  const target = nodes.find(node => node.id === connection.target);
-  const sourceKind = source?.data.outputs?.find(port => port.id === connection.sourceHandle)?.kind as PortKind | undefined;
-  const targetPort = target?.data.inputs?.find(port => port.id === connection.targetHandle);
-  const targetKind = targetPort?.kind as PortKind | undefined;
-  let code: ConnectionSkipReason | undefined;
-  let reason = "";
-  if (!source || !target || !sourceKind || !targetKind || !arePortKindsCompatible(sourceKind, targetKind)) {
-    code = "incompatible";
-    reason = `不能连接 ${sourceKind ?? "?"} → ${targetKind ?? "?"}`;
-  } else if (wouldCreateCycle({ nodes: [...nodes], edges: [...edges] }, connection.source, connection.target)) {
-    code = "cycle";
-    reason = "这条连线会形成循环，画布只支持无环工作流";
-  } else if (hasEdgeForNodePair(edges, connection.source, connection.target)) {
-    code = "duplicate";
-    reason = "同一图片只能连接目标节点的一个接口";
-  } else if (!targetPort?.multiple && edges.some(edge => edge.target === connection.target && edge.targetHandle === connection.targetHandle)) {
-    code = "occupied";
-    reason = `${targetPort?.label} 只能连接一个上游节点`;
-  }
-  return { valid: !code, source, target, sourceKind, targetKind, targetPort, reason, code };
+  return createCanvasConnectionChecker(indexCanvasGraph(nodes, edges)).check(connection);
+}
+
+/** Lazily resolve the selected model's input ports once per target. No graph
+ * clones, model scans or adjacency rebuilds per prospective input handle. */
+export function createCanvasConnectionChecker(
+  graph: CanvasGraphIndex, inputsForNode?: (node: CanvasNode) => CanvasNode["data"]["inputs"],
+) {
+  const targets = new Map<string, CanvasNode>();
+  let cycle: ReturnType<typeof createConnectionCycleCheck> | undefined;
+  let batchTarget: string | undefined;
+  const addedSources = new Set<string>(), addedInputs = new Map<string, number>();
+  const targetFor = (id: string) => {
+    const original = graph.nodeById.get(id);
+    if (!original || !inputsForNode) return original;
+    const cached = targets.get(id);
+    if (cached) return cached;
+    const target = { ...original, data: { ...original.data, inputs: inputsForNode(original) } };
+    targets.set(id, target);
+    return target;
+  };
+  const check = (connection: Connection) => {
+    const source = graph.nodeById.get(connection.source), target = targetFor(connection.target);
+    const incoming = graph.incomingEdges.get(connection.target) ?? [];
+    // React Flow permits an omitted visual node type; core requires one. Keep
+    // all declared ports while adapting that optional presentation field.
+    const sourceDefinition = source ? { ...source, type: source.type ?? "workflow" } : undefined;
+    const targetDefinition = target ? { ...target, type: target.type ?? "workflow" } : undefined;
+    const sourceKind = sourceDefinition ? resolveNodePort(sourceDefinition, "output", connection.sourceHandle ?? undefined)?.kind : undefined;
+    const targetPort = targetDefinition ? resolveNodePort(targetDefinition, "input", connection.targetHandle ?? undefined) : undefined;
+    const targetKind = targetPort?.kind;
+    const maximum = targetPort?.maxConnections ??
+      (targetPort?.multiple === true || targetKind?.endsWith("[]") ? Infinity : 1);
+    let code: ConnectionSkipReason | undefined;
+    let reason = "";
+    if (!source || !target || !targetDefinition || !sourceKind || !targetKind || !arePortKindsCompatible(sourceKind, targetKind)) {
+      code = "incompatible";
+      reason = `不能连接 ${sourceKind ?? "?"} → ${targetKind ?? "?"}`;
+    } else if ((cycle ??= createConnectionCycleCheck(graph))(connection.source, connection.target)) {
+      code = "cycle";
+      reason = "这条连线会形成循环，画布只支持无环工作流";
+    } else if (addedSources.has(connection.source) || incoming.some(edge => edge.source === connection.source)) {
+      code = "duplicate";
+      reason = "同一图片只能连接目标节点的一个接口";
+    } else if (Number.isFinite(maximum) && incoming.filter(edge =>
+      resolveNodePort(targetDefinition, "input", getEdgeTargetPortId(edge))?.id === targetPort?.id).length +
+        (addedInputs.get(targetPort!.id) ?? 0) >= maximum) {
+      code = "occupied";
+      reason = `${targetPort?.label ?? targetPort?.id} 最多连接 ${maximum} 个上游节点`;
+    }
+    return { valid: !code, source, target, sourceKind, targetKind, targetPort, reason, code };
+  };
+  return {
+    check,
+    inputs: (node: CanvasNode) => targetFor(node.id)?.data.inputs,
+    /** All planned edges end at one target, so they cannot extend a path
+     * starting at that target. Only duplicate and occupancy checks change. */
+    acceptForBatch(source: string, target: string, port: string) {
+      if (batchTarget !== undefined && batchTarget !== target) throw new Error("批量连接的目标节点发生变化");
+      batchTarget = target;
+      addedSources.add(source);
+      addedInputs.set(port, (addedInputs.get(port) ?? 0) + 1);
+    },
+  };
 }
 
 /** Rows use half the first card's height as tolerance, then read left to right. */
@@ -92,7 +135,9 @@ export function planBatchConnections(options: {
   maxInputImages?: number;
 }) {
   const { sources, targetId, targetHandle, nodes, maxInputImages } = options;
-  const nodeById = new Map(nodes.map(node => [node.id, node]));
+  const graph = indexCanvasGraph(nodes, options.edges);
+  const { nodeById } = graph;
+  const checker = createCanvasConnectionChecker(graph);
   const sourceById = new Map(sources.map(source => [source.nodeId, source]));
   const orderedSources = readingOrderCanvasNodes(sources.flatMap(source => nodeById.get(source.nodeId) ? [nodeById.get(source.nodeId)!] : []))
     .map(node => sourceById.get(node.id)!);
@@ -110,7 +155,7 @@ export function planBatchConnections(options: {
   for (const edge of options.edges) if (edge.target === targetId) addImages(nodeById.get(edge.source), edge.sourceHandle);
   for (const source of orderedSources) {
     const connection = { source: source.nodeId, sourceHandle: source.handleId, target: targetId, targetHandle };
-    const check = checkCanvasConnection(nodes, [...options.edges, ...edges], connection);
+    const check = checker.check(connection);
     if (!check.valid) { skipped.push({ source, reason: check.code! }); continue; }
     const before = new Set(imageAssets);
     addImages(check.source, source.handleId);
@@ -118,13 +163,14 @@ export function planBatchConnections(options: {
       imageAssets.clear(); for (const id of before) imageAssets.add(id);
       skipped.push({ source, reason: "limit" }); continue;
     }
+    checker.acceptForBatch(source.nodeId, targetId, check.targetPort!.id);
     edges.push({ ...connection, id: `batch-${source.nodeId}-${targetId}-${edges.length}`, type: "smoothstep" });
   }
   return { edges, skipped };
 }
 
 export function batchConnectionSummary(count: number, label: string, skipped: readonly { reason: ConnectionSkipReason }[], limit?: number): string {
-  const labels: Record<ConnectionSkipReason, string> = { incompatible: "类型不兼容", cycle: "形成循环", duplicate: "已连接", occupied: "单输入端口已占用", limit: `超出参考图上限（最多 ${limit} 张）` };
+  const labels: Record<ConnectionSkipReason, string> = { incompatible: "类型不兼容", cycle: "形成循环", duplicate: "已连接", occupied: "输入端口连接数已满", limit: `超出参考图上限（最多 ${limit} 张）` };
   const counts = new Map<ConnectionSkipReason, number>();
   for (const item of skipped) counts.set(item.reason, (counts.get(item.reason) ?? 0) + 1);
   return `已连接 ${count} 个素材到「${label}」${skipped.length ? `；跳过 ${skipped.length} 个：${[...counts].map(([reason, total]) => `${labels[reason]} ${total}`).join("、")}` : ""}`;

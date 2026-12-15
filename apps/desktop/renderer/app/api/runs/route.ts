@@ -25,6 +25,7 @@ import { MIAOWU_PRESET_ID } from "../../../lib/miaowu-presets";
 import { scanMiaowuConnection } from "../../../lib/miaowu-server";
 import {
   jsonError,
+  inlineRecoveryReady,
   publicRunSnapshot,
   repository,
   runService,
@@ -48,7 +49,7 @@ function uncertainRunSubmission(): Response {
   );
 }
 
-async function cyberAfeiRunPreflight(input: {
+async function supplierRunPreflight(input: {
   canvasId: string;
   clientRequestId: string;
   scope: "node" | "downstream" | "selection" | "all";
@@ -107,17 +108,22 @@ async function cyberAfeiRunPreflight(input: {
     const connection = await repository.getConnection(connectionId);
     if (!connection) return { message: "连接已删除，请为画布节点重新选择连接", status: 409 };
     try { await assertCurrentSupplierConnection(connection); } catch (e) { return { message: e instanceof Error ? e.message : "连接来源已改变", status: 409 }; }
-    if (data.nodeType === "image-generation" || data.nodeType === "video-generation" || data.nodeType === "music-generation") {
-      const unavailable = savedModelAvailabilityError(connection.config, typeof data.model === "string" ? data.model : undefined);
+    const nodeType = typeof data.nodeType === "string" ? data.nodeType : node.type;
+    const model = (typeof data.model === "string" ? data.model.trim() : "") ||
+      (typeof connection.config.defaultModel === "string" ? connection.config.defaultModel.trim() : "");
+    if (nodeType === "image-generation" || nodeType === "video-generation" || nodeType === "music-generation") {
+      if (["agent", "disabled"].includes(String(connection.config.usage)))
+        return { message: "此连接未启用画布生成，请重新选择连接", status: 422 };
+      const unavailable = savedModelAvailabilityError(connection.config, model);
       if (unavailable) return { message: `${unavailable}；本次付费提交已停止`, status: 422 };
-      const mismatch = savedModelMediaError(connection.config, typeof data.model === "string" ? data.model : undefined,
-        data.nodeType === "image-generation" ? "image" : data.nodeType === "video-generation" ? "video" : "music");
+      const mismatch = savedModelMediaError(connection.config, model,
+        nodeType === "image-generation" ? "image" : nodeType === "video-generation" ? "video" : "music");
       if (mismatch) return { message: `${mismatch}；本次付费提交已停止`, status: 422 };
-    }
-    if (data.nodeType === "image-generation" && typeof connection.config.supplierId === "string") {
+    } else continue;
+    if (nodeType === "image-generation" && typeof connection.config.supplierId === "string") {
       const catalog = connection.config.modelCatalogModels;
       if (Array.isArray(catalog)) {
-        const raw = (catalog as unknown as ModelDescriptor[]).find(item => item.id === data.model);
+        const raw = (catalog as unknown as ModelDescriptor[]).find(item => item.id === model);
         if (raw && typeof repository.getSupplierVerification === "function") {
           const { enrichVerifiedSupplierModels } = await import("../../../lib/supplier-verification");
           const [effective] = await enrichVerifiedSupplierModels(connection.id, [raw]);
@@ -128,8 +134,9 @@ async function cyberAfeiRunPreflight(input: {
       }
     }
     if (!matchesSupplierTemplate(connection)) continue;
-    const model = typeof data.model === "string" ? data.model.trim() : "";
     const preset = connection.config.preset;
+    if (!model && ["cyberafei-api", CHENTU_PRESET_ID, MIAOWU_PRESET_ID, "mikoto-pro", FRIMODEL_PRESET_ID].includes(String(preset)))
+      return { message: "请先选择当前分组 Key 模型列表中的可用模型", status: 422 };
 
     if (preset === "cyberafei-api") {
       let pending = cyberScans.get(connectionId);
@@ -143,12 +150,10 @@ async function cyberAfeiRunPreflight(input: {
           message: `${scan.error ?? "赛博阿飞模型扫描失败"}；本次付费提交已停止`,
           status: scan.status === "unauthorized" ? 401 : 503,
         };
-      const scannedModel = model
-        ? scan.marketplaceGroup?.models.find(
-            (candidate) => candidate.id === model,
-          )
-        : undefined;
-      if (model && scannedModel?.canvasRunnable === false)
+      const scannedModel = scan.marketplaceGroup?.models.find(
+        (candidate) => candidate.id === model,
+      );
+      if (scannedModel?.canvasRunnable === false)
         return {
           message: `${scannedModel.canvasUnavailableReason ?? `模型 ${model} 当前不可用于画布`}；本次付费提交已停止`,
           status: 422,
@@ -163,10 +168,7 @@ async function cyberAfeiRunPreflight(input: {
             : "当前赛博阿飞分组 Key 未扫描到可运行模型；本次付费提交已停止",
           status: 422,
         };
-      if (
-        model &&
-        !scan.canvasModels.some((candidate) => candidate.id === model)
-      )
+      if (!scan.canvasModels.some((candidate) => candidate.id === model))
         return {
           message: `模型 ${model} 不在当前赛博阿飞分组 Key 的最新扫描结果中；本次付费提交已停止`,
           status: 422,
@@ -192,10 +194,7 @@ async function cyberAfeiRunPreflight(input: {
             "当前辰途分组 Key 未扫描到可运行模型；本次付费提交已停止",
           status: 422,
         };
-      if (
-        model &&
-        !scan.canvasModels.some((candidate) => candidate.id === model)
-      )
+      if (!scan.canvasModels.some((candidate) => candidate.id === model))
         return {
           message: `模型 ${model} 不在当前辰途分组 Key 的最新扫描结果中；本次付费提交已停止`,
           status: 422,
@@ -214,7 +213,7 @@ async function cyberAfeiRunPreflight(input: {
             }))
         : preset === "mikoto-pro"
           ? () =>
-              scanMikotoConnection(connectionId).then((scan) => ({
+              scanMikotoConnection(connectionId, { force: true }).then((scan) => ({
                 ...scan,
                 supplierLabel: "MikotoPro",
               }))
@@ -242,7 +241,7 @@ async function cyberAfeiRunPreflight(input: {
         message: `${scan.error ?? `${scan.supplierLabel} 模型扫描失败`}；本次付费提交已停止`,
         status: 503,
       };
-    if (model && !scan.modelIds.includes(model))
+    if (!scan.modelIds.includes(model))
       return {
         message: `模型 ${model} 不在当前 ${scan.supplierLabel} Key 的最新扫描结果中（可能已下架或无权限）；本次付费提交已停止`,
         status: 422,
@@ -266,6 +265,7 @@ export async function GET(request: Request) {
   const runIds = splitIdentifiers(query.data.runIds);
   const clientRequestIds = splitIdentifiers(query.data.clientRequestIds);
   const targeted = runIds.length > 0 || clientRequestIds.length > 0;
+  await inlineRecoveryReady;
   const runs = targeted
     ? (
         await Promise.all([
@@ -315,7 +315,7 @@ export async function POST(request: Request) {
       return snapshot ? Response.json(snapshot, { status: 202 }) : uncertainRunSubmission();
     }
   } catch { return uncertainRunSubmission(); }
-  const preflight = await cyberAfeiRunPreflight(parsed.data);
+  const preflight = await supplierRunPreflight(parsed.data);
   if (preflight) {
     try {
       const existing = await runService.repository.getRunByClientRequest(parsed.data.canvasId, parsed.data.clientRequestId);

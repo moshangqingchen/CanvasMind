@@ -9,7 +9,6 @@ const unpricedId = "new-unpriced-model-full-id";
 
 test("型号菜单、参数面板和供应商详情显示旧价格原采样时间，无价仍为横线", async ({ page }, info) => {
   const data = await installNeuralFixture(page, { motion: false });
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   const models: ModelDescriptor[] = [
     { id: historicalId, name: "保留报价型号", operations: ["image.generate"], inputKinds: ["text"], outputKinds: ["image"],
       pricing: { kind: "per-image", currency: "CNY", billingUnit: "image", unitAmount: .4, confidence: "exact", checkedAt: sampledAt },

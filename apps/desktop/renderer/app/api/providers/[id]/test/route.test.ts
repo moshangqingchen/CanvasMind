@@ -33,6 +33,17 @@ describe("connection directory test", () => {
     expect((await testConnection()).status).toBe(502);
     expect(mocks.schedule).not.toHaveBeenCalled();
   });
+  it("reports a successful nonempty raw read separately from an empty scope view without scheduling generation", async () => {
+    mocks.inventory.mockResolvedValue(Response.json([], { headers: { "X-Model-Scan-Status": "live",
+      "X-Model-Inventory-Raw-Count": "5", "X-Model-Inventory-Visible-Count": "0" } }));
+    const response = await testConnection();
+    const body = await response.json();
+    expect(body).toMatchObject({ status: "live", models: [], rawModelCount: 5, visibleModelCount: 0 });
+    expect(body.message).toContain("原始返回 5");
+    expect(body.message).toContain("当前范围没有");
+    expect(mocks.inventory).toHaveBeenCalledOnce();
+    expect(mocks.schedule).not.toHaveBeenCalled();
+  });
   it("rejects malformed successful responses instead of displaying an undefined count", async () => {
     mocks.inventory.mockResolvedValue(Response.json({ data: [] }));
     expect((await testConnection()).status).toBe(502);

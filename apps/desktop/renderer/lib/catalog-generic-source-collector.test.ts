@@ -7,6 +7,26 @@ beforeEach(() => { vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unsched
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("one-entry generic supplier collectors", () => {
+  it.each([
+    [{ quota_display_type: "CUSTOM", custom_currency_symbol: "¥", custom_currency_exchange_rate: 1 }, "CNY", .1],
+    [{ quota_display_type: "CUSTOM", custom_currency_symbol: "￥", custom_currency_exchange_rate: 7 }, "CNY", .7],
+    [{ quota_display_type: "USD", usd_exchange_rate: 7 }, "USD", .1],
+    [{ quota_display_type: "CUSTOM", custom_currency_symbol: "?", custom_currency_exchange_rate: 4 }, undefined, undefined],
+  ] as const)("uses Jiasu's same-site display settings for numeric media tariffs", async (settings, currency, amount) => {
+    const siteUrl = "https://ai.jiasuapi.com", url = siteUrl + "/api/pricing";
+    const base = { enable_groups: ["vip"], model_price: .1, quota_type: 1, supported_endpoint_types: ["image-generation"] };
+    const fetch = vi.fn<typeof globalThis.fetch>(async input => String(input) === url
+      ? Response.json({ success: true, group_ratio: { vip: 1 }, data: [
+        { ...base, model_name: "gpt-image-2-2k" }, { ...base, model_name: "gpt-image-2-4k", currency: "USD" }] })
+      : Response.json({ success: true, data: settings }));
+    const read = await collectGenericSupplierSource({ entry: "pricing", siteUrl, url }, { fetch, checkedAt });
+    expect(read.complete).toBe(true);
+    expect(fetch.mock.calls.map(([address]) => address)).toEqual([url, siteUrl + "/api/status"]);
+    const [conditional, explicit] = read.groups.find(g => g.id === "vip")!.models;
+    if (currency) expect(conditional?.metadata?.officialCatalogPricing).toMatchObject({ currency, unitAmount: amount });
+    else expect(conditional?.metadata?.officialCatalogPricing).toBeUndefined();
+    expect(explicit?.metadata?.officialCatalogPricing).toMatchObject({ currency: "USD", unitAmount: .1 });
+  });
   it("does not replace Cangyuan's native yuan label with generic NewAPI dollars", async () => {
     const supplierSite = "https://ai.cangyuansuanli.cn";
     const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ success: true,

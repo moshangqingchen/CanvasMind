@@ -1,0 +1,9 @@
+.indicator {
+  position:absolute; top:0; left:0; z-index:0; pointer-events:none;
+  border:1px solid var(--control-border); border-radius:11px; background:var(--surface-3);
+  box-sizing:border-box; box-shadow:var(--shadow-node);
+  transition:transform var(--motion-expand) var(--motion-spring),width var(--motion-expand) var(--motion-spring),height var(--motion-panel) var(--motion-ease);
+}
+.indicator[hidden] { display:none; }
+@media (prefers-reduced-motion:reduce) { .indicator { transition:none; } }
+:global(.motion-disabled) .indicator { transition:none; }

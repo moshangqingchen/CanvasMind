@@ -25,3 +25,10 @@ it("uses only a unique fresh stable-ID group on the same source and keeps cipher
   const concurrent = { ...connection, config: { ...connection.config, accountKeyGroup: "changed", modelGroup: "changed" } };
   expect(reconcileSupplierGroupNames(supplier, [concurrent], [fresh], [connection])[0]).toBe(concurrent);
 });
+
+it("does not rename a saved account group to a public placeholder but still accepts a proven real group name", () => {
+  const placeholder = { ...fresh, id: "public-group:99", label: "Public [公开分组ID 99]", details: { source: "model-plaza" as const } };
+  expect(reconcileSupplierGroupNames(supplier, [connection], [placeholder])[0]).toBe(connection);
+  expect(reconcileSupplierGroupNames(supplier, [connection], [placeholder, fresh])[0]).toEqual({ ...connection,
+    config: { ...connection.config, accountKeyGroup: fresh.id, modelGroup: fresh.id } });
+});

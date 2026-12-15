@@ -6,9 +6,16 @@ describe("node state presentation", () => {
     expect(nodeVisualStatus("queued")).toBe("queued");
     expect(nodeVisualStatus("blocked")).toBe("queued");
     expect(nodeVisualStatus("archiving")).toBe("running");
-    expect(nodeVisualStatus("needs_attention")).toBe("failed");
+    expect(nodeVisualStatus("needs_attention")).toBe("needs_attention");
     expect(nodeVisualStatus("succeeded")).toBe("succeeded");
     expect(nodeVisualStatus("cancelled")).toBe("idle");
+  });
+  it("keeps unknown tasks awaiting attention without promoting them to success or failure", () => {
+    expect(nodeVisualStatus("needs_attention", { providerTaskStatus: "running", errorCode: "ECONNRESET" })).toBe("needs_attention");
+    expect(nodeVisualStatus("needs_attention", { hasArchivedResult: true })).toBe("needs_attention");
+    expect(nodeVisualStatus("needs_attention", { providerTaskStatus: "succeeded" })).toBe("awaiting_result");
+    expect(nodeVisualStatus("failed", { errorCode: "ECONNRESET" })).toBe("failed");
+    expect(nodeVisualStatus("failed", { providerTaskStatus: "succeeded", errorCode: "artifact_output_slot_missing" })).toBe("failed");
   });
   it("uses actual image alpha facts and leaves unknown or non-image assets plain", () => {
     expect(assetHasKnownAlpha()).toBe(false);

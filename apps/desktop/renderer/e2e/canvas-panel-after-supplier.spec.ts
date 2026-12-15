@@ -1,3 +1,4 @@
+import { openRouteSupplier, routeSupplierButton } from "./helpers/route-picker";
 import {
   expect,
   test,
@@ -9,6 +10,7 @@ import type { ModelDescriptor } from "@super-canvas/providers";
 import type { ProviderConnectionView } from "../lib/client-api";
 import { mkdir } from "node:fs/promises";
 import { chooseParameterOption, expectParameterValue, openParameterDetails } from "./helpers/parameter-controls";
+import { readNodeConfigurationJournal } from "./helpers/node-configuration-journal";
 
 const models = ["甲", "乙"].map((suffix, index) => ({
   id: `gpt-image-panel-${index}`,
@@ -31,9 +33,10 @@ const models = ["甲", "乙"].map((suffix, index) => ({
   })),
 }));
 
-async function chooseRoute(panel: Locator, connectionId: string) {
+async function chooseRoute(panel: Locator, supplierKey: string, connectionId: string) {
   const routes = panel.getByRole("dialog", { name: / 候选线路$/u });
   if (!await routes.isVisible()) await panel.getByRole("button", { name: / 线路$/u }).click();
+  await openRouteSupplier(routes, supplierKey);
   await routes.locator(`[data-route-id="${connectionId}"]`).getByRole("button", { name: /^选择线路 /u }).click();
   await expect(routes).toHaveCount(0);
 }
@@ -82,9 +85,6 @@ async function fixture(page: Page, request: APIRequestContext, suffix: string) {
   // The wide deck shows both retained cards; narrow tab behavior has its own
   // regression, including per-card drafts, optional controls and scroll.
   await page.setViewportSize({ width: 1920, height: 1080 });
-  // Keep both deck slots available before the deferred preference hydration;
-  // a one-time aria-expanded read can otherwise race the desktop default.
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   let submissions = 0;
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -182,8 +182,6 @@ async function fixture(page: Page, request: APIRequestContext, suffix: string) {
   expect(response.ok()).toBeTruthy();
   const canvas = await response.json();
   await page.goto(`/canvas/${canvas.id}`);
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
   const panels = [];
   for (const label of labels) {
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
@@ -232,10 +230,11 @@ test("新增供应商并关闭设置后，两个参数面板的下拉、模型�
     await expect(panel.panel).toBeVisible();
     await panel.route.click();
     const routes = panel.panel.getByRole("dialog", { name: / 候选线路$/u });
+    await routeSupplierButton(routes, added.supplierKey).click();
     await expect(routes.getByRole("group", { name: "新添加交互供应商 线路", exact: true })).toBeVisible();
     await expect(routes.locator(`[data-route-id="${added.connections[0]}"]`).getByRole("button", { name: /^选择线路 /u })).toHaveAttribute("title", /新添加交互供应商/u);
-    await chooseRoute(panel.panel, added.connections[0]);
-    await chooseRoute(panel.panel, added.connections[1]);
+    await chooseRoute(panel.panel, added.supplierKey, added.connections[0]);
+    await chooseRoute(panel.panel, added.supplierKey, added.connections[1]);
     await expect(panel.panel.getByLabel("当前线路", { exact: true })).toContainText(ui.alternateGroup);
     await panel.model.click();
     await expect(panel.model).toHaveAttribute("aria-expanded", "true");
@@ -257,7 +256,7 @@ test("新增供应商并关闭设置后，两个参数面板的下拉、模型�
     await active.model.click();
     await expect(active.panel.getByRole("listbox")).toBeVisible();
     // A different panel remains clickable while its neighbor's list is open.
-    await chooseRoute(ui.panels[0]!.panel, added.connections[0]);
+    await chooseRoute(ui.panels[0]!.panel, added.supplierKey, added.connections[0]);
     await active.model.click();
     await expect(active.model).toHaveAttribute("aria-expanded", "true");
     ui.releaseScans();
@@ -279,21 +278,16 @@ test("线路预览准确恢复目标分组上次型号，失败保存先写日�
   const first = ui.panels[0]!;
   const saveStatus = page.getByRole("button", { name: "画布自动保存状态", exact: true });
   const saved = async () => {
-    const response = await request.get(`/api/canvas/${ui.canvas.id}`);
+    const response = await request.get(`/api/canvas/${ui.canvas.id}`, { maxRetries: 2 });
     return (await response.json()).graph.nodes.find((node: { id: string }) => node.id === "panel-0").data;
   };
-  const journal = () => page.evaluate(({ canvasId }) => {
-    const entries = JSON.parse(localStorage.getItem("super-canvas:node-configuration-journal:v1") ?? "[]") as {
-      canvasId: string; nodeId: string; data: { connectionId: string; model: string; parameters: Record<string, unknown> };
-    }[];
-    return entries.find(entry => entry.canvasId === canvasId && entry.nodeId === "panel-0");
-  }, { canvasId: ui.canvas.id });
-  await chooseRoute(first.panel, ui.original.connections[1]);
+  const journal = async () => (await readNodeConfigurationJournal(page, ui.canvas.id)).find(entry => entry.nodeId === "panel-0");
+  await chooseRoute(first.panel, ui.original.supplierKey, ui.original.connections[1]);
   await first.model.click();
   await first.panel.getByRole("option", { name: models[1]!.name, exact: true }).click();
   await chooseParameterOption(first.panel.getByLabel("交互参数 1", { exact: true }), "second");
   await expect.poll(saved).toMatchObject({ connectionId: ui.original.connections[1], model: models[1]!.id, parameters: { panel_parameter_0: "second" } });
-  await chooseRoute(first.panel, ui.original.connections[0]);
+  await chooseRoute(first.panel, ui.original.supplierKey, ui.original.connections[0]);
   await expect.poll(saved).toMatchObject({ connectionId: ui.original.connections[0], model: models[0]!.id });
   await expect(saveStatus).toContainText("已保存");
   await expect.poll(journal).toBeUndefined();
@@ -311,6 +305,7 @@ test("线路预览准确恢复目标分组上次型号，失败保存先写日�
   });
   await first.route.click();
   const routes = first.panel.getByRole("dialog", { name: / 候选线路$/u });
+  await openRouteSupplier(routes, ui.original.supplierKey);
   const row = routes.locator(`[data-route-id="${ui.original.connections[1]}"]`);
   // Both groups contain the same comparison ID, but switching must restore B,
   // not replace the target group's saved selection with comparison model A.
@@ -422,6 +417,7 @@ test("视频供应商比较与切换选择完整型号所在分组，不借用�
   await expect(routePath).toContainText("当前视频");
   await routeTrigger.click();
   const candidates = panel.getByRole("dialog", { name: `${label} 候选线路`, exact: true });
+  await routeSupplierButton(candidates, target.supplierKey).click();
   const targetRow = candidates.locator(`[data-route-id="${targetConnection.id}"]`);
   const targetSupplierGroup = candidates.getByRole("group", { name: "跨组目标视频供应商 线路", exact: true });
   await expect(targetSupplierGroup).toBeVisible();
@@ -437,6 +433,9 @@ test("视频供应商比较与切换选择完整型号所在分组，不借用�
   await expect(candidates.getByText("同型号", { exact: true })).toHaveCount(0);
   await expect(targetRow.getByRole("button", { name: /^选择线路 /u })).toHaveAttribute("title", new RegExp(exactId, "u"));
   await expect(targetRow.getByRole("button", { name: /^选择线路 /u })).toHaveAccessibleDescription(/余额未读取/u);
+  const back = candidates.getByRole("button", { name: "返回供应商列表", exact: true });
+  await back.click();
+  await routeSupplierButton(candidates, missing.supplierKey).click();
   const missingRow = candidates.locator(`[data-route-id="${missingConnection.id}"]`);
   await expect(candidates.getByRole("group", { name: "跨组无完整型号供应商 线路", exact: true })).toBeVisible();
   await expect(missingRow.getByLabel("同型号报价", { exact: true })).toHaveText("—");
@@ -444,13 +443,14 @@ test("视频供应商比较与切换选择完整型号所在分组，不借用�
   await expect(routePath).not.toContainText("余额未读取");
   const groupedRouteDirectory = process.env.PARAM_PANEL_SCREENSHOT_DIR ?? info.outputPath("screenshots");
   await mkdir(groupedRouteDirectory, { recursive: true });
+  await back.click();
   await candidates.screenshot({ path: `${groupedRouteDirectory}/stage3-route-picker-grouped.png` });
-  await chooseRoute(panel, targetConnection.id);
+  await chooseRoute(panel, target.supplierKey, targetConnection.id);
   await expect(routePath).toContainText("seedance-官方token版");
   await expect(panel.getByRole("combobox", { name: new RegExp(`^${label} 模型(?: · |$)`, "u") })).toContainText(exactId);
   await expect(panel.getByTestId("param-panel-unit-price")).toContainText("2 CNY / 次");
   await expect.poll(async () => {
-    const saved = await (await request.get(`/api/canvas/${canvas.id}`)).json();
+    const saved = await (await request.get(`/api/canvas/${canvas.id}`, { maxRetries: 2 })).json();
     return saved.graph.nodes.find((node: { id: string }) => node.id === "cross-group-video").data;
   }).toMatchObject({ connectionId: targetConnection.id, model: exactId });
   await page.screenshot({ path: info.outputPath("supplier-exact-video-group.png") });
@@ -492,8 +492,6 @@ for (const interruption of ["pointercancel", "blur", "capture-lost-blur"] as con
 test(`框选被 ${interruption} 中断后移除遮挡，参数面板仍能下拉和滚动`, async ({ page, request }, testInfo) => {
   const ui = await fixture(page, request, `框选取消 ${interruption}`);
   const first = ui.panels[0]!;
-  // Selection can open the Agent and reduce the deck to one visible slot.
-  // Keep the recovery target active throughout that real layout change.
   await page.getByRole("tab", { name: ui.labels[0], exact: true }).click();
   const pane = page.locator(".react-flow__pane");
   const paneBounds = await pane.boundingBox();
@@ -625,11 +623,7 @@ test(`框选被 ${interruption} 中断后移除遮挡，参数面板仍能下拉
   } finally {
     await page.keyboard.up("Control");
   }
-  // Marquee-selected nodes can open Agent and collapse the deck to one slot.
-  // Restore both slots after the first model action proves pointer recovery.
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
-  await chooseRoute(first.panel, ui.original.connections[1]);
+  await chooseRoute(first.panel, ui.original.supplierKey, ui.original.connections[1]);
   const neighboringBody = ui.panels[1]!.panel.locator(".node-config-popover-body");
   const neighboringScroll = await neighboringBody.evaluate((element) => element.scrollTop);
   const body = await wheelPanel(page, first.panel, 700);

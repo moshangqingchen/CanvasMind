@@ -343,6 +343,9 @@ describe("canvas graph UI helpers", () => {
   });
 
   it("only exposes blank-canvas targets with compatible port kinds", () => {
+    expect(getAutoConnectionOptions("text").map(option => option.nodeType)).toEqual(["image-generation", "video-generation"]);
+    expect(getAutoConnectionTargetHandle("text", "music-generation")).toBeNull();
+    expect(getAutoConnectionTargetHandle("audio", "preview")).toBe("audio");
     expect(getAutoConnectionTargetHandle("text", "image-generation")).toBe(
       "prompt",
     );

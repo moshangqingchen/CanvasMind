@@ -4,10 +4,12 @@ import { freemem, totalmem } from "node:os";
 import { promisify } from "node:util";
 import { minimumAvailableMemoryBytes } from "./performance-environment";
 import { CANVAS_NODE_SELECTOR_MIGRATIONS } from "../../lib/canvas-node-selector-metadata";
+import type { LiuguangEngine } from "../../features/canvas/effects/liuguang-engine";
+import { setCanvasMotion } from "./liuguang-effects";
 
-/** Test-injected diagnostics only. No product setting, stored preference or build branch. */
-export const canvasPerfEffects = ["promotion", "shadow", "ports", "status", "edge-style", "dash", "background", "interaction-class", "selectors", "resize-observer"] as const;
-export const canvasPerfCandidates = ["group-nodes", "viewport-contain", "node-contain", "pan-hit-test", "stroke-alpha", "panel-motion", "occlusion-inheritance", "culling", "grid-compositor", "wheel-capture", "edge-gradient", "aurora-color", "frosted"] as const;
+/** Test-injected diagnostics. The motion arm uses the isolated browser's real preference. */
+export const canvasPerfEffects = ["promotion", "shadow", "ports", "status", "motion", "background", "interaction-class", "selectors", "resize-observer"] as const;
+export const canvasPerfCandidates = ["group-nodes", "viewport-contain", "node-contain", "pan-hit-test", "panel-motion", "culling", "grid-compositor", "wheel-capture"] as const;
 export type CanvasPerfEffect = typeof canvasPerfEffects[number] | typeof canvasPerfCandidates[number];
 type PerfSwitch = { effect: CanvasPerfEffect; arm: "A" | "B" };
 type Counters = { roCallbacks: number; roEntries: number; nodeRoEntries: number; suppressedNodeRoEntries: number; roCallbackMs: number; interactionAttempts: number; interactionMutations: number; suppressedInteractionMutations: number };
@@ -22,7 +24,7 @@ type DiagnosticWindow = Window & {
 
 // Surface roots only. Do not disable status/progress animations inside panels,
 // nodes or the viewport, and do not force an opacity/transform terminal value.
-const panelMotionClasses = ["node-config-popover-portal", "node-model-select-options", "sm-settings-backdrop", "sm-settings-dialog", "inspector", "inspector-agent-content", "agent-panel", "modal-backdrop", "modal-window", "sidebar", "project-sidebar"];
+const panelMotionClasses = ["node-config-popover-portal", "node-model-select-options", "sm-settings-backdrop", "sm-settings-dialog", "inspector", "modal-backdrop", "modal-window", "sidebar", "project-sidebar"];
 const panelMotionSelector = panelMotionClasses.map(name => `.canvas-editor .${name}`).join(", ");
 
 export function requestedCanvasPerfSwitch(): PerfSwitch | null {
@@ -183,37 +185,13 @@ const effectStyles: Partial<Record<CanvasPerfEffect, string>> = {
   // and its reserved text gutter, not the ports themselves or their hit area.
   ports: ".canvas-editor .port-label { visibility:hidden !important; } .canvas-editor .node-card { --node-inset-left:12px !important; --node-inset-right:12px !important; }",
   status: ".canvas-editor .node-status, .canvas-editor .node-progress-fill, .canvas-editor .node-complete-flash { animation:none !important; transition:none !important; } .canvas-editor .node-complete-flash { opacity:0 !important; }",
-  "edge-style": ".canvas-editor .studio-edge .react-flow__edge-path { stroke:#94a3b8 !important; opacity:1 !important; stroke-opacity:1 !important; filter:none !important; } .canvas-editor .studio-edge { opacity:1 !important; filter:none !important; }",
-  // Change only the path's alpha mechanism. Preserve current idle/focused
-  // alpha, colors, widths, parent opacity, filters and the static path geometry.
-  // The earlier stylesheet still gives preview/error paths distinct idle alpha.
-  "stroke-alpha": ".canvas-editor .studio-edge .react-flow__edge-path { opacity:1 !important; stroke-opacity:.45 !important; } .canvas-editor .studio-edge.is-error .react-flow__edge-path { stroke-opacity:.8 !important; } .canvas-editor .studio-edge.is-preview .react-flow__edge-path { stroke-opacity:.6 !important; } .canvas-editor .studio-edge:is(:hover, .is-focused, .is-selected) .react-flow__edge-path { stroke-opacity:.9 !important; }",
   "panel-motion": `${panelMotionSelector} { animation:none !important; transition:none !important; }`,
-  "occlusion-inheritance": ".canvas-editor .react-flow__viewport { --canvas-occluded-right:0px; }",
-  dash: ".canvas-editor .studio-edge-motion { display:none !important; }",
   background: ".canvas-editor .react-flow__background { visibility:hidden !important; }",
   "group-nodes": ".canvas-editor .react-flow__nodes { width:100%; height:100%; will-change:transform !important; } .canvas-editor .react-flow__node { will-change:auto !important; } .canvas-editor .react-flow__node.selected, .canvas-editor .react-flow__node.dragging { will-change:transform !important; }",
   "viewport-contain": ".canvas-editor .react-flow__viewport { contain:layout style; }",
   "node-contain": ".canvas-editor .react-flow__node { contain:layout style; }",
   "pan-hit-test": "html[data-canvas-perf-panning=\"true\"] .canvas-editor .react-flow__node { pointer-events:none !important; }",
-  // Keep all paths, glow paths and existing on-demand paint-server definitions.
-  // Only replace the paint server with its existing source-type color.
-  "edge-gradient": ".canvas-editor .studio-edge .react-flow__edge-path, .canvas-editor .studio-edge .studio-edge-glow { stroke:var(--edge-color) !important; }",
-  // Static decoration only: preserve geometry, layers, shadows, outlines,
-  // progress/failure state feedback, image scrims and alpha checkerboards.
-  // Solid custom properties also reach module-scoped add/type/action buttons.
-  // Selected cards need explicit background longhands because their normal
-  // two-image shorthand cannot accept a solid color in its first layer.
-  "aurora-color": `.canvas-editor {
-    --aurora-primary:#8B5CF6 !important; --aurora-action:#7843D9 !important; --aurora-node:#181823 !important;
-    --aurora-type-text:#A78BFA !important; --aurora-type-image:#2DD4BF !important;
-    --aurora-type-video:#F5A524 !important; --aurora-type-audio:#F472B6 !important;
-    --aurora-type-asset:#5EA8F5 !important; --aurora-type-result:#94A3B8 !important;
-  }
-  .canvas-editor .canvas-aurora { background-image:none !important; }
-  .canvas-editor .node-card:not(.generated-result-node):not([data-node-status="failed"]) {
-    background-color:var(--surface-node) !important; background-image:none !important;
-  }`,
+
 };
 
 export async function canvasPerfGeometry(page: Page) {
@@ -236,7 +214,6 @@ export async function applyCanvasPerfSwitch(page: Page) {
   await page.waitForTimeout(250);
   const before = await canvasPerfGeometry(page);
   await page.evaluate(config => { document.documentElement.dataset.canvasPerfEffect = config.effect; document.documentElement.dataset.canvasPerfArm = config.arm; }, config);
-  if (config.effect === "frosted") await page.evaluate(arm => { document.documentElement.dataset.frosted = arm === "A" ? "on" : "off"; }, config.arm);
   // Derive the shared static degradation from every actual interaction rule,
   // including its exceptions/at-rules. Keep an evidence inventory: a future
   // theme rule must not silently turn this into an animation/paint comparison.
@@ -247,6 +224,7 @@ export async function applyCanvasPerfSwitch(page: Page) {
   if (config.effect === "promotion" && config.arm === "A")
     await page.addStyleTag({ content: ".canvas-editor .react-flow__node { will-change:transform !important; }" });
   if (config.arm === "B" && effectStyles[config.effect]) await page.addStyleTag({ content: effectStyles[config.effect]! });
+  if (config.effect === "motion") await setCanvasMotion(page, config.arm === "A");
   if (config.effect === "wheel-capture" && config.arm === "B") await page.evaluate(() => {
     const canvas = document.querySelector(".canvas-editor .canvas-wrap");
     if (!canvas) throw new Error("Wheel capture candidate needs the mounted canvas");
@@ -297,7 +275,7 @@ async function inventoryPanelMotionStyles(page: Page) {
       catch (error) { throw new Error(`Cannot inventory panel-motion stylesheet: ${String(error)}`); }
     }
     return { selector, roots: classes, rules,
-      note: "Inventory of animation/transition rules naming the targeted surface classes, before B injection. Model-menu/agent roots may have no own animation; ancestor motion is recorded separately. No descendant, opacity, transform or viewport override." };
+      note: "Inventory of animation/transition rules naming the targeted surface classes, before B injection. Model-menu roots may have no own animation; ancestor motion is recorded separately. No descendant, opacity, transform or viewport override." };
   }, { classes: panelMotionClasses, selector: panelMotionSelector });
 }
 
@@ -387,7 +365,7 @@ export async function canvasPerfState(page: Page) {
       const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
       return { playState: animation.playState, target: target instanceof Element ? target.getAttribute("class") : null, animationName: animation instanceof CSSAnimation ? animation.animationName : null };
     });
-    return { theme: document.documentElement.dataset.theme, frosted: document.documentElement.dataset.frosted,
+    return { theme: document.documentElement.dataset.theme,
       islandPaint: [...document.querySelectorAll('[data-canvas-island],.editor-rail,.canvas-toolbar,.react-flow__controls')].map(element => {
         const style = getComputedStyle(element);
         return { island: element.getAttribute("data-canvas-island"), className: element.getAttribute("class"), backdropFilter: style.backdropFilter, background: style.backgroundColor };
@@ -398,17 +376,6 @@ export async function canvasPerfState(page: Page) {
         const style = getComputedStyle(path);
         return JSON.stringify({ opacity: style.opacity, strokeOpacity: style.strokeOpacity, stroke: style.stroke, filter: style.filter });
       }))].map(value => JSON.parse(value) as { opacity: string; strokeOpacity: string; stroke: string; filter: string }),
-      ...(["edge-gradient", "aurora-color"].includes((window as DiagnosticWindow).__canvasPerfSwitch?.effect ?? "") ? {
-        themePaint: {
-          gradientDefinitions: document.querySelectorAll(".canvas-edge-palette linearGradient").length,
-          gradientMainPaths: [...document.querySelectorAll(".studio-edge .react-flow__edge-path")].filter(path => getComputedStyle(path).stroke.includes("url(")).length,
-          gradientGlowPaths: [...document.querySelectorAll(".studio-edge .studio-edge-glow")].filter(path => getComputedStyle(path).stroke.includes("url(")).length,
-          auroraBackgrounds: [...document.querySelectorAll(".canvas-aurora")].map(element => getComputedStyle(element).backgroundImage),
-          nodeBackgrounds: [...new Set([...document.querySelectorAll(".node-card:not(.generated-result-node)")].map(element => getComputedStyle(element).backgroundImage))],
-          typeBackgrounds: [...new Set([...document.querySelectorAll(".node-title .node-icon, [data-canvas-add-node-menu] [data-node-color] > span")].map(element => getComputedStyle(element).backgroundImage))],
-          actionBackgrounds: [...new Set([...document.querySelectorAll('.canvas-editor .button.primary, .canvas-editor button[aria-label="添加节点"], .canvas-editor .canvas-toolbar button[aria-pressed="true"]')].map(element => getComputedStyle(element).backgroundImage))],
-        },
-      } : {}),
       ...((window as DiagnosticWindow).__canvasPerfSwitch?.effect === "panel-motion" ? {
         panelMotion: [...document.querySelectorAll(panelSelector)].map(element => {
           const style = getComputedStyle(element);
@@ -418,19 +385,8 @@ export async function canvasPerfState(page: Page) {
             opacity: style.opacity, transform: style.transform };
         }),
       } : {}),
-      ...((window as DiagnosticWindow).__canvasPerfSwitch?.effect === "occlusion-inheritance" ? {
-        occlusionInheritance: Object.fromEntries(([
-          ["root", ".canvas-editor"],
-          ["viewport", ".canvas-editor .react-flow__viewport"],
-          ["toolbar", ".canvas-editor .canvas-toolbar"],
-          ["minimap", ".canvas-editor .react-flow__minimap"],
-        ] as const).map(([name, selector]) => {
-          const element = document.querySelector(selector);
-          return [name, element ? getComputedStyle(element).getPropertyValue("--canvas-occluded-right").trim() : null];
-        })),
-      } : {}),
-      dashLayers: document.querySelectorAll(".studio-edge-motion").length,
-      visibleDashLayers: [...document.querySelectorAll(".studio-edge-motion")].filter(element => getComputedStyle(element).display !== "none").length,
+      effectLayers: document.querySelectorAll("canvas.liuguang-overlay").length,
+      effects: (document.querySelector("canvas.liuguang-overlay") as HTMLCanvasElement & { getLiuguangMetrics?: LiuguangEngine["metrics"] } | null)?.getLiuguangMetrics?.() ?? null,
       counters: (window as DiagnosticWindow).__canvasPerfCounters ?? null };
   }, panelMotionSelector);
 }

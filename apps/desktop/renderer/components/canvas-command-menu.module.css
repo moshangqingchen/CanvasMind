@@ -3,9 +3,9 @@
   inset:0;
   z-index:1600;
   display:flex;
-  align-items:flex-start;
+  align-items:center;
   justify-content:center;
-  padding:clamp(24px, 16vh, 156px) 20px 24px;
+  padding:24px 20px;
   background:var(--modal-scrim);
   animation:backdropIn var(--motion-panel) var(--motion-ease);
 }
@@ -45,11 +45,6 @@
   font-size:11px;
   font-weight:650;
   letter-spacing:1px;
-}
-
-.headerNote {
-  color:var(--text-secondary);
-  font-size:11px;
 }
 
 .searchRow {
@@ -227,6 +222,49 @@
   white-space:nowrap;
 }
 
+.modelId, .modelAlias, .modelPath {
+  overflow-wrap:anywhere;
+  line-height:1.45;
+}
+
+.modelId {
+  color:var(--text);
+  font-size:13px;
+  font-weight:600;
+}
+
+.modelAlias, .modelPath, .kind {
+  color:var(--text-secondary);
+  font-size:12px;
+}
+
+.kind {
+  flex:none;
+}
+
+.modelPrice {
+  display:flex;
+  align-items:baseline;
+  gap:6px;
+  color:var(--text);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+
+.priceCaption {
+  flex:none;
+  color:var(--text-secondary);
+}
+
+.priceValue {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+}
+
 .shortcut {
   flex-shrink:0;
   max-width:100px;
@@ -324,6 +362,17 @@
   font-variant-numeric:tabular-nums;
 }
 
+.pagination {
+  display:flex;
+  align-items:center;
+  gap:5px;
+}
+
+.pagination button:disabled {
+  opacity:.4;
+  cursor:default;
+}
+
 @keyframes backdropIn {
   from { opacity:0; }
   to { opacity:1; }
@@ -342,8 +391,9 @@
   .searchInput { font-size:16px; }
   .command { gap:9px; padding-inline:9px; }
   .shortcut { max-width:72px; font-size:11px; }
-  .footer { padding-inline:16px; gap:8px; }
-  .keyHints { gap:10px; }
+  .footer { padding-inline:12px; gap:8px; flex-wrap:wrap; }
+  .keyHints { gap:8px; }
+  .pagination { margin-left:auto; }
 }
 
 @media (max-height:520px) {

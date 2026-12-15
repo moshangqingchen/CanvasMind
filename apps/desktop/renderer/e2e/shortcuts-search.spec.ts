@@ -1,14 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function openHelp(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/api/**", route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/projects") return route.fulfill({ json: { projects: [{ id: "shortcuts-search", title: "快捷键隔离回归", nodeCount: 0, createdAt: "2026-10-15T00:00:00Z", updatedAt: "2026-10-15T00:00:00Z" }] } });
     if (path === "/api/canvas/shortcuts-search") return route.fulfill({ json: { id: "shortcuts-search", title: "快捷键隔离回归", revision: 1, graph: { schemaVersion: 1, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } } } });
-    if (["/api/providers", "/api/suppliers", "/api/assets", "/api/runs", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
+    if (["/api/providers", "/api/suppliers", "/api/assets", "/api/runs", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], groups: [], messages: [], sessions: [], drops: [] } });
   });
   await page.goto("/canvas/shortcuts-search");

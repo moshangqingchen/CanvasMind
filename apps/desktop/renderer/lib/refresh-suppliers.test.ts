@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), connections: vi.fn(), scan: vi.fn(), invalidate: vi.fn(), billing: vi.fn(), seed: vi.fn() }));
-vi.mock("./client-api", () => ({ fetchConnections: mocks.connections, invalidateModelCache: mocks.invalidate }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), connections: vi.fn(), scan: vi.fn(), invalidate: vi.fn(), invalidateConnections: vi.fn(), billing: vi.fn(), seed: vi.fn(), snapshot: vi.fn() }));
+vi.mock("./client-api", () => ({ fetchConnections: mocks.connections, invalidateModelCache: mocks.invalidate, invalidateConnections: mocks.invalidateConnections }));
 vi.mock("./client-supplier-billing", () => ({ refreshSupplierAccount: mocks.billing, seedSupplierBilling: mocks.seed }));
-vi.mock("./client-suppliers", () => ({ fetchSuppliers: mocks.fetch, scanSupplier: mocks.scan, supplierOwnsConnection: (s: { id: string }, c: { config: { supplierId: string } }) => s.id === c.config.supplierId }));
+vi.mock("./client-suppliers", () => ({ fetchSuppliers: mocks.fetch, readSupplierRefreshSnapshot: mocks.snapshot, scanSupplier: mocks.scan, supplierOwnsConnection: (s: { id: string }, c: { config: { supplierId: string } }) => s.id === c.config.supplierId }));
 import { refreshAllSuppliers, refreshSupplier, subscribeSupplierRefresh, type SupplierRefreshProgress } from "./refresh-suppliers";
 const supplier = (id: string) => ({ id, name: id, state: { revision: 2 }, catalog: { groups: [{ id: "old", label: "Old", source: "catalog", models: [] }] }, scanStatus: "live", scanComplete: true, scannedAt: "old-time" });
-beforeEach(() => { vi.clearAllMocks(); mocks.connections.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); mocks.connections.mockResolvedValue([]);
+  mocks.snapshot.mockImplementation(async (id: string) => ({ supplier: (await mocks.fetch())?.find((s: { id: string }) => s.id === id),
+    connections: (await mocks.connections()).filter((c: { config: { supplierId: string } }) => c.config.supplierId === id) }));
+});
 afterEach(() => { vi.unstubAllGlobals(); });
 function browserNotifications() {
   const target = new EventTarget();
@@ -21,6 +24,30 @@ function browserNotifications() {
   return { target, notifications };
 }
 describe("refresh all configured suppliers", () => {
+  it("publishes a completed namespace before a slow peer and billing, without another full connection read", async () => {
+    const { notifications } = browserNotifications();
+    const fast = { ...supplier("fast"), siteLogin: { configured: true } }, slow = supplier("slow"), third = supplier("third");
+    const all = [fast, slow, third];
+    const key = { id: "fast-key", config: { supplierId: "fast", modelScanStatus: "live", modelScanComplete: false } };
+    mocks.fetch.mockResolvedValue(all); mocks.connections.mockResolvedValue([key]);
+    mocks.snapshot.mockImplementation(async id => ({ supplier: { ...all.find(s => s.id === id), scannedAt: "new-time" }, connections: id === "fast" ? [{ ...key, config: { ...key.config, modelScanComplete: true } }] : [] }));
+    let releaseSlow!: () => void, releaseBilling!: () => void;
+    const slowGate = new Promise<void>(done => { releaseSlow = done; }), billingGate = new Promise<void>(done => { releaseBilling = done; });
+    mocks.scan.mockImplementation(async id => { if (id === "slow") await slowGate; return { ...all.find(s => s.id === id), scannedAt: "new-time" }; });
+    mocks.billing.mockImplementation(async () => { await billingGate; return { sourceId: undefined, status: "live", unit: "CNY" }; });
+    let state!: SupplierRefreshProgress;
+    const stop = subscribeSupplierRefresh(value => { state = value; });
+    const work = refreshAllSuppliers();
+    try {
+      await vi.waitFor(() => expect(state.results.find(s => s.id === "fast")?.billingPending).toBe(true));
+      expect(state.completed).toBeGreaterThan(0);
+      expect(state.results.some(s => s.id === "slow")).toBe(false);
+      expect(notifications).toContainEqual({ updatedConnectionIds: ["fast-key"] });
+      await vi.waitFor(() => expect(mocks.scan).toHaveBeenCalledWith("third", undefined, 2, { verifyCapabilities: false }));
+      expect(mocks.connections).toHaveBeenCalledTimes(1);
+    } finally { releaseSlow(); releaseBilling(); await work; stop(); }
+    expect(state.completed).toBe(3); expect(state.running).toBe(false);
+  });
   it("notifies an open canvas after saving confirmation changes even when its models and prices are identical", async () => {
     const { target, notifications } = browserNotifications();
     const beforeSupplier = supplier("one"), afterSupplier = { ...beforeSupplier, scannedAt: "new-time" };
@@ -72,6 +99,7 @@ describe("refresh all configured suppliers", () => {
     await refreshSupplier("one");
     expect(notifications).toEqual([{ updatedConnectionIds: ["key"] }]);
     expect(mocks.invalidate).toHaveBeenCalledWith("key");
+    expect(mocks.invalidateConnections).toHaveBeenCalledTimes(1);
     expect(mocks.scan).toHaveBeenCalledTimes(1);
   });
   it.each(["deleted", "replaced"])("does not publish an old scan for a %s supplier source", async change => {
@@ -80,7 +108,7 @@ describe("refresh all configured suppliers", () => {
     const after = { ...before, scannedAt: "new-time" };
     const current = { ...after, state: { ...after.state,
       ...(change === "deleted" ? { visibility: "deleted" } : { sourceId: "replacement" }) } };
-    mocks.fetch.mockResolvedValueOnce([before]).mockResolvedValueOnce([current]);
+    mocks.fetch.mockResolvedValueOnce([before]).mockResolvedValue([current]);
     mocks.scan.mockResolvedValue(after);
     const connection = { id: "key", config: { supplierId: "one", supplierSourceId: "original", modelScanStatus: "live" } };
     mocks.connections.mockResolvedValueOnce([connection]).mockResolvedValueOnce([{ ...connection, config: { ...connection.config, modelScanStatus: "empty" } }]);
@@ -121,7 +149,7 @@ describe("refresh all configured suppliers", () => {
     expect(state.results[0]!.message).toContain("Key 目录读取 0/1");
     unsubscribe();
   });
-  it("reads the full connection list only twice and scans at most two suppliers concurrently", async () => {
+  it("reads each completed supplier namespace and scans at most two suppliers concurrently", async () => {
     mocks.fetch.mockResolvedValue(Array.from({ length: 7 }, (_, i) => supplier(`supplier-${i}`)));
     let active = 0;
     let maximum = 0;
@@ -134,13 +162,13 @@ describe("refresh all configured suppliers", () => {
     });
     await refreshAllSuppliers();
     expect(maximum).toBe(2);
-    expect(mocks.connections).toHaveBeenCalledTimes(2);
+    expect(mocks.snapshot).toHaveBeenCalledTimes(7);
     expect(mocks.scan).toHaveBeenCalledTimes(7);
   });
   it("coalesces repeated clicks, excludes deleted entries, and continues after a supplier failure", async () => {
     mocks.fetch.mockResolvedValue([supplier("one"), supplier("two"), { ...supplier("deleted"), state: { visibility: "deleted" } }]);
     mocks.scan.mockRejectedValueOnce(new Error("secret-bearing upstream error"));
-    mocks.scan.mockResolvedValueOnce({ ...supplier("two"), scannedAt: "new-time", catalog: { groups: [{ id: "new", label: "New", source: "catalog" }] } });
+    mocks.scan.mockResolvedValueOnce({ ...supplier("two"), scannedAt: "new-time", catalog: { groups: [{ id: "new", label: "New", source: "catalog", models: [] }] } });
     let state!: SupplierRefreshProgress;
     const unsubscribe = subscribeSupplierRefresh(s => { state = s; });
     const first = refreshAllSuppliers();
@@ -249,7 +277,7 @@ describe("refresh all configured suppliers", () => {
   });
   it("seeds the account overview from a fresh list instead of overwriting concurrent edits with the initial list", async () => {
     const edited = { ...supplier("two"), state: { revision: 9, sourceId: "replacement-source" } };
-    mocks.fetch.mockResolvedValueOnce([supplier("one"), supplier("two")]).mockResolvedValueOnce([supplier("one"), edited]);
+    mocks.fetch.mockResolvedValueOnce([supplier("one"), supplier("two")]).mockResolvedValue([supplier("one"), edited]);
     mocks.scan.mockRejectedValueOnce(new Error("request unavailable"));
     await refreshSupplier("one");
     expect(mocks.seed).toHaveBeenLastCalledWith([supplier("one"), edited]);

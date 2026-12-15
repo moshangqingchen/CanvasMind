@@ -1,27 +1,31 @@
 "use client";
 import { cleanModelDisplayName } from "../lib/model-display";
-import { unsupportedAgentModelReason } from "../lib/agent-model-support";
+
 import { modelPickerInventoryFact, modelPickerPriceData } from "../lib/model-picker-data";
 import { SupplierVerificationPanel } from "./supplier-verification-panel";
 import { useSupplierVerificationRevision } from "../lib/use-supplier-verification-revision";
 import { useSettingsDraft, useSettingsLeaveGuard } from "./settings-draft-guard";
-import { descriptorKinds, groupNameMatches, matchesModelText, supplierGroupMatchesQuery, type ModelKind } from "../lib/supplier-model-browser";
+import { focusSettingsTab } from "./settings-tabs";
+import { descriptorKinds, groupNameMatches, manualCatalogViews, matchesModelText, retainedKeyModels, supplierGroupMatchesQuery, supplierGroupRows, supplierModelDisplayKinds, type ModelKind, type SupplierGroupRow } from "../lib/supplier-model-browser";
 import { modelInventoryLastSuccessAt, modelInventoryScanStatus } from "../lib/model-inventory-status";
+import { inventoryReadSummary } from "../lib/model-inventory-counts";
 import { modelInventoryStatusLabel } from "../lib/model-inventory-status-label";
 import { SupplierBillingSummary } from "./supplier-billing-summary";
 import { SupplierReadOnlyCheckPanel } from "./supplier-readonly-check-panel";
 import { DeferredPanelContent } from "./deferred-panel-content";
 import { VirtualList } from "./virtual-list";
-import { refreshAllSupplierAccounts, seedSupplierBilling, useSupplierBillingOverview } from "../lib/client-supplier-billing";
-import { billingCompact } from "../lib/supplier-billing-display";
+import { refreshAllSupplierAccounts, seedSupplierBilling } from "../lib/client-supplier-billing";
+import { SupplierBalance } from "./supplier-balance";
 import { groupTk1688Models, tk1688ModelFamily, tk1688RouteLabel, tk1688RouteSummary, type Tk1688DisplayModel } from "../lib/tk1688-model-display";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { supplierIdentityPresentation } from "../lib/supplier-identity-presentation";
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   Globe2,
@@ -39,6 +43,8 @@ import {
 import { PROVIDER_SUPPLIER_PROFILES } from "@super-canvas/providers/suppliers";
 import { supplierGroupResolutionLabel } from "@super-canvas/providers/supplier-group-details";
 import type { ModelDescriptor } from "@super-canvas/providers";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
+import { classifyModelProductScope, catalogModelVisible, connectionModelScopeIdentity, type ModelProductScopeFacts } from "../lib/model-product-scope";
 import { normalizeTk1688CnyModel } from "@super-canvas/providers/tk1688-catalog";
 import {
   fetchConnections,
@@ -65,7 +71,6 @@ import {
   fetchSuppliers,
   manualModelCapabilities,
   manualModelProtocols,
-  manualModelsForConnection,
   readSupplierModels,
   scanSupplier,
   supplierOwnsConnection,
@@ -86,6 +91,7 @@ import "./supplier-manager.css";
 import { inventoryModels } from "../lib/model-availability";
 import { buildSupplierRefreshResult, recordSupplierRefreshResult, refreshAllSuppliers, refreshSupplier, supplierRefreshStatus, subscribeSupplierRefresh, type SupplierRefreshProgress, type SupplierRefreshResult } from "../lib/refresh-suppliers";
 import { SupplierRefreshDetails, SupplierRefreshIndicator } from "./supplier-refresh-details";
+import { supplierModelChangeCounts } from "../lib/supplier-refresh-report";
 import { supplierCatalogDisplayPrice, supplierModelDirectoryDiff } from "../lib/supplier-model-directory-diff";
 import { settingsSupplierTarget } from "../lib/settings-target";
 import { CatalogCheckSettings } from "./catalog-check-settings";
@@ -94,6 +100,7 @@ import { ModelPriceTable } from "./model-price-table";
 import { ModelPriceCompact } from "./model-price-compact";
 import { DirectoryComparisonStats, InformationGrid, type InformationItem } from "./information-layout";
 import { catalogPriceDescriptor } from "../lib/supplier-catalog-price-merge";
+
 
 const DEFAULT_API_URLS: Record<string, string> = {
   cangyuan: "https://ai.cangyuansuanli.cn",
@@ -121,7 +128,7 @@ const PROTOCOL_LABELS: Record<SupplierModelProtocol, string> = {
   rest: "已有 REST 连接器协议",
   "google-generate-content": "Gemini GenerateContent",
   "xai-responses": "xAI Responses",
-  "generic-openai-compatible": "OpenAI 兼容对话",
+  "generic-openai-compatible": "OpenAI 兼容协议",
   unknown: "未识别",
 };
 const CAPABILITY_LABELS = {
@@ -144,22 +151,25 @@ interface SupplierEntry {
 
 const isLangframeKeyUsage = (group: Pick<SupplierCatalogGroup, "id">) => group.id.startsWith("langframe-key:");
 const langframeKeyUsageName = (group: Pick<SupplierCatalogGroup, "id" | "label">) => group.label.trim() && group.label !== group.id
-  ? group.label : `Key · ${group.id.endsWith(":agent") ? "对话" : "图片与视频"}`;
+  ? group.label : "Key · 图片与视频";
 
-/** The site's categories and the app's two views of a Key are separate counts. */
+/** The site's categories and the app's Key scopes are separate counts. */
 export function supplierDirectoryOverview(kind: SupplierKind | undefined, groups: readonly SupplierCatalogGroup[], catalogGroups?: readonly SupplierCatalogGroup[]) {
-  if (kind !== "langframe") return { groupCount: groups.length,
-    modelCount: catalogGroups?.reduce((total, group) => total + group.models.length, 0),
+  const current = groups.filter(group => group.status !== "missing");
+  const visibleCatalog = catalogGroups?.filter(group => group.status !== "missing" && group.details?.stale !== true)
+    .map(group => ({ ...group, models: group.models.filter(model => !model.metadata?.supplierCatalogModelStale) }));
+  if (kind !== "langframe") return { groupCount: current.length,
+    modelCount: visibleCatalog?.reduce((total, group) => total + group.models.length, 0),
     groupLabel: "当前分组", groupNote: "保留站点目录与手动分组", modelLabel: "目录型号", modelNote: "按已保存的分组记录统计",
     listDescription: "平台实际扫描返回的分组。", keyUsageCount: 0 };
-  const official = (catalogGroups ?? []).filter(group => group.source === "catalog" && group.status !== "missing" && !isLangframeKeyUsage(group));
+  const official = (visibleCatalog ?? []).filter(group => group.source === "catalog" && !isLangframeKeyUsage(group));
   const keyUsageCount = groups.filter(group => group.status !== "missing" && isLangframeKeyUsage(group)).length;
   const manualCount = groups.filter(group => group.status !== "missing" && group.source === "manual" && !isLangframeKeyUsage(group)).length;
   const historyCount = groups.filter(group => group.status === "missing").length;
   const parts = [`${official.length} 个官网分组`, `${keyUsageCount} 个应用 Key 用途`, ...(manualCount ? [`${manualCount} 个手动分组`] : [])];
   return { groupCount: official.length, modelCount: catalogGroups === undefined ? undefined : new Set(official.flatMap(group => group.models.map(model => model.id))).size,
     groupLabel: "官网分组", groupNote: "仅统计官网当前目录分组", modelLabel: "不同调用型号", modelNote: "按官网完整调用名称去重，Key 用途不重复计数",
-    listDescription: `${parts.join(" + ")}${historyCount ? `；另保留 ${historyCount} 个历史分组` : ""}。应用 Key 用途分别展示图片与视频、对话的可用范围。`, keyUsageCount };
+    listDescription: `${parts.join(" + ")}${historyCount ? `；另保留 ${historyCount} 个历史分组` : ""}。应用 Key 用途展示图片与视频的可用范围。`, keyUsageCount };
 }
 
 /** Keep internal scope IDs in state, while the user's Key label names the row. */
@@ -178,6 +188,51 @@ function SupplierIdentity({ name, large = false }: { name: string; large?: boole
     style={{ "--sm-identity-from": identity.from, "--sm-identity-to": identity.to, "--sm-identity-ink": identity.ink } as CSSProperties}>
     {identity.initial}
   </span>;
+}
+
+function supplierAddress(value: string) {
+  if (!/^https?:\/\//iu.test(value)) return "";
+  try { return cleanSupplierAddress(value); } catch { return ""; }
+}
+
+function SupplierAddresses({ entry }: { entry: SupplierEntry }) {
+  const site = supplierAddress(entry.siteUrl), api = supplierAddress(entry.apiUrl);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = setTimeout(() => setFeedback(""), 2200);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+  async function copyApi() {
+    try { await navigator.clipboard.writeText(api); setFeedback("已复制"); }
+    catch { setFeedback("请选中地址复制"); }
+  }
+  if (!site && !api) return null;
+  return <div className="sm-addresses" role="group" aria-label="供应商地址">
+    <div><Globe2 size={14} aria-hidden="true" /><span>官网</span>
+      {site ? <a href={site} target="_blank" rel="noopener noreferrer" title={site} aria-label={`打开 ${entry.name} 官网`}>
+        <span>{site}</span><ExternalLink size={12} aria-hidden="true" /></a> : "—"}
+    </div>
+    <div><Server size={14} aria-hidden="true" /><span>API</span>
+      <code title={api}>{api || "—"}</code>
+      {api && <button type="button" aria-label="复制 API 地址" title="复制 API 地址" onClick={() => void copyApi()}>
+        {feedback ? <span aria-live="polite">{feedback}</span> : <Copy size={13} aria-hidden="true" />}
+      </button>}
+    </div>
+  </div>;
+}
+
+function SupplierChanges({ result, onView }: { result?: SupplierRefreshResult; onView: () => void }) {
+  const { catalog, keys } = supplierModelChangeCounts(result);
+  const label = (counts: typeof catalog) => [
+    counts.added && `新增 ${counts.added}`, counts.missing && `未再返回 ${counts.missing}`, counts.first && `首次发现 ${counts.first}`,
+  ].filter(Boolean).join(" · ");
+  const site = label(catalog), key = label(keys);
+  if (!site && !key) return null;
+  return <button type="button" className="sm-change-summary" aria-haspopup="dialog" onClick={onView}>
+    {site && <span><b>官网</b>{site}</span>}{key && <span><b>Key</b>{key}</span>}
+    <span>查看型号变化<ChevronRight size={13} aria-hidden="true" /></span>
+  </button>;
 }
 
 function catalogStatus(record?: SupplierRecord): string {
@@ -213,7 +268,7 @@ function errorMessage(error: unknown, secret?: string): string {
 }
 
 function savedModels(connection?: ProviderConnectionView): ModelDescriptor[] {
-  const value = connection?.config.modelCatalogModels;
+  const value = connection?.config.modelCatalogModels ? currentModelCatalog(connection.config) : undefined;
   if (Array.isArray(value))
     return value.filter((item): item is ModelDescriptor =>
       Boolean(
@@ -235,6 +290,120 @@ function inventoryFactValue(value: unknown): string {
   return typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value) ? String(value) : "—";
 }
 
+type SupplierBrowserRow = ReturnType<typeof supplierAccountRows<SupplierEntry>>[number];
+
+// Filtering is local to the list. Reuse the row elements while typing so
+// neither credential state nor the open model editors need to render.
+function SupplierBrowser({
+  entries, connections, supplierListRef, selected, adding, canAdd, showHidden, hiddenCount,
+  menuEntryId, onSelect, onAdd, onToggleHidden, openMenu, renderRow,
+}: {
+  entries: SupplierEntry[];
+  connections: ProviderConnectionView[];
+  supplierListRef: RefObject<HTMLDivElement | null>;
+  selected?: SupplierEntry;
+  adding: boolean;
+  canAdd: boolean;
+  showHidden: boolean;
+  hiddenCount: number;
+  menuEntryId?: string;
+  onSelect: (id: string) => void;
+  onAdd: () => void;
+  onToggleHidden: () => void;
+  openMenu: (entry: SupplierEntry, x: number, y: number) => void;
+  renderRow: (row: SupplierBrowserRow) => ReactNode;
+}) {
+  const { requestLeave } = useSettingsLeaveGuard();
+  const [query, setQuery] = useState("");
+  const [accountFilter, setAccountFilter] = useState<SupplierAccountFilter>("all");
+  const accountRows = useMemo(() => supplierAccountRows(entries, connections), [entries, connections]);
+  const rows = useMemo(() => accountRows.map(row => ({ ...row, view: renderRow(row) })), [accountRows, renderRow]);
+  const visibleRows = rows.filter(row => supplierAccountMatches(row, query, accountFilter));
+  const accountCounts = useMemo(() => ({
+    all: accountRows.length,
+    saved: accountRows.filter(row => row.saved).length,
+    unconfigured: accountRows.filter(row => row.unconfigured).length,
+    attention: accountRows.filter(row => row.needsAttention).length,
+  }), [accountRows]);
+  return <>
+    <button
+      type="button"
+      className="sm-button sm-primary sm-add-supplier"
+      onClick={() => {
+        if (canAdd) requestLeave(() => { onAdd(); setQuery(""); });
+      }}
+    >
+      <Plus size={16} /> 添加供应商
+    </button>
+    <label className="sm-search">
+      <Search size={15} />
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === "Escape" && query && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery("");
+          }
+        }}
+        placeholder="名称、账号、地址或连接"
+        aria-label="搜索供应商"
+      />
+      {query && <button type="button" className="sm-search-clear" aria-label="清除供应商搜索" onClick={() => setQuery("")}><X size={13} /></button>}
+    </label>
+    <div className="sm-supplier-filter">
+      <select aria-label="筛选供应商账号" value={accountFilter} onChange={event => setAccountFilter(event.target.value as SupplierAccountFilter)}>
+        <option value="all">全部（{accountCounts.all}）</option>
+        <option value="saved">已保存（{accountCounts.saved}）</option>
+        <option value="unconfigured">待配置 Key（{accountCounts.unconfigured}）</option>
+        <option value="attention">需处理（{accountCounts.attention}）</option>
+      </select>
+      <span aria-live="polite">{visibleRows.length} / {entries.length}</span>
+    </div>
+    <div className="sm-supplier-list" ref={supplierListRef}>
+      {visibleRows.map(row => row.view)}
+      {!visibleRows.length && (
+        <div className="sm-muted sm-list-empty" role="status"><p>没有符合条件的供应商</p>
+          {(query || accountFilter !== "all") && <button type="button" className="sm-button" onClick={() => { setQuery(""); setAccountFilter("all"); }}>清除筛选</button>}
+        </div>
+      )}
+    </div>
+    <div className="sm-mobile-supplier"><span>供应商</span>
+      <select value={adding ? "" : selected?.id ?? ""} aria-label="当前供应商" onChange={event => onSelect(event.target.value)}>
+        <option value="" disabled>选择供应商</option>
+        {selected && !visibleRows.some(row => row.entry.id === selected.id) && <option value={selected.id}>{selected.name} · 当前账号（筛选外）</option>}
+        {visibleRows.map(({ entry, accountLabel }) => <option key={entry.id} value={entry.id}>{entry.name} · {accountLabel}</option>)}
+      </select>
+      {selected && !adding && <button
+        type="button"
+        className="sm-icon"
+        aria-label={`${selected.name} 的更多操作`}
+        aria-haspopup="menu"
+        aria-expanded={selected.id === menuEntryId}
+        onClick={event => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          openMenu(selected, rect.left, rect.bottom);
+        }}
+      ><MoreHorizontal size={17} /></button>}
+    </div>
+    <button
+      className="sm-button sm-hidden-toggle"
+      onClick={() => {
+        requestLeave(() => {
+          onToggleHidden();
+          setAccountFilter("all");
+          setQuery("");
+        });
+      }}
+    >
+      {showHidden
+        ? "返回当前供应商"
+        : `已隐藏供应商（${hiddenCount}）`}
+    </button>
+  </>;
+}
+
 export function SupplierManager({
   initialCangyuanGroup,
   onConnectionsChanged,
@@ -250,15 +419,12 @@ export function SupplierManager({
 }) {
   const { requestLeave, confirmDiscard } = useSettingsLeaveGuard();
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
-  const billingAccounts = useSupplierBillingOverview();
   const [billingBusy, setBillingBusy] = useState(false);
   const [billingMessage, setBillingMessage] = useState("");
   const [connections, setConnections] = useState<ProviderConnectionView[]>([]);
   const [selectedId, setSelectedId] = useState(
     targetSupplierId ?? (initialCangyuanGroup ? "template:cangyuan" : ""),
   );
-  const [query, setQuery] = useState("");
-  const [accountFilter, setAccountFilter] = useState<SupplierAccountFilter>("all");
   const [newAccountDraft, setNewAccountDraft] = useState<SupplierInput | undefined>();
   const [detailSession, setDetailSession] = useState(0);
   const [adding, setAdding] = useState(startAdding);
@@ -337,31 +503,49 @@ export function SupplierManager({
   } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuOpener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (menu)
-      menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  useLayoutEffect(() => {
+    const element = menuRef.current;
+    const layer = element?.parentElement;
+    if (!menu || !element || !layer) return;
+    // Fixed descendants can be positioned relative to the dialog's backdrop filter.
+    const place = () => {
+      const rect = layer.getBoundingClientRect();
+      element.style.left = Math.max(8, Math.min(menu.x - rect.left, rect.width - element.offsetWidth - 8)) + "px";
+      element.style.top = Math.max(8, Math.min(menu.y - rect.top, rect.height - element.offsetHeight - 8)) + "px";
+    };
+    place();
+    element.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(place);
+    observer.observe(layer);
+    return () => observer.disconnect();
   }, [menu]);
   function openMenu(entry: SupplierEntry, x: number, y: number) {
     menuOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setMenu({
-      entry,
-      x: Math.min(x, window.innerWidth - 225),
-      y: Math.min(y, window.innerHeight - 325),
-    });
+    setMenu({ entry, x, y });
+  }
+  function closeMenu() {
+    const trigger = menuOpener.current;
+    // A resize may have replaced the row buttons with the compact selector.
+    const controls = menuRef.current?.closest(".sm-manager")?.querySelectorAll<HTMLElement>(
+      '.sm-mobile-supplier .sm-icon, .sm-supplier-item[aria-pressed="true"]',
+    );
+    const candidates = [trigger, ...Array.from(controls ?? []), supplierListRef.current?.parentElement?.querySelector<HTMLInputElement>('.sm-search input')];
+    candidates.find(item => item !== document.body && item?.getClientRects().length)?.focus();
+    setMenu(null);
   }
   async function menuAction(
     action: "rename" | "scan" | "site" | "hide" | "delete" | "add-account",
   ) {
     if (!menu) return;
     const entry = menu.entry;
-    setMenu(null);
+    closeMenu();
     if (action === "add-account") {
       requestLeave(() => { setNewAccountDraft(newSupplierAccountDraft(entry)); setAdding(true); });
       return;
     }
     if (action === "site") {
-      if (entry.siteUrl)
-        window.open(entry.siteUrl, "_blank", "noopener,noreferrer");
+      const site = supplierAddress(entry.siteUrl);
+      if (site) window.open(site, "_blank", "noopener,noreferrer");
       return;
     }
     if (action === "scan") {
@@ -491,27 +675,30 @@ export function SupplierManager({
   const selected = settingsSupplierTarget(entries, selectedId, initialCangyuanGroup);
   useLayoutEffect(() => { selectedRef.current = selected?.id; }, [selected?.id]);
   const selectedConnections = useMemo(() => selected ? connections.filter(connection => supplierOwnsConnection(selected, connection)) : [], [selected, connections]);
-  const selectedCredentialIdentity = JSON.stringify(selectedConnections.map(connection => ({
+  const selectedCredentialIdentity = useMemo(() => JSON.stringify(selectedConnections.map(connection => ({
     id: connection.id, epoch: connection.credentialEpoch ?? "", sourceId: connection.config.supplierSourceId ?? "",
     provider: connection.provider,
-    scope: ["baseUrl", "modelGroup", "accountKeyGroupId", "accountKeyGroup", "protocol", "directorProtocol", "usage"].map(field => connection.config[field] ?? null),
-  })).sort((left, right) => left.id.localeCompare(right.id)));
-  const accountRows = useMemo(() => supplierAccountRows(entries, connections), [entries, connections]);
-  const visibleRows = accountRows.filter(row => supplierAccountMatches(row, query, accountFilter));
-  const visibleEntries = visibleRows.map(row => row.entry);
-  const accountCounts = {
-    all: accountRows.length,
-    saved: accountRows.filter(row => row.saved).length,
-    unconfigured: accountRows.filter(row => row.unconfigured).length,
-    attention: accountRows.filter(row => row.needsAttention).length,
-  };
+    scope: ["baseUrl", "modelGroup", "accountKeyGroupId", "accountKeyGroup", "protocol", "usage"].map(field => connection.config[field] ?? null),
+  })).sort((left, right) => left.id.localeCompare(right.id))), [selectedConnections]);
   const supplierListRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [selected?.id, adding, newAccountDraft]);
   useEffect(() => {
     if (!targetSupplierId || loading) return;
     const row = Array.from(supplierListRef.current?.querySelectorAll<HTMLElement>("[data-supplier-id]") ?? [])
       .find(element => element.dataset.supplierId === selected?.id);
     row?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }, [targetSupplierId, loading, selected?.id]);
+
+  function selectSupplier(id: string) {
+    requestLeave(() => {
+      setDetailSession((current) => current + 1);
+      setSelectedId(id);
+      setAdding(false);
+    });
+  }
 
   function updateRecord(record: SupplierRecord, originId?: string) {
     setSuppliers((current) => {
@@ -550,9 +737,12 @@ export function SupplierManager({
       if (!supplierOwnsConnection(entry, connection)) return false;
       const previous = latest.connections!.find(item => item.id === connection.id);
       return !previous || connection.apiKeySet !== (previous.status !== "unconfigured") ||
+        (typeof connection.config.modelScanCheckedAt === "string" && previous.checkedAt &&
+          Date.parse(connection.config.modelScanCheckedAt) > Date.parse(previous.checkedAt)) ||
+        (previous.checkedAt === connection.config.modelScanCheckedAt && previous.complete !== connection.config.modelScanComplete) ||
         modelInventoryScanStatus(connection.config) === "unscanned" && ["updated", "empty", "failed"].includes(previous.status);
     }));
-    const newerScan = Boolean(latest?.checkedAt && (record?.scannedAt && Date.parse(record.scannedAt) > Date.parse(latest.checkedAt) ||
+    const newerScan = Boolean(latest?.checkedAt && (record?.scannedAt && Date.parse(record.scannedAt) > Date.parse(latest.directory?.checkedAt ?? latest.checkedAt) ||
       connections.some(connection => supplierOwnsConnection(entry, connection) && typeof connection.config.modelScanCheckedAt === "string" && Date.parse(connection.config.modelScanCheckedAt) > Date.parse(latest.checkedAt!))));
     return latest && matchesSource && !newerScan && !credentialsChanged && !keyChanged ? latest : record ? supplierRefreshStatus(record, connections) : undefined;
   }
@@ -583,7 +773,7 @@ export function SupplierManager({
   const supplierRefreshResults = refresh.results.filter(result => !["empty", "batch"].includes(result.id));
 
   return (
-    <div className="sm-manager" id="sm-suppliers-panel" role="tabpanel">
+    <div className="sm-manager" id="sm-suppliers-panel" role="tabpanel" aria-labelledby="sm-suppliers-tab">
       <aside className="sm-sidebar" aria-label="供应商列表">
         <div className="sm-sidebar-heading">
           <div>
@@ -601,54 +791,50 @@ export function SupplierManager({
             <RefreshCw size={15} className={loading ? "sm-spin" : ""} />
           </button>
         </div>
-        <button
-          type="button"
-          className="sm-button sm-refresh-all"
-          onClick={() => requestLeave(() => void refreshAllSuppliers())}
-          disabled={refreshBusy || loading}
-          title="读取并保存已配置供应商的最新分组和各 Key 模型目录"
-        >
-          <RefreshCw size={16} className={refresh.running ? "sm-spin" : ""} />
-          {refresh.running ? `正在刷新 ${refresh.completed}/${refresh.total}` : "刷新全部供应商"}
-        </button>
-        <button type="button" className="sm-button sm-refresh-all" disabled={billingBusy || (loading && suppliers.length === 0)} onClick={async () => {
-          setBillingBusy(true); setBillingMessage("");
-          try { const results = await refreshAllSupplierAccounts(); const ok = results.filter(item => item.status === "live").length;
-            setBillingMessage(`账务已读取 ${ok}/${results.length} 家；其他供应商请查看各自的读取状态`); }
-          catch { setBillingMessage("账务刷新未完成，请重试"); }
-          finally { setBillingBusy(false); }
-        }}><RefreshCw size={15} className={billingBusy ? "sm-spin" : ""} />{billingBusy ? "正在读取账务…" : "刷新全部余额与消耗"}</button>
-        {billingMessage && <p className="sm-muted" role="status">{billingMessage}</p>}
-        <button
-          type="button"
-          className="sm-button sm-primary sm-add-supplier"
-          onClick={() => {
-            if (!adding || newAccountDraft) requestLeave(() => { setNewAccountDraft(undefined); setAdding(true); setQuery(""); });
-          }}
-        >
-          <Plus size={16} /> 添加供应商
-        </button>
-        <label className="sm-search">
-          <Search size={15} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="名称、账号、地址或连接"
-            aria-label="搜索供应商"
-          />
-          {query && <button type="button" className="sm-search-clear" aria-label="清除供应商搜索" onClick={() => setQuery("")}><X size={13} /></button>}
-        </label>
-        <div className="sm-supplier-filter">
-          <select aria-label="筛选供应商账号" value={accountFilter} onChange={event => setAccountFilter(event.target.value as SupplierAccountFilter)}>
-            <option value="all">全部（{accountCounts.all}）</option>
-            <option value="saved">已保存（{accountCounts.saved}）</option>
-            <option value="unconfigured">待配置 Key（{accountCounts.unconfigured}）</option>
-            <option value="attention">需处理（{accountCounts.attention}）</option>
-          </select>
-          <span aria-live="polite">{visibleEntries.length} / {entries.length}</span>
+        <div className="sm-batch-actions" role="group" aria-label="批量刷新所有供应商">
+          <button
+            type="button"
+            className="sm-button sm-refresh-all"
+            aria-label={refresh.running ? `正在刷新 ${refresh.completed}/${refresh.total}` : "刷新全部供应商"}
+            onClick={() => requestLeave(() => void refreshAllSuppliers())}
+            disabled={refreshBusy || loading}
+            title="读取并保存已配置供应商的最新分组和各 Key 模型目录"
+          >
+            <RefreshCw size={16} className={refresh.running ? "sm-spin" : ""} />
+            {refresh.running ? `${refresh.completed}/${refresh.total}` : "全部目录"}
+          </button>
+          <button type="button" className="sm-button sm-refresh-all" title="刷新全部余额与消耗"
+            aria-label={billingBusy ? "正在读取账务…" : "刷新全部余额与消耗"}
+            disabled={billingBusy || (loading && suppliers.length === 0)}
+            onClick={async () => {
+              setBillingBusy(true); setBillingMessage("");
+              try {
+                const results = await refreshAllSupplierAccounts();
+                const ok = results.filter(item => item.status === "live").length;
+                setBillingMessage(`账务已读取 ${ok}/${results.length} 家；其他供应商请查看各自的读取状态`);
+              } catch { setBillingMessage("账务刷新未完成，请重试"); }
+              finally { setBillingBusy(false); }
+            }}>
+            <RefreshCw size={15} className={billingBusy ? "sm-spin" : ""} />
+            {billingBusy ? "读取中" : "全部账务"}
+          </button>
         </div>
-        <div className="sm-supplier-list" ref={supplierListRef}>
-          {visibleRows.map(({ entry, connectionCount: count, accountLabel }) => {
+        {billingMessage && <p className="sm-muted" role="status">{billingMessage}</p>}
+        <SupplierBrowser
+          entries={entries}
+          connections={connections}
+          supplierListRef={supplierListRef}
+          selected={selected}
+          adding={adding}
+          canAdd={!adding || Boolean(newAccountDraft)}
+          showHidden={showHidden}
+          hiddenCount={suppliers.filter(s => s.state?.visibility === "hidden").length}
+          menuEntryId={menu?.entry.id}
+          onSelect={selectSupplier}
+          onAdd={() => { setNewAccountDraft(undefined); setAdding(true); }}
+          onToggleHidden={() => { setShowHidden(v => !v); setSelectedId(""); setAdding(false); }}
+          openMenu={openMenu}
+          renderRow={({ entry, connectionCount: count, accountLabel }) => {
             const result = refreshResult(entry);
             const refreshing = refresh.runningIds.includes(entry.id) || preparingRefreshId === entry.id;
             return (
@@ -674,16 +860,11 @@ export function SupplierManager({
                 <button
                   type="button"
                   className={`sm-supplier-item ${!adding && selected?.id === entry.id ? "is-selected" : ""}`}
-                  title={`${entry.name} · ${accountLabel}\n${entry.siteUrl}`}
+                  title={`${entry.name} · ${accountLabel}\n${supplierAddress(entry.siteUrl)}`}
                   aria-pressed={!adding && selected?.id === entry.id}
                   key={entry.id}
                   onClick={() => {
-                    if (selected?.id === entry.id && !adding) return;
-                    requestLeave(() => {
-                      setDetailSession((current) => current + 1);
-                      setSelectedId(entry.id);
-                      setAdding(false);
-                    });
+                    if (selected?.id !== entry.id || adding) selectSupplier(entry.id);
                   }}
                 >
                   <span className="sm-supplier-identity">
@@ -696,20 +877,20 @@ export function SupplierManager({
                     <small className="sm-account-label" title={accountLabel}>{accountLabel}</small>
                     <small>
                       {count
-                        ? `${count} 个已配置连接`
+                        ? <><span className="sm-connection-count">{count}</span> 个已配置连接</>
                         : entry.builtIn
                           ? "内置供应商 · 待配置"
                           : "等待添加分组"}
                     </small>
-                    {entry.record && <small>{billingCompact(billingAccounts.find(item => item.id === entry.record?.id)?.billing)}</small>}
+                    {entry.record && <small><SupplierBalance supplierId={entry.record.id} /></small>}
                   </span>
-                  <span className="sm-connection-count" aria-hidden="true" title={`${count} 个已配置连接`}>{count}</span>
                 </button>
                 <button
                   className="sm-icon sm-supplier-more"
                   aria-label={`${entry.name} 的更多操作`}
                   title={`${entry.name} 的更多操作`}
                   aria-haspopup="menu"
+                  aria-expanded={entry.id === menu?.entry.id}
                   onClick={(event) => {
                     const rect = event.currentTarget.getBoundingClientRect();
                     openMenu(entry, rect.left, rect.bottom);
@@ -730,63 +911,23 @@ export function SupplierManager({
                 </div>
               </div>
             );
-          })}
-          {!visibleEntries.length && (
-            <div className="sm-muted sm-list-empty" role="status"><p>没有符合条件的供应商</p>
-              {(query || accountFilter !== "all") && <button type="button" className="sm-button" onClick={() => { setQuery(""); setAccountFilter("all"); }}>清除筛选</button>}
-            </div>
-          )}
-        </div>
-        <div className="sm-mobile-supplier"><span>供应商</span>
-          <select value={adding ? "" : selected?.id ?? ""} aria-label="当前供应商" onChange={event => requestLeave(() => {
-            setDetailSession(value => value + 1); setSelectedId(event.target.value); setAdding(false);
-          })}>
-            <option value="" disabled>选择供应商</option>
-            {selected && !visibleEntries.some(entry => entry.id === selected.id) && <option value={selected.id}>{selected.name} · 当前账号（筛选外）</option>}
-            {visibleRows.map(({ entry, accountLabel }) => <option key={entry.id} value={entry.id}>{entry.name} · {accountLabel}</option>)}
-          </select>
-          {selected && !adding && <button
-            type="button"
-            className="sm-icon"
-            aria-label={`${selected.name} 的更多操作`}
-            aria-haspopup="menu"
-            onClick={event => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              openMenu(selected, rect.left, rect.bottom);
-            }}
-          ><MoreHorizontal size={17} /></button>}
-        </div>
-        <button
-          className="sm-button sm-hidden-toggle"
-          onClick={() => {
-            requestLeave(() => {
-              setShowHidden((v) => !v);
-              setAccountFilter("all");
-              setQuery("");
-              setSelectedId("");
-              setAdding(false);
-            });
           }}
-        >
-          {showHidden
-            ? "返回当前供应商"
-            : `已隐藏供应商（${suppliers.filter((s) => s.state?.visibility === "hidden").length}）`}
-        </button>
+        />
         <div className="sm-sidebar-foot">
           <ShieldCheck size={15} />
           <span>
             每个分组独立保存 Key
             <br />
-            画布与智能体共用已保存 Key
+            图片与视频共用已保存 Key
           </span>
         </div>
       </aside>
-      <main className="sm-main">
-        {!adding && selected?.record && <SupplierReadOnlyCheckPanel
-          key={`${selected.id}:${selected.record.state?.sourceId ?? "legacy"}:${selected.record.state?.revision ?? selected.record.updatedAt}:${selectedCredentialIdentity}`}
-          supplierId={selected.record.id} supplierName={selected.name}
-        />}
+      <main className="sm-main" ref={mainRef}>
         <CatalogCheckSettings
+          readOnlyCheck={!adding && selected?.record && <SupplierReadOnlyCheckPanel
+            key={`${selected.id}:${selected.record.state?.sourceId ?? "legacy"}:${selected.record.state?.revision ?? selected.record.updatedAt}:${selectedCredentialIdentity}`}
+            supplierId={selected.record.id} supplierName={selected.name}
+          />}
           ready={!loading}
           review={catalogReview}
           selectedSupplierId={selected?.record?.id}
@@ -809,8 +950,6 @@ export function SupplierManager({
             <p role="status" aria-live="polite">
               {refresh.running ? `正在刷新：${refresh.current}（${refresh.completed}/${refresh.total}）` : `刷新完成：${refresh.completed || supplierRefreshResults.length} 家供应商`}
             </p>
-            <p className="sm-muted">刷新会保存分组、模型、报价与账号账务。查看每家详情可定位失败项目与本次变化。</p>
-            {!refresh.running && <p className="sm-muted">本次处理 {refresh.completed || supplierRefreshResults.length} 家，以下保留 {supplierRefreshResults.length} 家最近结果；读取时间见详情。</p>}
             <div className="sm-refresh-overview" aria-label="刷新结果统计">
               {([["updated", "已更新"], ["partial", "已取得部分数据"], ["failed", "刷新失败"]] as const).map(([status, label]) => <div key={status} data-status={status}>
                 <SupplierRefreshIndicator status={status} label={label} /><strong>{supplierRefreshResults.filter(result => result.status === status).length}</strong>
@@ -859,7 +998,7 @@ export function SupplierManager({
             onRefresh={() => requestSupplierRefresh(selected)}
             refreshBusy={refreshBusy}
             refreshRunning={refresh.runningIds.includes(selected.id) || preparingRefreshId === selected.id}
-            refreshStatus={refreshResult(selected)?.status}
+            refreshResult={refreshResult(selected)}
           />
         ) : (
           <div className="sm-empty">
@@ -879,22 +1018,18 @@ export function SupplierManager({
         onClose={() => setRefreshDetailsId(null)}
       />}
       {menu && (
-        <div className="sm-menu-backdrop" onPointerDown={() => setMenu(null)}>
+        <div className="sm-menu-backdrop" onPointerDown={event => { event.preventDefault(); closeMenu(); }}>
           <div
             className="sm-context-menu"
             ref={menuRef}
             role="menu"
             aria-label={`${menu.entry.name} 操作`}
-            style={{ left: Math.max(8, menu.x), top: Math.max(8, menu.y) }}
             onPointerDown={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               if (e.key === "Escape" || e.key === "Tab") {
+                e.preventDefault();
                 e.stopPropagation();
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  menuOpener.current?.focus({ preventScroll: true });
-                }
-                setMenu(null);
+                closeMenu();
               }
               if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
                 e.preventDefault();
@@ -926,7 +1061,7 @@ export function SupplierManager({
             <button role="menuitem" onClick={() => void menuAction("scan")}>
               扫描当前地址
             </button>
-            <button role="menuitem" onClick={() => void menuAction("site")}>
+            <button role="menuitem" disabled={!supplierAddress(menu.entry.siteUrl)} onClick={() => void menuAction("site")}>
               打开站点
             </button>
             <button role="menuitem" onClick={() => void menuAction("hide")}>
@@ -989,7 +1124,7 @@ function NewSupplierForm({
         let priorConnections: ProviderConnectionView[] = [];
         try {
           priorConnections = await fetchConnections();
-          const scanned = await scanSupplier(created.id, undefined, created.state?.revision ?? 0);
+          const scanned = await scanSupplier(created.id, undefined, created.state?.revision ?? 0, { verifyCapabilities: false });
           onCreated(scanned);
           await onScanned(created, scanned, priorConnections);
         } catch (error) {
@@ -1013,7 +1148,7 @@ function NewSupplierForm({
     <section className="sm-new-supplier">
       {dirty && <p className="sm-draft-note">有未保存的配置</p>}
       <span className="sm-kicker">{initialDraft ? "添加同站点账号" : "添加供应商"}</span>
-      <h2>{initialDraft ? "为这个站点添加独立账号" : "让创作，连接更多可能。"}</h2>
+      <h2>{initialDraft ? "为这个站点添加独立账号" : "连接模型供应商"}</h2>
       <p className="sm-lead">
         {initialDraft ? "已填入站点与 API 地址。为账号设置便于区分的名称，保存后独立配置登录与 Key。" : "填写你的中转站地址，自动识别平台并读取公开的分组和模型。"}
       </p>
@@ -1147,6 +1282,77 @@ function NewSupplierForm({
   );
 }
 
+// Only a submitted search should traverse model inventories or touch drafts.
+function SupplierGroupSearch({ ref, appliedGroupQuery, onApply, onClear }: {
+  ref: RefObject<{ clear: () => void } | null>;
+  appliedGroupQuery: string;
+  onApply: (query: string) => void;
+  onClear: () => void;
+}) {
+  const [groupQuery, setGroupQuery] = useState(appliedGroupQuery);
+  useImperativeHandle(ref, () => ({ clear: () => setGroupQuery("") }), []);
+  return (
+    <form
+      className="sm-search sm-group-search"
+      role="search"
+      aria-label="分组与模型筛选"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onApply(groupQuery);
+      }}
+    >
+      <Search size={14} />
+      <input
+        type="search"
+        name="supplier-group-filter"
+        autoComplete="off"
+        spellCheck={false}
+        value={groupQuery}
+        onChange={(event) => setGroupQuery(event.target.value)}
+        placeholder="搜索分组、模型名称或完整 ID"
+        aria-label="查找分组或模型"
+        onKeyDown={(event) => {
+          if (
+            event.key === "Escape" &&
+            !event.nativeEvent.isComposing && event.keyCode !== 229 &&
+            (groupQuery || appliedGroupQuery)
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            onClear();
+          }
+        }}
+      />
+      <button className="sm-button" type="submit">
+        查找
+      </button>
+      {(groupQuery || appliedGroupQuery) && (
+        <button
+          className="sm-icon"
+          type="button"
+          aria-label="清除分组筛选"
+          onClick={onClear}
+        >
+          <X size={14} />
+        </button>
+      )}
+    </form>
+  );
+}
+
+const groupScopes = [
+  ["all", "全部分组"], ["key", "已配 Key"], ["catalog", "官网分组"], ["manual", "手动分组"], ["history", "历史分组"],
+] as const;
+type GroupScope = typeof groupScopes[number][0];
+function inGroupScope(group: SupplierGroupRow, scope: GroupScope) {
+  if (scope === "all") return true;
+  if (scope === "history") return group.status === "missing";
+  if (group.status === "missing") return false;
+  if (scope === "key") return group.connections.some(item => item.apiKeySet);
+  return group.source === scope && (scope !== "catalog" || !isLangframeKeyUsage(group));
+}
+
 function SupplierDetail({
   entry,
   allConnections,
@@ -1158,7 +1364,7 @@ function SupplierDetail({
   onRefresh,
   refreshBusy,
   refreshRunning,
-  refreshStatus,
+  refreshResult,
 }: {
   entry: SupplierEntry;
   allConnections: ProviderConnectionView[];
@@ -1170,8 +1376,9 @@ function SupplierDetail({
   onRefresh: () => void;
   refreshBusy: boolean;
   refreshRunning: boolean;
-  refreshStatus?: SupplierRefreshResult["status"];
+  refreshResult?: SupplierRefreshResult;
 }) {
+  const refreshStatus = refreshResult?.status;
   const { requestLeave, confirmDiscard } = useSettingsLeaveGuard();
   const [name, setName] = useState(entry.name);
   const [siteUrl, setSiteUrl] = useState(entry.siteUrl);
@@ -1190,7 +1397,8 @@ function SupplierDetail({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
-  const [activeGroup, setActiveGroup] = useState<string | null | undefined>(initialGroup ?? undefined);
+  const [activeGroup, setActiveGroup] = useState<string | null>();
+  const [groupScope, setGroupScope] = useState<GroupScope>("all");
   const [addGroup, setAddGroup] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [collapsedGroups, setCollapsedGroups] = useState(() => {
@@ -1204,14 +1412,15 @@ function SupplierDetail({
     try { localStorage.setItem(`supplier-ui-sections:${entry.id}`, JSON.stringify(collapsedGroups)); } catch { /* Preferences must never block settings. */ }
   }, [collapsedGroups, entry.id]);
   const [openedGroupIds, setOpenedGroupIds] = useState<ReadonlySet<string>>(new Set());
-  const [groupQuery, setGroupQuery] = useState("");
+  const searchRef = useRef<{ clear: () => void }>(null);
   const [appliedGroupQuery, setAppliedGroupQuery] = useState("");
   function clearGroupFilter() {
-    setGroupQuery("");
+    searchRef.current?.clear();
     setAppliedGroupQuery("");
+    setGroupScope("all");
   }
   const record = entry.record;
-  const catalogGroups = record?.catalog.groups;
+  const catalogGroups = useMemo(() => record?.catalog.groups.map(group => ({ ...group, models: group.models.filter(model => catalogModelVisible(model, { modelId: model.id, supplierId: record.id, sourceId: record.state?.sourceId, sourceUrl: record.apiUrl || record.siteUrl, groupId: group.id }, { audioVisible: false })) })).filter((group, index) => group.models.length > 0 || record.catalog.groups[index].models.length === 0), [record]);
   const savedAuthMode = record?.siteLogin?.authMode ?? "password";
   const showUserId = kind === "auto" || kind === "newapi";
   const sameLoginSource = (() => {
@@ -1244,45 +1453,35 @@ function SupplierDetail({
     setClearLogin(false);
   }
   const connections = useMemo(() => allConnections.filter((connection) =>
-    supplierOwnsConnection(entry, connection),
+    supplierOwnsConnection(entry, connection) && providerConnectionUsage(connection) === "canvas",
   ), [allConnections, entry]);
-  const groups = useMemo(() => {
-    const result = new Map(
-      (record?.catalog.groups ?? []).map((group) => [group.id, group]),
-    );
-    for (const connection of connections) {
-      const id = providerConnectionGroup(connection);
-      if (!result.has(id))
-        result.set(
-          id,
-          record?.catalog.groups.find((group) => group.id === id) ?? {
-            id,
-            label: id,
-            source: "manual",
-            models: [],
-          },
-        );
-    }
-    return [...result.values()]
-      .map((group): SupplierCatalogGroup => ({
-        ...group,
-        source: group.source === "catalog" ? "catalog" : "manual",
-      }))
-      .sort((a, b) =>
+  const groups = useMemo(() => supplierGroupRows(catalogGroups ?? [], connections).sort((a, b) =>
         a.id === initialGroup
           ? -1
           : b.id === initialGroup
             ? 1
             : a.id.localeCompare(b.id, "zh-CN"),
-      );
-  }, [record, connections, initialGroup]);
+      ), [catalogGroups, connections, initialGroup]);
   const langframeDirectory = record?.kind === "langframe";
   const directoryOverview = useMemo(() => supplierDirectoryOverview(record?.kind, groups, catalogGroups), [record?.kind, groups, catalogGroups]);
   const normalizedGroupQuery = appliedGroupQuery.trim().toLocaleLowerCase();
-  const visibleGroups = groups.filter(group => supplierGroupMatchesQuery(group, connections, normalizedGroupQuery));
+  const visibleGroups = useMemo(() => groups.filter(group => inGroupScope(group, groupScope) &&
+    (!normalizedGroupQuery || supplierGroupMatchesQuery(group, group.connections, normalizedGroupQuery))),
+    [groups, groupScope, normalizedGroupQuery]);
+  function applyGroupFilter(query: string, scope: GroupScope) {
+    const hiddenGroups = groups.filter(group => !inGroupScope(group, scope) ||
+      query && !supplierGroupMatchesQuery(group, group.connections, query));
+    requestLeave(() => {
+      setAppliedGroupQuery(query);
+      setGroupScope(scope);
+      setCollapsedGroups({ supplier: false, manual: false, missing: false });
+      setActiveGroup(undefined);
+    }, { ids: hiddenGroups.map(group => `supplier-group:${entry.id}:${group.rowId}`) });
+  }
 
   const activeGroupId = activeGroup === undefined
-    ? visibleGroups.find(group => connections.some(connection => connection.apiKeySet && providerConnectionGroup(connection) === group.id))?.id ?? visibleGroups[0]?.id
+    ? visibleGroups.find(group => group.id === initialGroup && group.status !== "missing")?.rowId ??
+      visibleGroups.find(group => inGroupScope(group, "key"))?.rowId ?? visibleGroups[0]?.rowId
     : activeGroup;
   // Search may choose a group without its header being clicked. Retain that
   // editor too, so clearing the search cannot discard a still-visible draft.
@@ -1370,6 +1569,7 @@ function SupplierDetail({
           saved.id,
           undefined,
           saved.state?.revision ?? 0,
+          { verifyCapabilities: false },
         );
         clearGroupFilter();
         onUpdated(scanned);
@@ -1392,6 +1592,30 @@ function SupplierDetail({
         ...beforeScan, scanStatus: "failed", scannedAt: new Date().toISOString(),
         scanError: errorMessage(error, authMode === "access-token" ? accessToken : password),
       }, priorConnections);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateCatalog() {
+    if (!record || busy || refreshBusy) return;
+    setBusy(true);
+    setFailed(false);
+    setMessage("");
+    try {
+      const updated = await scanSupplier(record.id, undefined, record.state?.revision ?? 0,
+        { catalogOnly: true, verifyCapabilities: false });
+      onUpdated(updated);
+      const updatedConnectionIds = allConnections.filter(connection => supplierOwnsConnection(entry, connection)).map(connection => connection.id);
+      updatedConnectionIds.forEach(id => invalidateModelCache(id));
+      invalidateConnections();
+      window.dispatchEvent(new CustomEvent("supplier-catalog-upgraded", { detail: { updatedConnectionIds } }));
+      setFailed(updated.scanStatus === "failed" || updated.scanStatus === "unauthorized");
+      setMessage(updated.scanError || (updated.scanStatus === "live" && updated.scanComplete !== false
+        ? "官网目录已更新。" : "本次读取未取得完整官网目录。"));
+    } catch (error) {
+      setFailed(true);
+      setMessage(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -1470,6 +1694,7 @@ function SupplierDetail({
 
   return (
     <div className="sm-detail" data-tab={detailTab} onKeyDown={event => {
+      if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
       const editing = (event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]");
       if ((!editing && event.key === "/") || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f")) {
         const input = event.currentTarget.querySelector<HTMLInputElement>('input[name="supplier-group-filter"]');
@@ -1481,11 +1706,12 @@ function SupplierDetail({
           <SupplierIdentity name={entry.name} large />
           <div>
             <h2>{entry.name}</h2>
-            <p className="sm-detail-account" title={record?.id}>{supplierAccountLabel(record)}{record && <span>独立保存连接与账务</span>}</p>
-            <p>{record?.scannedAt ? `最近尝试 ${new Date(record.scannedAt).toLocaleString("zh-CN")}` : "连接供应商，读取分组与模型"}</p>
+            <p className="sm-detail-account" title={record?.id}>{supplierAccountLabel(record)}{record && <span>{KIND_LABELS[record.kind]}</span>}</p>
           </div>
         </div>
         <div className="sm-detail-status-actions">
+          {record && <button type="button" className="sm-button" disabled={busy || refreshBusy}
+            aria-label={`更新 ${entry.name} 的官网目录`} onClick={() => void updateCatalog()}>更新官网目录</button>}
           <button type="button" className="sm-button" disabled={refreshBusy || busy} onClick={onRefresh} aria-label={`刷新 ${entry.name}`}>
             <RefreshCw size={14} className={refreshRunning ? "sm-spin" : undefined} />{refreshRunning ? "正在刷新" : "刷新此供应商"}
           </button>
@@ -1496,10 +1722,12 @@ function SupplierDetail({
           </button>
         </div>
       </header>
+      <SupplierAddresses entry={entry} />
+      {!refreshRunning && <SupplierChanges result={refreshResult} onView={onViewStatus} />}
       <section className="sm-supplier-overview" aria-label="供应商目录概览">
         <div data-supplier-stat="groups"><span>{directoryOverview.groupLabel} <span className="sm-micro-label" aria-hidden="true">GROUPS</span></span><strong>{directoryOverview.groupCount}</strong><small>{directoryOverview.groupNote}</small></div>
         <div data-supplier-stat="models"><span>{directoryOverview.modelLabel} <span className="sm-micro-label" aria-hidden="true">MODELS</span></span><strong>{directoryOverview.modelCount ?? "—"}</strong><small>{directoryOverview.modelNote}</small></div>
-        <div data-supplier-stat="updated"><span>目录成功更新 <span className="sm-micro-label" aria-hidden="true">UPDATED</span></span>{record?.scanLastSuccessAt ?
+        <div data-supplier-stat="updated"><span>官网上次成功 <span className="sm-micro-label" aria-hidden="true">UPDATED</span></span>{record?.scanLastSuccessAt ?
           <time dateTime={record.scanLastSuccessAt} title={new Date(record.scanLastSuccessAt).toLocaleString("zh-CN")}>
             {new Date(record.scanLastSuccessAt).toLocaleDateString("zh-CN", { month: "short", day: "numeric" })}
             <small>{new Date(record.scanLastSuccessAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</small>
@@ -1508,12 +1736,17 @@ function SupplierDetail({
       <div className="sm-status-summary" aria-label="供应商配置概况">
         <span>已配置 Key <strong>{new Set(connections.filter(connection => connection.apiKeySet).map(connection =>
           connection.provider === "langframe" && connection.config.accountKeyId ? String(connection.config.accountKeyId) : connection.id)).size}</strong></span>
-        <span>模型目录已确认 <strong>{connections.filter(connection => connection.config.modelScanStatus === "live" || connection.config.modelScanStatus === "empty").length}</strong></span>
-        <span>待配置或确认 <strong>{connections.filter(connection => !connection.apiKeySet || !["live", "empty"].includes(String(connection.config.modelScanStatus))).length}</strong></span>
+        <span>官网目录 <strong>{record?.scanStatus === "live" ? record.scanComplete === true ? "完整" : "部分读取" : catalogStatus(record)}</strong></span>
+        <span>Key 目录完整 <strong>{connections.filter(connection => connection.apiKeySet && modelInventoryScanStatus(connection.config) === "live" && connection.config.modelScanComplete === true).length}</strong> / {connections.filter(connection => connection.apiKeySet).length}</span>
       </div>
-      <nav className="sm-detail-tabs" aria-label="供应商管理页面">
-        {([["models", "模型与分组"], ["connection", "连接配置"], ["verification", "核验记录"]] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={detailTab === id} onClick={() => setDetailTab(id)}>{label}</button>)}
+      <nav className="sm-detail-tabs" role="tablist" aria-label="供应商管理页面" onKeyDown={focusSettingsTab}>
+        {([["models", "模型与分组"], ["connection", "连接配置"], ["verification", "核验记录"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`sm-detail-${id}-tab`} aria-selected={detailTab === id}
+            aria-controls={detailTab === id ? "sm-detail-panel" : undefined} tabIndex={detailTab === id ? 0 : -1}
+            onClick={() => setDetailTab(id)}>{label}</button>
+        ))}
       </nav>
+      <div id="sm-detail-panel" role="tabpanel" aria-labelledby={`sm-detail-${detailTab}-tab`}>
       <details className="sm-account-details">
         <summary>账号账务与生成方式</summary>
         <SupplierBillingSummary supplierId={record?.id} />
@@ -1538,7 +1771,7 @@ function SupplierDetail({
         <p>{supplierScanHint(record)}</p>
         <button type="button" className="sm-button" aria-haspopup="dialog" onClick={onViewStatus}>查看状态</button>
         <button type="button" className="sm-button" onClick={() => setDetailTab("connection")}>查看连接配置</button>
-        {record.scanErrorCode === "verification_required" && entry.siteUrl && <a href={entry.siteUrl} target="_blank" rel="noreferrer">前往站点验证</a>}
+        {record.scanErrorCode === "verification_required" && supplierAddress(entry.siteUrl) && <a href={supplierAddress(entry.siteUrl)} target="_blank" rel="noreferrer">前往站点验证</a>}
       </div>}
       <SupplierVerificationPanel supplierId={record?.id} active={detailTab === "verification"} />
       {record && (
@@ -1593,7 +1826,7 @@ function SupplierDetail({
                 ))}
                 {h.connections?.map((c) => (
                   <p key={c.id}>
-                    {c.name} · {c.usage === "agent" ? "智能体" : "画布"} ·{" "}
+                    {c.name} · 画布 ·{" "}
                     {c.keyConfigured ? "原 Key 已保存" : "未配置 Key"}
                     <br />
                     {c.modelIds.join("、") || "尚未扫描模型"}
@@ -1697,7 +1930,7 @@ function SupplierDetail({
         <p className="sm-muted">
           站点登录（选填）：保存并扫描时自动读取后台已有的分组 Key、模型和价格；密码、访问令牌与 Key 加密保存。
         </p>
-        <p className="sm-muted">仅保存不读取目录。保存并扫描会继续原有的能力核验流程，可能提交生成请求；进度与暂停入口在“核验记录”。</p>
+        <p className="sm-muted">仅保存不读取目录。扫描只读取资料，付费核验需另行启动。</p>
         <label className="sm-field">
           <span>登录方式</span>
           <select aria-label="登录方式" value={authMode} onChange={(event) => changeAuthMode(event.target.value as SupplierSiteAuthMode)} disabled={busy}>
@@ -1847,7 +2080,6 @@ function SupplierDetail({
               <h3>{langframeDirectory ? "目录与 Key 用途" : "分组与模型"}</h3>
               <span className="sm-count">{groups.length}</span>
             </div>
-            <p>{langframeDirectory ? directoryOverview.listDescription : "登录后自动填入已有分组 Key；已有配置保持不变，也可手动填写。"}</p>
           </div>
           <button
             className="sm-button"
@@ -1869,7 +2101,7 @@ function SupplierDetail({
                 placeholder="填写后台分组名，例如 default、vip"
                 disabled={busy}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") void createGroup();
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) void createGroup();
                 }}
               />
             </label>
@@ -1892,57 +2124,21 @@ function SupplierDetail({
           </div>
         )}
         {groups.length > 0 && (
-          <form
-            className="sm-search sm-group-search"
-            role="search"
-            aria-label="分组与模型筛选"
-            autoComplete="off"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const hiddenGroups = groups.filter(group => !supplierGroupMatchesQuery(group, connections, groupQuery));
-              requestLeave(() => {
-                setAppliedGroupQuery(groupQuery);
-                setCollapsedGroups({ supplier: false, manual: false, missing: false });
-                setActiveGroup(undefined);
-              }, { ids: hiddenGroups.map(group => `supplier-group:${entry.id}:${group.id}`) });
-            }}
-          >
-            <Search size={14} />
-            <input
-              type="search"
-              name="supplier-group-filter"
-              autoComplete="off"
-              spellCheck={false}
-              value={groupQuery}
-              onChange={(event) => setGroupQuery(event.target.value)}
-              placeholder="搜索分组、模型名称或完整 ID"
-              aria-label="查找分组或模型"
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Escape" &&
-                  (groupQuery || appliedGroupQuery)
-                ) {
-                  event.stopPropagation();
-                  clearGroupFilter();
-                }
-              }}
-            />
-            <button className="sm-button" type="submit">
-              查找
-            </button>
-            {(groupQuery || appliedGroupQuery) && (
-              <button
-                className="sm-icon"
-                type="button"
-                aria-label="清除分组筛选"
-                onClick={clearGroupFilter}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </form>
+          <div className="sm-group-tools">
+          <SupplierGroupSearch
+            ref={searchRef}
+            appliedGroupQuery={appliedGroupQuery}
+            onClear={clearGroupFilter}
+            onApply={query => applyGroupFilter(query, groupScope)}
+          />
+          <select aria-label="筛选分组范围" value={groupScope} onChange={event => applyGroupFilter(appliedGroupQuery, event.target.value as GroupScope)}>
+            {groupScopes.map(([scope, label]) => <option key={scope} value={scope}>
+              {label}（{groups.filter(group => inGroupScope(group, scope)).length}）
+            </option>)}
+          </select>
+          </div>
         )}
-        {normalizedGroupQuery && groups.length > 0 && (
+        {(normalizedGroupQuery || groupScope !== "all") && groups.length > 0 && (
           <p className="sm-muted" role="status">
             显示 {visibleGroups.length} / {groups.length} {langframeDirectory ? "项" : "个分组"}
           </p>
@@ -1958,17 +2154,18 @@ function SupplierDetail({
           const filtered = visibleGroups.filter(
             matches,
           );
-          if (section === "missing" && !all.length) return null;
+          if (section === "missing" && !all.length || !filtered.length && (normalizedGroupQuery || groupScope !== "all")) return null;
           const title = section === "missing" ? "未再返回的分组" : manual ? "手动分组" : langframeDirectory ? "官网分组与应用 Key 用途" : "供应商分组";
-          const renderGroup = (group: SupplierCatalogGroup) => (
-            <SupplierGroup active={activeGroupId === group.id}
+          const renderGroup = (group: SupplierGroupRow) => (
+            <SupplierGroup active={activeGroupId === group.rowId}
               onSelect={() => {
-                setOpenedGroupIds(current => new Set([...current, ...(activeGroupId ? [activeGroupId] : []), group.id]));
-                setActiveGroup(activeGroupId === group.id ? null : group.id);
-              }} key={group.id} supplier={entry} group={group}
+                setOpenedGroupIds(current => new Set([...current, ...(activeGroupId ? [activeGroupId] : []), group.rowId]));
+                setActiveGroup(activeGroupId === group.rowId ? null : group.rowId);
+              }} key={group.rowId} supplier={entry} group={group}
               searchQuery={groupNameMatches(group, normalizedGroupQuery) ? "" : normalizedGroupQuery}
-              connections={connections} ensureSupplier={saveBasics} onConnectionsChanged={onConnectionsChanged}
-              onDelete={manual ? () => requestLeave(() => void removeManualGroup(group), { ids: [`supplier-group:${entry.id}:${group.id}`] }) : undefined}
+              ensureSupplier={saveBasics} onConnectionsChanged={onConnectionsChanged}
+              onDelete={manual && !groups.some(other => other !== group && other.id === group.id)
+                ? () => requestLeave(() => void removeManualGroup(group), { ids: [`supplier-group:${entry.id}:${group.rowId}`] }) : undefined}
               deleting={busy} />
           );
           return (
@@ -1994,7 +2191,7 @@ function SupplierDetail({
                   <ChevronDown size={16} />
                 )}
                 <strong>{title}</strong>
-                <span className="sm-count">{all.length}</span>
+                <span className="sm-count">{filtered.length}</span>
                 <span className="sm-group-section-action">
                   {collapsedGroups[section] ? "展开" : "收起"}
                 </span>
@@ -2005,9 +2202,9 @@ function SupplierDetail({
                     ? "自己添加的分组；删除时一并移除该分组在本应用保存的 Key。"
                     : directoryOverview.listDescription}
                 </p>
-                {all.length > 24 ? <VirtualList items={filtered} itemKey={group => group.id} renderItem={renderGroup}
-                  itemMeasurementKey={group => activeGroupId === group.id ? "expanded" : "collapsed"}
-                  estimatedHeight={86} label={`${title}列表`} className="sm-group-virtual" resetKey={normalizedGroupQuery}
+                {all.length > 24 ? <VirtualList items={filtered} itemKey={group => group.rowId} renderItem={renderGroup}
+                  itemMeasurementKey={group => activeGroupId === group.rowId ? "expanded" : "collapsed"}
+                  estimatedHeight={86} label={`${title}列表`} className="sm-group-virtual" resetKey={`${groupScope}:${normalizedGroupQuery}`}
                   keepMountedKeys={retainedGroupIds} /> : filtered.map(renderGroup)}
                 {!filtered.length && (
                   <p className="sm-muted">
@@ -2025,7 +2222,7 @@ function SupplierDetail({
         {groups.length > 0 && visibleGroups.length === 0 && (
           <div className="sm-empty sm-group-empty" role="status">
             <Search size={27} />
-            <h3>没有匹配“{appliedGroupQuery.trim()}”的分组或模型</h3>
+            <h3>{normalizedGroupQuery ? `没有匹配“${appliedGroupQuery.trim()}”的分组或模型` : "当前范围没有分组"}</h3>
             <p>已有 {groups.length} {langframeDirectory ? "项" : "个分组"}，当前搜索条件隐藏了它们。</p>
             <button
               className="sm-button"
@@ -2055,6 +2252,7 @@ function SupplierDetail({
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }
@@ -2064,7 +2262,6 @@ function SupplierGroup({
   supplier,
   group,
   searchQuery,
-  connections,
   ensureSupplier,
   onConnectionsChanged,
   onDelete,
@@ -2072,38 +2269,25 @@ function SupplierGroup({
 }: {
   active: boolean; onSelect: () => void;
   supplier: SupplierEntry;
-  group: SupplierCatalogGroup;
+  group: SupplierGroupRow;
   searchQuery: string;
-  connections: ProviderConnectionView[];
   ensureSupplier: () => Promise<SupplierRecord>;
   onConnectionsChanged: () => Promise<void>;
   onDelete?: () => void;
   deleting?: boolean;
 }) {
   const { requestLeave } = useSettingsLeaveGuard();
-  const leaveOptions = { ids: [`supplier-group:${supplier.id}:${group.id}`] };
+  const leaveOptions = { ids: [`supplier-group:${supplier.id}:${group.rowId}`] };
   const [opened, setOpened] = useState(active);
   if (active && !opened) setOpened(true);
   const [selectedConnectionId, setSelectedConnectionId] = useState("");
   const refreshControl = useRef<HTMLButtonElement>(null);
-  const matchingConnections = connections.filter(
-    (item) =>
-      (providerConnectionGroup(item) === group.id || item.config.accountKeyGroup === group.id) &&
-      providerConnectionUsage(item) !== "disabled",
-  );
+  const matchingConnections = group.connections;
   const connection =
     matchingConnections.find((item) => item.id === selectedConnectionId) ??
     matchingConnections.find((item) => item.apiKeySet) ??
     matchingConnections[0];
-  // Preserve existing connection identities and provider-specific image protocols.
-  // Usage is retained only as a legacy adapter hint, never a second Key setup step.
-  const usage: ProviderConnectionUsage = connection
-    ? providerConnectionUsage(connection)
-    : group.models.length > 0 && group.models.every(
-        (model) => model.capability === "chat" || model.capability === "other",
-      )
-      ? "agent"
-      : "canvas";
+  const usage = "canvas" as const;
   const langframe = supplier.record?.kind === "langframe", keyUsage = langframe && isLangframeKeyUsage(group);
   const displayName = keyUsage ? langframeKeyUsageName(group) : group.id;
   return (
@@ -2117,6 +2301,7 @@ function SupplierGroup({
           >
             {group.status === "missing"
               ? "本次目录未返回（保留历史）"
+              : group.savedOnly ? "已保存连接"
               : keyUsage ? "应用 Key 用途"
               : group.source === "manual"
                 ? "手动分组"
@@ -2172,7 +2357,7 @@ function SupplierGroup({
           <p>保留后台原始标价；充值优惠和量大优惠见分组原文。</p>
         </details>}
       </section>}
-      {matchingConnections.length > 1 && (
+      {matchingConnections.length > 0 && (
         <label className="sm-field sm-existing-connections">
           <span>已保存的连接</span>
           <select
@@ -2189,7 +2374,7 @@ function SupplierGroup({
         </label>
       )}
       {opened && <GroupConnectionEditor
-        key={`${supplier.id}:${supplier.record?.state?.sourceId ?? "legacy"}:${group.id}:${selectedConnectionId}`}
+        key={`${supplier.id}:${supplier.record?.state?.sourceId ?? "legacy"}:${group.rowId}:${selectedConnectionId}`}
         supplier={supplier}
         group={group}
         searchQuery={searchQuery}
@@ -2215,7 +2400,7 @@ function GroupConnectionEditor({
   onConnectionsChanged,
 }: {
   supplier: SupplierEntry;
-  group: SupplierCatalogGroup;
+  group: SupplierGroupRow;
   searchQuery: string;
   usage: ProviderConnectionUsage;
   connection?: ProviderConnectionView;
@@ -2229,23 +2414,20 @@ function GroupConnectionEditor({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
-  const [modelSource, setModelSource] = useState("actual");
+  const [sourceSelection, setSourceSelection] = useState<{ query: string; source: string }>();
+  const setModelSource = (source: string) => setSourceSelection({ query: searchQuery, source });
   const [kindFilter, setKindFilter] = useState<"all" | ModelKind>("all");
   const [stateFilter, setStateFilter] = useState("all");
   const [expanded, setExpanded] = useState(true);
   const [addingModel, setAddingModel] = useState(false);
   const [modelId, setModelId] = useState("");
-  const [capability, setCapability] = useState<"image" | "video" | "music" | "chat">(
-    usage === "agent" ? "chat" : "image",
-  );
+  const [capability, setCapability] = useState<"image" | "video">("image");
   const [protocol, setProtocol] = useState<SupplierModelProtocol>(
     connection?.config.protocol === "responses"
       ? "responses"
       : connection?.config.protocol === "gemini"
         ? "gemini"
-        : usage === "agent"
-          ? "chat-completions"
-          : "openai-images",
+        : "openai-images",
   );
   const [models, setModels] = useState<ModelDescriptor[]>(() =>
     savedModels(connection),
@@ -2256,12 +2438,13 @@ function GroupConnectionEditor({
       ? connection.config.defaultModel
       : "",
   );
-  const [showDefaultSuggestions, setShowDefaultSuggestions] = useState(false);
+  
   const alive = useRef(true);
   const savedDefault = typeof connection?.config.defaultModel === "string" ? connection.config.defaultModel : "";
+  const defaultModelValue = defaultModel === savedDefault ? savedDefault : defaultModel.trim();
   const savedHosting = connection?.config.referenceImageHosting === "litterbox-24h";
   const dirty = Boolean(apiKey || defaultModel !== savedDefault || referenceHosting !== savedHosting || (addingModel && modelId));
-  useSettingsDraft({ id: `supplier-group:${supplier.id}:${group.id}`, label: `${supplier.name} / ${group.id} / ${connection?.name ?? "新连接"}`, dirty, busy, onDiscard: () => {
+  useSettingsDraft({ id: `supplier-group:${supplier.id}:${group.rowId}`, label: `${supplier.name} / ${group.id} / ${connection?.name ?? "新连接"}`, dirty, busy, onDiscard: () => {
     setApiKey(""); setShowKey(false); setDefaultModel(savedDefault); setReferenceHosting(savedHosting); setModelId(""); setAddingModel(false);
   } });
   const requestRevision = useRef(0);
@@ -2282,7 +2465,7 @@ function GroupConnectionEditor({
     provider,
     usage,
     connection?.config ?? draft?.config,
-  );
+  ).filter((kind): kind is "image" | "video" => kind === "image" || kind === "video");
   const effectiveCapability = capabilities.includes(capability)
     ? capability
     : (capabilities[0] ?? capability);
@@ -2295,8 +2478,16 @@ function GroupConnectionEditor({
   const effectiveProtocol = protocols.includes(protocol)
     ? protocol
     : (protocols[0] ?? protocol);
-  const manualModels = manualModelsForConnection(connection);
-  const modelReadVersion = `${connection?.config.modelScanCheckedAt ?? ""}:${connection?.config.modelScanRequestId ?? ""}`;
+  const modelInScope = (model: ModelProductScopeFacts) => catalogModelVisible(model,
+    connectionModelScopeIdentity(connection ?? { config: draft?.config }, model.id, group.id), { audioVisible: false });
+  const needsScopeReview = (model: ModelProductScopeFacts) => classifyModelProductScope(model,
+    connectionModelScopeIdentity(connection ?? { config: draft?.config }, model.id, group.id)).needsReview;
+  // Views may omit text rows, but editing a manual list must preserve the raw
+  // saved rows (including legacy fields) rather than persist the filtered view.
+  const rawManualModels = Array.isArray(connection?.config.manualModels) ? connection.config.manualModels : [];
+  const manualModels = manualCatalogViews(connection);
+  const modelReadVersion = JSON.stringify([connection?.credentialEpoch, connection?.config.modelScanCheckedAt,
+    connection?.config.modelScanRequestId, connection?.config.modelScanComplete, modelInventoryScanStatus(connection?.config ?? {})]);
   const verificationRevision = useSupplierVerificationRevision(expanded && typeof connection?.config.supplierId === "string" ? connection.config.supplierId : undefined);
   const connectionId = connection?.id;
   const modelSnapshotVersion = `${connectionId ?? ""}:${modelReadVersion}`;
@@ -2319,18 +2510,18 @@ function GroupConnectionEditor({
   useEffect(() => {
     let cancelled = false;
     if (!connectionId || !expanded) return;
+    const revision = requestRevision.current;
     void readSupplierModels(connectionId, false, { cachedOnly: true })
-      .then(({ models: items, status }) => {
-        if (!alive.current || cancelled) return;
-        const savedStatus = latestConnection.current?.config.modelScanStatus;
+      .then(({ models: items, status, checkedAt }) => {
+        if (!alive.current || cancelled || revision !== requestRevision.current) return;
+        const config = latestConnection.current?.config ?? {};
+        if (checkedAt && typeof config.modelScanCheckedAt === "string" &&
+          Date.parse(checkedAt) < Date.parse(config.modelScanCheckedAt)) return;
         setModels(items);
-        setModelStatus(
-          status ??
-            (typeof savedStatus === "string" ? savedStatus : "unscanned"),
-        );
+        setModelStatus(status ?? modelInventoryScanStatus(config));
       })
       .catch((error: unknown) => {
-        if (!alive.current || cancelled) return;
+        if (!alive.current || cancelled || revision !== requestRevision.current) return;
         setFailed(true);
         setModelStatus(latestConnection.current?.config.modelScanStatus === "unauthorized" ? "unauthorized" : "failed");
         setMessage(errorMessage(error));
@@ -2341,8 +2532,9 @@ function GroupConnectionEditor({
   }, [connectionId, expanded, modelReadVersion, verificationRevision]);
 
   async function persist(
-    extra?: Record<string, unknown>,
+    extra?: Record<string, unknown> | ((current: ProviderConnectionView | undefined) => Record<string, unknown>),
   ): Promise<ProviderConnectionView> {
+    validateDefaultModel();
     const parent = supplier.record ?? (await ensureSupplier());
     const current = latestConnection.current;
     const key = apiKey.trim();
@@ -2363,18 +2555,10 @@ function GroupConnectionEditor({
       usage,
       ...(usage === "canvas" && provider === "rest" ? { referenceImageHosting: referenceHosting ? "litterbox-24h" : "disabled" } : {}),
       defaultModel:
-        defaultModel.trim() || (!current ? (config.defaultModel ?? "") : ""),
-      ...extra,
+        defaultModelValue || (!current ? (config.defaultModel ?? "") : ""),
+      ...(typeof extra === "function" ? extra(current) : extra),
     });
-    if (!current && usage === "agent") {
-      config.directorProtocol =
-        protocol === "responses"
-          ? "openai-responses"
-          : protocol === "chat-completions"
-            ? "openai-chat-completions"
-            : protocol;
-      config.protocol = protocol;
-    }
+    
     const saved = await saveConnection({
       id: current?.id,
       name:
@@ -2412,10 +2596,9 @@ function GroupConnectionEditor({
       if (action === "default") {
         const existing = latestConnection.current;
         if (!existing) throw new Error("请先保存连接。");
-        const unsupported = defaultModel.trim() && unsupportedAgentModelReason(existing.config, { id: defaultModel.trim() });
-        if (unsupported) throw new Error(unsupported);
+        validateDefaultModel();
         const saved = await saveConnection({ id: existing.id, name: existing.name, provider: existing.provider,
-          config: { ...existing.config, defaultModel: defaultModel.trim() } });
+          config: { ...existing.config, defaultModel: defaultModelValue } });
         latestConnection.current = saved;
         setDefaultModel(String(saved.config.defaultModel ?? ""));
         await onConnectionsChanged();
@@ -2438,7 +2621,7 @@ function GroupConnectionEditor({
       if (saving && current.verificationScheduled) {
         if (!alive.current || revision !== requestRevision.current) return;
         setExpanded(true);
-        setMessage("Key 已保存，正在自动读取模型、价格与能力；智能体思考档位也会同步更新。生图核验进度可在“核验记录”查看。");
+        setMessage("Key 已保存，正在读取模型与价格。可在「核验记录」查看计划。");
         return;
       }
       const result = await testConnectionDetails(current.id);
@@ -2449,11 +2632,7 @@ function GroupConnectionEditor({
         result.status ?? (result.models.length ? "live" : "empty"),
       );
       setExpanded(true);
-      setMessage(
-        result.models.length
-          ? `已读取 ${result.models.length} 个模型。新 Key 的未知图片能力会自动核验并回填参数，可在“核验记录”查看进度。`
-          : "Key 模型列表读取成功，返回 0 个模型。",
-      );
+      setMessage(inventoryReadSummary(result.status, result.models.length, result.rawModelCount));
     } catch (error) {
       if (alive.current && revision === requestRevision.current) {
         if (action === "save" || action === "test" || action === "refresh") {
@@ -2485,7 +2664,7 @@ function GroupConnectionEditor({
       setMessage("此连接不支持所选协议，请选择该分组支持的协议或刷新模型目录。");
       return;
     }
-    if (manualModels.some((model) => model.id === id)) {
+    if (rawManualModels.some(model => model && typeof model === "object" && model.id === id)) {
       setFailed(true);
       setMessage("这个模型已经手动添加。");
       return;
@@ -2500,7 +2679,11 @@ function GroupConnectionEditor({
         capability: effectiveCapability,
         protocol: effectiveProtocol,
       };
-      await persist({ manualModels: [...manualModels, manual] });
+      await persist(current => {
+        const saved = Array.isArray(current?.config.manualModels) ? current.config.manualModels : [];
+        if (saved.some(model => model && typeof model === "object" && model.id === id)) throw new Error("这个模型已经手动添加。");
+        return { manualModels: [...saved, manual] };
+      });
       if (!alive.current) return;
       setModelId("");
       setAddingModel(false);
@@ -2522,17 +2705,34 @@ function GroupConnectionEditor({
   const grantedIds = Array.isArray(connection?.config.scannedModelIds)
     ? connection.config.scannedModelIds
     : [];
-  const actualModels = models.filter(
-    (model) =>
-      grantedIds.includes(model.id) ||
-      (model.metadata?.manual !== true && model.metadata?.source !== "manual"),
+  const mediaModels = models.filter(modelInScope);
+  const actualModels = mediaModels.filter(model => model.metadata?.catalogMembershipVerified !== false &&
+    (grantedIds.includes(model.id) || (model.metadata?.manual !== true && model.metadata?.source !== "manual"))
   ).map(normalizeTk1688CnyModel);
+  const savedModelFacts = new Map(savedModels(connection).map(model => [model.id, model]));
+  const retained = retainedKeyModels(mediaModels, connection?.config.modelScanPendingBaseline)
+    .filter(model => modelInScope(savedModelFacts.get(model.id) ?? model));
+  const removedModels = inventoryModels(connection?.config.modelRemovedModels)
+    .filter(model => modelInScope(savedModelFacts.get(model.id) ?? model));
+  const defaultModelChoices = [...new Set([...actualModels, ...manualModels].map(model => model.id))];
+  const retainedDefaultMissing = Boolean(defaultModel && !defaultModelChoices.includes(defaultModel));
+  function validateDefaultModel() {
+    if (defaultModelValue && defaultModelValue !== savedDefault && !defaultModelChoices.includes(defaultModelValue))
+      throw new Error("请从当前图片或视频目录选择默认模型，或选择不设默认模型。");
+  }
   const visibleCatalog = group.models;
   const realScan = modelStatus === "live" || modelStatus === "empty";
-  const completeDirectoryComparison = realScan && connection?.config.modelScanComplete !== false;
-  const directoryDiff = supplierModelDirectoryDiff(actualModels, visibleCatalog);
+  const currentCatalog = group.status !== "missing" && !group.details?.stale && supplier.record?.scanStatus === "live";
+  const completeDirectoryComparison = modelStatus === "live" && connection?.config.modelScanComplete === true &&
+    actualModels.length > 0 && !retained.length;
+  const directoryDiff = supplierModelDirectoryDiff(actualModels, visibleCatalog.filter(model => !model.metadata?.supplierCatalogModelStale));
   const returnedIds = new Set(actualModels.map(model => model.id));
   const modelCount = realScan ? supplierModelCount(actualModels) : "0";
+  const keyCheckedAt = modelInventoryLastSuccessAt(connection?.config ?? {});
+  const sources = { actual: actualModels, catalog: visibleCatalog, manual: manualModels, missing: removedModels, retained };
+  const matchingSource = searchQuery && Object.entries(sources).find(([, items]) => items.some(model => matchesModelText(model, searchQuery)))?.[0];
+  const modelSource = sourceSelection?.query === searchQuery && (sourceSelection.source !== "retained" || retained.length)
+    ? sourceSelection.source : matchingSource || (!connection?.apiKeySet && visibleCatalog.length ? "catalog" : "actual");
   return (
     <form
       className="sm-group-body"
@@ -2594,14 +2794,14 @@ function GroupConnectionEditor({
           {connection?.apiKeySet ? connection.config.accountKeyImportedAt ? "● 已从站点同步 Key" : "● 已配置独立 Key" : "○ 尚未配置 Key"}
         </span>
         <span>
-          画布与智能体按模型能力共用
+          图片与视频按模型能力共用
         </span>
         {connection?.provider && <span>接口：{connection.provider}</span>}
         <span>{modelInventoryStatusLabel(modelStatus, connection?.config)}</span>
         {typeof connection?.config.modelScanCheckedAt === "string" && <span>最近尝试：{new Date(connection.config.modelScanCheckedAt).toLocaleString()}</span>}
         {modelInventoryLastSuccessAt(connection?.config ?? {}) && <span>目录成功更新：{new Date(modelInventoryLastSuccessAt(connection?.config ?? {})!).toLocaleString()}</span>}
       </div>
-      <p className="sm-action-hint">保存 Key 后自动读取模型、价格、能力和智能体思考档位，并按规则核验未知生图能力。测试与刷新只查询资料。</p>
+      <p className="sm-action-hint">保存 Key 后自动读取目录。测试与刷新只查询资料。</p>
       {usage === "canvas" && provider === "rest" && <div className="sm-reference-hosting">
         <label><input type="checkbox" aria-label="参考图临时链接" checked={referenceHosting} disabled={busy} onChange={event => setReferenceHosting(event.target.checked)} /> 参考图临时链接</label>
         <p>仅在接口需要公网链接时，将参考图片上传到 <a href="https://litterbox.catbox.moe/" target="_blank" rel="noreferrer">Litterbox 临时图床</a>，设置 24 小时过期。无需账号；链接持有者可访问图片。此设置仅对当前分组生效。</p>
@@ -2655,9 +2855,9 @@ function GroupConnectionEditor({
           </button>
         </div>
       </div>
-      {group.source !== "manual" && <DirectoryComparisonStats catalog={directoryDiff.catalogCount}
-        keyCount={realScan ? directoryDiff.keyCount : "—"} shared={realScan ? directoryDiff.sharedCount : "—"}
-        catalogOnly={realScan ? directoryDiff.catalogOnlyIds.length : "—"} />}
+      {group.source !== "manual" && !isLangframeKeyUsage(group) && <DirectoryComparisonStats catalog={currentCatalog ? directoryDiff.catalogCount : "—"}
+        keyCount={realScan ? directoryDiff.keyCount : "—"} shared={currentCatalog && modelStatus === "live" ? directoryDiff.sharedCount : "—"}
+        catalogOnly={currentCatalog && completeDirectoryComparison ? directoryDiff.catalogOnlyIds.length : "—"} />}
       {addingModel && (
         <div className="sm-manual-model-form">
           {protocols.length ? (
@@ -2680,7 +2880,7 @@ function GroupConnectionEditor({
                     value={effectiveCapability}
                     onChange={(event) =>
                       setCapability(
-                        event.target.value as "image" | "video" | "music" | "chat",
+                        event.target.value as "image" | "video",
                       )
                     }
                     disabled={busy}
@@ -2728,9 +2928,9 @@ function GroupConnectionEditor({
                 </button>
               </div>
               <p className="sm-muted">
-                {provider === "rest" && effectiveCapability !== "chat"
+                {provider === "rest"
                   ? "复用当前连接已配置的协议。模型 ID 须在连接器目录内，图片与视频能力分别验证。"
-                  : "模型绑定当前连接的 Key。图片和对话可直接配置，视频需使用已有 REST 连接器协议。"}
+                  : "模型绑定当前连接的 Key。仅支持图片和视频，调用方式沿用已配置的协议。"}
               </p>
             </>
           ) : (
@@ -2743,12 +2943,18 @@ function GroupConnectionEditor({
       {expanded && (
         <div className="sm-model-lists" data-source={modelSource}>
           <div className="sm-model-freshness sm-model-freshness-rows">
-            <span>{modelInventoryLastSuccessAt(connection?.config ?? {}) ? `目录成功更新于 ${new Date(modelInventoryLastSuccessAt(connection?.config ?? {})!).toLocaleString("zh-CN")}` : "尚无目录成功更新时间"}</span>
-            <span>{!realScan && actualModels.length > 0 ? "上次目录记录" : "目录返回与实际生成核验分别记录"}</span>
+            <span>{keyCheckedAt ? `Key 上次成功 ${new Date(keyCheckedAt).toLocaleString("zh-CN")}` : "Key 尚无成功记录"}</span>
+            {connection?.apiKeySet && !completeDirectoryComparison && <span>本次未取得完整清单，保留历史记录</span>}
           </div>
           <div className="sm-model-filters">
-            <label>模型来源 <select aria-label={`${group.id} 模型来源`} value={modelSource} onChange={event => setModelSource(event.target.value)}><option value="actual">Key 模型（{supplierModelCount(actualModels)}）</option><option value="catalog">目录参考（{supplierModelCount(visibleCatalog)}）</option><option value="missing">未再返回（{supplierModelCount(inventoryModels(connection?.config.modelRemovedModels))}）</option><option value="manual">手动添加（{manualModels.length}）</option></select></label>
-            <label>类型 <select aria-label={`${group.id} 模型类型`} value={kindFilter} onChange={event => setKindFilter(event.target.value as "all" | ModelKind)}><option value="all">全部类型</option><option value="image">图片</option><option value="video">视频</option><option value="music">音乐</option><option value="chat">对话</option></select></label>
+            <label>模型来源 <select aria-label={`${group.id} 模型来源`} value={modelSource} onChange={event => setModelSource(event.target.value)}>
+              <option value="actual">Key 模型（{supplierModelCount(actualModels)}）</option>
+              <option value="catalog">{group.source === "manual" ? "手动目录" : isLangframeKeyUsage(group) ? "应用 Key 用途" : "官网目录"}（{supplierModelCount(visibleCatalog)}）</option>
+              <option value="missing">Key 未再返回（{supplierModelCount(removedModels)}）</option>
+              {retained.length > 0 && <option value="retained">Key 历史记录（{supplierModelCount(retained)}）</option>}
+              <option value="manual">手动添加（{manualModels.length}）</option>
+            </select></label>
+            <label>类型 <select aria-label={`${group.id} 模型类型`} value={kindFilter} onChange={event => setKindFilter(event.target.value as "all" | ModelKind)}><option value="all">全部类型</option><option value="image">图片</option><option value="video">视频</option></select></label>
             <label>状态 <select aria-label={`${group.id} 模型状态`} value={stateFilter} onChange={event => setStateFilter(event.target.value)}><option value="all">全部状态</option><option value="runnable">目录与协议已确认</option><option value="verified">已实测</option></select></label>
             {(kindFilter !== "all" || stateFilter !== "all") && <button type="button" className="sm-text-button" onClick={() => { setKindFilter("all"); setStateFilter("all"); }}>清除类型与状态筛选</button>}
           </div>
@@ -2761,7 +2967,7 @@ function GroupConnectionEditor({
               realScan
                 ? modelStatus === "empty"
                   ? "成功 · 空列表"
-                  : "已读取"
+                  : completeDirectoryComparison ? "已读取" : "部分读取"
                 : actualModels.length
                   ? "上次目录记录"
                   : "本次目录：—"
@@ -2777,8 +2983,8 @@ function GroupConnectionEditor({
               verified: typeof model.metadata?.imageCapabilitiesVerifiedAt === "string",
               priceLabel: modelPickerPriceData(model),
               descriptor: model,
+              scopeReview: needsScopeReview(model),
               interfaceLabel: typeof model.metadata?.autoInterfaceLabel === "string" ? model.metadata.autoInterfaceLabel : undefined,
-              interfaceSource: typeof model.metadata?.documentationUrl === "string" && /^https:\/\//u.test(model.metadata.documentationUrl) ? model.metadata.documentationUrl : undefined,
               availability: { ...modelPickerInventoryFact(model, modelStatus, typeof connection?.config.modelScanComplete === "boolean" ? connection.config.modelScanComplete : undefined),
                 facts: [
                   { label: "扫描状态", value: modelStatus },
@@ -2788,11 +2994,11 @@ function GroupConnectionEditor({
                   ...(inventoryFactValue(model.metadata?.imageCapabilitiesVerifiedAt) !== "—" && inventoryFactValue(model.metadata?.imageCapabilitiesVerifiedAt) !== "" ? [{ label: "图片实测时间", value: inventoryFactValue(model.metadata?.imageCapabilitiesVerifiedAt) }] : []),
                 ],
               },
-              added: Array.isArray(connection?.config.modelAddedIds) && connection.config.modelAddedIds.includes(model.id),
+              added: completeDirectoryComparison && Array.isArray(connection?.config.modelAddedIds) && connection.config.modelAddedIds.includes(model.id),
             }))}
             empty={
               realScan
-                ? "这把 Key 当前没有返回可用模型。"
+                ? modelStatus === "empty" ? "这把 Key 最近一次成功读取返回 0 个型号。" : "本次读取成功，当前范围没有可显示的图片或视频型号；旧记录仍保留。"
                 : "保存 Key 后测试或刷新，读取这把 Key 的实际模型。"
             }
           />
@@ -2802,9 +3008,9 @@ function GroupConnectionEditor({
             active={modelSource === "missing"} searchQuery={searchQuery} kindFilter={kindFilter} stateFilter={stateFilter}
             title="历史差异记录"
             badge="保留上次记录"
-            models={inventoryModels(connection?.config.modelRemovedModels).map(model => ({
-              ...model, capability: "other", availability: {
-                label: `本次返回：${realScan && returnedIds.has(model.id) ? "1" : realScan && connection?.config.modelScanComplete === true ? "0" : "—"}`,
+            models={removedModels.map(model => ({
+              ...model, capability: "other", scopeReview: needsScopeReview(model), kinds: descriptorKinds({ ...model, operations: [] }), availability: {
+                label: `本次返回：${realScan && returnedIds.has(model.id) ? "1" : completeDirectoryComparison ? "0" : "—"}`,
                 tone: "unknown",
                 detail: `历史目录差异保留记录。当前扫描状态：${modelStatus}；完整目录：${connection?.config.modelScanComplete ?? "—"}。`,
                 facts: [{ label: "记录范围", value: "历史目录差异保留记录" }, { label: "当前扫描状态", value: modelStatus },
@@ -2813,14 +3019,22 @@ function GroupConnectionEditor({
             }))}
             empty=""
           />
+          {retained.length > 0 && <ModelList
+            key={`retained:${searchQuery}:${kindFilter}:${stateFilter}`} source="retained" active={modelSource === "retained"}
+            searchQuery={searchQuery} kindFilter={kindFilter} stateFilter={stateFilter} title="Key 历史记录" badge="仅供查看"
+            models={retained.map(model => ({ id: model.id, name: model.name, capability: "other", scopeReview: needsScopeReview(model), kinds: descriptorKinds(model),
+              availability: { label: "上次目录记录", tone: "unknown", detail: "本次尚未取得该型号的 Key 目录记录。" } }))}
+            empty=""
+          />}
             <ModelList
               key={`catalog:${searchQuery}:${kindFilter}:${stateFilter}`}
               source="catalog"
               active={modelSource === "catalog"} searchQuery={searchQuery} kindFilter={kindFilter} stateFilter={stateFilter}
               title={group.source === "manual" ? "手动目录" : "站点目录"}
-              badge="官网目录"
-              models={visibleCatalog.map(model => ({ ...model, runnable: false, verified: false, availability: {
-                label: group.status === "missing" ? "分组本次返回：0" : !completeDirectoryComparison ? "本次 Key 目录：—" : returnedIds.has(model.id) ? "Key 返回：1" : "当前 Key 返回：0",
+              badge={group.source === "manual" ? "手动记录" : currentCatalog ? "官网目录" : "上次目录记录"}
+              models={visibleCatalog.map(model => ({ ...model, scopeReview: needsScopeReview(model), runnable: false, verified: false, availability: {
+                label: !currentCatalog || model.metadata?.supplierCatalogModelStale ? "上次目录记录" :
+                  modelStatus === "live" && returnedIds.has(model.id) ? "Key 返回：1" : completeDirectoryComparison ? "当前 Key 返回：0" : "本次 Key 目录：—",
                 tone: "unknown", detail: "官网目录与当前 Key 返回结果分别记录；目录缺失不等于无权限，实际调用仍需对应协议。",
               } }))}
               empty="目录未提供对应模型。"
@@ -2831,7 +3045,7 @@ function GroupConnectionEditor({
             active={modelSource === "manual"} searchQuery={searchQuery} kindFilter={kindFilter} stateFilter={stateFilter}
             title="手动添加"
             badge="手动记录"
-            models={manualModels.map(model => ({ ...model, availability: { label: "手动记录", tone: "unknown", detail: "来源：用户手动添加的完整型号 ID。" } }))}
+            models={manualModels.map(model => ({ ...model, scopeReview: needsScopeReview(model), availability: { label: "手动记录", tone: "unknown", detail: "来源：用户手动添加的完整型号 ID。" } }))}
             empty="没有手动模型。扫描不到时可填写准确模型 ID。"
           />
           {connection && (
@@ -2840,24 +3054,16 @@ function GroupConnectionEditor({
                 默认模型 ID <small>可留空，在创作时选择</small>
               </span>
               <div className="sm-default-model-row">
-                <input
+                <select
+                  aria-label={`${group.id} 默认模型`}
                   value={defaultModel}
                   onChange={(event) => setDefaultModel(event.target.value)}
-                  onFocus={() => setShowDefaultSuggestions(true)}
-                  placeholder="选择或填写准确模型 ID"
-                  list={`sm-models-${connection.id}`}
                   disabled={busy}
-                />
-                <datalist id={`sm-models-${connection.id}`}>
-                  {showDefaultSuggestions && [
-                    ...new Set([
-                      ...actualModels.map((model) => model.id),
-                      ...manualModels.map((model) => model.id),
-                    ]),
-                  ].filter(id => !unsupportedAgentModelReason(connection.config, { id })).map((id) => (
-                    <option key={id} value={id} />
-                  ))}
-                </datalist>
+                >
+                  <option value="">不设默认模型，在创作时选择</option>
+                  {retainedDefaultMissing && <option value={defaultModel} disabled>{defaultModel} · 原选择不在当前图片/视频目录</option>}
+                  {defaultModelChoices.map(id => <option key={id} value={id}>{id}</option>)}
+                </select>
                 <button
                   className="sm-button"
                   type="button"
@@ -2877,6 +3083,7 @@ function GroupConnectionEditor({
 
 type SupplierModelListItem = SupplierCatalogModel & {
   descriptor?: ModelDescriptor;
+  scopeReview?: boolean;
   description?: string;
   kinds?: ModelKind[];
   runnable?: boolean;
@@ -2885,7 +3092,6 @@ type SupplierModelListItem = SupplierCatalogModel & {
   added?: boolean;
   qualityLabel?: string;
   interfaceLabel?: string;
-  interfaceSource?: string;
 };
 
 function supplierModelCount(models: readonly Tk1688DisplayModel[], grouped = false): string {
@@ -2901,6 +3107,16 @@ export function SupplierModelRow({ model, route = false }: { model: SupplierMode
   const priceModel = model.descriptor ?? catalogPriceDescriptor({ ...model, id: model.id, name: model.name ?? model.id, operations: [],
     metadata: { ...model.metadata, priceLabel: supplierCatalogDisplayPrice(model),
       ...(model.metadata?.supplierCatalogModelStale === true ? { priceStatus: "partial" } : {}) } });
+  const sources = [
+    ["型号文档", model.metadata?.documentationUrl ?? model.metadata?.docsUrl ?? model.descriptor?.metadata?.documentationUrl ?? model.descriptor?.metadata?.docsUrl],
+    ["报价来源", priceModel.pricing?.sourceUrl ?? model.metadata?.priceSourceUrl],
+  ].flatMap(([label, raw]) => {
+    if (typeof raw !== "string") return [];
+    try {
+      const url = new URL(raw);
+      return url.protocol === "https:" && !url.username && !url.password && ![...url.searchParams.keys()].some(key => /^(?:api[_-]?key|access[_-]?token|token|signature|x-amz-signature)$/iu.test(key)) ? [{ label: String(label), href: url.href }] : [];
+    } catch { return []; }
+  }).filter((item, index, all) => all.findIndex(other => item.href === other.href) === index);
   return (
     <div className={`sm-model-item${route ? " sm-model-route" : ""}`}>
       <div className="sm-model-name">
@@ -2908,16 +3124,19 @@ export function SupplierModelRow({ model, route = false }: { model: SupplierMode
         <code title={model.id}>{model.id}</code>
       </div>
       <div className="sm-model-facts">
+        {model.scopeReview && <span className="sm-model-state is-unknown" title="输出资料尚不完整或存在冲突，保留原记录；提交仍按当前 Key 与操作规则校验。">输出资料待核对</span>}
         {model.added && <span className="sm-model-state is-ok">新增</span>}
         {model.availability && <span className={`sm-model-state is-${model.availability.tone}`} title={model.availability.detail}>{model.availability.label === "可用" ? "目录已确认" : model.availability.label}</span>}
         <span>
-          {(model.kinds ?? (model.capability === "other" ? [] : [model.capability])).map(kind => CAPABILITY_LABELS[kind]).join(" / ")}
+          {supplierModelDisplayKinds(model).map(kind => CAPABILITY_LABELS[kind]).join(" / ")}
         </span>
         {model.protocol && model.protocol !== "unknown" && <small>{PROTOCOL_LABELS[model.protocol]}</small>}
         {model.qualityLabel && <small title={model.availability?.detail}>{model.qualityLabel}</small>}
-        {model.interfaceLabel && <small className="sm-model-interface"><span>{model.interfaceLabel}</span>{model.interfaceSource && <a href={model.interfaceSource} target="_blank" rel="noreferrer">接口说明</a>}</small>}
-        {model.availability && <details className="sm-model-evidence"><summary>查看依据</summary>
-          {model.availability.facts ? <InformationGrid items={model.availability.facts} label="目录与调用依据" /> : <p>{model.availability.detail}</p>}
+        {model.interfaceLabel && <small className="sm-model-interface">{model.interfaceLabel}</small>}
+        {(model.availability || sources.length > 0) && <details className="sm-model-evidence"><summary>查看依据</summary>
+          {model.availability?.facts ? <InformationGrid items={model.availability.facts} label="目录与调用依据" /> : model.availability && <p>{model.availability.detail}</p>}
+          {sources.length > 0 && <div className="sm-model-source-links">{sources.map(source =>
+            <a key={source.href} href={source.href} target="_blank" rel="noreferrer">{source.label}</a>)}</div>}
         </details>}
       </div>
       <div className="sm-model-price"><ModelPriceCompact model={priceModel} /></div>
@@ -2940,7 +3159,7 @@ function Tk1688ModelCard({
   searchQuery: string;
 }) {
   const [expanded, setExpanded] = useState(Boolean(searchQuery.trim()));
-  const kinds = [...new Set(group.models.flatMap(model => model.kinds ?? (model.capability === "other" ? [] : [model.capability])))];
+  const kinds = [...new Set(group.models.flatMap(supplierModelDisplayKinds))];
   return (
     <div className="sm-model-family">
       <button
@@ -2974,7 +3193,7 @@ function ModelList({
   empty,
   active, searchQuery, kindFilter, stateFilter,
 }: {
-  source: "actual" | "missing" | "catalog" | "manual";
+  source: "actual" | "missing" | "catalog" | "manual" | "retained";
   title: string;
   badge: string;
   models: readonly SupplierModelListItem[];

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { withProviderSubmissionProgress, fetchProviderJson, getProviderTransfer } from "@super-canvas/providers";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   maskConnection,
@@ -6,6 +7,7 @@ import {
   publicRunSnapshot,
   publicRunRequest,
   publicRuntimeEvent,
+  runService,
 } from "./server";
 
 describe("maskConnection", () => {
@@ -151,6 +153,60 @@ describe("public run snapshots", () => {
       outputAssetIds: [] as string[], errorJson: null,
       createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z",
     }],
+  });
+
+  it("surfaces the live percentage for exactly one active provider task without leaking its response", () => {
+    const { run, nodes } = recoverySnapshot();
+    const node = { ...nodes[0]!, status: "running" as const, inputJson: {
+      providerProgress: 60, providerProgressAt: "hidden", provider: "rest", submissionPhase: "generating",
+      providerTask: { providerTaskId: "provider-task", status: "queued", result: { key: "hidden" } },
+    } };
+    const read = (list: typeof node[]) => publicRunSnapshot({ run: { ...run, status: "running" }, nodes: list });
+    const at = "2026-12-13T13:33:19.000Z";
+    const live = vi.spyOn(runService, "getProviderProgress").mockImplementation(id =>
+      id === node.id ? { providerTaskStatus: "running" as const, providerProgress: 99, providerProgressAt: at } : undefined);
+    try {
+      const single = read([node]);
+      expect(single?.run).toMatchObject({ progress: 99, providerProgressAt: at, status: "running" });
+      expect(single?.nodes[0]).toMatchObject({ progress: 99, providerProgressAt: at });
+      expect(single?.nodes[0]?.taskEvidence?.status).toBe("running");
+      expect(JSON.stringify(single)).not.toContain("hidden");
+      const multiple = read([node, { ...node, id: "second" }]);
+      expect(multiple?.run.progress).toBeUndefined();
+      expect(multiple?.nodes.map(n => n.progress)).toEqual([99, 60]);
+      expect(multiple?.nodes[1]?.providerProgressAt).toBeUndefined();
+      expect(read([{ ...node, inputJson: { ...node.inputJson, submissionPhase: "downloading" } }])?.run.progress).toBeUndefined();
+      expect(publicRunSnapshot({run, nodes})?.nodes[0]?.progress).toBeUndefined();
+    } finally { live.mockRestore(); }
+    for (const value of [-1, NaN, 101, Infinity, 0, 1, 100]) {
+      const projected = read([{ ...node, inputJson: { ...node.inputJson, providerProgress: value } }]);
+      expect(projected?.run.progress).toBe(value >= 0 && value <= 100 ? value : undefined);
+    }
+  });
+
+  it("only returns active counters for their actual node and ignores user-supplied transfer fields", async () => {
+    const original = recoverySnapshot();
+    const node = original.nodes[0]!;
+    const read = (status: "cancelled" | "submitting") => publicRunSnapshot({
+      run: { ...original.run, status: "running" },
+      nodes: [{ ...node, status, inputJson: { submissionPhase: "receiving", transfer: { receivedBytes: 999, secret: "forged" } } }],
+    })!.nodes[0]!.request;
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    const task = withProviderSubmissionProgress(async () => {}, () => fetchProviderJson(
+      async () => new Response(body, { headers: { "content-type": "application/json" } }),
+      "https://93.184.216.34/mock", {}, { phase: "submit", timeoutMs: 0 }), undefined, node.id);
+    stream.enqueue(new TextEncoder().encode("{}"));
+    try {
+      await vi.waitFor(() => expect(getProviderTransfer(node.id)?.receivedBytes).toBe(2));
+      expect(read("submitting")?.transfer?.receivedBytes).toBe(2);
+      expect(read("cancelled")?.transfer).toBeUndefined();
+      expect(JSON.stringify(read("submitting"))).not.toContain("forged");
+    } finally {
+      stream.close();
+      await task;
+    }
+    expect(read("submitting")?.transfer).toBeUndefined();
   });
 
   it("retains preparation phase and only bounded cloud task identities in public failures", () => {

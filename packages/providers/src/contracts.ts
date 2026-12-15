@@ -26,6 +26,8 @@ export interface StructuredPriceTier {
   id: string;
   label: string;
   price: number;
+  /** Additional price per referenced video, independent of output duration. */
+  referenceVideoUnitAmount?: number;
   dimension?: "quality" | "resolution" | "duration" | "fixed";
   value?: string | number;
   conditions?: readonly { parameter: string; operator: "equals" | "contains"; value: string }[];
@@ -90,6 +92,8 @@ export interface ModelParameterDescriptor {
   max?: number;
   step?: number;
   options?: readonly ModelParameterOption[];
+  /** Clickable documentation examples for an open field, independent of its allowed values and default. */
+  examples?: readonly ModelParameterOption[];
   /** Options are examples/suggestions; the supplier accepts other typed values. */
   allowCustomValue?: boolean;
   operations?: readonly ProviderOperation[];
@@ -183,6 +187,8 @@ export interface ProviderTask {
   /** Stable-core alias. Adapters always populate both fields on new tasks. */
   id?: string;
   status: ProviderTaskStatus;
+  /** Supplier-reported fraction in [0, 1]. Omitted when unknown. Only status signals completion. */
+  progress?: number;
   /** Provider-recommended delay before the next status query. */
   pollAfterMs?: number;
   /** Provider response retained for polling and/or output extraction. */
@@ -190,9 +196,7 @@ export interface ProviderTask {
   error?: string;
 }
 
-export interface NormalizedTaskState extends ProviderTask {
-  progress?: number;
-}
+export type NormalizedTaskState = ProviderTask;
 
 /** Read a task id from either the provider-native or canonical field. */
 export function getProviderTaskId(task: {

@@ -23,7 +23,7 @@ test("型号栏保留简短报价、完整证据提示和独立运行按钮", as
     if (["http:", "https:"].includes(url.protocol) && !["localhost", "127.0.0.1"].includes(url.hostname)) {
       external++; return route.abort();
     }
-    if (/\/api\/(?:runs|agent\/turn)(?:\?|\/|$)/u.test(url.pathname) && !["GET", "HEAD"].includes(route.request().method())) {
+    if (/\/api\/(?:runs)(?:\?|\/|$)/u.test(url.pathname) && !["GET", "HEAD"].includes(route.request().method())) {
       submissions++; return route.abort();
     }
     return route.fallback();
@@ -52,9 +52,6 @@ test("型号栏保留简短报价、完整证据提示和独立运行按钮", as
   expect(created.ok()).toBeTruthy();
   const canvas = await created.json();
   await page.goto(`/canvas/${canvas.id}`);
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  await expect(inspector).toBeVisible();
-  if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
   const node = page.locator('.react-flow__node[data-id="model-bar"]');
   const bar = node.locator(".node-inline-toolbar");
   const price = bar.locator(".node-model-price");

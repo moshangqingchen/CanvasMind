@@ -1,6 +1,6 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { NodeRunStatus, PromptPart } from "@super-canvas/core";
-import type { ModelDescriptor, ProviderErrorPresentation } from "@super-canvas/providers";
+import type { ModelDescriptor, ProviderErrorPresentation, ProviderTransfer } from "@super-canvas/providers";
 import type { ImageEditingCapabilities } from "@super-canvas/providers/image-editing-capabilities";
 import type { NodeAlignmentAction } from "../lib/graph-ui";
 
@@ -85,13 +85,11 @@ export interface CanvasNodeData extends Record<string, unknown> {
   }>;
   outputs?: Array<{ id: string; kind: string; label: string }>;
   parts?: PromptPart[];
+  /** Transient resolved prompt for the explicit supplier optimization tool. */
   assetId?: string;
   assetKind?: "image" | "video" | "audio";
   pendingImport?: boolean;
   pendingPreviewUrl?: string;
-  directorDraft?: boolean;
-  directorCallId?: string;
-  directorProposalId?: string;
   generatedResult?: boolean;
   generatedStatus?: NodeRunStatus;
   generatedError?: string | RunErrorDetails;
@@ -126,9 +124,20 @@ export interface CanvasNodeData extends Record<string, unknown> {
   materializedOutputAssetIds?: string[];
   status?: string;
   runStartedAt?: string;
+  /** Supplier-reported generation percent for this run and source. Never saved. */
+  runProgress?: number;
+  /** Live response bytes for this result's exact run and source. Never saved. */
+  runTransfer?: ProviderTransfer;
   runError?: RunErrorDetails;
+  runFailureIdentity?: import("../features/canvas/nodes/source-failure").SourceFailureIdentity;
+  runFailureEvidence?: { taskId?: string; providerTaskStatus?: string; recoveryAction?: string };
+  onLocateFailureResult?: (identity: import("../features/canvas/nodes/source-failure").SourceFailureIdentity) => boolean;
   portConnectionCounts?: { input: Record<string, number>; output: Record<string, number> };
   onRun?: () => void;
+  /** Transient operation feedback; never part of the saved graph. */
+  operationProblem?: string | null;
+  operationAlternatives?: Array<{ connectionId: string; modelId: string; label: string }>;
+  onOperationAlternative?: (connectionId: string, modelId: string) => void;
   onRunDownstream?: () => void;
   onReconcileTask?: () => void;
   onCancelTask?: () => Promise<void>;
@@ -140,7 +149,6 @@ export interface CanvasNodeData extends Record<string, unknown> {
   onEditMask?: (assetId: string, editNodeId?: string) => void;
   imageEditingCapabilities?: ImageEditingCapabilities;
   modelImageCapabilities?: Record<string, ImageEditingCapabilities>;
-  onPrepareReversePrompt?: () => void;
   onReusePrompt?: () => Promise<void>;
   onDelete?: () => void;
   onResizeStart?: () => void;
@@ -150,12 +158,14 @@ export interface CanvasNodeData extends Record<string, unknown> {
   onAlignSelection?: (action: NodeAlignmentAction) => void;
   onPromptPartsChange?: (parts: PromptPart[]) => void;
   onConnectionChange?: (connectionId: string) => void;
+  onApplyGenerationScheme?: (scheme: import("../lib/generation-schemes").GenerationScheme) => Promise<void>;
   /** Open a root-owned parameter card; transient UI callback, never persisted. */
   onRequestConfiguration?: (trigger: HTMLElement | null) => void;
   onConfigurationFocus?: () => void;
   /** Mount lease for legacy node-owned surfaces, including image downloads. */
   onConfigurationOpenChange?: (leaseId: string, open: boolean) => void;
   onModelChange?: (model: string) => void;
+  onResolutionModelChange?: (selection: import("../features/canvas/parameters/image-tier-selection").ImageResolutionModelSelection) => void;
   onParametersChange?: (parameters: Record<string, unknown>) => void;
   onMediaAspectRatio?: (ratio: number) => void;
   onLinkedAssetDuration?: (assetId: string, seconds: number) => void;
@@ -182,6 +192,7 @@ export interface CanvasNodeData extends Record<string, unknown> {
     unavailableReason?: string;
   }>;
   modelOptions?: ModelDescriptor[];
+  modelPickerContext?: import("../features/models/model-projection").ModelPickerContext;
   catalogPickerDirectory?: import("../lib/supplier-model-directory-diff").CatalogPickerDirectory;
   modelOptionsAuthoritative?: boolean;
   modelOptionsLoading?: boolean;
@@ -222,6 +233,8 @@ export interface RunSnapshot {
     nodeId?: string | null;
     createdAt: string;
     updatedAt?: string;
+    progress?: number;
+    providerProgressAt?: string;
     canResume?: boolean;
     canRecoverOutputs?: boolean;
   };
@@ -231,11 +244,14 @@ export interface RunSnapshot {
     status: string;
     outputAssetIds: string[];
     updatedAt?: string;
+    progress?: number;
+    providerProgressAt?: string;
     cliCancelSupported?: boolean;
     recoveryAction?: "retry" | "resume_poll" | "resume_archive";
     taskEvidence?: RunTaskEvidence;
     errorJson?: RunErrorDetails | null;
     request?: {
+      transfer?: ProviderTransfer;
       submissionPhase?: string;
       submissionTimeline?: Array<{ phase: string; at: string }>;
       provider?: string;

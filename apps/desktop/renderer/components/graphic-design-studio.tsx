@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { fetchAssetsByIds } from "../lib/asset-pages";
+import { collectReferencedAssetIds } from "../lib/project-transfer";
 import {
   ImagePlus,
   Layers,
@@ -25,10 +27,7 @@ import {
   graphicDesignReferenceLimit,
   type GraphicDesignBrief,
 } from "../lib/graphic-design";
-import {
-  extractGraphicDesignContent,
-  loadGraphicDesignExtractionModels,
-} from "../lib/graphic-design-intake-client";
+
 import styles from "./graphic-design-studio.module.css";
 import { useDialogFocus } from "./use-dialog-focus";
 import { designBatchPrice } from "../lib/design-batch-price";
@@ -57,6 +56,10 @@ interface GraphicDesignStudioProps {
     generate: boolean;
   }) => Promise<void>;
   onUpload: (file: File) => Promise<AssetView>;
+  onAssetsLoaded?: (assets: AssetView[]) => void;
+  onLoadMoreAssets?: () => Promise<void>;
+  hasMoreAssets?: boolean;
+  loadingAssets?: boolean;
 }
 
 type ReferenceRole = GraphicDesignBrief["references"][number]["role"];
@@ -99,9 +102,7 @@ const emptyLayout = {
   height: "289",
   safety: "7",
 };
-type ExtractionModel = Awaited<
-  ReturnType<typeof loadGraphicDesignExtractionModels>
->[number];
+
 const roleLabels: Record<ReferenceRole, string> = {
   subject: "主体素材",
   logo: "品牌标识",
@@ -271,6 +272,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
     onManageModels,
     onCreate,
     onUpload,
+    onAssetsLoaded,
   } = props;
   const storageKey = `supercanvas.graphic-design.draft.v1.${draftKey}`;
   const [initial] = useState(() => initialState(props, storageKey));
@@ -285,26 +287,37 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
   const [storageError, setStorageError] = useState(initial.storageError);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<
-    "upload" | "extract" | "draft" | "generate" | "export" | null
+    "upload" | "draft" | "generate" | "export" | null
   >(null);
   const [uploadAssets, setUploadAssets] = useState<AssetView[]>([]);
+  useEffect(() => {
+    if (!onAssetsLoaded) return;
+    const ids = new Set([
+      ...collectReferencedAssetIds({ nodes: [initial.brief, ...recipeState.items.map(recipe => recipe.brief)].map(graphicDesignBrief => ({ data: { graphicDesignBrief } })) }),
+      ...brands.flatMap(brand => brand.logoAssetIds),
+    ]);
+    const missing = [...ids].filter(id => !assets.some(asset => asset.id === id));
+    if (!missing.length) return;
+    const controller = new AbortController();
+    void fetchAssetsByIds(missing, controller.signal).then(items => { if (!controller.signal.aborted) onAssetsLoaded(items); })
+      .catch(() => { if (!controller.signal.aborted) setError("方案引用素材读取失败，请重新打开设计工作台重试"); });
+    return () => controller.abort();
+  }, [assets, initial.brief, recipeState.items, brands, onAssetsLoaded]);
   const [referenceId, setReferenceId] = useState("");
   const [customerImageId, setCustomerImageId] = useState("");
-  const [extractionModels, setExtractionModels] = useState<ExtractionModel[]>(
-    [],
-  );
-  const [extractionModelKey, setExtractionModelKey] = useState("");
-  const [extractionLoading, setExtractionLoading] = useState(true);
-  const [extractionLoadError, setExtractionLoadError] = useState("");
-  const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
-  const [extractionReload, setExtractionReload] = useState(0);
+  
+  
+  
+  
+  
+  
   const busyRef = useRef(false);
   const submittedRef = useRef(false);
   const onCloseRef = useRef<() => void>(() => {});
   const dialogRef = useDialogFocus(true, () => onCloseRef.current());
   const fileRef = useRef<HTMLInputElement>(null);
   const customerFileRef = useRef<HTMLInputElement>(null);
-  const extractionAbortRef = useRef<AbortController | null>(null);
+  
   const titleId = useId();
   const selectedModel = models.find((item) => item.key === modelKey);
   const formats = selectedModel
@@ -336,17 +349,10 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
   const customerText = brief.customerText ?? "";
   const customerImageIds = brief.customerImageAssetIds ?? [];
   const customerImages = brief.customerImages ?? [];
-  const hasCustomerSource = Boolean(
-    customerText.trim() || customerImageIds.length,
-  );
-  const eligibleExtractionModels = extractionModels.filter(
-    (model) =>
-      model.available &&
-      (!customerImageIds.length || model.capabilities.imageInput),
-  );
-  const selectedExtractionModel = eligibleExtractionModels.find(
-    (model) => `${model.connectionId}::${model.modelId}` === extractionModelKey,
-  );
+  const hasCustomerSource = Boolean(customerText.trim() || customerImageIds.length);
+  
+  
+  
   const layoutInput = brief.layout ?? emptyLayout;
   let resolvedLayout: ReturnType<typeof graphicDesignLayout> = null;
   let layoutError = "";
@@ -369,40 +375,11 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
   // Model discovery can finish after this dialog opens. Initialize only an
   // empty choice; never replace a saved model that has become unavailable.
   if (!modelKey && models[0]) setModelKey(models[0].key);
-  if (!extractionModelKey && eligibleExtractionModels[0]) {
-    const first = eligibleExtractionModels[0];
-    setExtractionModelKey(`${first.connectionId}::${first.modelId}`);
-  }
+  
 
-  useEffect(() => {
-    let active = true;
-    void loadGraphicDesignExtractionModels()
-      .then((items) => {
-        if (!active) return;
-        setExtractionModels(items);
-        setExtractionLoading(false);
-        setExtractionLoadError("");
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setExtractionLoading(false);
-        setExtractionLoadError(
-          cause instanceof Error
-            ? cause.message
-            : "无法读取内容提取模型，请重试。",
-        );
-      });
-    return () => {
-      active = false;
-    };
-  }, [extractionReload]);
+  
 
-  useEffect(
-    () => () => {
-      extractionAbortRef.current?.abort();
-    },
-    [],
-  );
+  
 
   useEffect(() => {
     onCloseRef.current = () => {
@@ -439,7 +416,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
     const save = async () => {
       if (busyRef.current)
         throw new Error(
-          "平面设计正在上传素材、提取内容或提交任务，请等待完成后再退出。",
+          "平面设计正在上传素材或提交任务，请等待完成后再退出。",
         );
       if (submittedRef.current) return;
       try {
@@ -526,7 +503,6 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
       customerConfirmed: false,
     }));
     setCustomerImageId("");
-    setExtractionWarnings([]);
     setError("");
   }
 
@@ -541,7 +517,6 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
       ),
       customerConfirmed: false,
     }));
-    setExtractionWarnings([]);
     setError("");
   }
 
@@ -580,122 +555,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
     }
   }
 
-  async function extractCustomerContent() {
-    if (busyRef.current) return;
-    if (customerText.length > CUSTOMER_TEXT_LIMIT) {
-      setError("客户原文超过 60000 字，内容已完整保留，请调整后再提取。");
-      return;
-    }
-    if (!hasCustomerSource) {
-      setError("请先粘贴客户原文或添加客户图片。");
-      return;
-    }
-    if (!selectedExtractionModel) {
-      setError(
-        customerImageIds.length
-          ? "请选择可用且支持图片输入的内容提取模型。"
-          : "请先配置并选择可用的内容提取模型。",
-      );
-      return;
-    }
-    if (
-      customerImageIds.some(
-        (id) => !imageAssets.some((asset) => asset.id === id),
-      )
-    ) {
-      setError("部分客户图片已不可用，请重新选择。");
-      return;
-    }
-    const controller = new AbortController();
-    extractionAbortRef.current = controller;
-    busyRef.current = true;
-    setBusy("extract");
-    setError("");
-    setExtractionWarnings([]);
-    setBrief((current) => ({ ...current, customerConfirmed: false }));
-    try {
-      const result = await extractGraphicDesignContent(
-        {
-          text: customerText,
-          imageAssetIds: [...customerImageIds],
-          connectionId: selectedExtractionModel.connectionId,
-          modelId: selectedExtractionModel.modelId,
-        },
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      if (
-        result.sourceText !== customerText ||
-        result.images.length !== customerImageIds.length ||
-        customerImageIds.some(
-          (id) =>
-            result.images.filter((image) => image.assetId === id).length !== 1,
-        )
-      )
-        throw new Error(
-          "提取结果与客户原始内容不一致，原文和已有填写均已保留，请重试。",
-        );
-      const retainedTranscripts = customerImages.some(
-        (image) => image.text.length > 0,
-      );
-      setBrief((current) => {
-        const next = { ...current, customerConfirmed: false };
-        for (const field of [
-          "headline",
-          "subheadline",
-          "body",
-          "eventDate",
-          "location",
-          "callToAction",
-          "brandName",
-          "constraints",
-        ] as const) {
-          if (next[field].length === 0) next[field] = result.fields[field];
-        }
-        next.customerImages = result.images.map((image) => {
-          const previous = current.customerImages?.find(
-            (item) => item.assetId === image.assetId,
-          );
-          return previous?.text.length
-            ? {
-                ...previous,
-                warnings: [
-                  ...new Set([...previous.warnings, ...image.warnings]),
-                ],
-              }
-            : { ...image, warnings: [...image.warnings] };
-        });
-        return next;
-      });
-      setExtractionWarnings([
-        ...result.warnings,
-        ...(retainedTranscripts
-          ? [
-              "已保留现有图片转录，未覆盖已填写内容；需要重新识别某张图片时，请先清空它的转录文字。",
-            ]
-          : []),
-      ]);
-      setNotice(
-        customerImageIds.length
-          ? "提取完成，原文已完整保留；请对照每张原图逐字核对转录。"
-          : "提取完成，客户原文已完整保留；仅填入了空白的文案字段。",
-      );
-    } catch (cause) {
-      if (controller.signal.aborted)
-        setNotice("已取消内容提取，原文和已有填写均已保留。");
-      else
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "客户内容提取失败，原始内容已保留，请重试。",
-        );
-    } finally {
-      if (extractionAbortRef.current === controller)
-        extractionAbortRef.current = null;
-      busyRef.current = false;
-      setBusy(null);
-    }
-  }
+  
 
   function changeLayout(
     patch: Partial<NonNullable<GraphicDesignBrief["layout"]>>,
@@ -846,7 +706,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
           !customerImages.find((image) => image.assetId === id)?.text.trim(),
       )
     )
-      issue = "客户图片还有未转录的文字，请自动提取或手动填写，并逐字核对。";
+      issue = "客户图片还有未转录的文字，请手动填写，并逐字核对。";
     else if (customerImageIds.length && !brief.customerConfirmed)
       issue = "请先对照客户原图逐字核对，并确认全部文字完整无遗漏。";
     else if (
@@ -1043,13 +903,13 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                   }
                 >
                   {customerText.length.toLocaleString()} / 60,000 字 ·
-                  超过上限时会保留全文，并暂停提取和生成。
+                  超过上限时会保留全文，并暂停生成。
                 </small>
               </label>
               {customerText.length > CUSTOMER_TEXT_LIMIT && (
                 <p className={styles.inlineWarning}>
                   客户原文超过 60000
-                  字，当前内容没有被截断，请调整后再提取或创建设计。
+                  字，当前内容没有被截断，请调整后再创建设计。
                 </p>
               )}
               <div className={styles.customerImageHeading}>
@@ -1074,6 +934,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                       </option>
                     ))}
                 </select>
+                {props.hasMoreAssets && <button type="button" className={styles.secondary} disabled={props.loadingAssets} onClick={() => void props.onLoadMoreAssets?.()}>加载更多素材</button>}
                 <button
                   type="button"
                   className={styles.secondary}
@@ -1164,7 +1025,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                               aria-label={`图片转录 ${name}`}
                               value={transcript?.text ?? ""}
                               rows={6}
-                              placeholder="点击自动提取后核对全文，或直接手动输入图片上的全部文字。不要省略价格、标点、联系方式和小字。"
+                              placeholder="请手动输入图片上的全部文字。不要省略价格、标点、联系方式和小字。"
                               onChange={(event) => {
                                 const next = customerImageIds.map((id) =>
                                   id === assetId
@@ -1185,7 +1046,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                               }}
                             />
                             <small>
-                              可直接修正漏字、错字与换行。已有转录不会被再次提取覆盖；清空后可重新识别。
+                              请对照原图填写并核对完整文字，保留正确的换行。
                             </small>
                           </label>
                         </div>
@@ -1202,100 +1063,6 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                     );
                   })}
                 </div>
-              )}
-              <div className={styles.extractionControls}>
-                <label className={styles.field}>
-                  内容提取模型
-                  <select
-                    aria-label="内容提取模型"
-                    value={selectedExtractionModel ? extractionModelKey : ""}
-                    disabled={extractionLoading}
-                    onChange={(event) =>
-                      setExtractionModelKey(event.target.value)
-                    }
-                  >
-                    <option value="">
-                      {extractionLoading
-                        ? "正在读取已配置的 Agent 模型…"
-                        : eligibleExtractionModels.length
-                          ? "请选择内容提取模型"
-                          : customerImageIds.length
-                            ? "暂无可用的识图模型"
-                            : "暂无可用的内容提取模型"}
-                    </option>
-                    {eligibleExtractionModels.map((model) => (
-                      <option
-                        key={`${model.connectionId}::${model.modelId}`}
-                        value={`${model.connectionId}::${model.modelId}`}
-                      >
-                        {model.connectionName} · {model.modelName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={
-                    !selectedExtractionModel ||
-                    !hasCustomerSource ||
-                    customerText.length > CUSTOMER_TEXT_LIMIT
-                  }
-                  onClick={() => {
-                    void extractCustomerContent();
-                  }}
-                >
-                  {busy === "extract" ? (
-                    <LoaderCircle size={15} className={styles.spin} />
-                  ) : (
-                    <Sparkles size={15} />
-                  )}
-                  自动提取客户内容
-                </button>
-              </div>
-              {extractionLoadError && (
-                <p role="alert" className={styles.inlineWarning}>
-                  {extractionLoadError}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExtractionLoading(true);
-                      setExtractionLoadError("");
-                      setExtractionReload((value) => value + 1);
-                    }}
-                  >
-                    重新读取模型
-                  </button>
-                </p>
-              )}
-              {!extractionLoading && !selectedExtractionModel && (
-                <p className={styles.hint}>
-                  {customerImageIds.length
-                    ? "图片内容需要可用且支持图片输入的 Agent 模型。"
-                    : "可配置 Agent 模型来自动整理文案，也可保留原文直接创建设计。"}
-                  <button
-                    type="button"
-                    className={styles.inlineLink}
-                    onClick={manageModels}
-                  >
-                    前往模型设置
-                  </button>
-                </p>
-              )}
-              {selectedExtractionModel && (
-                <p className={styles.hint}>
-                  使用 {selectedExtractionModel.supplierName} /{" "}
-                  {selectedExtractionModel.connectionName} /{" "}
-                  {selectedExtractionModel.modelName}
-                  。点击提取后才会提交请求，费用以供应商计费为准；只补充空白文案字段。
-                </p>
-              )}
-              {extractionWarnings.length > 0 && (
-                <ul className={styles.warningList} aria-label="内容提取提示">
-                  {extractionWarnings.map((warning, index) => (
-                    <li key={index}>{warning}</li>
-                  ))}
-                </ul>
               )}
               {customerImageIds.length > 0 && (
                 <label className={styles.confirmation}>
@@ -1317,7 +1084,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                   <span>
                     我已对照原图逐字核对，确认全部文字完整无遗漏
                     <small>
-                      图片识别可能漏掉小字。修改原文、图片或转录后，需要重新核对。
+                      请注意图片中的小字。修改原文、图片或转录后，需要重新核对。
                     </small>
                   </span>
                 </label>
@@ -1486,6 +1253,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
                       </option>
                     ))}
                 </select>
+                {props.hasMoreAssets && <button type="button" className={styles.secondary} disabled={props.loadingAssets} onClick={() => void props.onLoadMoreAssets?.()}>加载更多素材</button>}
                 <button
                   type="button"
                   className={styles.secondary}
@@ -1982,9 +1750,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
               <p className={styles.notice}>
                 {busy === "upload"
                   ? "正在上传素材…"
-                  : busy === "extract"
-                    ? "正在提取客户内容，原文和已有填写保持保留…"
-                    : notice || "设计草稿自动保存在本机，关闭后可继续填写。"}
+                  : notice || "设计草稿自动保存在本机，关闭后可继续填写。"}
               </p>
             )}
             <small>
@@ -2001,18 +1767,7 @@ export function GraphicDesignStudio(props: GraphicDesignStudioProps) {
             </details>}
           </div>
           <div className={styles.actions}>
-            {busy === "extract" && (
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => {
-                  extractionAbortRef.current?.abort();
-                  setNotice("已取消内容提取，原文和已有填写均已保留。");
-                }}
-              >
-                取消提取
-              </button>
-            )}
+            
             <button
               type="button"
               className={styles.secondary}

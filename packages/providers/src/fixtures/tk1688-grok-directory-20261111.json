@@ -1,0 +1,62 @@
+{
+  "sourceUrl": "https://tk1688.com/api/marketplace/listings",
+  "sampledAt": "2026-11-11T08:50:01.987Z",
+  "sourceSha256": "f49775a0bab534666878ee8c8c3c523122c1e0dba6f2c05ae682c3ad2db3be52",
+  "marketplace": {
+    "success": true,
+    "data": {
+      "fx_rate_cny_per_usd": 6.8896,
+      "total": 3,
+      "items": [
+        {
+          "id": 3287,
+          "base_model": "grok-imagine-video",
+          "alias": "grok-imagine-video@s229c825",
+          "brand": "xAI",
+          "charge_type": "per_second",
+          "pricing_source": "custom",
+          "input_price_usd": 0.1032,
+          "output_price_usd": 0,
+          "description": "稳定不拉闸",
+          "status": "active",
+          "supplier_id": 229,
+          "channel_no": "ID00825",
+          "channel_alive": true,
+          "created_time": 1794194684
+        },
+        {
+          "id": 3286,
+          "base_model": "grok-imagine-image-2.0",
+          "alias": "grok-imagine-image-2.0@s229c825",
+          "brand": "xAI",
+          "charge_type": "per_request",
+          "pricing_source": "custom",
+          "input_price_usd": 0.005069,
+          "output_price_usd": 0,
+          "description": "ultra号池 稳定不拉闸",
+          "status": "active",
+          "supplier_id": 229,
+          "channel_no": "ID00825",
+          "channel_alive": true,
+          "created_time": 1794194684
+        },
+        {
+          "id": 3285,
+          "base_model": "grok-imagine-image-quality",
+          "alias": "grok-imagine-image-quality@s229c825",
+          "brand": "xAI",
+          "charge_type": "per_request",
+          "pricing_source": "custom",
+          "input_price_usd": 0.005069,
+          "output_price_usd": 0,
+          "description": "ultra号池 稳定不拉闸",
+          "status": "active",
+          "supplier_id": 229,
+          "channel_no": "ID00825",
+          "channel_alive": true,
+          "created_time": 1794194684
+        }
+      ]
+    }
+  }
+}

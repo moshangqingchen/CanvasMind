@@ -11,6 +11,7 @@ vi.mock("./server", () => ({ get repository() { return mocks.repository; }, json
 vi.mock("@super-canvas/providers", async original => ({ ...(await original<typeof import("@super-canvas/providers")>()), providerFetch: mocks.upstream, fetchProviderJson: mocks.upstream,
   discoverSupplierCatalog: mocks.upstream, scanProviderModelCatalog: mocks.upstream }));
 import { readProviderModelInventory } from "./provider-model-inventory";
+import { expectSavedInventoryHistory, expectSavedInventoryProjection } from "./test-helpers/saved-inventory.test-helper";
 
 const rawBytes = readFileSync(new URL("./fixtures/b6-r6-whole-connections.json.gz", import.meta.url));
 const sourcePaths = ["apps/desktop/renderer/lib/provider-model-inventory.ts", "apps/desktop/renderer/lib/scanned-model-protocols.ts", "apps/desktop/renderer/lib/supplier-image-menu-contract.ts",
@@ -64,6 +65,8 @@ async function inspectConnection(original: ProviderConnectionRecord) {
   expect(save, `${supplier.name}/${connection.id} cached write`).not.toHaveBeenCalled();
   expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);
   const cachedPayload = await cached.json();
+  if (Array.isArray(cachedPayload) && ["live", "failed"].includes(String(connection.config.modelScanStatus)))
+    expectSavedInventoryProjection(connection, modelRows(connection, "modelCatalogModels"), cachedPayload);
   const parameterChangedIds = Array.isArray(cachedPayload) ? cachedPayload.filter((m: ModelDescriptor) => {
     const prior = modelRows(connection, "modelCatalogModels").find(n => n.id === m.id);
     return prior && sha(prior.parameters ?? []) !== sha(m.parameters ?? []);
@@ -94,9 +97,26 @@ async function inspectConnection(original: ProviderConnectionRecord) {
   expect(counts[2], `${supplier.name}/${connection.id} third GET save: ${JSON.stringify(deltas[2]?.exactFields.map(field => ({ path: field.path,
     ...(field.path.includes("metadata") ? { before: field.before, after: field.after } : {}) })))}`).toBe(0);
   expect(states[3], `${supplier.name}/${connection.id} third GET idempotence`).toEqual(states[2]);
+  for (const state of states.slice(1)) expectSavedInventoryHistory(connection, state);
+  const retiredMusicIds = new Set(["lyria-3-pro", "lyria-3.5", "suno"]);
+  const retiresMusicConnector = connection.id === "f17ec45d-5b6d-4f71-a2fa-9b68fec7c5c1";
+  if (retiresMusicConnector) {
+    expect(supplier.name).toBe("沧元算力");
+    const oldMusic = modelRows(connection, "modelCatalogModels").filter(row => retiredMusicIds.has(row.id));
+    expect(oldMusic.map(row => row.id).sort()).toEqual([...retiredMusicIds].sort());
+    for (const row of oldMusic) expect(row).toMatchObject({ operations: ["music.generate"], outputKinds: ["audio"] });
+  }
   for (const d of deltas) {
     expect(d.exactFields.every(field => field.path[0] === "config" && containers.includes(String(field.path[1]) as typeof containers[number])), `${supplier.name}/${connection.id} protected config`).toBe(true);
-    for (const [key, container] of Object.entries(d.containers)) expect(container.afterFullModelIds, `${connection.id}/${key} full IDs`).toEqual(container.beforeFullModelIds);
+    // Reviewable unknown rows may follow bound media in the current projection.
+    // Historical catalog bytes and template identities remain protected. The
+    // active connector already excludes these three retired music operations;
+    // do not restore execution merely to match an old connector snapshot.
+    for (const [key, container] of Object.entries(d.containers)) {
+      const expected = key === "connector" && retiresMusicConnector
+        ? container.beforeFullModelIds.filter(id => !retiredMusicIds.has(id)) : container.beforeFullModelIds;
+      expect([...container.afterFullModelIds].sort(), `${connection.id}/${key} full IDs`).toEqual([...expected].sort());
+    }
   }
   const result = { supplierId: supplier.id, supplierName: supplier.name, connectionId: connection.id,
     sourceId: connection.config.supplierSourceId, officialGroupId: connection.config.accountKeyGroupId,

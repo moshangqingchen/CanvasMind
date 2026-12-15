@@ -57,7 +57,9 @@ function hasKnownPort(
         ...port,
         id: port.id ?? key,
       }));
-  if (ports.length === 0) return true;
+  // An explicit empty declaration means the last port was removed. Treating
+  // it like an undeclared legacy port keeps dangling edges in saved graphs.
+  if (ports.length === 0) return false;
   if (!requestedPortId) return ports.length === 1;
   return ports.some((port) => port.id === requestedPortId);
 }

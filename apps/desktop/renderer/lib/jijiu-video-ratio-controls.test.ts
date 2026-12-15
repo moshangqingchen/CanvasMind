@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor, ModelParameterDescriptor } from "@super-canvas/providers";
-import { jijiuVideoAspectRatioPresets, NodeParameterFields } from "../components/node-parameter-fields";
+import { jijiuVideoAspectRatioPresets, NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { normalizedParametersForModel } from "./model-parameters";
 
 vi.mock("../components/ui/Dropdown", async () => ({

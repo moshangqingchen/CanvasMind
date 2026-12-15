@@ -3,8 +3,9 @@ import { resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRepository, type ProviderConnectionRecord, type SupplierRecord } from "@super-canvas/db";
-import type { ModelDescriptor } from "@super-canvas/providers";
+import { applyMikotoAutomaticImageCountContract, type ModelDescriptor } from "@super-canvas/providers";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
+import { applySupplierImageConstraints } from "@super-canvas/providers/supplier-image-constraints";
 
 const mocks = vi.hoisted(() => ({ repository: undefined as unknown as MemoryRepository, upstream: vi.fn() }));
 vi.mock("./server", () => ({ get repository() { return mocks.repository; },
@@ -14,6 +15,8 @@ vi.mock("@super-canvas/providers", async original => ({ ...(await original<typeo
 
 import { readProviderModelInventory } from "./provider-model-inventory";
 import * as supplierPricing from "./supplier-model-pricing";
+import { expectSavedInventoryHistory, expectSavedInventoryProjection } from "./test-helpers/saved-inventory.test-helper";
+import { classifyModelProductScope, connectionModelScopeIdentity } from "./model-product-scope";
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/mikoto-rest-whole-connection.json", import.meta.url), "utf8")) as {
   connection: ProviderConnectionRecord; supplier: SupplierRecord;
@@ -30,8 +33,14 @@ function canonical(value: unknown): unknown {
   return value;
 }
 const sha = (value: unknown) => createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
-const priceTimes = ["priceCheckedAt", "priceLastAttemptAt"];
 const userPresetKeys = ["imageUserSizePresets", "imageUserSizePresetSource", "imageUserSizePresetTiers", "imageUserSizePresetParameter", "imageUserSizeSourceOptions", "imageUserSizeSourceDescription"];
+const temporaryLimitMetadata = {
+  imageTemporaryMaxDimension: 2560,
+  imageTemporaryDimensionLimitAnnouncementId: "49",
+  imageTemporaryDimensionLimitGroupId: "16",
+  imageTemporaryDimensionLimitPublishedAt: "2026-10-24T00:13:58.238845+08:00",
+  imageTemporaryDimensionLimitSource: "https://api.mikoto.vip/api/v1/announcements",
+};
 function modelDelta(before: ModelDescriptor, after: ModelDescriptor) {
   const fields = differences(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>);
   return { id: before.id, fields, topLevel: Object.fromEntries(fields.filter(key => key !== "metadata").map(key => [key,
@@ -76,28 +85,32 @@ describe("actual Mikoto 030 raw 21 model inventory to saved REST transport proje
     expect(response.status).toBe(200);
     const api: ModelDescriptor[] = await response.json();
     const saved = (await mocks.repository.getConnection(connection.id))!;
+    expectSavedInventoryProjection(connection, models(connection), api);
+    expectSavedInventoryHistory(connection, saved);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]?.[1]).toEqual({ expected: connection });
     expect(priceRead.mock.calls.every(args => args[2] === false && args[3] === false)).toBe(true);
+    expect(priceRead.mock.calls.map(args => args[1].map(model => model.id))).toEqual([["gpt-image-2"], ["gpt-image-2"]]);
     expect(await mocks.repository.getSupplier(supplier.id)).toEqual(supplier);
     const apiImage = target(api), savedImage = target(models(saved));
     expect(differences(savedImage.metadata ?? {}, apiImage.metadata ?? {}).sort()).toEqual(["imageCapabilityEvidence", "imageCapabilityPolicy"]);
     expect(apiImage.metadata?.imageCapabilityPolicy).toBe(2);
     const displayEvidence = apiImage.metadata?.imageCapabilityEvidence as { modelId: string; sourceId: string; connectionId: string; resolution: string; kind: string; status: string }[];
-    expect(displayEvidence.map(item => item.resolution)).toEqual(["2K", "4K"]);
+    expect(displayEvidence.map(item => item.resolution)).toEqual(["2K"]);
     expect(displayEvidence.every(item => item.modelId === "gpt-image-2" && item.sourceId === fixture.supplier.state?.sourceId &&
       item.connectionId === connection.id && item.kind === "documentation" && item.status === "declared")).toBe(true);
     const apiWithoutDisplayEvidence = api.map(row => ({ ...row, metadata: Object.fromEntries(Object.entries(row.metadata ?? {})
       .filter(([key]) => !["imageCapabilityPolicy", "imageCapabilityEvidence"].includes(key))) }));
-    expect(apiWithoutDisplayEvidence).toEqual(json(models(saved)));
+    expect(apiWithoutDisplayEvidence).toEqual(json([savedImage]));
     const old = target(models(connection)), current = target(models(saved));
     const oldMetadata = old.metadata ?? {}, currentMetadata = current.metadata ?? {};
     expect(differences(old as unknown as Record<string, unknown>, current as unknown as Record<string, unknown>).sort()).toEqual(["metadata", "name", "parameters", "pricing"]);
-    expect(differences(oldMetadata, currentMetadata).sort()).toEqual(["imageQualityCompleteEnumSource", "imageQualityOptionsCompleteEnum", "imageResolutionTierSource", "imageResolutionTiers", "priceCheckedAt", "priceLabel", "priceLastAttemptAt", "priceSource", "priceStatus", "supplierGroupCheckedAt", "supplierPriceGroup", "supplierPriceGroupId", ...userPresetKeys].sort());
+    expect(differences(oldMetadata, currentMetadata).sort()).toEqual(["fixedOutputCount", "mikotoAsyncCountContract", "mikotoAsyncCountSource", "imageFixedResolution", "mikotoMediumGroupContractSource", "mikotoMediumGroupContractCheckedAt", "imageQualityCompleteEnumSource", "imageQualityOptionsCompleteEnum", "imageResolutionTierSource", "imageResolutionTiers", "priceCheckedAt", "priceLabel", "priceLastAttemptAt", "priceSource", "priceStatus", "supplierGroupCheckedAt", "supplierPriceGroup", "supplierPriceGroupId", ...userPresetKeys, ...Object.keys(temporaryLimitMetadata)].sort());
+    expect(currentMetadata).toMatchObject(temporaryLimitMetadata);
     expect(oldMetadata.imageResolutionTierSource).toBeUndefined();
     expect(oldMetadata.imageResolutionTiers).toBeUndefined();
     expect(currentMetadata.imageResolutionTierSource).toBe("official-key-group");
-    expect(currentMetadata.imageResolutionTiers).toEqual(["2K", "4K"]);
+    expect(currentMetadata.imageResolutionTiers).toEqual(["2K"]);
     expect(oldMetadata.supplierGroupCheckedAt).toBe("2026-10-11T04:48:27.246Z");
     expect(currentMetadata.supplierGroupCheckedAt).toBe("2026-10-11T04:48:13.488Z");
     expect(current.name).toBe("GPT Image 2（原生4K）");
@@ -105,18 +118,16 @@ describe("actual Mikoto 030 raw 21 model inventory to saved REST transport proje
       sourceUrl: "https://api.mikoto.vip/api/v1/channels/available", checkedAt: "2026-10-11T04:48:13.488Z", confidence: "exact" });
     for (const row of models(connection)) {
       const next = models(saved).find(model => model.id === row.id)!;
-      expect(next.parameters).toEqual(applyUserImageSizePresets({ ...row, metadata: {
+      expect(next.parameters).toEqual(applyMikotoAutomaticImageCountContract(connection, applyUserImageSizePresets(applySupplierImageConstraints(connection, { ...row, metadata: {
         ...row.metadata, ...(row.id === "gpt-image-2" ? { imageResolutionTierSource: "official-key-group", imageResolutionTiers: ["2K", "4K"], imageQualityOptionsCompleteEnum: true } : {}),
-      } }).parameters);
+      } }))).parameters);
       expect(next.operations).toEqual(row.operations);
       if (row.id !== "gpt-image-2") {
-        expect(differences(row.metadata ?? {}, next.metadata ?? {})).toEqual(priceTimes);
-        for (const key of priceTimes) {
-          expect(row.metadata?.[key]).toBe("2026-10-11T04:48:27.246Z");
-          expect(next.metadata?.[key]).toBe("2026-10-11T04:48:13.488Z");
-        }
-        expect(json({ ...next, metadata: { ...next.metadata, priceCheckedAt: undefined, priceLastAttemptAt: undefined } }))
-          .toEqual(json({ ...row, metadata: { ...row.metadata, priceCheckedAt: undefined, priceLastAttemptAt: undefined } }));
+        // The old normalizer inferred text; it did not declare text-only output.
+        // Retain these unknown records and their exact historical price evidence.
+        expect(classifyModelProductScope(row, connectionModelScopeIdentity(connection, row.id)).kind).toBe("unknown");
+        expect(next.metadata?.canvasRunnable).toBe(false);
+        expect(Buffer.from(JSON.stringify(next), "utf8")).toEqual(Buffer.from(JSON.stringify(row), "utf8"));
       }
     }
     expect(differences(connection.config, saved.config).sort()).toEqual(["connector", "modelCatalogModels", "modelProtocolTemplate"]);
@@ -162,22 +173,28 @@ describe("actual Mikoto 030 raw 21 model inventory to saved REST transport proje
         ordinaryGetSaveCounts: [1, 1, 0], nodeParametersWritten: false, actualProfileWrites: 0 }, null, 2) + "\n");
     }
   });
-  it("keeps cached=1 non-writing while exposing the current quote for all 21 actual rows", async () => {
+  it("keeps cached=1 non-writing while returning the image quote and preserving all 21 historical rows", async () => {
     const { connection, read } = await setup();
     const save = vi.spyOn(mocks.repository, "saveConnection");
     const response = await read("?cached=1");
     expect(response.status).toBe(200);
     const api: ModelDescriptor[] = await response.json();
-    expect(api).toHaveLength(21);
+    expect(api.map(row => row.id)).toEqual(["gpt-image-2"]);
+    expectSavedInventoryProjection(connection, models(connection), api);
     expect(target(api).pricing?.sourceUrl).toBe("https://api.mikoto.vip/api/v1/channels/available");
-    expect(target(api).parameters).toEqual(applyUserImageSizePresets({ ...target(models(connection)), metadata: {
+    expect(target(api).parameters).toEqual(applyMikotoAutomaticImageCountContract(connection, applyUserImageSizePresets(applySupplierImageConstraints(connection, { ...target(models(connection)), metadata: {
       ...target(models(connection)).metadata, imageResolutionTierSource: "official-key-group", imageResolutionTiers: ["2K", "4K"], imageQualityOptionsCompleteEnum: true,
-    } }).parameters);
+    } }))).parameters);
+    expect(target(api).metadata).toMatchObject(temporaryLimitMetadata);
+    const size = target(api).parameters?.find(parameter => parameter.key === "size");
+    expect(size?.max).toBeUndefined();
+    expect(size?.options?.map(option => option.value)).toContain("2560x1440");
+    expect(size?.options?.some(option => /^(?:1K|4K)/u.test(option.label))).toBe(false);
     for (const row of models(connection).filter(model => model.id !== "gpt-image-2")) {
-      const next = api.find(model => model.id === row.id)!;
-      expect(differences(row.metadata ?? {}, next.metadata ?? {})).toEqual(priceTimes);
-      expect(json({ ...next, metadata: { ...next.metadata, priceCheckedAt: undefined, priceLastAttemptAt: undefined } }))
-        .toEqual(json({ ...row, metadata: { ...row.metadata, priceCheckedAt: undefined, priceLastAttemptAt: undefined } }));
+      expect(classifyModelProductScope(row, connectionModelScopeIdentity(connection, row.id)).kind).toBe("unknown");
+      expect(api.find(model => model.id === row.id)).toBeUndefined();
+      const retained = models((await mocks.repository.getConnection(connection.id))!).find(model => model.id === row.id);
+      expect(JSON.stringify(retained)).toBe(JSON.stringify(row));
     }
     expect(save).not.toHaveBeenCalled();
     expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);

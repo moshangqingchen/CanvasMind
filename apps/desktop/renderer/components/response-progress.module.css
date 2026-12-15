@@ -1,0 +1,19 @@
+.meter {
+  display: grid;
+  justify-items: inherit;
+  min-width: 0;
+  max-width: 100%;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.stats { display: flex; flex-wrap: wrap; justify-content: var(--response-align, start); align-items: baseline; gap: 0 10px; min-width: 0; }
+.stats span { overflow-wrap: anywhere; }
+.meter progress { display: block; width: min(100%, 260px); height: 5px; accent-color: var(--status-running); }
+.generation { width: min(200px, 100%); }
+.generation .stats { width: 100%; justify-content: space-between; }
+.generation .percent { font-weight: 600; color: var(--status-running); }
+.meter .warning[role=status] { color: var(--status-warn); overflow-wrap: anywhere; }

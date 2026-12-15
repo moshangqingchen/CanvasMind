@@ -3,9 +3,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { fixture, labels, image } from "./helpers/param-panel-fixture";
-import { chooseParameterOption, expectParameterValue, openParameterDetails } from "./helpers/parameter-controls";
+import { chooseParameterOption, expectParameterValue, openParameterAdvanced } from "./helpers/parameter-controls";
 
-const evidence = process.env.PARAM_PANEL_SCREENSHOT_DIR || "D:/project development/超级画布/.codex-logs/2026-10-18-param-panel/stage2";
+const evidence = process.env.PARAM_PANEL_SCREENSHOT_DIR || join(process.env.P2_ATLAS_DIR || "D:/project development/超级画布/.codex-logs/2026-11-16-refactor/atlas-after/p2", "S4", "legacy-stage2");
 
 async function capturePanel(panel: Locator, name: string) {
   await mkdir(evidence, { recursive: true });
@@ -64,7 +64,7 @@ test("stage2 step3 Dropdown 保留原值、键盘让权、中文质量与 W/H �
   await chooseParameterOption(quality, "high"); await expectParameterValue(quality, "high");
   await expect(panel.locator(".node-config-footer")).toContainText("高");
   await expect(panel.locator(".node-config-footer")).not.toContainText("high");
-  await openParameterDetails(panel, "自定义宽高");
+  await openParameterAdvanced(panel);
   await f.owner("b").getByText(labels.b, { exact: true }).click();
   const width = panel.getByLabel("图片宽度", { exact: true });
   await width.fill("3072"); await width.press("Control+Enter");
@@ -76,10 +76,11 @@ test("stage2 step3 Dropdown 保留原值、键盘让权、中文质量与 W/H �
 
 test("stage2 step3 比例完整选项、切卡关闭、刷新保存与单价总额独立", async ({ page, request }) => {
   const f = await fixture(page, request); await f.open("a");
-  const panel = f.panel("a"), ratio = panel.getByRole("combobox", { name: "输出分辨率预设", exact: true });
+  const panel = f.panel("a"), ratio = panel.getByRole("combobox", { name: "画面比例", exact: true });
   await ratio.click();
   const options = panel.getByRole("listbox").getByRole("option");
-  await expect(options.first()).toContainText("自动 · 跟随提示词，其次参考图");
+  await expect(options.first().getByText("自动", { exact: true })).toBeVisible();
+  await expect(options.first()).not.toContainText("跟随提示词");
   await expect(options).toHaveCount(13); // Existing application presets: automatic, eleven 4K shapes and custom W/H.
   await page.keyboard.press("Escape");
   await chooseParameterOption(ratio, "3840x2160");
@@ -87,9 +88,10 @@ test("stage2 step3 比例完整选项、切卡关闭、刷新保存与单价总�
   await expect(panel.getByTestId("param-panel-unit-price")).toHaveText("0.125 CNY / 张");
   await expect(panel.getByTestId("param-panel-total-price")).toHaveText("0.375 CNY");
   await expect.poll(async () => (await f.saved()).nodes.find(node => node.id === "a")?.data.parameters).toMatchObject({ size: "3840x2160", n: 3 });
-  await f.open("b"); await ratio.click();
-  await f.panel("b").locator(".node-config-header").click({ position: { x: 20, y: 18 } });
-  await expect(ratio).toHaveAttribute("aria-expanded", "false");
+  await ratio.click(); await expect(ratio).toHaveAttribute("aria-expanded", "true");
+  await f.open("b");
+  await expect(panel).toBeHidden(); await expect(f.panel("b")).toBeVisible();
+  await expect(panel.getByRole("combobox", { name: "画面比例", exact: true, includeHidden: true })).toHaveAttribute("aria-expanded", "false");
   await page.reload(); await f.open("a"); await expectParameterValue(ratio, "3840x2160");
   await f.closeAll(); await f.open("unknown");
   await expect(f.panel("unknown").getByTestId("param-panel-unit-price")).toHaveText("—");
@@ -117,7 +119,7 @@ test("stage2 step4 线路键盘所有权、收起明细与管理前草稿提交"
   await page.keyboard.press("Control+Enter"); expect(f.submissions).toHaveLength(0);
   await page.keyboard.press("Escape"); await expect(routes).toHaveCount(0); await expect(trigger).toBeFocused();
   await expect(panel).toBeVisible();
-  await openParameterDetails(panel, "自定义宽高");
+  await openParameterAdvanced(panel);
   await panel.getByLabel("图片宽度", { exact: true }).fill("2816");
   await trigger.click(); await routes.getByRole("button", { name: "管理供应商与密钥", exact: true }).click();
   await expect(panel).toHaveCount(0);
@@ -128,21 +130,23 @@ test("stage2 step4 线路键盘所有权、收起明细与管理前草稿提交"
 test("stage2 step5 交互截图：比例、质量、宽高、线路与参数来源", async ({ page, request }) => {
   const f = await fixture(page, request); await f.open("a");
   const panel = f.panel("a");
-  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "360px"; });
-  const ratio = panel.getByRole("combobox", { name: "输出分辨率预设", exact: true });
+  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "352px"; });
+  const ratio = panel.getByRole("combobox", { name: "画面比例", exact: true });
   await ratio.click();
-  await expect(panel.getByRole("listbox").getByRole("option").first()).toContainText("自动 · 跟随提示词，其次参考图");
+  await expect(panel.getByRole("listbox").getByRole("option").first().getByText("自动", { exact: true })).toBeVisible();
   await capturePanel(panel, "stage2-ratio-dropdown.png"); await page.keyboard.press("Escape");
   await panel.getByRole("combobox", { name: "质量", exact: true }).click();
   await capturePanel(panel, "stage2-quality-dropdown.png"); await page.keyboard.press("Escape");
-  await openParameterDetails(panel, "自定义宽高");
+  await openParameterAdvanced(panel);
   await expect(panel.getByLabel("图片宽度", { exact: true })).toBeVisible();
   await capturePanel(panel, "stage2-custom-dimensions.png");
   await panel.getByRole("button", { name: `${labels.a} 线路`, exact: true }).click();
   await expect(panel.getByRole("dialog", { name: `${labels.a} 候选线路`, exact: true })).toBeVisible();
   await capturePanel(panel, "stage2-route-picker.png"); await page.keyboard.press("Escape");
-  await openParameterDetails(panel, "参数与来源");
-  await expect(panel.getByRole("button", { name: "参数与来源", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const sources = panel.getByRole("button", { name: "参数与来源", exact: true });
+  await expect(sources).toBeVisible(); await sources.focus();
+  if (await sources.getAttribute("aria-expanded") !== "true") await sources.press("Enter");
+  await expect(sources).toHaveAttribute("aria-expanded", "true");
   await capturePanel(panel, "stage2-parameter-sources.png");
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });
@@ -151,17 +155,18 @@ test("stage2 step5 固定合同的静态值、自动项限制、旧值修正与�
   let f = await fixture(page, request, { image: fixedContract, imageParameters: { size: "4096x4096", quality: "high" } });
   await f.open("a");
   let panel = f.panel("a");
-  const fixed = panel.getByRole("textbox", { name: "输出分辨率预设", exact: true });
+  const fixed = panel.getByRole("textbox", { name: "画面比例", exact: true });
   await expectParameterValue(fixed, "4096x4096");
   await expect(fixed).toHaveAttribute("aria-readonly", "true");
-  await expect(panel.getByRole("combobox", { name: "输出分辨率预设", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("combobox", { name: "画面比例", exact: true })).toHaveCount(0);
   const restrictions = fixed.locator("..").locator("details");
   await restrictions.locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(restrictions).toHaveAttribute("open", "");
-  await expect(restrictions).toContainText("自动 · 跟随提示词，其次参考图");
+  await expect(restrictions.getByText("自动", { exact: true })).toBeVisible();
+  await expect(restrictions).not.toContainText("跟随提示词");
   await expect(restrictions).toContainText("当前渠道使用固定尺寸，自动比例不可用");
   await expectParameterValue(panel.getByRole("textbox", { name: "质量", exact: true }), "high");
-  await openParameterDetails(panel, "查看宽高");
+  await openParameterAdvanced(panel);
   await expect(panel.getByLabel("图片宽度", { exact: true })).toHaveJSProperty("readOnly", true);
   expect((await f.saved()).nodes.find(node => node.id === "a")?.data.parameters?.size).toBe("4096x4096");
   await capturePanel(panel, "stage2-contract-fixed-no-auto.png");
@@ -171,9 +176,11 @@ test("stage2 step5 固定合同的静态值、自动项限制、旧值修正与�
   // correction path. The disabled automatic row still ignores pointer input.
   f = await fixture(page, request, { image: fixedContract, imageParameters: { size: "old-invalid-size", quality: "high" } });
   await f.open("a"); panel = f.panel("a");
-  await panel.getByRole("combobox", { name: "输出分辨率预设", exact: true }).click();
+  await panel.getByRole("combobox", { name: "画面比例", exact: true }).click();
   const automatic = panel.getByRole("listbox").getByRole("option").first();
-  await expect(automatic).toContainText("自动 · 跟随提示词，其次参考图"); await expect(automatic).toHaveAttribute("aria-disabled", "true");
+  await expect(automatic).toHaveAccessibleName("自动 当前渠道使用固定尺寸，自动比例不可用；请选择已列尺寸。");
+  await expect(automatic).toHaveAttribute("data-value", "__automatic_size_unavailable__");
+  await expect(automatic).toHaveAttribute("aria-disabled", "true");
   await expect(automatic).toContainText("当前渠道使用固定尺寸，自动比例不可用");
   // Send a real pointer press to the disabled row. Locator.click correctly
   // refuses aria-disabled controls; the UI must also ignore a physical press.
@@ -181,28 +188,28 @@ test("stage2 step5 固定合同的静态值、自动项限制、旧值修正与�
   await page.mouse.click(disabledBounds.x + disabledBounds.width / 2, disabledBounds.y + disabledBounds.height / 2);
   expect((await f.saved()).nodes.find(node => node.id === "a")?.data.parameters?.size).toBe("old-invalid-size");
   await capturePanel(panel, "stage2-contract-fixed-saved-invalid.png"); await page.keyboard.press("Escape");
-  await chooseParameterOption(panel.getByRole("combobox", { name: "输出分辨率预设", exact: true }), "4096x4096");
+  await chooseParameterOption(panel.getByRole("combobox", { name: "画面比例", exact: true }), "4096x4096");
   await expect.poll(async () => (await f.saved()).nodes.find(node => node.id === "a")?.data.parameters?.size).toBe("4096x4096");
-  await expectParameterValue(panel.getByRole("textbox", { name: "输出分辨率预设", exact: true }), "4096x4096");
-  await openParameterDetails(panel, "查看宽高");
+  await expectParameterValue(panel.getByRole("textbox", { name: "画面比例", exact: true }), "4096x4096");
+  await openParameterAdvanced(panel);
   await expect(panel.getByLabel("图片宽度", { exact: true })).toHaveJSProperty("readOnly", true);
   f.assertSafe();
   f = await fixture(page, request, { image: independentContract, imageParameters: { size: "1600x900", size_tier: "2K", aspect_ratio: "16:9", quality: "max" } });
   await f.open("a"); panel = f.panel("a");
   await panel.getByRole("group", { name: "自动与输出分辨率快捷档位", exact: true }).getByRole("button", { name: "4K", exact: true }).click();
-  await chooseParameterOption(panel.getByRole("combobox", { name: "画面比例", exact: true }), "4:3");
+  await chooseParameterOption(panel.locator(".parameter-native-resolution").getByRole("combobox", { name: "画面比例", exact: true }), "4:3");
   await expect.poll(async () => (await f.saved()).nodes.find(node => node.id === "a")?.data.parameters).toMatchObject({ size: "1600x900", size_tier: "4K", aspect_ratio: "4:3" });
-  await openParameterDetails(panel, "自定义宽高");
+  await openParameterAdvanced(panel);
   await expect(panel.getByLabel("图片宽度", { exact: true })).toHaveValue("1600");
   await capturePanel(panel, "stage2-contract-independent-size-preferences.png");
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });
 
-test("stage2 矩阵：两主题三宽度三媒体、纯色激活、双卡和低高度", async ({ page, request }) => {
+test("stage2 矩阵：两主题固定352px图片视频、纯色激活、多卡页签和低高度", async ({ page, request }) => {
   test.setTimeout(150_000);
   const f = await fixture(page, request); await mkdir(evidence, { recursive: true });
   const screenshots: string[] = [], computed: unknown[] = [];
-  for (const theme of ["light", "dark"] as const) for (const width of [320, 360, 420]) for (const id of ["a", "video", "music"] as const) {
+  for (const theme of ["light", "dark"] as const) for (const width of [352]) for (const id of ["a", "video"] as const) {
     await f.closeAll();
     await page.evaluate(value => { localStorage.setItem("supercanvas:appearance", value); window.dispatchEvent(new StorageEvent("storage", { key: "supercanvas:appearance", newValue: value })); }, theme);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -221,15 +228,17 @@ test("stage2 矩阵：两主题三宽度三媒体、纯色激活、双卡和低�
   await f.closeAll(); await page.setViewportSize({ width: 1920, height: 1080 });
   await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.removeProperty("width"); });
   await f.open("a"); await f.open("b");
-  await noHorizontalOverflow(f.panel("a")); await noHorizontalOverflow(f.panel("b"));
-  await page.locator(".canvas-parameter-deck").screenshot({ path: join(evidence, "stage2-two-cards.png"), animations: "disabled" }); screenshots.push("stage2-two-cards.png");
+  await noHorizontalOverflow(f.panel("b"));
+  await page.getByRole("tab", { name: labels.a, exact: true }).click();
+  await noHorizontalOverflow(f.panel("a")); await expect(f.panel("b")).toBeHidden();
+  await page.locator(".canvas-parameter-deck").screenshot({ path: join(evidence, "stage2-single-active-tabs.png"), animations: "disabled" }); screenshots.push("stage2-single-active-tabs.png");
   await f.closeAll(); await page.setViewportSize({ width: 1280, height: 560 }); await f.open("a");
-  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "320px"; });
+  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "352px"; });
   await noHorizontalOverflow(f.panel("a")); await expect(f.run("a")).toBeInViewport();
   await f.panel("a").locator(".node-config-popover-body").evaluate(element => { element.scrollTop = element.scrollHeight; });
   await expect(f.run("a")).toBeInViewport();
   await f.panel("a").screenshot({ path: join(evidence, "stage2-low-height.png"), animations: "disabled" }); screenshots.push("stage2-low-height.png");
-  expect(screenshots).toHaveLength(20);
+  expect(screenshots).toHaveLength(6);
   await writeFile(join(evidence, "matrix-screenshots.json"), `${JSON.stringify(screenshots, null, 2)}\n`, "utf8");
   await writeFile(join(evidence, "segmented-computed-styles.json"), `${JSON.stringify(computed, null, 2)}\n`, "utf8");
   expect(f.submissions).toHaveLength(0); f.assertSafe();

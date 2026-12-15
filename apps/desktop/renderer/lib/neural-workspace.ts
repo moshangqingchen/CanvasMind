@@ -1,4 +1,5 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
+import { modelGenerationMediaKinds } from "@super-canvas/providers/model-media";
 import type { ProjectSummaryView, ProviderConnectionView } from "./client-api";
 import {
   supplierOwnsConnection,
@@ -27,12 +28,7 @@ export const WORKSPACE_MODULES = {
   starts: { label: "快速开始", english: "STARTS" },
 } as const;
 export const QUICK_STARTS = [
-  {
-    id: "chat",
-    title: "聊聊创作想法",
-    description: "从一句灵感开始",
-    english: "CREATIVE CHAT",
-  },
+  
   {
     id: "event-poster",
     title: "做活动海报",
@@ -146,6 +142,7 @@ export interface WorkspaceAccount {
   ready: boolean;
   models: ModelDescriptor[];
 }
+const isMediaModel = (model: ModelDescriptor) => modelGenerationMediaKinds(model).some(kind => kind === "image" || kind === "video");
 const text = (value: unknown) =>
   typeof value === "string" && value.trim() ? value : undefined;
 
@@ -160,12 +157,14 @@ function mergeWorkspaceModels(
   target: WorkspaceModel[],
   connection: ProviderConnectionView,
 ) {
-  for (const model of modelDescriptorsFromConnectionConfig(connection.config)) {
+  for (const model of modelDescriptorsFromConnectionConfig(connection.config).filter(isMediaModel)) {
     const existing = target.find((entry) => entry.id === model.id);
     const available =
       connection.apiKeySet &&
       connection.apiKeyUsable !== false &&
       providerConnectionUsage(connection) !== "disabled" &&
+      model.metadata?.canvasRunnable !== false &&
+      model.metadata?.catalogMembershipVerified !== false &&
       model.metadata?.publicCatalogOnly !== true;
     const descriptor = existing
       ? {
@@ -194,7 +193,7 @@ export function adaptWorkspaceData(
   connections: readonly ProviderConnectionView[] | null,
 ) {
   const providers = (connections ?? []).filter(
-    (c) => c.provider !== "cli" && c.config.supplierArchived !== true,
+    (c) => c.provider !== "cli" && c.config.supplierArchived !== true && providerConnectionUsage(c) === "canvas",
   );
   const used = new Set<string>();
   const cards: WorkspaceSupplier[] = (suppliers ?? [])
@@ -202,11 +201,15 @@ export function adaptWorkspaceData(
     .map((s) => {
       const owned = providers.filter((c) => supplierOwnsConnection(s, c));
       owned.forEach((c) => used.add(c.id));
+      // Removed groups stay in history. Their independent Key listings can
+      // still appear below, without taking a quote from a retired group.
+      const directoryGroups = s.catalog.groups.filter(group =>
+        group.source === "manual" || group.status !== "missing" && group.details?.stale !== true);
       const boundGroups = new Map(
         owned.map((connection) => {
           const stable = text(connection.config.accountKeyGroupId)?.trim();
           const legacy = providerConnectionGroup(connection);
-          const candidates = s.catalog.groups.filter((group) =>
+          const candidates = directoryGroups.filter((group) =>
             stable
               ? (text(group.supplierGroupId)?.trim() ?? group.id) === stable
               : group.id === legacy || group.label === legacy,
@@ -223,11 +226,11 @@ export function adaptWorkspaceData(
           ? s.state?.billing
           : undefined,
       );
-      const groups: WorkspaceSupplier["groups"] = s.catalog.groups.map(
+      const groups: WorkspaceSupplier["groups"] = directoryGroups.filter(group => group.models.length === 0 || group.models.some(model => model.capability === "image" || model.capability === "video")).map(
         (group) => {
           const bound = owned.filter((c) => boundGroups.get(c.id) === group);
           const models = new Map<string, WorkspaceModel>();
-          for (const model of group.models)
+          for (const model of group.models.filter(model => model.capability === "image" || model.capability === "video"))
             models.set(model.id, {
               id: model.id,
               available: false,
@@ -355,7 +358,7 @@ export function adaptWorkspaceData(
       title: c.name,
       status: cliStatusLabel(c),
       ready: cliConnectionReady(c),
-      models: modelDescriptorsFromConnectionConfig(c.config),
+      models: modelDescriptorsFromConnectionConfig(c.config).filter(isMediaModel),
     }));
   return {
     suppliers: cards,

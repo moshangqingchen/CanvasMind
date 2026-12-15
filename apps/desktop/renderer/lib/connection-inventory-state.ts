@@ -6,10 +6,10 @@ const inventoryFields = [
   "modelScanStatus", "modelScanAttemptStatus", "modelScanComplete",
   "modelScanCheckedAt", "modelScanLastSuccessAt", "modelScanError",
   "modelScanErrorCode", "modelScanUpstreamErrorCode", "modelScanHttpStatus",
-  "modelScanRequestId", "scannedModelIds", "modelScanGroups", "modelCatalogModels",
+  "modelScanRequestId", "scannedModelIds", "modelScanGroups", "modelCatalogModels", "modelScopeCurrentModels",
   "modelCatalogSource", "weAiLivePricing", "modelProtocolTemplate", "autoModelInterfaces",
   "unknownModels", "unavailableModels", "catalogCheckedAt", "catalogSource",
-  "modelAddedIds", "modelRemovedModels", "emptyScanConfirmations", "emptyScanScope",
+  "modelAddedIds", "modelRemovedModels", "modelScanPendingBaseline", "emptyScanConfirmations", "emptyScanScope",
 ] as const;
 
 const identityFields = [

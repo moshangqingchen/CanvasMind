@@ -1,6 +1,6 @@
 {
   "name": "super-canvas",
-  "version": "0.2.122",
+  "version": "0.2.180",
   "private": true,
   "packageManager": "pnpm@11.9.0",
   "scripts": {
@@ -14,7 +14,7 @@
     "start": "pnpm desktop:start",
     "build": "pnpm desktop:build",
     "build:runtime": "pnpm --filter @super-canvas/desktop-ui... build",
-    "typecheck": "pnpm --filter @super-canvas/runtime... --filter @super-canvas/director... build && pnpm -r --if-present typecheck",
+    "typecheck": "pnpm --filter @super-canvas/runtime... build && pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
     "lint": "pnpm --filter @super-canvas/desktop-ui lint",
     "clean": "node scripts/clean.mjs",

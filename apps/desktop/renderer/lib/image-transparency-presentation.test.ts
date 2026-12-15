@@ -1,7 +1,7 @@
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {afterAll, beforeAll, describe, expect, it, vi} from "vitest";
-import {NodeParameterFields} from "../components/node-parameter-fields";
+import {NodeParameterFields} from "../features/canvas/parameters/parameter-fields";
 import {imageTransparencyEvidenceNote} from "./image-transparency-presentation";
 
 describe("exact image transparency facts in the parameter panel", () => {

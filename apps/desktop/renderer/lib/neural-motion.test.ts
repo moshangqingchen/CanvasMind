@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { neuralEntityOffset, neuralFrameInterval, neuralLayout, neuralParticleDrawRanges, stepNeuralQuality, stepNeuralSpring } from "./neural-motion";
+import { neuralEntityOffset, neuralFrameInterval, neuralLayout, stepNeuralQuality, stepNeuralSpring } from "./neural-motion";
 import { parseNeuralColor } from "./neural-tokens";
 
 describe("neural scene motion", () => {
-  it("reduces each satellite's particles without hiding a module", () => {
-    expect(neuralParticleDrawRanges(1640, 4, .55)).toEqual([
-      { first: 0, count: 225 }, { first: 410, count: 225 },
-      { first: 820, count: 225 }, { first: 1230, count: 225 },
-    ]);
-  });
   it("converges without bouncing at different frame rates", () => {
     for (const rate of [20, 30, 60, 144]) {
       let spring = { value: 0, velocity: 0 }, previous = 0;

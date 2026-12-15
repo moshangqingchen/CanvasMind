@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   CircleAlert,
   Clock3,
@@ -9,18 +9,22 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { fetchRuns } from "../lib/client-api";
+import { emptyTaskCenterState, TaskCenterReader } from "../lib/task-center-client";
+import type { TaskHistoryFilter } from "../lib/task-center-data";
 import { localizeRunError } from "../lib/error-localization";
 import { runErrorTechnicalTitle } from "../lib/run-error-diagnostics";
 import { taskOutcomeLabel, taskOutcomeNote } from "../lib/task-evidence";
 import { TaskEvidence } from "./task-evidence";
+import { pendingQueue, queueLabels } from "../lib/pending-run-reconciliation";
+import { generationPercent, taskProgressLabel } from "../lib/response-progress";
+import { GenerationProgress, ResponseProgress, TaskProgressSummary } from "./response-progress";
 import { FailureDiagnosis } from "./failure-diagnosis";
 import { resultElapsed } from "../lib/result-provenance";
 import { downloadBlob } from "../lib/blob-download";
 import { useDialogFocus } from "./use-dialog-focus";
-import type { RunSnapshot } from "./types";
 import "./task-center.css";
 import { VirtualList } from "./virtual-list";
+import type { RunSnapshot } from "./types";
 
 function TaskDetails({ title, className = "", children, expanded, onExpanded }: { title: ReactNode; className?: string; children: ReactNode; expanded: boolean; onExpanded: (value: boolean) => void }) {
   return <details className={`history-errors ${className}`} open={expanded} onToggle={event => onExpanded(event.currentTarget.open)}>
@@ -52,6 +56,17 @@ const phaseLabels: Record<string, string> = {
   cloud_saving: "云端保存",
   downloading: "下载结果",
 };
+
+function nodeProgressLabel(node: RunSnapshot["nodes"][number]) {
+  const phase = node.request?.submissionPhase;
+  const queue = pendingQueue(node.status, phase, node.taskEvidence?.status);
+  if (queue) return queueLabels[queue];
+  const label = taskOutcomeLabel(node.status, node.taskEvidence, node.recoveryAction, node.outputAssetIds.length > 0)
+    ?? statusLabels[node.status] ?? node.status;
+  if (!phase || ["succeeded", "failed", "cancelled", "needs_attention"].includes(node.status)) return label;
+  return `${label} · ${phaseLabels[phase] ?? phase}`;
+}
+
 export function RunHistoryModal({
   open,
   onClose,
@@ -65,15 +80,15 @@ export function RunHistoryModal({
   onResumeRun: (runId: string) => Promise<void>;
   onRecoverOutputs: (runId: string) => Promise<void>;
 }) {
-  const [runs, setRuns] = useState<RunSnapshot[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [history, setHistory] = useState(emptyTaskCenterState);
+  const { items: runs, busy, loadError, loaded, counts } = history;
+  const reader = useRef<TaskCenterReader | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [resumingId, setResumingId] = useState<string | null>(null);
   const [recoveringId, setRecoveringId] = useState<string | null>(null);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<TaskHistoryFilter>("all");
   const [query, setQuery] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  const [settledQuery, setSettledQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const setDetailsExpanded = (id: string, value: boolean) => setExpanded(current => {
     if (current.has(id) === value) return current;
@@ -82,87 +97,26 @@ export function RunHistoryModal({
     return next;
   });
   const searchRef = useRef<HTMLInputElement>(null);
-  const requestSequence = useRef(0);
   const dialogRef = useDialogFocus(open, onClose);
-  const reload = async () => {
-    if (!canvasId) return;
-    const sequence = ++requestSequence.current;
-    setBusy(true);
-    setLoadError(null);
-    try {
-      const items = await fetchRuns(canvasId);
-      if (sequence === requestSequence.current) { setRuns(items); setLoaded(true); }
-    } catch (error) {
-      if (sequence === requestSequence.current)
-        setLoadError(
-          error instanceof Error ? error.message : "无法读取运行历史",
-        );
-    } finally {
-      if (sequence === requestSequence.current) setBusy(false);
-    }
-  };
+  const reload = async () => { await reader.current?.refresh(); };
+  useEffect(() => { const timer = setTimeout(() => setSettledQuery(query), 250); return () => clearTimeout(timer); }, [query]);
   useEffect(() => {
     if (!open || !canvasId) return;
-    let cancelled = false;
-    const invalidate = () => {
-      requestSequence.current += 1;
-    };
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = () => {
-      const sequence = ++requestSequence.current;
-      void fetchRuns(canvasId)
-        .then((items) => {
-          if (cancelled || sequence !== requestSequence.current) return;
-          setRuns(items);
-          setLoaded(true);
-          setBusy(false);
-          setLoadError(null);
-        })
-        .catch((error: unknown) => {
-          if (cancelled || sequence !== requestSequence.current) return;
-          setLoadError(
-            error instanceof Error ? error.message : "无法读取运行历史",
-          );
-        })
-        .finally(() => {
-          if (!cancelled) {
-            if (sequence === requestSequence.current) setBusy(false);
-            timer = setTimeout(poll, 4000);
-          }
-        });
-    };
-    poll();
+    const session = new TaskCenterReader({ canvasId, filter, query: settledQuery }, setHistory);
+    reader.current = session;
+    const visibility = () => session.setVisible(!document.hidden);
+    const focus = () => { if (!document.hidden) void session.refresh(); };
+    if (document.hidden) visibility(); else void session.refresh();
+    document.addEventListener("visibilitychange", visibility); window.addEventListener("focus", focus);
+    window.addEventListener("super-canvas:task-history-changed", focus);
     return () => {
-      cancelled = true;
-      invalidate();
-      clearTimeout(timer);
+      session.dispose(); if (reader.current === session) reader.current = null;
+      document.removeEventListener("visibilitychange", visibility); window.removeEventListener("focus", focus);
+      window.removeEventListener("super-canvas:task-history-changed", focus);
     };
-  }, [open, canvasId]);
-  const counts = useMemo(() => ({
-    all: runs.length,
-    active: runs.filter(({ run }) => ["blocked", "queued", "submitting", "running", "archiving", "cancel_requested"].includes(run.status)).length,
-    attention: runs.filter(({ run }) => ["failed", "needs_attention"].includes(run.status)).length,
-    succeeded: runs.filter(({ run }) => run.status === "succeeded").length,
-  }), [runs]);
-  const visibleRuns = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    return runs.filter(
-      ({ run }) =>
-        filter === "all" ||
-        (filter === "active"
-          ? [
-              "blocked",
-              "queued",
-              "submitting",
-              "running",
-              "archiving",
-              "cancel_requested",
-            ].includes(run.status)
-          : filter === "attention"
-            ? ["failed", "needs_attention"].includes(run.status)
-            : run.status === filter),
-    ).filter(({ run, nodes }) => !needle || `${run.id} ${nodes.map(node => `${node.nodeId} ${node.request?.model ?? ""} ${node.errorJson?.message ?? ""}`).join(" ")}`.toLocaleLowerCase().includes(needle));
-  }, [runs, filter, query]);
+  }, [open, canvasId, filter, settledQuery]);
+  useEffect(() => { reader.current?.watchDetails([...new Set([...expanded].map(key => key.slice(0, key.lastIndexOf(":"))))]); }, [expanded, history.items]);
+  const visibleRuns = runs;
   if (!open) return null;
   return (
     <div
@@ -217,7 +171,7 @@ export function RunHistoryModal({
           <div className="task-tabs" role="tablist" aria-label="任务状态">
             {([['all', '全部'], ['active', '进行中'], ['attention', '需要处理'], ['succeeded', '已完成']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={filter === id} onClick={() => setFilter(id)}>{label} <span>{counts[id]}</span></button>)}
           </div>
-          <input ref={searchRef} className="task-search" aria-label="搜索任务" placeholder="搜索型号、任务或错误…" value={query} onChange={event => setQuery(event.target.value)} />
+          <input ref={searchRef} className="task-search" aria-label="搜索任务" placeholder="搜索型号、任务或错误…" maxLength={200} value={query} onChange={event => setQuery(event.target.value)} />
         </div>
         <div className="task-content">
           {loadError ? (
@@ -253,26 +207,33 @@ export function RunHistoryModal({
           {!loaded && !loadError ? <div className="task-skeleton" role="status" aria-label="正在读取任务"><i /><i /><i /></div> : visibleRuns.length === 0 && !loadError ? (
             <div className="empty-state">
               <Clock3 size={24} />
-              <span>{runs.length ? "当前筛选没有任务" : "还没有运行记录"}</span>
+              <span>{counts.all ? "当前筛选没有任务" : "还没有运行记录"}</span>
             </div>
           ) : visibleRuns.length > 0 ? (
-            <VirtualList items={visibleRuns} itemKey={item => item.run.id} label="任务列表" className="history-list" estimatedHeight={180} resetKey={`${filter}:${query}`} renderItem={({ run, nodes }) => {
-              const outputAssetIds = [
-                ...new Set(nodes.flatMap((node) => node.outputAssetIds)),
-              ];
+            <VirtualList items={visibleRuns} itemKey={item => item.run.id} label="任务列表" className="history-list" estimatedHeight={180} resetKey={`${filter}:${settledQuery}`} renderItem={(item) => {
+              const { run } = item;
+              const snapshot = history.details[run.id];
+              const nodes = snapshot?.nodes ?? [];
+              const outputAssetIds = snapshot ? [...new Set(nodes.flatMap(node => node.outputAssetIds))] : item.outputAssetIds;
+              const firstError = item.firstError;
+              const errorSummary = firstError ? localizeRunError(firstError.errorJson, { status: firstError.status, provider: firstError.provider, supplier: firstError.supplier, providerTaskStatus: firstError.providerTaskStatus })?.message : undefined;
+              const detailStatus = !snapshot ? <div className="task-detail-state" role={history.detailErrors[run.id] ? "alert" : "status"}>
+                {history.detailErrors[run.id] || "正在读取任务详情…"}
+                {history.detailErrors[run.id] && <button type="button" className="button ghost small" onClick={() => void reader.current?.ensureDetails(run.id)}>重试读取详情</button>}
+              </div> : null;
               const nodeErrors = nodes.filter((node) =>
                 Boolean(node.errorJson?.message) || ["failed", "needs_attention"].includes(node.status),
               );
               // The preview endpoint accepts images only; unknown and non-image results keep a neutral tile.
-              const outputPreviewId = nodes.find(node => node.request?.operation?.startsWith("image.") && node.outputAssetIds.length)?.outputAssetIds[0];
-              const completedNodes = nodes.filter(node => node.status === "succeeded").length;
-              const completion = nodes.length ? completedNodes / nodes.length * 100 : 0;
+              const outputPreviewId = item.previewAssetId;
+              const completedNodes = item.completedCount;
+              const completion = item.nodeCount ? completedNodes / item.nodeCount * 100 : 0;
               return (
                 <article className="history-row" key={run.id} data-run-id={run.id} data-status={run.status}>
                   <span className={`history-status ${run.status}`} aria-hidden="true" />
                   <div className="task-preview">
                   {outputPreviewId ? <img className="task-thumbnail" src={`/api/assets/${encodeURIComponent(outputPreviewId)}/preview?size=160`} alt="" loading="lazy" decoding="async" /> : <span className="task-thumbnail task-thumbnail-empty"><Clock3 size={18} /></span>}
-                    <svg className="task-progress-ring" viewBox="0 0 24 24" role="img" aria-label={`${completedNodes} / ${nodes.length} 个节点已完成`}>
+                    <svg className="task-progress-ring" viewBox="0 0 24 24" role="img" aria-label={`${completedNodes} / ${item.nodeCount} 个节点已完成`}>
                       <circle className="task-progress-track" cx="12" cy="12" r="9" />
                       <circle className="task-progress-value" cx="12" cy="12" r="9" pathLength="100" strokeDasharray={`${completion} 100`} />
                     </svg>
@@ -285,11 +246,11 @@ export function RunHistoryModal({
                           ? "运行下游"
                           : "运行当前节点"}
                     </strong>
-                    <span className="task-model" title={nodes.map(node => node.request?.model).filter(Boolean).join(" · ")}>{nodes.map(node => node.request?.model).filter(Boolean).join(" · ") || "—"}</span>
+                    <span className="task-model" title={item.models.join(" · ")}>{item.models.join(" · ") || "—"}{item.modelCount > item.models.length ? ` 等 ${item.modelCount} 个型号` : ""}</span>
                     <small>
                       {new Date(run.createdAt).toLocaleString("zh-CN")} ·{" "}
                       {completedNodes}
-                      /{nodes.length} 节点完成
+                      /{item.nodeCount} 节点完成
                     </small>
                     <small>
                       已用时{" "}
@@ -309,27 +270,20 @@ export function RunHistoryModal({
                         ? new Date(run.updatedAt).toLocaleTimeString("zh-CN")
                         : "未记录"}
                     </small>
+                    {item.progress && (!snapshot || !expanded.has(`${run.id}:progress`)) && <TaskProgressSummary progress={item.progress} />}
                     <TaskDetails title="查看任务进度" expanded={expanded.has(`${run.id}:progress`)} onExpanded={value => setDetailsExpanded(`${run.id}:progress`, value)}>
+                      {detailStatus}
                       <ul className="history-error-list task-progress">
                         {nodes.map((node) => (
                           <li key={node.id}>
                             <strong>
                               {node.request?.model ?? node.nodeId}
                             </strong>
-                            <span>
-                              {taskOutcomeLabel(node.status, node.taskEvidence, node.recoveryAction) ?? statusLabels[node.status] ?? node.status}
-                              {node.request?.submissionPhase &&
-                              ![
-                                "succeeded",
-                                "failed",
-                                "cancelled",
-                                "needs_attention",
-                              ].includes(node.status)
-                                ? ` · ${phaseLabels[node.request.submissionPhase] ?? node.request.submissionPhase}`
-                                : ""}
-                            </span>
+                            <span>{nodeProgressLabel(node)}</span>
+                            {node.request?.transfer ? <ResponseProgress transfer={node.request.transfer} />
+                              : <GenerationProgress percent={generationPercent(node)} />}
                             {node.request?.provider ? <TaskEvidence request={node.request} evidence={node.taskEvidence} /> : null}
-                            {!node.errorJson && taskOutcomeNote(node.status, node.taskEvidence, node.recoveryAction) ? <small>{taskOutcomeNote(node.status, node.taskEvidence, node.recoveryAction)}</small> : null}
+                            {!node.errorJson && taskOutcomeNote(node.status, node.taskEvidence, node.recoveryAction, node.outputAssetIds.length > 0) ? <small>{taskOutcomeNote(node.status, node.taskEvidence, node.recoveryAction, node.outputAssetIds.length > 0)}</small> : null}
                             {node.request?.submissionTimeline?.map(
                               (entry, index) => (
                                 <small key={index}>
@@ -355,11 +309,14 @@ export function RunHistoryModal({
                     <button
                       className="button ghost small"
                       type="button"
-                      onClick={() => {
+                      disabled={history.pendingDetails.includes(run.id)}
+                      onClick={async () => {
+                        const detailSnapshot = await reader.current?.ensureDetails(run.id);
+                        if (!detailSnapshot) { setActionError(reader.current?.state.detailErrors[run.id] || "任务详情尚未读取，请重试导出"); return; }
                         const diagnostic = {
                           exportedAt: new Date().toISOString(),
-                          run,
-                          nodes: nodes.map((node) => ({
+                          run: detailSnapshot.run,
+                          nodes: detailSnapshot.nodes.map((node) => ({
                             id: node.id,
                             nodeId: node.nodeId,
                             status: node.status,
@@ -386,8 +343,9 @@ export function RunHistoryModal({
                     >
                       <Download size={12} /> 导出诊断信息
                     </button>
-                    {nodeErrors.length > 0 ? (
-                      <TaskDetails className="task-failure" expanded={expanded.has(`${run.id}:failure`)} onExpanded={value => setDetailsExpanded(`${run.id}:failure`, value)} title={<><span className="task-error-summary" title={localizeRunError(nodeErrors[0]?.errorJson, { status: nodeErrors[0]?.status, provider: nodeErrors[0]?.request?.provider, supplier: nodeErrors[0]?.request?.supplier, providerTaskStatus: nodeErrors[0]?.taskEvidence?.status })?.message}>{localizeRunError(nodeErrors[0]?.errorJson, { status: nodeErrors[0]?.status, provider: nodeErrors[0]?.request?.provider, supplier: nodeErrors[0]?.request?.supplier, providerTaskStatus: nodeErrors[0]?.taskEvidence?.status })?.message ?? `${nodeErrors.length} 个节点需要处理`}</span><span>查看原因</span></>}>
+                    {item.errorCount > 0 ? (
+                      <TaskDetails className="task-failure" expanded={expanded.has(`${run.id}:failure`)} onExpanded={value => setDetailsExpanded(`${run.id}:failure`, value)} title={<><span className="task-error-summary" title={errorSummary}>{errorSummary ?? `${item.errorCount} 个节点需要处理`}</span><span>查看原因</span></>}>
+                        {detailStatus}
                         <ul className="history-error-list">
                           {nodeErrors.map((node) => {
                             const localized = localizeRunError(node.errorJson, { provider: node.request?.provider, supplier: node.request?.supplier, status: node.status, providerTaskStatus: node.taskEvidence?.status });
@@ -395,7 +353,7 @@ export function RunHistoryModal({
                               <li key={node.id}>
                                 <strong>{node.nodeId}</strong>
                                 <div className="history-error-detail">
-                                  <FailureDiagnosis error={localized} rawError={node.errorJson} providerTaskId={node.taskEvidence?.taskId} status={node.status} providerTaskStatus={node.taskEvidence?.status} recoveryAction={node.recoveryAction} />
+                                  <FailureDiagnosis error={localized} rawError={node.errorJson} providerTaskId={node.taskEvidence?.taskId} status={node.status} providerTaskStatus={node.taskEvidence?.status} recoveryAction={node.recoveryAction} resultRecovered={node.outputAssetIds.length > 0} />
                                   {localized?.actionUrl ? (
                                     <a
                                       href={localized.actionUrl}
@@ -441,6 +399,7 @@ export function RunHistoryModal({
                         ))}
                       </div>
                     ) : null}
+                    {!snapshot && item.outputCount > outputAssetIds.length && <button type="button" className="button ghost small" onClick={() => setDetailsExpanded(`${run.id}:progress`, true)}>查看全部 {item.outputCount} 个输出</button>}
                     {run.canRecoverOutputs ? (
                       <div className="history-output-actions">
                         <button
@@ -520,12 +479,16 @@ export function RunHistoryModal({
                     ) : null}
                   </div>
                   <span className={`status-label ${run.status}`}>
-                    {statusLabels[run.status] ?? run.status}
+                    {taskProgressLabel(item.progress) ?? statusLabels[run.status] ?? run.status}
                   </span>
                 </article>
               );
             }} />
           ) : null}
+          {loaded && <footer className="task-history-pagination">
+            <span>已载入 {runs.length} 条任务</span>
+            {history.nextCursor && <button type="button" className="button small" disabled={busy || history.loadingMore} onClick={() => void reader.current?.loadMore()}>{history.loadingMore ? "正在读取…" : "加载更早的任务"}</button>}
+          </footer>}
         </div>
       </section>
     </div>

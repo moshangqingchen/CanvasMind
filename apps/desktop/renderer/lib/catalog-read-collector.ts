@@ -12,6 +12,8 @@ import { catalogConnectionScopes, catalogReadItem, catalogSafeSourceUrl, catalog
 import { modelInventoryFailure } from "./model-inventory-failure";
 import { collectGenericSupplierSource, type GenericSupplierSourceEntry } from "./catalog-generic-source-collector";
 import { collectCatalogSupplementRead, type CatalogSupplementEntry } from "./catalog-supplement-collector";
+import { catalogModelNeedsEnrichment, connectionModelScopeIdentity } from "./model-product-scope";
+import { catalogDetailReviewModelIds } from "./catalog-detail-scope";
 import { catalogConnectionManifest, catalogReadReason, type CatalogReadCollection, type CatalogReadItemSpec,
   type CatalogObservationContext, type CatalogReadObservation, type CatalogNormalizedFacts } from "./catalog-read-contracts";
 
@@ -36,7 +38,7 @@ export interface CatalogCollectorDependencies {
   schemaBudget?: number;
 }
 const inventory = (value: InventoryCollectorResult): CatalogItemReadResult => ({ ...value, facts: { models: value.models,
-  ...(value.groups ? { groups: value.groups } : {}) } });
+  ...(value.groups ? { groups: value.groups } : {}), ...(value.supplierGroups ? { supplierGroups: value.supplierGroups } : {}) } });
 const bareModels = (offers: readonly { modelId: string; groupId?: string }[]): ModelDescriptor[] => offers.map(({ modelId: id, groupId }) =>
   ({ id, name: id, operations: [], ...(groupId ? { metadata: { catalogGroup: groupId, publicCatalogOnly: true } } : {}) }));
 
@@ -45,8 +47,12 @@ export async function readCatalogItemFacts(spec: CatalogReadItemSpec, connection
   const checkedAt = deps.now?.() ?? new Date().toISOString(), options = { fetch: fetcher, now: deps.now };
   const loaderOptions = { fetch: fetcher, signal: deps.signal, checkedAt };
   switch (spec.entryId) {
-    case "key-models": return inventory(await collectGenericKeyInventory({ baseUrl: String(connection.config.baseUrl), apiKey: deps.apiKey,
-      protocol: String(connection.config.directorProtocol ?? connection.config.protocol ?? ""),
+    case "key-models": return inventory(await collectGenericKeyInventory({ baseUrl: spec.sourceUrl.replace(/\/models$/u, ""), apiKey: deps.apiKey,
+      protocol: String(connection.config.protocol ?? ""),
+      modelGroup: String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""),
+      officialGroupId: typeof connection.config.accountKeyGroupId === "string" || typeof connection.config.accountKeyGroupId === "number" ? connection.config.accountKeyGroupId : undefined,
+      groupDescription: String(connection.config.supplierGroupDescription ?? connection.config.groupDescription ?? connection.config.modelGroupDescription ?? ""),
+      manualProtocol: connection.config.manualProtocol,
       defaultModel: typeof connection.config.defaultModel === "string" ? connection.config.defaultModel : undefined }, options));
     case "native-key-models": return inventory(await collectNativeKeyInventory({ config: connection.config, apiKey: deps.apiKey }, options));
     case "chentu-pricing": return inventory(await collectChentuPublicCatalog(options));
@@ -85,6 +91,7 @@ export async function readCatalogItemFacts(spec: CatalogReadItemSpec, connection
     const value = await collectGenericSupplierSource({ url: spec.sourceUrl, siteUrl: supplier.siteUrl, entry }, loaderOptions);
     return { status: value.models.length ? "live" : "empty", complete: value.complete, checkedAt: value.checkedAt,
       facts: { models: value.models, supplierGroups: value.groups, dependencies: value.dependencies, ...(value.priceStates ? { priceStates: value.priceStates } : {}),
+        ...(value.mikotoGroupPrice ? { mikotoGroupPrice: value.mikotoGroupPrice } : {}),
         groups: value.groups.map(group => ({ id: group.id, label: group.label, modelIds: group.models.map(model => model.id) })) } };
   }
   throw new Error("Unsupported catalog source");
@@ -153,7 +160,13 @@ export async function collectCatalogReadCycle(connection: ProviderConnectionReco
   };
   for (const spec of plan.filter(spec => !spec.entryId.startsWith("supplement:")))
     await capture(spec, fetcher => readCatalogItemFacts(spec, connection, supplier, fetcher, deps));
-  const scopes = catalogConnectionScopes(connection, supplier), visible = finish().keyVisibleModels;
+  const scopes = catalogConnectionScopes(connection, supplier);
+  // Keep the raw receipts and membership arrays intact. Only per-model follow-up
+  // reads use this view; signal-free unknown rows stay raw, while the previous
+  // audio scope and same-identity current media declarations remain eligible.
+  const reviewIds = catalogDetailReviewModelIds(observations, scopes, deps.context);
+  const visible = finish().keyVisibleModels.filter(model => reviewIds.has(model.id) || catalogModelNeedsEnrichment(model,
+    connectionModelScopeIdentity(connection, model.id)));
   const supplementSeen = new Set<string>(); let supplementSpent = 0;
   for (const entry of supplements) {
     const spec = catalogReadItem(`supplement:${entry.entryId}`, entry.sourceUrl, entry.role,

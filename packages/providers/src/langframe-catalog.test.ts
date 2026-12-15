@@ -14,6 +14,23 @@ const parsed = () => parseLangframeCatalog(fixture.payload, options);
 const selected = (name: string) => parsed().models.find(model => model.id === name)!;
 
 describe("狼帧 exact catalog contracts", () => {
+  it("prices each declared request resolution without multiplying by duration or using a flat fallback", () => {
+    const examples = [
+      { id: "vip", name: "SD2.5-满血VIP版", resolutions: ["720P", "2160P", "480P", "1080P"], requestPrices: { 480: 6, 720: 9, 1080: 20, 2160: 60 } },
+      { id: "flash", name: "seedance_2.5_flas（官转）支持真人", resolutions: ["480P", "720P"], requestPrices: { 480: 1.99, 720: 3.49 } },
+      { id: "903", name: "SD2.0-（官渠）支持真人903", resolutions: ["720P", "1080P", "2160P"], requestPrices: { 720: 2.9, 1080: 5.9, 2160: 15 } },
+    ];
+    for (const example of examples) {
+      const model = parseLangframeCatalog({ ok: true, groups: [{ name: "视频", type: "video", models: [
+        { ...example, billingMode: "request", showPrice: true, price: "2.9" },
+      ] }] }, options).models[0]!;
+      expect(model.pricing?.billingUnit).toBe("request");
+      for (const [tier, amount] of Object.entries(example.requestPrices))
+        expect(modelPriceAmount(model.pricing!, langframePricingParameters({ resolution: tier, duration: 15 }))).toBe(amount);
+      expect(modelPriceAmount(model.pricing!, { resolution: "360P" })).toBeUndefined();
+    }
+  });
+
   it("keeps all 39 categories and 40 downstream call names without merging reused inner IDs", () => {
     const result = parsed();
     expect(result).toMatchObject({ recognized: true, complete: true });

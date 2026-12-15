@@ -1,19 +1,26 @@
-import type { ModelDescriptor, ModelParameterDescriptor } from "./contracts.js";
+import type { ModelDescriptor, ModelParameterDescriptor, NormalizedRequest, ValidationIssue } from "./contracts.js";
 import { imageSizePresetMatchesRatio } from "./image-size-presets.js";
 
 const models = new Set(["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]);
 const groups = new Set(["default", "gptResponseBase64", "geminiResponseUrl"]);
+const image26Models = new Set(["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]);
+const image26Groups = new Set(["default", "gptResponseBase64"]);
 
 /** The website's OpenAI tag is generic; these GPT models use Images, not Chat. */
 export function isGenimageImageConnection(config: Readonly<Record<string, unknown>>, model: string): boolean {
-  if (!models.has(model) || config.manualProtocol === true || config.usage === "agent" || config.usage === "disabled" || config.supplierArchived === true) return false;
+  if (config.manualProtocol === true || config.usage === "agent" || config.usage === "disabled" || config.supplierArchived === true) return false;
   const group = String(config.modelGroup ?? "");
-  if (!groups.has(group) || (config.accountKeyGroup !== undefined && config.accountKeyGroup !== group)) return false;
+  if (!(models.has(model) && groups.has(group) || image26Models.has(model) && image26Groups.has(group)) ||
+      (config.accountKeyGroup !== undefined && config.accountKeyGroup !== group)) return false;
   try {
     const url = new URL(String(config.baseUrl ?? ""));
     return url.origin === "https://genimage.pro" && /^(?:\/v1)?\/?$/u.test(url.pathname) &&
       !url.username && !url.password && !url.search && !url.hash;
   } catch { return false; }
+}
+
+export function isGenimage26ImageConnection(config: Readonly<Record<string, unknown>>, model: string): boolean {
+  return image26Models.has(model) && isGenimageImageConnection(config, model);
 }
 
 /** Exact Genimage Images fields: native strings never become guessed pixels. */
@@ -50,6 +57,20 @@ export function genimageImageRatioIssues(parameters: Readonly<Record<string, unk
   return [];
 }
 
+export function genimageImageIssues(request: NormalizedRequest, model: string): ValidationIssue[] {
+  const issues = genimageImageRatioIssues(request.parameters);
+  if (!image26Models.has(model)) return issues;
+  const p = request.parameters ?? {};
+  if (typeof p.quality === "string" && ["xhigh", "max"].includes(p.quality.trim().toLowerCase()))
+    issues.push({ path: "parameters.quality", code: "invalid_quality", message: "基因形象此型号最高质量为 high；请选择当前质量后再提交。" });
+  if (p.mask !== undefined || p.mask_url !== undefined || request.assets?.some(asset => asset.role === "mask"))
+    issues.push({ path: "assets", code: "unsupported_mask", message: "基因形象此型号不支持蒙版。" });
+  if (typeof p.output_format === "string" && /^(?:gif|svg)$/iu.test(p.output_format.trim()) ||
+      request.assets?.some(asset => /^image\/(?:gif|svg\+xml)(?:$|;)/iu.test(asset.mimeType) || /\.(?:gif|svg)(?:$|[?#])/iu.test(asset.url ?? "")))
+    issues.push({ path: "assets", code: "unsupported_image_format", message: "基因形象此型号不支持 GIF 和 SVG。" });
+  return issues;
+}
+
 export function applyGenimageImageCapabilities(
   connection: { provider: string; config: Readonly<Record<string, unknown>> },
   model: ModelDescriptor,
@@ -57,7 +78,9 @@ export function applyGenimageImageCapabilities(
   if (connection.provider !== "openai" || model.metadata?.canvasRunnable === false ||
     model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
     !model.operations.includes("image.generate") || !isGenimageImageConnection(connection.config, model.id)) return model;
-  const image25 = model.id !== "gpt-image-2";
+  const image26 = image26Models.has(model.id);
+  const image25 = !image26 && model.id !== "gpt-image-2";
+  const transparent = image25 || image26;
   const metadata = { ...model.metadata };
   // Older snapshots inherited generic presets. They are not current supplier
   // pixel tables. Keep historical request/output evidence separately below.
@@ -69,35 +92,36 @@ export function applyGenimageImageCapabilities(
   const parameters: ModelParameterDescriptor[] = [
     { key: "size", label: "输出分辨率", control: "select", valueType: "string", default: "auto", allowCustomValue: true,
       options: [{ value: "auto", label: "自动" }, ...["1K", "2K", "4K"].map(value => ({ value, label: value }))],
-      description: "官网完整型号声明 1K、2K、4K；size 按档位或用户输入字符串发送。逐比例像素、自定义范围与步长未公布，W/H 不作跨渠道换算，实际像素以原图为准。" },
+      description: image26 ? "1K、2K、4K 为应用预设，通过 size 发送。逐比例像素、宽高范围和步长尚未公布。" : "官网完整型号声明 1K、2K、4K；size 按档位或用户输入字符串发送。逐比例像素、自定义范围与步长未公布，W/H 不作跨渠道换算，实际像素以原图为准。" },
     { key: "aspect_ratio", label: "画面比例偏好", control: "select", valueType: "string", default: "auto", allowCustomValue: true,
       options: [{ value: "auto", label: "自动" }],
       description: "应用比例偏好，通过用户明确 W/H 的 size 表达；供应商没有声明独立比例字段或档位比例像素表。已保存值保留，档位与非自动比例同时选择时请输入对应 W/H。" },
     { key: "quality", label: "质量", control: "text", valueType: "string", default: quality, allowCustomValue: true,
       options: [{ value: "auto", label: "自动" }, { value: quality, label: image25 ? "最高（max）" : "高（high）" }],
-      description: "max / high 是应用初选及用户偏好；当前官网未公布此完整型号的完整质量枚举或默认值。按输入发送，auto 省略。" },
+      description: image26 ? "供应商明确最高质量为 high，未公布完整枚举或默认值。auto 省略。" : "max / high 是应用初选及用户偏好；当前官网未公布此完整型号的完整质量枚举或默认值。按输入发送，auto 省略。" },
     { key: "background", label: "背景", control: "select", valueType: "string", default: "auto",
       options: [{ value: "auto", label: "自动" }, { value: "opaque", label: "不透明" },
-        ...(image25 ? [{ value: "transparent", label: "透明（供应商声明）" }] : [])],
-      description: image25 ? "供应商声明支持透明背景；透明输出请选择 PNG 或 WebP。" : "供应商明确说明此型号不支持透明背景。" },
+        ...(transparent ? [{ value: "transparent", label: "透明（供应商声明）" }] : [])],
+      description: transparent ? "供应商声明支持透明背景；透明输出请选择 PNG 或 WebP。" : "供应商明确说明此型号不支持透明背景。" },
     { key: "n", label: "数量", control: "number", valueType: "integer", default: 1, min: 1, step: 1,
       description: "应用初选 1。此完整型号的数量上限与多张计价条件未公布；通用适配器数量校验不当作供应商声明。" },
     { key: "response_format", label: "返回方式", control: "select", valueType: "string", default: "b64_json",
       options: [{ value: "b64_json", label: "图片数据（Base64）" }, { value: "url", label: "图片链接（URL）" }],
       description: "接口声明的返回格式；分组可能固定返回方式，以实际响应为准。" },
   ];
-  return { ...model, description: model.description?.includes("供应商说明支持 1K 2K 4K。") ? model.description : `${model.description ?? ""} 供应商说明支持 1K 2K 4K。`.trim(),
+  return { ...model, ...(!image26 && !model.description?.includes("供应商说明支持 1K 2K 4K。")
+    ? { description: `${model.description ?? ""} 供应商说明支持 1K 2K 4K。`.trim() } : {}),
     parameters: [...parameters, ...(model.parameters ?? []).filter(p => !parameters.some(next => next.key === p.key))],
     metadata: { ...metadata, protocol: "openai-images", documentationUrl: "https://genimage.pro/pricing",
-      genimageDocumentationCheckedAt: "2026-10-10", imageSupportedResolutions: ["1K", "2K", "4K"],
+      genimageDocumentationCheckedAt: image26 ? "2026-11-07T01:54:59.124Z" : "2026-10-10", imageSupportedResolutions: ["1K", "2K", "4K"],
       imageRequestResolutions: ["1K", "2K", "4K"],
-      imageCapabilityNote: "官网完整型号声明 1K/2K/4K；未公布逐比例像素或自定义宽高限制。",
+      imageCapabilityNote: image26 ? "1K/2K/4K 为应用预设。供应商明确最高 high，支持透明，不支持蒙版、GIF 和 SVG。" : "官网完整型号声明 1K/2K/4K；未公布逐比例像素或自定义宽高限制。",
       imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "size",
       imageNativeQualityOptions: true, imagePixelBudgetPublished: false, imageResolutionMode: "native-variable-pixels",
       genimageNativeSizeOpen: true, imageSizeFieldSource: "openai-images-protocol-and-supplier-model-card",
       imageAspectRatioSource: "application-preference-mapped-to-explicit-size", imageAspectRatioComparisonTolerance: 0.005,
-      imageTierSource: "supplier-model-card", imageTierRequestSource: "user-requested-native-size",
-      imageApplicationQualityDefault: quality, imageQualitySource: "application-user-preference", imageSupplierQualityDefault: null,
+      imageTierSource: image26 ? "application-user-preference" : "supplier-model-card", imageTierRequestSource: "user-requested-native-size",
+      imageApplicationQualityDefault: quality, imageQualitySource: image26 ? "supplier-model-card" : "application-user-preference", imageSupplierQualityDefault: null,
       imageCountConstraintSource: "generic-adapter-not-exact-model-declaration", imageAllTierRequestsVerified: false,
       ...(model.id === "gpt-image-2.5-sunburst" && String(connection.config.modelGroup) === "geminiResponseUrl" ? {
         imageHistoricalRequestSamples: [{ group: "geminiResponseUrl", model: "gpt-image-2.5-sunburst", operation: "image.generate",
@@ -107,6 +131,6 @@ export function applyGenimageImageCapabilities(
             sha256: "05aabb3fcbe4cb87273a2e1d6088866faaeb369e02d3ebf3b39815de67acaf8b" },
           source: "docs/genimage-verification-2026-09-22.md", currentKeyEntitlement: false }],
       } : {}),
-      imageBackgroundSupport: image25 ? "declared-transparent" : "opaque-only" },
+      imageBackgroundSupport: transparent ? "declared-transparent" : "opaque-only" },
   };
 }

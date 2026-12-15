@@ -53,6 +53,30 @@ beforeEach(() => {
   mocks.accountKeys.mockReset().mockResolvedValue({ keys: [], skipped: 0, complete: true, checkedAt: new Date().toISOString() });
 });
 describe("supplier service", () => {
+  it.each([false, true])("keeps an incomplete or temporarily empty directory until the next complete scan, catalogOnly=%s", async catalogOnly => {
+    const supplier = await createSupplierRecord({ name: "Isolated", siteUrl: "https://fixture.invalid" });
+    const group = (...ids: string[]) => ({ id: "group", label: "Group", source: "catalog",
+      models: ids.map(id => ({ id, capability: "image", protocol: "openai-images" })) });
+    const read = (day: number, groups: ReturnType<typeof group>[], modelListsComplete = true) => {
+      mocks.discover.mockResolvedValueOnce({ groups, status: groups.length ? "live" : "empty", kind: "newapi",
+        complete: true, modelListsComplete, checkedAt: `2026-10-0${day}T00:00:00Z` });
+      return scanSupplierRecord(supplier.id, undefined, undefined, { catalogOnly });
+    };
+    const original = await read(1, [group("image-old")]);
+    const partial = await read(2, [group("image-new")], false);
+    expect(partial.scanComplete).toBe(false);
+    expect(partial.catalog.groups[0]?.models).toMatchObject([{ id: "image-new" },
+      { id: "image-old", metadata: { supplierCatalogModelStale: true } }]);
+    const empty = await read(3, []);
+    expect(empty.scanComplete).toBe(false);
+    expect(empty.scanLastSuccessAt).toBe(original.scannedAt);
+    expect(empty.catalog.groups[0]).toMatchObject({ status: "available", details: { stale: true },
+      models: [{ id: "image-new" }, { id: "image-old" }] });
+    const current = await read(4, [group("image-new")]);
+    expect(current.scanComplete).toBe(true);
+    expect(current.catalog.groups[0]?.models.map(model => model.id)).toEqual(["image-new"]);
+  });
+
   it("keeps a legacy provider-default API identity without substituting its marketing website", async () => {
     const connection = await mocks.repository.saveConnection({ id: "default-api", name: "Official", provider: "openai", config: {} });
     const record = await getSupplierRecord(legacySupplierId(connection));
@@ -144,30 +168,53 @@ describe("supplier service", () => {
     await expect(prepareSupplierConnection({ provider: "openai", config: { ...connection.config, supplierId: second.id } }))
       .rejects.toMatchObject({ status: 409 });
   });
-  it("projects newly documented Cangyuan audio directory rows without rewriting saved records or creating a chat/Key capability", async () => {
-    const supplier = await createSupplierRecord({ name: "Cangyuan documentary audio", siteUrl: "https://ai.cangyuansuanli.cn", kind: "newapi" });
-    supplier.catalog = { groups: ["AUDIO", "全模型-无claude/gpt"].map(id => ({ id, label: id, source: "catalog", models: [
+  it("keeps raw unknown evidence untouched while showing only media-signal rows and omitting explicit text and existing audio", async () => {
+    const supplier = await createSupplierRecord({ name: "Saved mixed catalog", siteUrl: "https://ai.cangyuansuanli.cn", kind: "newapi" });
+    supplier.catalog = { groups: [{ id: "mixed", label: "Mixed", source: "catalog", models: [
+      { id: "gpt-image-2", capability: "image" },
+      { id: "veo-3", capability: "video" },
       { id: "gemini-tts", capability: "chat", priceLabel: "输入 ¥30/1M · 输出 ¥120/1M", metadata: { endpointTypes: ["openai-speech"] } },
       { id: "gemini-stt", capability: "chat", priceLabel: "输入 ¥12/1M · 输出 ¥48/1M", metadata: { endpointTypes: ["openai"] } },
-    ] })) };
+      { id: "lyria-3-pro", capability: "music", outputKinds: ["audio"] },
+      { id: "declared-language", capability: "chat", outputKinds: ["text"], metadata: { outputKindsSource: "declared" } },
+    ] }] };
     await mocks.repository.saveSupplier(supplier);
-    const before = JSON.stringify(mocks.repository.exportSnapshot());
-    const view = publicSupplierRecord(supplier);
-    for (const group of view.catalog.groups) {
-      expect(group.models.filter(model => model.capability === "chat")).toEqual([]);
-      expect(group.models[0]).toMatchObject({ capability: "other", protocol: "unknown", operations: [], inputKinds: ["text"], outputKinds: ["audio"],
-        priceLabel: "输入 ¥30/1M · 输出 ¥120/1M", metadata: { endpointTypes: ["openai-speech"], cangyuanAudioRequest: { path: "/v1/audio/speech" } } });
-      expect(group.models[1]).toMatchObject({ capability: "other", operations: [], inputKinds: ["audio"], outputKinds: ["text"],
-        parameters: expect.arrayContaining([expect.objectContaining({ key: "language", allowCustomValue: true })]) });
-    }
-    expect(JSON.stringify(mocks.repository.exportSnapshot())).toBe(before);
-    expect(supplier.catalog.groups[0]!.models[0]!.capability).toBe("chat");
+    const before = structuredClone(mocks.repository.exportSnapshot());
+    const rawRows = JSON.stringify(supplier.catalog.groups[0]!.models);
+    const retainedMedia = supplier.catalog.groups[0]!.models.slice(0, 2);
+    expect(publicSupplierRecord(supplier).catalog.groups[0]?.models).toEqual(retainedMedia);
     const manual = { ...supplier, catalog: { groups: [{ ...supplier.catalog.groups[0]!, source: "manual" as const }] } };
-    expect(publicSupplierRecord(manual).catalog.groups[0]!.models[0]).toBe(manual.catalog.groups[0]!.models[0]);
-    expect(publicSupplierRecord({ ...supplier, siteUrl: "https://other.invalid" }).catalog).toEqual(supplier.catalog);
+    expect(publicSupplierRecord(manual).catalog.groups[0]?.models).toEqual(retainedMedia);
+    expect(publicSupplierRecord({ ...supplier, siteUrl: "https://other.invalid" }).catalog.groups[0]?.models).toEqual(retainedMedia);
+    expect(supplier.catalog.groups[0]!.models).toHaveLength(6);
+    expect(JSON.stringify(supplier.catalog.groups[0]!.models)).toBe(rawRows);
+    expect(JSON.stringify((await mocks.repository.getSupplier(supplier.id))?.catalog.groups[0]?.models)).toBe(rawRows);
+    expect(mocks.repository.exportSnapshot()).toEqual(before);
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.models).not.toHaveBeenCalled();
     expect(mocks.accountKeys).not.toHaveBeenCalled();
+  });
+  it.each([false, true])("preserves excluded catalog row bytes through complete=%s refresh without stale or price rewriting", complete => {
+    const oldText = { id: "text", capability: "chat" as const, outputKinds: ["text" as const], priceLabel: "old quote",
+      metadata: { outputKindsSource: "declared", priceStatus: "published", ordered: { z: 1, a: 2 }, supplierCatalogModelStale: false } };
+    const group = { id: "group", label: "Group", supplierGroupId: "11", source: "catalog" as const,
+      models: [oldText, { id: "old-image", capability: "image" as const }] };
+    const current = { groups: [group] };
+    const incoming = { groups: [{ ...group, models: [{ ...oldText, priceLabel: "new text price" },
+      { id: "new-image", capability: "image" as const }, { id: "unknown", capability: "other" as const }] }] };
+    const before = Buffer.from(JSON.stringify(oldText));
+    const merged = mergeSupplierCatalog(current, incoming, true, complete);
+    const storedModels = merged.groups[0]!.models;
+    expect(Buffer.from(JSON.stringify(storedModels.find(row => row.id === oldText.id)))).toEqual(before);
+    expect(storedModels.some(row => row.id === "unknown")).toBe(true);
+    expect(storedModels.some(row => row.id === "old-image")).toBe(!complete);
+    expect(Buffer.from(JSON.stringify(current.groups[0]!.models[0]))).toEqual(before);
+    const manual = mergeSupplierCatalog({ groups: [{ ...group, source: "manual" }] },
+      { groups: [{ ...group, source: "manual", models: [{ id: "new-image", capability: "image" }] }] });
+    expect(Buffer.from(JSON.stringify(manual.groups[0]!.models.find(row => row.id === oldText.id)))).toEqual(before);
+    const retiredGroup = { ...group, models: [oldText], status: "available" as const,
+      details: { source: "model-plaza" as const, stale: false, description: "Old source text" } };
+    expect(mergeSupplierCatalog({ groups: [retiredGroup] }, { groups: [] }, true, complete).groups[0]).toEqual(retiredGroup);
   });
   it.each([200, 401])("passes this Jiasu scan's public evidence before any account pre-commit and preserves native HTTP %s", async status => {
     const supplier = await createSupplierRecord({ name: "Jiasu isolated context", siteUrl: "https://ai.jiasuapi.com", apiUrl: "https://ai.jiasuapi.com/v1", kind: "newapi" });
@@ -381,19 +428,19 @@ describe("supplier service", () => {
   it("keeps only the fresh stable-ID alias current and distinguishes current model rates from retained historical models", () => {
     const old = { id: "old-name", label: "old-name", supplierGroupId: "31", source: "catalog" as const, status: "available" as const,
       details: { source: "key-groups" as const, rateMultiplier: .08 },
-      models: [{ id: "retained-full-id", capability: "chat" as const, priceLabel: "输入 ¥0.16/1M", metadata: { chuangxiangEffectiveRateMultiplier: .08 } }] };
+      models: [{ id: "retained-full-id", capability: "image" as const, priceLabel: "¥0.16/张", metadata: { chuangxiangEffectiveRateMultiplier: .08 } }] };
     const current = { ...old, id: "current-name", label: "current-name", models: [], details: { source: "key-groups" as const, rateMultiplier: .09 } };
     const previous = structuredClone(old);
     const merged = mergeSupplierCatalog({ groups: [old] }, { groups: [current] }, true, false);
     expect(merged.groups.find(group => group.id === old.id)).toMatchObject({ status: "missing", details: { stale: true } });
     expect(merged.groups.find(group => group.id === current.id)).toMatchObject({ status: "available", details: { rateMultiplier: .09, stale: true },
-      models: [{ id: "retained-full-id", priceLabel: "输入 ¥0.16/1M", metadata: { chuangxiangEffectiveRateMultiplier: .08, supplierCatalogModelStale: true, priceStatus: "partial" } }] });
+      models: [{ id: "retained-full-id", priceLabel: "¥0.16/张", metadata: { chuangxiangEffectiveRateMultiplier: .08, supplierCatalogModelStale: true, priceStatus: "partial" } }] });
     expect(old).toEqual(previous);
-    const refreshed = mergeSupplierCatalog(merged, { groups: [{ ...current, models: [{ ...old.models[0]!, priceLabel: "输入 ¥0.18/1M",
+    const refreshed = mergeSupplierCatalog(merged, { groups: [{ ...current, models: [{ ...old.models[0]!, priceLabel: "¥0.18/张",
       metadata: { chuangxiangEffectiveRateMultiplier: .09 } }] }, { ...old, details: { ...old.details, stale: true } }] }, true, false);
     expect(refreshed.groups.find(group => group.id === old.id)?.status).toBe("missing");
     expect(refreshed.groups.find(group => group.id === current.id)).toMatchObject({ details: { rateMultiplier: .09 },
-      models: [{ priceLabel: "输入 ¥0.18/1M", metadata: { chuangxiangEffectiveRateMultiplier: .09 } }] });
+      models: [{ priceLabel: "¥0.18/张", metadata: { chuangxiangEffectiveRateMultiplier: .09 } }] });
     expect(refreshed.groups.find(group => group.id === current.id)?.models[0]?.metadata?.supplierCatalogModelStale).toBeUndefined();
   });
   it("does not choose between two fresh aliases for one stable ID by traversal order", () => {
@@ -437,11 +484,13 @@ describe("supplier service", () => {
     const local = await patchSupplierRecord(a.id, { generationTransport: "local", expectedRevision: cloud.state!.revision });
     expect(local.state?.generationTransport).toBe("local");
   });
-  it("round-trips scanned media declarations and upload limits through supplier validation and storage", async () => {
+  it("round-trips scanned image and video declarations and upload limits through supplier validation and storage", async () => {
     const catalog = parseSupplierCatalog({ data: { groups: [{ name: "media", models: [{
-      id: "gpt-6-astra", protocol: "responses", input_modalities: ["text", "image", "video", "audio"], output_modalities: ["text"],
+      id: "gpt-image-2", capability: "image", input_modalities: ["text", "image"], output_modalities: ["image"],
+      limits: { maxInputImages: 8, maxInputAssets: 8 },
+    }, {
+      id: "veo-3", capability: "video", input_modalities: ["text", "image", "video", "audio"], output_modalities: ["video"],
       limits: { maxInputImages: 8, maxInputVideos: 2, maxInputAudios: 1, maxInputAssets: 9 },
-      reasoning_efforts: ["high", "xhigh"],
     }] }] } });
     const parsed = SupplierInputSchema.parse({ name: "Model docs", apiUrl: "https://models.example.test/v1", catalog: { groups: catalog.groups } });
     expect(parsed.catalog?.groups).toEqual(catalog.groups);
@@ -449,30 +498,168 @@ describe("supplier service", () => {
     mocks.discover.mockResolvedValue({ groups: catalog.groups, kind: "sub2api", status: "live", checkedAt: "2026-09-22T00:00:00Z" });
     await scanSupplierRecord(created.id);
     const restored = await getSupplierRecord(created.id);
-    expect(restored?.catalog.groups[0]?.models[0]).toEqual(catalog.groups[0]?.models[0]);
-    expect(restored?.catalog.groups[0]?.models[0]).toMatchObject({
-      inputKinds: ["text", "image", "video", "audio"],
-      limits: { maxInputImages: 8, maxInputVideos: 2, maxInputAudios: 1, maxInputAssets: 9 },
-      metadata: { modelFactsSource: "supplier-catalog", agentCapabilities: { imageInput: true, videoInput: true, audioInput: true } },
-    });
+    expect(restored?.catalog.groups[0]?.models).toEqual(catalog.groups[0]?.models);
+    expect(restored?.catalog.groups[0]?.models).toEqual([
+      expect.objectContaining({ capability: "image", inputKinds: ["text", "image"], outputKinds: ["image"],
+        limits: { maxInputImages: 8, maxInputAssets: 8 } }),
+      expect.objectContaining({ capability: "video", inputKinds: ["text", "image", "video", "audio"], outputKinds: ["video"],
+        limits: { maxInputImages: 8, maxInputVideos: 2, maxInputAudios: 1, maxInputAssets: 9 } }),
+    ]);
+    for (const model of restored!.catalog.groups[0]!.models) {
+      expect(model.metadata).toMatchObject({ modelFactsSource: "supplier-catalog", inputKindsSource: "declared", outputKindsSource: "declared" });
+      expect(model.metadata).not.toHaveProperty("agentCapabilities");
+      expect(model.metadata).not.toHaveProperty("agentProtocol");
+      expect(model.metadata).not.toHaveProperty("reasoningOptions");
+    }
     expect(await mocks.repository.listConnections()).toEqual([]);
   });
 
-  it("rejects malformed upload limits and arbitrary fields in model evidence", () => {
+  it("rejects retired capabilities, malformed upload limits and arbitrary fields in media evidence", () => {
     const parse = (model: Record<string, unknown>) => SupplierInputSchema.safeParse({ name: "Models",
-      catalog: { groups: [{ id: "g", label: "G", models: [{ id: "m", capability: "chat", ...model }] }] } }).success;
+      catalog: { groups: [{ id: "g", label: "G", models: [{ id: "m", capability: "image", ...model }] }] } }).success;
     expect(parse({ limits: { maxInputImages: -1 } })).toBe(false);
     expect(parse({ limits: { maxInputVideos: 1.5 } })).toBe(false);
     expect(parse({ metadata: { apiKey: "must-not-store" } })).toBe(false);
-    expect(parse({ limits: { maxInputImages: 0 }, metadata: { agentCapabilities: { imageInput: false } } })).toBe(true);
-    expect(parse({ capability: "music", outputKinds: ["audio"], metadata: { catalogCapability: "music" } })).toBe(true);
+    expect(parse({ limits: { maxInputImages: 0 }, metadata: { inputKindsSource: "declared" } })).toBe(true);
+    expect(parse({ capability: "chat", outputKinds: ["text"] })).toBe(false);
+    expect(parse({ capability: "music", outputKinds: ["audio"], metadata: { catalogCapability: "music" } })).toBe(false);
+    expect(parse({ metadata: { agentCapabilities: { imageInput: true } } })).toBe(false);
+    expect(parse({ metadata: { agentProtocol: "responses" } })).toBe(false);
+    expect(parse({ metadata: { reasoningOptions: [{ value: "high", label: "High" }] } })).toBe(false);
     expect(parse({ capability: "video", metadata: { endpointTypes: ["openai-video"], catalogGenerationDeclarationSource: "official-category-tag" } })).toBe(true);
     expect(parse({ metadata: { endpointTypes: ["x".repeat(257)] } })).toBe(false);
     expect(parse({ metadata: { catalogGenerationDeclarationSource: "unverified" } })).toBe(false);
   });
 
+  it("keeps an existing account group and Key when its stable ID is returned only as a public placeholder", async () => {
+    const supplier = await createSupplierRecord({ name: "Public placeholder", siteUrl: "https://public-placeholder.example.test", kind: "sub2api" });
+    const group = "video-企业版 [分组ID 16]";
+    await mocks.repository.saveSupplier({ ...supplier, scanStatus: "live", scanComplete: true, catalog: { groups: [
+      { id: group, label: group, supplierGroupId: "16", source: "catalog", status: "available", details: { source: "key-groups" },
+        models: [{ id: "account-video", capability: "video", priceLabel: "$0.3/次" }] }] } });
+    const connection = await mocks.repository.saveConnection({ id: "keep-account-group", name: "My choice", provider: "rest", encryptedSecret: "keep-ciphertext",
+      config: { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, baseUrl: supplier.apiUrl, usage: "canvas", accountKeyId: "12",
+        modelGroup: group, accountKeyGroup: group, accountKeyGroupId: "16", defaultModel: "account-video", parameters: { duration: 15 } } });
+    mocks.discover.mockResolvedValue({ kind: "sub2api", status: "live", complete: true, checkedAt: "2026-10-22T23:55:00Z", groups: [
+      { id: "public-group:16", label: "video-企业版 [公开分组ID 16]", supplierGroupId: "16", source: "catalog", details: { source: "model-plaza" },
+        models: [{ id: "public-video", capability: "video", priceLabel: "$0.2/次" }] }] });
+    const scanned = await scanSupplierRecord(supplier.id, undefined, undefined, { catalogOnly: true });
+    expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);
+    expect(scanned.catalog.groups.find(item => item.id === group)).toMatchObject({ status: "available", supplierGroupId: "16", details: { stale: true },
+      models: [{ id: "account-video", priceLabel: "$0.3/次" }] });
+    expect(scanned.catalog.groups.find(item => item.id === "public-group:16")).toMatchObject({ status: "available", models: [{ id: "public-video" }] });
+    const realRename = { ...scanned.catalog.groups.find(item => item.id === group)!, id: "video-企业新版", details: { source: "key-groups" as const } };
+    const merged = mergeSupplierCatalog(scanned.catalog, { groups: [realRename, scanned.catalog.groups.find(item => item.id === "public-group:16")!] }, true, true);
+    expect(merged.groups.find(item => item.id === realRename.id)?.status).toBe("available");
+    expect(merged.groups.find(item => item.id === group)?.status).toBe("missing");
+    expect(mocks.accountKeys).not.toHaveBeenCalled();
+    expect(mocks.models).not.toHaveBeenCalled();
+  });
+  it("preserves the saved account name and Key through a partial price-channel category fallback", async () => {
+    const supplier = await createSupplierRecord({ name: "Secure fallback", siteUrl: "https://token.secure-skill.com", kind: "sub2api" });
+    await mocks.repository.saveSupplier({ ...supplier, scanStatus: "live", catalog: { groups: [
+      { id: "banana-全系列", label: "banana-全系列", supplierGroupId: "33", source: "catalog", status: "available",
+        models: [], details: { source: "key-groups" } },
+    ] } });
+    const connection = await mocks.repository.saveConnection({ id: "keep-real-account-name", name: "User chosen title", provider: "rest", encryptedSecret: "opaque-current-key",
+      config: { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, supplierKey: supplier.supplierKey, baseUrl: supplier.apiUrl,
+        usage: "canvas", modelGroup: "banana-全系列", accountKeyGroup: "banana-全系列", accountKeyGroupId: "33", accountKeyId: "7" } });
+    mocks.discover.mockResolvedValue({ kind: "sub2api", status: "live", complete: false, checkedAt: "2026-10-26T07:58:33.555Z", groups: [
+      { id: "图片模型", label: "图片模型", supplierGroupId: "33", source: "catalog", details: { source: "model-plaza", rateMultiplier: 1 },
+        models: [{ id: "gemini-3-pro-image", capability: "image", priceLabel: "¥0.05/张" }] },
+    ] });
+    const scanned = await scanSupplierRecord(supplier.id, undefined, undefined, { catalogOnly: true });
+    const saved = await mocks.repository.getConnection(connection.id);
+    expect(saved).toEqual(connection);
+    expect(scanned.catalog.groups.find(group => group.id === "banana-全系列")).toMatchObject({ status: "available", supplierGroupId: "33",
+      models: [{ id: "gemini-3-pro-image", priceLabel: "¥0.05/张" }] });
+    expect(scanned.catalog.groups.some(group => group.id === "图片模型")).toBe(false);
+    expect(scanned.scanComplete).toBe(false);
+    expect(scanned.catalog.groups.find(group => group.id === "banana-全系列")?.details?.accountGroupName).toEqual({ id: "banana-全系列", label: "banana-全系列" });
+    mocks.discover.mockResolvedValue({ kind: "sub2api", status: "live", complete: false, checkedAt: "2026-10-26T07:59:33.555Z", groups: [
+      { id: "图片模型", label: "图片模型", supplierGroupId: "33", source: "catalog", details: { source: "model-plaza", rateMultiplier: 1 },
+        models: [{ id: "gemini-3-pro-image", capability: "image", priceLabel: "¥0.05/张" }] },
+    ] });
+    const repeated = await scanSupplierRecord(supplier.id, undefined, undefined, { catalogOnly: true });
+    expect(repeated.catalog.groups.some(group => group.id === "图片模型")).toBe(false);
+    expect(repeated.catalog.groups.find(group => group.id === "banana-全系列")?.models[0]?.priceLabel).toBe("¥0.05/张");
+    expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);
+    expect(mocks.accountKeys).not.toHaveBeenCalled();expect(mocks.models).not.toHaveBeenCalled();
+  });
+  it.each([false, true])("reads public rows after a network-only login failure without importing Keys (catalogOnly=%s)", async catalogOnly => {
+    const created = await createSupplierRecord({ name: "Public fallback", siteUrl: "https://public-fallback.example.test", apiUrl: "https://public-fallback.example.test/v1", kind: "newapi" });
+    const supplier = await patchSupplierRecord(created.id, { siteLogin: { username: "saved", password: "fixture-private-password" } });
+    const confirmed = "2026-10-20T00:00:00Z", checkedAt = "2026-10-22T23:40:00Z";
+    await mocks.repository.saveSupplier({ ...supplier, scanStatus: "live", scanComplete: true, scannedAt: confirmed,
+      catalog: { groups: [{ id: "account-only", label: "Private", source: "catalog", status: "available", models: [{ id: "private-model", capability: "image", priceLabel: "$0.3/张" }] }] } });
+    const connection = await mocks.repository.saveConnection({ id: "keep-private-key", name: "Private", provider: "openai", encryptedSecret: "opaque-existing-key",
+      config: { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, supplierKey: supplier.supplierKey,
+        baseUrl: supplier.apiUrl, usage: "canvas", modelGroup: "account-only", accountKeyGroup: "account-only", accountKeyId: "7" } });
+    mocks.login.mockRejectedValue(new SupplierLoginError("upstream private login text", 502, "network"));
+    mocks.discover.mockResolvedValue({ kind: "newapi", status: "live", complete: true, checkedAt, groups: [
+      { id: "public", label: "Public", source: "catalog", models: [{ id: "new-public-model", capability: "image", priceLabel: "$0.1/张" }] }] });
+    mocks.models.mockResolvedValue(Response.json([], { headers: { "X-Model-Scan-Status": "live" } }));
+    const scanned = await scanSupplierRecord(supplier.id, "do-not-forward-temporary-token", undefined, { catalogOnly });
+    expect(mocks.discover).toHaveBeenCalledWith({ siteUrl: supplier.siteUrl, apiUrl: supplier.apiUrl, kind: "newapi" }, undefined);
+    expect(scanned).toMatchObject({ scanStatus: "live", scanComplete: false, scanErrorCode: "network", scanRetryable: true, scanLastSuccessAt: confirmed,
+      state: { keySync: { status: "failed", imported: 0 } } });
+    expect(scanned.scanError).toContain("已读取公开目录");
+    expect(scanned.scanError).not.toContain("upstream private login text");
+    expect(scanned.catalog.groups.find(group => group.id === "public")?.models[0]?.id).toBe("new-public-model");
+    expect(scanned.catalog.groups.find(group => group.id === "account-only")).toMatchObject({ status: "available", details: { stale: true },
+      models: [{ id: "private-model", priceLabel: "$0.3/张" }] });
+    expect(mocks.accountKeys).not.toHaveBeenCalled();
+    const connections = await mocks.repository.listConnections();
+    expect(connections).toHaveLength(1);
+    expect(connections[0]).toMatchObject({ id: connection.id, encryptedSecret: connection.encryptedSecret, config: connection.config });
+  });
+  it.each(["failed", "unauthorized", "throw"])("keeps the original network classification when public discovery is %s", async publicStatus => {
+    const created = await createSupplierRecord({ name: "Public failure", siteUrl: "https://public-failure.example.test", kind: "newapi" });
+    const supplier = await patchSupplierRecord(created.id, { siteLogin: { username: "user", password: "fixture-password" } });
+    mocks.login.mockRejectedValue(new SupplierLoginError("temporary failure", 502, "network"));
+    if (publicStatus === "throw") mocks.discover.mockRejectedValue(new Error("untrusted public response"));
+    else mocks.discover.mockResolvedValue({ kind: "newapi", status: publicStatus, groups: [], checkedAt: "2026-10-22T23:40:00Z" });
+    const scanned = await scanSupplierRecord(supplier.id);
+    expect(scanned).toMatchObject({ scanStatus: "failed", scanComplete: false, scanErrorCode: "network", scanRetryable: true });
+    expect(scanned.scanError).toContain("站点暂时不可达");
+    expect(mocks.discover).toHaveBeenCalledTimes(1);
+    expect(mocks.accountKeys).not.toHaveBeenCalled();
+    expect(await mocks.repository.listConnections()).toEqual([]);
+  });
+  it("publishes the exact Chuangxiang public group after its saved password is rejected", async () => {
+    const siteUrl = "https://vapi.chuangxiangai.asia", apiUrl = `${siteUrl}/v1`;
+    const created = await createSupplierRecord({ name: "创想ai", siteUrl, apiUrl, kind: "sub2api" });
+    const supplier = await patchSupplierRecord(created.id, { siteLogin: { username: "saved", password: "fixture-private-password" } });
+    const confirmed = "2026-10-31T10:00:00Z", checkedAt = "2026-11-07T02:00:00Z";
+    const previousCatalog = { groups: [
+      { id: "视频", label: "视频", supplierGroupId: "27", source: "catalog" as const, status: "available" as const,
+        models: [{ id: "sd10-seedance-2.0", capability: "video" as const, priceLabel: "¥7/请求" }] },
+      { id: "private", label: "Private", supplierGroupId: "91", source: "catalog" as const, status: "available" as const,
+        models: [{ id: "private-video", capability: "video" as const, priceLabel: "¥3/请求" }] },
+    ] };
+    await mocks.repository.saveSupplier({ ...supplier, scanStatus: "live", scanComplete: true, scannedAt: confirmed, catalog: previousCatalog });
+    const connection = await mocks.repository.saveConnection({ id: "keep-chuangxiang-key", name: "Existing video", provider: "openai", encryptedSecret: "opaque-existing-key",
+      config: { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, supplierKey: supplier.supplierKey, baseUrl: supplier.apiUrl,
+        usage: "canvas", accountKeyId: "7", modelGroup: "视频", accountKeyGroup: "视频", accountKeyGroupId: "27", defaultModel: "sd10-seedance-2.0" } });
+    mocks.login.mockRejectedValue(new SupplierLoginError("fixture-private-password", 401, "invalid_credentials"));
+    mocks.discover.mockResolvedValue({ kind: "sub2api", status: "live", complete: true, checkedAt, groups: [
+      { id: "视频", label: "视频", supplierGroupId: "27", source: "catalog", models: [{ id: "sd10-seedance-2.0", capability: "video", priceLabel: "¥5/请求" }] },
+    ] });
+    const scanned = await scanSupplierRecord(supplier.id, "never-forward", undefined, { catalogOnly: true, verifyCapabilities: false });
+    expect(mocks.discover).toHaveBeenCalledWith({ siteUrl, apiUrl: supplier.apiUrl, kind: "sub2api" }, undefined);
+    expect(scanned).toMatchObject({ scanStatus: "live", scanComplete: false, scanErrorCode: "invalid_credentials", scanRetryable: false, scanLastSuccessAt: confirmed,
+      state: { siteLogin: supplier.state!.siteLogin, keySync: { status: "failed", imported: 0 } } });
+    expect(scanned.scanError).toContain("已读取公开目录");
+    expect(scanned.scanError).not.toContain("fixture-private-password");
+    expect(scanned.catalog.groups.find(group => group.supplierGroupId === "27")?.models[0]?.priceLabel).toBe("¥5/请求");
+    expect(scanned.catalog.groups.find(group => group.supplierGroupId === "91")?.models[0]?.priceLabel).toBe("¥3/请求");
+    expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);
+    expect(mocks.accountKeys).not.toHaveBeenCalled();
+    expect(mocks.models).not.toHaveBeenCalled();
+  });
   it.each([
     { code: "rate_limited", status: 429, expected: "failed", retryable: true },
+    { code: "invalid_credentials", status: 401, expected: "unauthorized", retryable: false },
     { code: "verification_required", status: 403, expected: "unauthorized", retryable: false },
     { code: "unsupported_platform", status: 400, expected: "failed", retryable: false },
   ] as const)("preserves confirmed directory time and actionable $code failures", async failure => {
@@ -847,6 +1034,43 @@ describe("supplier service", () => {
     expect(mocks.discover).toHaveBeenCalledWith({ siteUrl: saved.siteUrl, apiUrl: saved.apiUrl, kind: "newapi" }, sessionFetch);
     expect(scanned.catalog.groups.map(group => group.id)).toEqual(["manual"]);
     expect(decryptSecret(scanned.state!.siteLogin!.encryptedAccessToken!, requireServerMasterKey())).toBe("fixture-new-token");
+  });
+  it.each([
+    ["词元", "https://tk1688.com", "https://api.tk1688.com/v1", "gpt-image-2.6", "$0.3/次"],
+    ["FriModel", "https://platform.frimodel.com", "https://api.frimodel.com/v1", "gemini-nano-banana-3", "$0.055/次"],
+  ])("refreshes %s's public marketplace after token expiry while preserving Key permissions and account-only groups", async (name, siteUrl, apiUrl, id, priceLabel) => {
+    const created = await createSupplierRecord({ name, siteUrl, apiUrl, kind: "newapi" });
+    const supplier = await patchSupplierRecord(created.id, { siteLogin: { authMode: "access-token", accessToken: "fixture-expired-token" } });
+    await mocks.repository.saveSupplier({ ...supplier, scanStatus: "live", scanComplete: true, scannedAt: "2026-11-07T00:00:00Z",
+      catalog: { groups: [{ id: "vip", label: "VIP", source: "catalog", status: "available", models: [{ id: "gpt-image-2.5", capability: "image", priceLabel: "$0.2/次" }] }] } });
+    const connection = await mocks.repository.saveConnection({ id: "keep-tk-key", name: "Existing", provider: "openai", encryptedSecret: "opaque-existing-key",
+      config: { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, supplierKey: supplier.supplierKey, baseUrl: supplier.apiUrl,
+        usage: "canvas", modelGroup: "vip", accountKeyGroup: "vip", defaultModel: "gpt-image-2.5", modelScanStatus: "unauthorized", scannedModelIds: [] } });
+    mocks.login.mockRejectedValue(new SupplierLoginError("fixture-expired-token", 401, "invalid_token"));
+    mocks.discover.mockResolvedValue({ kind: "newapi", status: "live", complete: false, checkedAt: "2026-11-11T08:00:00Z", groups: [
+      { id: "default", label: "默认", source: "catalog", models: [{ id, capability: "image", priceLabel }] }] });
+    const scanned = await scanSupplierRecord(supplier.id, "never-forward", undefined, { catalogOnly: true, verifyCapabilities: false });
+    expect(mocks.discover).toHaveBeenCalledWith({ siteUrl: supplier.siteUrl, apiUrl: supplier.apiUrl, kind: "newapi" }, undefined);
+    expect(scanned).toMatchObject({ scanStatus: "live", scanComplete: false, scanErrorCode: "invalid_token", state: { siteLogin: supplier.state!.siteLogin } });
+    expect(scanned.catalog.groups.find(group => group.id === "default")?.models[0]).toMatchObject({ id, priceLabel });
+    expect(scanned.catalog.groups.find(group => group.id === "vip")?.models[0]?.id).toBe("gpt-image-2.5");
+    expect(await mocks.repository.getConnection(connection.id)).toEqual(connection);
+    expect(mocks.accountKeys).not.toHaveBeenCalled();expect(mocks.models).not.toHaveBeenCalled();
+    expect(scanned.scanError).not.toContain("fixture-expired-token");
+  });
+
+  it("reports a failed public Tk read separately from its expired account token", async () => {
+    const created = await createSupplierRecord({ name: "Tk public failure", siteUrl: "https://tk1688.com", apiUrl: "https://api.tk1688.com/v1", kind: "newapi" });
+    const supplier = await patchSupplierRecord(created.id, { siteLogin: { authMode: "access-token", accessToken: "fixture-expired" },
+      catalog: { groups: [{ id: "vip", label: "VIP", models: [{ id: "old-image", capability: "image" }] }] } });
+    mocks.login.mockRejectedValue(new SupplierLoginError("private-fixture-token", 401, "invalid_token"));
+    mocks.discover.mockResolvedValue({ kind: "newapi", status: "failed", complete: false, checkedAt: "2026-11-11T08:00:00Z", groups: [], error: "fixture public directory timeout" });
+    const scanned = await scanSupplierRecord(supplier.id, undefined, undefined, { catalogOnly: true, verifyCapabilities: false });
+    expect(scanned).toMatchObject({ scanStatus: "failed", scanErrorCode: "network", scanRetryable: true, scanComplete: false });
+    expect(scanned.scanError).toContain("公开目录本次读取失败");expect(scanned.scanError).toContain("fixture public directory timeout");
+    expect(scanned.catalog.groups[0]?.models[0]?.id).toBe("old-image");
+    expect(scanned.state?.siteLogin).toEqual(supplier.state?.siteLogin);
+    expect(scanned.scanError).not.toContain("private-fixture-token");expect(mocks.accountKeys).not.toHaveBeenCalled();
   });
 
   it.each(["invalid_token", "permission_denied", "user_id_required"] as const)("classifies %s without storing the token in scan errors", async code => {

@@ -14,7 +14,7 @@ import { POST } from "./route";
 beforeEach(() => {
   mocks.repository = new MemoryRepository();
   mocks.readers.mockReset().mockImplementation(async () => ({ apiKey: "fixture-key", fetchFor: (spec: CatalogReadItemSpec) =>
-    async () => spec.entryId === "key-models" ? Response.json({ data: [{ id: "fixture-model" }] }) : new Response(null, { status: 503 }) }));
+    async () => spec.entryId === "key-models" ? Response.json({ data: [{ id: "fixture-model", output_modalities: ["image"] }] }) : new Response(null, { status: 503 }) }));
 });
 
 describe("read-only checks for projected legacy suppliers", () => {
@@ -28,7 +28,8 @@ describe("read-only checks for projected legacy suppliers", () => {
     const response = await POST(new Request(`http://localhost/api/suppliers/${id}/check`, { method: "POST" }), { params: Promise.resolve({ id }) });
     expect(response.status).toBe(200);
     const report = await response.json();
-    expect(report).toMatchObject({ supplierId: id, readOnly: true, connections: [{ connectionId: "legacy-key", firstDiscoveredModelIds: ["fixture-model"] }] });
+    expect(report).toMatchObject({ supplierId: id, readOnly: true, connections: [{ connectionId: "legacy-key", firstDiscoveredModelIds: ["fixture-model"],
+      currentModelCount: 1, rawModelCount: 1, hiddenModelCount: 0 }] });
     expect(report.connections).toHaveLength(1);
     expect(mocks.readers).toHaveBeenCalledTimes(1);
     expect(mocks.repository.exportSnapshot()).toEqual(before);

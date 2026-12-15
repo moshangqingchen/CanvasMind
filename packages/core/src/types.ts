@@ -19,7 +19,6 @@ export const BUILT_IN_NODE_TYPES = [
   "prompt",
   "image-generation",
   "video-generation",
-  "music-generation",
   "preview",
 ] as const;
 
@@ -291,7 +290,6 @@ export const PROVIDER_CAPABILITIES = [
   "image.generate",
   "image.edit",
   "video.generate",
-  "music.generate",
 ] as const;
 
 export type ProviderCapability = (typeof PROVIDER_CAPABILITIES)[number];

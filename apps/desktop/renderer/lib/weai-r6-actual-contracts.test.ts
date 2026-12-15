@@ -40,6 +40,23 @@ describe("all current WeAI transports keep exact document parameters", () => {
       expect(controls.find(parameter => parameter.key === "n")).toMatchObject({ min: 1, max: 1 });
       expect(current.metadata?.documentationUrl).toBe("https://docs.we-ai.cc/guides/gemini-banana-image.html");
       expect(controls.find(parameter => parameter.key === "thinking_level")).toEqual(model.parameters?.find(parameter => parameter.key === "thinking_level"));
+    } else if (current.metadata?.weaiCurrentImageContract === "2026-10-28") {
+      expect(current.metadata.documentationUrl).toBe("https://docs.we-ai.cc/guides/image-generation.html");
+      if (["4", "6"].includes(String(connection.config.accountKeyGroupId))) {
+        expect(controls.map(p => p.key)).toEqual(["n"]);
+        expect(current.metadata.imageSizePresetsForbidden).toBe(true);
+        expect(current.limits?.maxOutputImages).toBe(1);
+      } else {
+        expect(size).toMatchObject({ step: 16, min: 16, max: 3840, allowCustomValue: true });
+        expect(current.metadata.imageCustomDimensionRules).toMatchObject({ maximumPixels: 8294400, minimumPixels: 655360, maximumAspectRatio: 3 });
+        expect(current.metadata.weaiMaskFieldIgnored).toBe(true);
+        expect(current.limits).toMatchObject({ maxInputImages: 16, maxOutputImages: 10 });
+        expect(controls.find(p => p.key === "n")).toMatchObject({ min: 1, max: 10 });
+        expect(controls.find(p => p.key === "output_format")?.options?.map(o => o.value)).toEqual(["png", "jpeg", "webp"]);
+        if (String(connection.config.accountKeyGroupId) === "35") expect(controls.find(p => p.key === "quality")?.options?.map(o => o.value))
+          .toEqual(["auto", "low", "medium", "high", "xhigh", "max"]);
+        else if (String(connection.config.accountKeyGroupId) === "23") expect(controls.some(p => p.key === "quality")).toBe(false);
+      }
     } else {
       const gpt2 = /^gpt-image-2(?:-(?:low|medium|high))?$/u.test(model.id);
       expect(size?.options).toHaveLength(gpt2 ? 8 : 1);

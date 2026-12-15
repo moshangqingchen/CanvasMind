@@ -18,9 +18,10 @@ describe("one original with multiple role entries", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
       if (init?.method === "GET") return new Response(bytes, { headers: { "content-type": "image/png" } });
       if (init?.method === "PUT") return new Response(null, { status: 204 });
+      if (String(url).endsWith("/complete")) return Response.json({ success: true, data: { url: cdn } });
       if (supplier === "jiasu") {
         expect(JSON.parse(String(init?.body)).items).toHaveLength(1);
-        return Response.json({ success: true, data: { items: [{ url: cdn, put: { url: "https://storage.test/put", method: "PUT" } }] } });
+        return Response.json({ success: true, data: { items: [{ upload_id: "fixture_upload", url: cdn, put: { url: "https://storage.test/put", method: "PUT" } }] } });
       }
       if (supplier === "cangyuan") return Response.json({ upload_url: "https://storage.test/put", url: cdn, expires_in: 900, headers: {} });
       expect(String(url)).toContain("litterbox.catbox.moe");
@@ -32,7 +33,7 @@ describe("one original with multiple role entries", () => {
         : await uploadTemporaryReferenceImages(assets, fetch);
     expect(result.map(asset => [asset.id, asset.role])).toEqual([["one-original", "lastFrame"], ["one-original", "firstFrame"]]);
     expect(result[0]?.url).toBe(result[1]?.url);
-    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(supplier === "jiasu" ? 2 : 1);
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(supplier === "hosting" ? 0 : 1);
     expect(fetch.mock.calls.filter(([, init]) => init?.method === "GET")).toHaveLength(1);
     expect(assets).toEqual(original);

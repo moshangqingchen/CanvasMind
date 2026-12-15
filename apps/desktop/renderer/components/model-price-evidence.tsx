@@ -1,6 +1,6 @@
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { modelPriceEvidenceRows } from "../lib/model-price-evidence";
-import styles from "./model-picker.module.css";
+import styles from "../features/models/model-picker.module.css";
 
 export function ModelPriceEvidence({ model }: { model?: ModelDescriptor | null }) {
   const rows = modelPriceEvidenceRows(model);

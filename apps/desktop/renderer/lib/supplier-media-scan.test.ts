@@ -22,7 +22,7 @@ beforeEach(() => {
   mocks.repository = new MemoryRepository();
   for (const mock of [mocks.discover, mocks.models, mocks.login, mocks.accountKeys]) mock.mockReset();
 });
-async function fixture(existingAgent = true) {
+async function fixture(existingAgent = true, publicImage = false) {
   const created = await createSupplierRecord({ name: "Exact supplier", siteUrl: "https://supplier.example.test", kind: "sub2api" });
   const supplier = await patchSupplierRecord(created.id, { siteLogin: { username: "fixture-user", password: "fixture-password" } });
   const config = { supplierId: supplier.id, supplierSourceId: supplier.state!.sourceId, baseUrl: supplier.apiUrl,
@@ -33,7 +33,7 @@ async function fixture(existingAgent = true) {
   mocks.login.mockResolvedValue({ kind: "sub2api", fetch: vi.fn() });
   mocks.discover.mockResolvedValue({ kind: "sub2api", status: "live", complete: true, checkedAt: new Date().toISOString(),
     groups: [{ id: "official", label: "Official", supplierGroupId: "10", source: "catalog",
-      models: [{ id: "text", capability: "chat" }] }] });
+      models: [{ id: "text", capability: "chat" }, ...(publicImage ? [{ id: image.id, capability: "image" }] : [])] }] });
   mocks.accountKeys.mockResolvedValue({ keys: [{ id: "1", group: "official", supplierGroupId: "10", apiKey: "fixture-key" }],
     complete: true, skipped: 0, checkedAt: new Date().toISOString() });
   mocks.models.mockImplementation(async (_request: Request, options: { params: Promise<{ id: string }> }) => {
@@ -51,18 +51,18 @@ async function fixture(existingAgent = true) {
 }
 
 describe("supplier scan agent-media second stage", () => {
-  it.each([true, false])("supplements an %s existing agent after its first complete Key read and future scans do not duplicate it", async existing => {
-    const f = await fixture(existing);
+  it.each([true, false])("keeps one explicitly imported Key without creating an agent/media duplicate (existing agent=%s)", async existing => {
+    const f = await fixture(existing, true);
     await scanSupplierRecord(f.supplier.id, undefined, undefined, { verifyCapabilities: false });
     const records = await mocks.repository.listConnections();
-    expect(records).toHaveLength(2);
-    const agent = records.find(connection => connection.config.usage === "agent")!;
-    const canvas = records.find(connection => connection.config.usage === "canvas")!;
-    if (f.agent) expect(agent).toMatchObject({ id: f.agent.id, name: f.agent.name, provider: f.agent.provider,
+    expect(records).toHaveLength(1);
+    const record = records[0]!;
+    if (f.agent) expect(record).toMatchObject({ id: f.agent.id, name: f.agent.name, provider: f.agent.provider,
       encryptedSecret: f.agent.encryptedSecret, config: { usage: "agent", defaultModel: "text", accountKeyId: "1" } });
-    expect(canvas).toMatchObject({ encryptedSecret: agent.encryptedSecret, provider: "openai",
-      config: { supplierMediaSourceConnectionId: agent.id, accountKeyId: "1", accountKeyGroupId: "10", defaultModel: image.id } });
-    expect(canvas.config).not.toHaveProperty("supplierVerificationRequestId");
+    else expect(record).toMatchObject({ provider: "openai", config: { usage: "canvas", accountKeyId: "1", accountKeyGroupId: "10" } });
+    expect(record.encryptedSecret).toBeTruthy();
+    expect(record.config).not.toHaveProperty("supplierVerificationRequestId");
+    expect(record.config).not.toHaveProperty("supplierMediaSourceConnectionId");
     const ids = records.map(connection => connection.id).sort();
     await scanSupplierRecord(f.supplier.id, undefined, undefined, { verifyCapabilities: false });
     expect((await mocks.repository.listConnections()).map(connection => connection.id).sort()).toEqual(ids);
@@ -79,14 +79,21 @@ describe("supplier scan agent-media second stage", () => {
     expect((await mocks.repository.getConnection(f.agent!.id))?.name).toBe("User renamed agent");
   });
   it("retains the local import choice across deletion and a later full scan", async () => {
-    const f = await fixture();
-    await scanSupplierRecord(f.supplier.id, undefined, undefined, { verifyCapabilities: false });
-    const canvas = (await mocks.repository.listConnections()).find(connection => connection.config.usage === "canvas")!;
-    expect(canvas).toBeDefined();
+    const f = await fixture(true, true);
+    // Represent the persisted legacy import directly; creating that second
+    // consumer automatically is retired, respecting its deletion is not.
+    const canvas = await mocks.repository.saveConnection({ ...f.agent!, id: "previously-imported-media", provider: "openai",
+      config: { ...f.agent!.config, usage: "canvas", defaultModel: image.id, supplierMediaSourceConnectionId: f.agent!.id } });
+    const marker = { sourceId: f.supplier.state!.sourceId, groupId: "official", supplierGroupId: "10",
+      sourceConnectionId: f.agent!.id, connectionId: canvas.id, createdAt: "2026-10-01T00:00:00Z" };
+    await mocks.repository.saveSupplier({ ...f.supplier, state: { ...f.supplier.state!, agentMediaImports: [marker] } });
     await mocks.repository.deleteConnection(canvas.id);
-    const result = await scanSupplierRecord(f.supplier.id, undefined, undefined, { verifyCapabilities: false });
-    expect((await mocks.repository.listConnections()).map(connection => connection.id)).toEqual([f.agent!.id]);
-    expect(result.state?.agentMediaImports?.[0]?.connectionId).toBe(canvas.id);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await scanSupplierRecord(f.supplier.id, undefined, undefined, { verifyCapabilities: false });
+      expect((await mocks.repository.listConnections()).map(connection => connection.id)).toEqual([f.agent!.id]);
+      expect(await mocks.repository.getConnection(canvas.id)).toBeNull();
+      expect(result.state?.agentMediaImports).toEqual([marker]);
+    }
   });
   it("honors a same-group canvas deletion during the account read", async () => {
     const f = await fixture();

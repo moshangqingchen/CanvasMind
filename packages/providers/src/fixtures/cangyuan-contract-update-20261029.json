@@ -1,0 +1,305 @@
+{
+  "documents": {
+    "midjourney": {
+      "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/midjourney.json",
+      "checkedAt": "2026-10-29T07:59:39.528Z",
+      "sha256": "56db53ae7b02ad19db5f38634045cc4dcdec6100cfa5f0d6afd1a1f0e707d4c1",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "midjourney",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 midjourney。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。最少 1 字符。最多 1000 字符。",
+            "required": true,
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：16:9 / 9:16 / 1:1 / 21:9 / 4:3 / 3:4 / auto；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "21:9",
+              "4:3",
+              "3:4",
+              "auto"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "midjourney",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-10-28"
+      }
+    },
+    "Z-Image-Turbo": {
+      "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/Z-Image-Turbo.json",
+      "checkedAt": "2026-10-29T07:59:39.852Z",
+      "sha256": "b6f83bcc757747a2f17d1d02d90874149088bb2ec2c8251c080d7169f129e944",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "Z-Image-Turbo",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "intro": "Z-Image Turbo 图像生成。",
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 Z-Image-Turbo。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 4:3 / 3:4 / 16:9 / 9:16；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "4:3",
+              "3:4",
+              "16:9",
+              "9:16"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "Z-Image-Turbo",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-10-28"
+      }
+    },
+    "doubao-seedream-5-0-lite": {
+      "sourceUrl": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedream-5-0-lite.json",
+      "checkedAt": "2026-10-29T07:59:39.967Z",
+      "sha256": "1a34d92a3edb45a15b64adfca55c45ed734eeb2fd7e2ef0199047df453d95678",
+      "body": {
+        "schemaVersion": 1,
+        "publicModel": "doubao-seedream-5-0-lite",
+        "capabilityRefs": [
+          "image"
+        ],
+        "supportedModes": [
+          "sync",
+          "async"
+        ],
+        "intro": "Seedream 5.0 Lite 图像生成与编辑。",
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 doubao-seedream-5-0-lite。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "n",
+            "description": "生成张数。最小 1。最大 1。",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          {
+            "name": "size",
+            "description": "画面比例或 WIDTHxHEIGHT 尺寸。推荐值：1:1 / 3:2 / 2:3 / 4:3 / 3:4 / 16:9 / 9:16 / 21:9；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "1:1",
+              "3:2",
+              "2:3",
+              "4:3",
+              "3:4",
+              "16:9",
+              "9:16",
+              "21:9"
+            ]
+          },
+          {
+            "name": "response_format",
+            "description": "url 返回结果地址，b64_json 返回 Base64。",
+            "type": "string",
+            "enum": [
+              "url",
+              "b64_json"
+            ]
+          },
+          {
+            "name": "async",
+            "description": "true 创建异步任务；省略或 false 为同步等待。",
+            "type": "boolean"
+          },
+          {
+            "name": "images",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 1 个。",
+            "type": "array",
+            "maxItems": 1
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/images/generations",
+            "description": "文生图。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/generations/{task_id}",
+            "description": "查询异步生成任务。"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/images/edits",
+            "description": "参考图编辑。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/images/edits/{task_id}",
+            "description": "查询异步编辑任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "doubao-seedream-5-0-lite",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/image",
+        "lastReviewed": "2026-10-28"
+      }
+    }
+  }
+}

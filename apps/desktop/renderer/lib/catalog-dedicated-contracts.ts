@@ -4,10 +4,12 @@ import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db"
 import { bananaImageRoute, canApplyCangyuanCurrentContract, isCangyuanMusicRequest, isCangyuanNativeSeedanceRequest,
   isCangyuanVideoRequest, isCangyuanCurrentRequest, cangyuanCurrentModel, cangyuanCurrentTransport, cangyuanVideoModel,
   isChuangxiangVideoConnection, isChuangxiangImageConnection, isChuangxiangMidjourneyConnection, isJiasuImageConnection,
-  isJijiuGptImage, jijiuImageGroupAllowed, isPdogImageConnection, isSecureSkillImageConnection, isSecureSkillSeedreamConnection,
+  isJijiuOpenAIImage, jijiuImageGroupAllowed, isPdogImageConnection, isSecureSkillImageConnection, isSecureSkillSeedreamConnection,
   isTk1688ApiUrl,
+  isFriModelMidjourneyConnection,
   remainingVideoModel, remainingVideoSupplier, remainingVideoTransport, type ModelDescriptor, type ProviderOperation, type RestConnectorConfig } from "@super-canvas/providers";
 import { cOpenImageRoute } from "@super-canvas/providers/c-open-image-contract";
+import { isTk1688SelfopImageModel, isTk1688GrokImageConnection, tk1688GrokImageModel } from "@super-canvas/providers/tk1688-model-policy";
 import { isGenimageImageConnection } from "@super-canvas/providers/genimage-image-capabilities";
 import { bindScannedModelProtocols } from "./scanned-model-protocols";
 import { catalogConnectionScopes } from "./catalog-source-plan";
@@ -20,9 +22,11 @@ import { friModelFallbackImageDescriptor } from "./frimodel-presets";
 import { applyMiaowuImageSchema, type MiaowuImageSchemaContract } from "./miaowu-image-schema";
 import { applyMiaowuVideoSchema, type MiaowuVideoSchemaContract } from "./miaowu-video-schema";
 import { MIAOWU_CONNECTOR, MIAOWU_IMAGE_OVERRIDE } from "./miaowu-presets";
+import { miaowuCurrentChatReplacesLegacySchema, miaowuLegacySchemaToCurrentChat, retainMiaowuLegacyDreamChatPrice } from "./miaowu-current-chat-contract";
 import { matchesSupplierTemplate } from "./supplier-template-source";
 import { supplierKeyForConnection } from "./supplier-identity";
 import { MIKOTO_IMAGE_1K_GROUP, mikotoConnectorForGroup, mikotoGroup } from "./mikoto-presets";
+import { catalogModelNeedsEnrichment, classifyModelProductScope, connectionModelScopeIdentity } from "./model-product-scope";
 
 const protectedModel = (model: ModelDescriptor) => ["manual", "paid-test"].includes(String(model.metadata?.source)) || model.metadata?.protocolEvidence === "paid-test";
 const denied = (model: ModelDescriptor) => /401|403|权限|未开通|拒绝|下架|停用|未返回|unauthor|forbidden|not.?returned/iu.test(String(model.metadata?.canvasUnavailableReason ?? ""));
@@ -30,12 +34,13 @@ const record = (value: unknown): Record<string, unknown> => value && typeof valu
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 /** The router uses these same origin/group/model predicates. No saved/template route is consulted. */
-function nativeAdapter(connection: ProviderConnectionRecord, model: ModelDescriptor): string | undefined {
+function nativeAdapterForKind(connection: ProviderConnectionRecord, model: ModelDescriptor, kind: "image" | "video" | "music"): string | undefined {
   const { config, provider } = connection, id = model.id, baseUrl = String(config.baseUrl);
   if (config.manualProtocol === true || config.supplierArchived === true || ["agent", "disabled"].includes(String(config.usage)) ||
-    !["openai", "weai", "rest"].includes(provider) || !model.operations.length || model.metadata?.canvasRunnable === false || denied(model)) return;
-  const image = model.operations.every(operation => operation.startsWith("image."));
-  if (image) {
+    !["openai", "weai", "rest"].includes(provider) || model.metadata?.canvasRunnable === false || denied(model)) return;
+  if (kind === "image") {
+    if (provider === "openai" && id !== "mj_describe" && isFriModelMidjourneyConnection(config, id)) return "frimodel-midjourney-native";
+    if (!protectedModel(model) && isTk1688GrokImageConnection(connection, id)) return "tk1688-grok-images";
     // The existing OpenAI adapter preserves these exact merchant IDs and uses
     // Tk1688's own size/quality policy. A public description is never a route
     // or permission predicate; the caller still requires current-Key evidence.
@@ -43,13 +48,14 @@ function nativeAdapter(connection: ProviderConnectionRecord, model: ModelDescrip
     if (provider === "openai" && tkUrl && !tkUrl.search && !tkUrl.hash && /^\/(?:v1\/?)?$/u.test(tkUrl.pathname) &&
       !["empty", "unauthorized"].includes(String(config.modelScanStatus)) && !protectedModel(model) &&
       config.autoProtocol !== false && (!Array.isArray(config.manualModels) || !config.manualModels.some(row => record(row).id === id)) &&
-      /^(?:gpt-image-2(?:-(?:low|medium|high))?|gpt-image-2\.5(?:-(?:flare|sunburst))?)(?:@s\d+c\d+)?$/u.test(id)) return "tk1688-images";
+      (/^(?:gpt-image-2(?:-(?:low|medium|high))?|gpt-image-2\.5(?:-(?:flare|sunburst))?)(?:@s\d+c\d+)?$/u.test(id) ||
+        /^gpt-image-2\.6(?:-(?:flare|sunburst))?$/u.test(id) || isTk1688SelfopImageModel(id))) return "tk1688-images";
     const banana = bananaImageRoute(connection, id);
     if (banana && !banana.unavailableReason) return "banana-native";
     if (provider === "openai" && cOpenImageRoute(config, id)) return "c-open-native";
     if (provider === "openai" && isGenimageImageConnection(config, id)) return "genimage-native";
     if (["openai", "rest"].includes(provider) && isJiasuImageConnection(config, id)) return "jiasu-native";
-    if (["openai", "rest"].includes(provider) && isJijiuGptImage(config, id) && jijiuImageGroupAllowed(config, id)) return "jijiu-native";
+    if (["openai", "rest"].includes(provider) && isJijiuOpenAIImage(config, id) && jijiuImageGroupAllowed(config, id)) return "jijiu-native";
     if (provider === "openai" && isPdogImageConnection(config, id)) return "pdog-native";
     if (provider === "openai" && isChuangxiangImageConnection(config, id)) return "chuangxiang-native";
     if (["openai", "rest"].includes(provider) && isChuangxiangMidjourneyConnection(config, id)) return "chuangxiang-midjourney";
@@ -58,17 +64,21 @@ function nativeAdapter(connection: ProviderConnectionRecord, model: ModelDescrip
     if (["openai", "weai"].includes(provider) && matchesSupplierTemplate(connection)) {
       const supplier = supplierKeyForConnection(connection), group = String(config.accountKeyGroup ?? config.modelGroup ?? "");
       if (supplier === "chentu" && chentuFallbackImageDescriptor(id, group)?.metadata?.protocol === "openai-images") return "chentu-images";
-      if (supplier === "frimodel" && friModelFallbackImageDescriptor(id, group)?.metadata?.protocol === "openai-images") return "frimodel-images";
+      if (supplier === "frimodel" && friModelFallbackImageDescriptor(id, group)?.metadata?.protocol === "frimodel-images") return "frimodel-images";
+      if (supplier === "weai" && ["4", "6", "19", "24", "35"].includes(String(config.accountKeyGroupId ?? "")) &&
+          ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(id)) return "weai-images";
+      if (supplier === "mikoto" && /^gpt-image-2\.6-(?:flare|sunburst)$/u.test(id)) return "mikoto-images";
       if (["openai", "mikoto", "weai"].includes(supplier) && /^gpt-image-(?:1(?:\.5)?|2(?:\.5)?)(?:-(?:low|medium|high|flare|sunburst|adobe|az|1k|2k|4k))*$/iu.test(id)) return `${supplier}-images`;
     }
     return;
   }
-  if (model.operations.every(operation => operation === "music.generate") && provider === "rest" && isCangyuanMusicRequest(id, baseUrl)) return "cangyuan-music";
-  if (model.operations.every(operation => operation.startsWith("video."))) {
+  if (kind === "music" && provider === "rest" && isCangyuanMusicRequest(id, baseUrl)) return "cangyuan-music";
+  if (kind === "video") {
     if (provider === "rest" && isCangyuanVideoRequest(id, baseUrl)) return "cangyuan-video";
     if (["openai", "rest"].includes(provider) && isCangyuanNativeSeedanceRequest(id, baseUrl)) return "cangyuan-video";
     if (["openai", "rest"].includes(provider) && isChuangxiangVideoConnection(config, id)) return "chuangxiang-video";
     const supplier = remainingVideoSupplier(baseUrl), context = { baseUrl, manualProtocol: config.manualProtocol,
+      currentKeyModelIds: Array.isArray(config.scannedModelIds) ? config.scannedModelIds.filter((id): id is string => typeof id === "string") : undefined,
       group: String(config.accountKeyGroup ?? config.modelGroup ?? ""), model,
       officialGroupId: typeof config.accountKeyGroupId === "string" || typeof config.accountKeyGroupId === "number" ? config.accountKeyGroupId : undefined,
       groupDescription: String(config.supplierGroupDescription ?? config.groupDescription ?? "") };
@@ -76,9 +86,16 @@ function nativeAdapter(connection: ProviderConnectionRecord, model: ModelDescrip
   }
 }
 
+function nativeAdapter(connection: ProviderConnectionRecord, model: ModelDescriptor): string | undefined {
+  if (!model.operations.length) return;
+  if (model.operations.every(operation => operation.startsWith("image."))) return nativeAdapterForKind(connection, model, "image");
+  if (model.operations.every(operation => operation.startsWith("video."))) return nativeAdapterForKind(connection, model, "video");
+  if (model.operations.every(operation => operation === "music.generate")) return nativeAdapterForKind(connection, model, "music");
+}
+
 function withoutSavedTransports(connection: ProviderConnectionRecord): ProviderConnectionRecord {
   const config = { ...connection.config };
-  for (const key of ["connector", "modelProtocolTemplate", "autoModelInterfaces", "modelInterfaces", "modelCatalogModels"]) delete config[key];
+  for (const key of ["connector", "modelProtocolTemplate", "autoModelInterfaces", "modelInterfaces", "modelCatalogModels", "modelScopeCurrentModels"]) delete config[key];
   return { ...connection, config };
 }
 function builtinRestContract(connection: ProviderConnectionRecord, model: ModelDescriptor): { adapter: string; model: ModelDescriptor; connector: RestConnectorConfig } | undefined {
@@ -130,6 +147,7 @@ function completeBuiltinDescriptor(model: ModelDescriptor): ModelDescriptor {
     outputKinds: model.outputKinds ?? (image ? ["image"] : video ? ["video"] : []) };
 }
 function preservePrice(original: ModelDescriptor, descriptor: ModelDescriptor): ModelDescriptor {
+  if (descriptor.metadata?.topazPostProcessing === true && descriptor.metadata.priceConditionsIncomplete === true) return descriptor;
   // These fields constrain a quote's legal billing basis. They belong to the
   // current exact contract, even though their names contain pricing/billing.
   // Historical numeric-price metadata must never replace those restrictions.
@@ -140,7 +158,7 @@ function preservePrice(original: ModelDescriptor, descriptor: ModelDescriptor): 
   const metadata = { ...descriptor.metadata };
   for (const key of Object.keys(metadata)) if (priceField(key)) delete metadata[key];
   for (const [key, value] of Object.entries(original.metadata ?? {})) if (priceField(key)) metadata[key] = value;
-  return { ...descriptor, name: original.name, pricing: original.pricing, metadata };
+  return retainMiaowuLegacyDreamChatPrice({ ...descriptor, name: original.name, pricing: original.pricing, metadata });
 }
 
 export interface CatalogDedicatedContractOptions {
@@ -166,25 +184,65 @@ export function collectCatalogDedicatedContracts(connection: ProviderConnectionR
     row.receipt.spec.applyScope.groupIdentity === scopes.apply.groupIdentity &&
     row.receipt.spec.authScope.kind === "connection-key" && isDeepStrictEqual(row.receipt.spec.authScope, scopes.key) &&
     row.receipt.spec.applyScope.connectionIds.includes(connection.id));
-  const freshMembers = new Set(applicable.filter(row => row.receipt.context.observationCycleId === options.observationCycleId &&
+  const freshMemberReads = applicable.filter(row => row.receipt.context.observationCycleId === options.observationCycleId &&
     row.receipt.spec.role === "key-membership" && row.receipt.status === "succeeded" && row.receipt.complete && row.receipt.freshness === "live")
-    .flatMap(row => row.facts.models.filter(model => !denied(model)).map(model => model.id)));
+    .sort((a, b) => b.receipt.context.dispatchSeq - a.receipt.context.dispatchSeq);
+  const freshModels = freshMemberReads.flatMap(row => row.facts.models);
+  const freshMembers = new Set(freshModels.filter(model => !denied(model)).map(model => model.id));
   const proven = new Set(options.membershipModelIds ?? []), nativeModels: ModelDescriptor[] = [], contracts: CatalogContractObservation[] = [], nativeBindings: CatalogContractObservation[] = [];
   const safeConnection = withoutSavedTransports(connection);
-  const prepared = models.map(model => {
-    if (protectedModel(model)) return structuredClone(model);
+  // Native predicates must see the just-accepted exact Key inventory, rather
+  // than yesterday's saved IDs. freshMembers above already requires the same
+  // source, stable group, Key scope, identity epoch and live current cycle.
+  if (freshMembers.size) {
+    safeConnection.config = { ...safeConnection.config, scannedModelIds: [...freshMembers], modelScanStatus: "live" };
+  }
+  const eligible = (model: ModelDescriptor) => catalogModelNeedsEnrichment(model, connectionModelScopeIdentity(connection, model.id));
+  // Sparse raw IDs may be recognized only by an exact built-in adapter (for
+  // example Fri MJ). This pure binder reads no documents/prices. Its result
+  // still needs exact current-Key proof below before it can become media.
+  const prepared = models.flatMap(model => {
+    const wasEligible = eligible(model);
+    if (!wasEligible && (protectedModel(model) || denied(model) ||
+      !freshMembers.has(model.id) && !(proven.has(model.id) && record(model.metadata?.catalogNativeContract).schemaVersion === 1) ||
+      classifyModelProductScope(model, connectionModelScopeIdentity(connection, model.id)).kind === "text-only")) return [];
+    if (protectedModel(model)) return [structuredClone(model)];
+    // The installed October snapshot retained an automatic Dream schema for
+    // this exact alias. A newly accepted same-Key Chat declaration supersedes
+    // that historical route; a live schema read in this cycle still wins.
+    const member = freshModels.find(row => row.id === model.id);
+    const endpoints = member?.metadata?.endpointTypes;
+    const currentDream = applicable.some(row => row.receipt.context.observationCycleId === options.observationCycleId &&
+      row.receipt.spec.applyScope.modelId === model.id && row.receipt.status === "succeeded" && row.receipt.complete && row.receipt.freshness === "live" &&
+      row.facts.sourceFacts?.kind === "miaowu-schema" && row.facts.sourceFacts.contract);
+    if (member && !protectedModel(member) && !denied(member) && member.metadata?.catalogMembershipVerified !== false && member.metadata?.catalogMembership !== false &&
+        miaowuCurrentChatReplacesLegacySchema(connection, model, { live: true, modelIds: [...freshMembers], endpointTypes: endpoints, liveDream: currentDream }))
+      model = miaowuLegacySchemaToCurrentChat(model);
+    if (!denied(model) && isTk1688GrokImageConnection(safeConnection, model.id)) model = tk1688GrokImageModel(model.id, model) ?? model;
     const metadata = { ...model.metadata }; delete metadata.catalogContractPolicy;
     if (metadata.canvasRunnable === false && !denied(model) && /契约尚未完整读取|上次型号仅供历史|协议|尚未内置/u.test(String(metadata.canvasUnavailableReason ?? ""))) {
       delete metadata.canvasRunnable; delete metadata.canvasUnavailableReason;
     }
-    return { ...structuredClone(model), metadata };
+    const candidate = { ...model, metadata };
+    // Unknown IDs with no exact candidate never enter even the local binder.
+    // The kind-specific predicates only select a candidate, the binder must
+    // still return a media descriptor and precise membership must verify it.
+    if (!wasEligible && !nativeAdapterForKind(safeConnection, candidate, "image") &&
+      !nativeAdapterForKind(safeConnection, candidate, "video") && !builtinRestContract(safeConnection, candidate)) return [];
+    return [structuredClone(candidate)];
   });
   // This old binding path sees no saved connector, interfaces or template, so
   // only built-in source-checked adapters can enrich it. It cannot resurrect a
   // custom/private transport or infer a sibling's model override.
-  const nativeCandidates = bindScannedModelProtocols(safeConnection, prepared, safeConnection).models;
-  let projected = models.map((original, index) => {
-    let candidate = nativeCandidates[index] ?? original;
+  const nativeCandidates = prepared.length ? bindScannedModelProtocols(safeConnection, prepared, safeConnection).models : [];
+  // The media binder filters text/retired music rows. Its returned indices
+  // cannot identify rows in a mixed Key directory; keep the complete ID.
+  const nativeById = new Map(nativeCandidates.map(model => [model.id, model]));
+  const preparedIds = new Set(prepared.map(model => model.id));
+  let projected = models.map(original => {
+    const wasEligible = eligible(original);
+    if (!wasEligible && !preparedIds.has(original.id)) return original;
+    let candidate = nativeById.get(original.id) ?? original;
     // Rest's Cangyuan adapter normalizes roles into the exact documented fields
     // before sending its native video contract; it does not inherit a saved URL.
     if (connection.provider === "rest" && supplierKeyForConnection(safeConnection) === "cangyuan" && matchesSupplierTemplate(safeConnection) &&
@@ -193,11 +251,13 @@ export function collectCatalogDedicatedContracts(connection: ProviderConnectionR
       candidate = cangyuanVideoModel({ ...candidate, metadata: { ...candidate.metadata, canvasRunnable: true } });
     const builtin = builtinRestContract(safeConnection, candidate);
     if (builtin) candidate = builtin.model;
+    if (!wasEligible && !eligible(candidate)) return original;
     const adapter = builtin?.adapter ?? nativeAdapter(safeConnection, candidate);
     const identity = digest([connection.provider, origin, scopes.key, scopes.apply.supplierSourceId, scopes.apply.groupIdentity ?? "name:", original.id]);
     const marker = record(original.metadata?.catalogNativeContract);
     const accepted = marker.schemaVersion === 1 && marker.identity === identity && marker.adapter === adapter && proven.has(original.id);
-    if (!adapter || !freshMembers.has(original.id) && !accepted || original.metadata?.catalogMembershipVerified === false || denied(original)) return structuredClone(original);
+    if (!adapter || !freshMembers.has(original.id) && !accepted || original.metadata?.catalogMembershipVerified === false || denied(original))
+      return wasEligible ? structuredClone(original) : original;
     const memberSample = applicable.find(row => row.receipt.spec.role === "key-membership" && row.receipt.status === "succeeded" && row.receipt.complete && row.facts.models.some(model => model.id === original.id));
     const checkedAt = memberSample?.receipt.checkedAt ?? (typeof marker.checkedAt === "string" ? marker.checkedAt : undefined);
     let current = preservePrice(original, candidate);
@@ -226,7 +286,7 @@ export function collectCatalogDedicatedContracts(connection: ProviderConnectionR
     if (row.receipt.status !== "succeeded" || !row.receipt.complete || row.receipt.freshness !== "live" || fact?.kind !== "miaowu-schema" || !fact.contract || !id) continue;
     const contract = fact.contract;
     projected = projected.map(model => {
-      if (model.id !== id || protectedModel(model) || denied(model)) return model;
+      if (model.id !== id || !eligible(model) || protectedModel(model) || denied(model)) return model;
       const receipt = { id, sourceUrl: `https://api.miaowuai.store/v1/dream/model_schema?model=${encodeURIComponent(id)}`,
         checkedAt: row.receipt.checkedAt, status: "live" as const, normalizedSchemaSha256: row.facts.contractDigests?.[0] };
       const image = "modes" in contract;

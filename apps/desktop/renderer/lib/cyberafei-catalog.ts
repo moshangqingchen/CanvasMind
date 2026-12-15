@@ -1404,8 +1404,8 @@ export function cyberAfeiCatalogFromPricing(
 
   for (const record of records) {
     const enabledGroups = strings(record.enable_groups);
-    const descriptor = descriptorFor(record);
     for (const group of enabledGroups) {
+      const descriptor = descriptorFor(record, { baseUrl: CYBERAFEI_BASE_URL, group });
       groupIds.add(group);
       const ratio = ratios[group] ?? 1;
       const marketplace = marketplaceModel(record, ratio);
@@ -1490,12 +1490,12 @@ export function resolveCyberAfeiScannedGroup(
           endpointTypes: [...priced.endpointTypes],
         }
       : marketplaceModel({ model_name: id }, publicGroup?.ratio ?? 1)!;
-    const descriptor = descriptorFor({
+    const descriptor = pricedDescriptors.get(model.id) ?? descriptorFor({
       model_name: model.id,
       description: model.description,
       tags: model.tags,
       supported_endpoint_types: model.endpointTypes,
-    });
+    }, { baseUrl: CYBERAFEI_BASE_URL, group });
     if (!descriptor)
       return {
         ...model,
@@ -1506,10 +1506,11 @@ export function resolveCyberAfeiScannedGroup(
             : "尚无已验证的画布生成协议",
       };
     const capability = descriptorCanvasCapability(descriptor);
+    const typedModel = { ...model, ...(capability ? { capability } : {}) };
     const block = capability ? blockedCapabilities.get(capability) : undefined;
     if (block)
       return {
-        ...model,
+        ...typedModel,
         canvasRunnable: false,
         canvasUnavailableReason:
           capability === "image"
@@ -1517,7 +1518,7 @@ export function resolveCyberAfeiScannedGroup(
             : "当前分组未开通视频生成（已确认上游 403）",
       };
     descriptors.set(model.id, pricedDescriptors.get(model.id) ?? descriptor);
-    return { ...model, canvasRunnable: true };
+    return { ...typedModel, canvasRunnable: true };
   });
   const canvasModels: ModelDescriptor[] = [];
   const canvasDisplayModels: ModelDescriptor[] = [];

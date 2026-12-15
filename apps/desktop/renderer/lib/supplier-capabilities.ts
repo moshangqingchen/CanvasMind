@@ -10,6 +10,7 @@ import type {
 } from "@super-canvas/providers";
 import { canApplyCangyuanCurrentContract, cangyuanCurrentModel } from "@super-canvas/providers/cangyuan-current-models";
 import { applyPdogImageCapabilities } from "@super-canvas/providers/pdog-image-contract";
+import { langframeImageQualityExamples } from "@super-canvas/providers/langframe-catalog";
 import { applyJiasuImageCapabilities } from "@super-canvas/providers/jiasu-image-contract";
 import { applyJijiuImageCapabilities } from "@super-canvas/providers/jijiu-image-contract";
 import { applyChuangxiangCurrentImageCapabilities } from "@super-canvas/providers/chuangxiang-image-contract";
@@ -726,6 +727,17 @@ export function effectiveImageCapabilities(input: {
         ? "最高合法请求值，等待供应商核验"
         : "按说明或实测选择最高可用质量",
     });
+  else if (connection.provider === "langframe" && model.metadata?.langframeCatalog === true &&
+      model.metadata?.imageQualitySource === "open-api-string" && rawQuality?.key === "quality" &&
+      rawQuality.control === "text" && rawQuality.valueType === "string" && !rawQuality.options?.length &&
+      !fixedQuality && model.metadata?.imageQualityParameterUnsupported !== true &&
+      !(Array.isArray(model.metadata?.imageUnsupportedParameters) && model.metadata.imageUnsupportedParameters.includes("quality")) &&
+      (() => { try { const url = new URL(String(connection.config.baseUrl ?? supplier.apiUrl)); return url.origin === "https://vipprompt.cn" && !url.username && !url.password && !url.search && !url.hash && /^(?:\/v1)?\/?$/u.test(url.pathname); } catch { return false; } })()) {
+    // This exact supplier documents an open string. Absence of a preferred
+    // enum/default must not erase the original editable parameter on cache reads.
+    const examples = langframeImageQualityExamples(model.id)?.filter(option => !rejectedQualities.has(String(option.value)));
+    updated.push(examples ? { ...rawQuality, examples } : { ...rawQuality });
+  }
   return {
     model: {
       ...model,
@@ -849,34 +861,4 @@ export function reconcileVerificationCharge(
     : "mismatch";
 }
 
-/** Only explicit exclusions/conflicts block existing nodes. Unknown controls remain editable. */
-export function imageCapabilityRequestError(
-  model: ModelDescriptor,
-  parameters: Record<string, unknown>,
-): string | null {
-  const entries = model.metadata?.imageCapabilityEvidence as
-    ImageCapabilityEvidence[] | undefined;
-  if (!Array.isArray(entries)) return null;
-  const raw =
-    parameters.resolution ??
-    parameters.size ??
-    parameters.image_size ??
-    parameters.imageSize;
-  let tier =
-    typeof raw === "string" && /^[124]k$/iu.test(raw)
-      ? raw.toUpperCase()
-      : undefined;
-  const pixels = typeof raw === "string" ? /^(\d+)[x×](\d+)$/u.exec(raw) : null;
-  if (pixels) {
-    const area = Number(pixels[1]) * Number(pixels[2]);
-    tier = area > 5_000_000 ? "4K" : area > 1_600_000 ? "2K" : "1K";
-  }
-  const blocked = entries.find(
-    (item) =>
-      item.resolution === tier &&
-      ["unsupported", "conflict"].includes(item.status),
-  );
-  return blocked
-    ? `${tier} 在当前分组${blocked.status === "conflict" ? "的说明存在冲突，需要核对" : "不受支持"}，请重新选择分辨率。已有节点参数仍保留。`
-    : null;
-}
+export { imageCapabilityRequestError } from "./image-capability-request";

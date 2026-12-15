@@ -5,6 +5,7 @@ import { createConnection } from "node:net";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { decryptSecret } from "@super-canvas/providers/credentials";
+import { restoreRunConnections } from "../../../packages/db/dist/frozen-run-connections.js";
 import { newMasterKey } from "./policy.mjs";
 
 const exists = async (path) => stat(path).then(() => true, (e) => { if (e.code === "ENOENT") return false; throw e; });
@@ -87,9 +88,13 @@ export async function assertSourceStopped(source) {
 
 export function validateSnapshot(snapshot, masterKey) {
   const arrays = ["canvases", "revisions", "assets", "connections", "runs", "nodeRuns", "webhookKeys"];
-  if (![1, 2].includes(snapshot?.version) || arrays.some((key) => !Array.isArray(snapshot[key]))) throw new Error("不支持的本地数据库格式");
-  if (snapshot.version === 2 && ["directorProfiles", "directorSessions", "directorMessages", "directorProposals"].some((key) => !Array.isArray(snapshot[key]))) throw new Error("导演数据不完整");
+  if (![1, 2, 3].includes(snapshot?.version) || arrays.some((key) => !Array.isArray(snapshot[key]))) throw new Error("不支持的本地数据库格式");
+  if (snapshot.version !== 1 && ["directorProfiles", "directorSessions", "directorMessages", "directorProposals"].some((key) => !Array.isArray(snapshot[key]))) throw new Error("导演数据不完整");
   if (snapshot.runs.some((run) => ["queued", "running"].includes(run.status))) throw new Error("旧版仍有未完成任务，请先完成或取消任务再迁移");
+  if (snapshot.version === 3) {
+    try { restoreRunConnections(snapshot.runs); }
+    catch { throw new Error("历史任务的冻结连接引用缺失或损坏，迁移已停止，请保留完整原资料"); }
+  }
   validateCredentials(snapshot, masterKey);
 }
 

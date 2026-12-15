@@ -37,9 +37,10 @@ export function nextCatalogCheckAction(status: Pick<CatalogUpgradeStatus, "mode"
   // Re-read only local state when every connection is paused or none exists.
   // A later manual recovery/addition must not require restarting the app.
   if (status.mode === "daily" && status.nextCheckAt === null) return { method: "GET", delay: 86_400_000 };
+  if (status.mode === "live" && status.nextCheckAt === null) return { method: "GET", delay: 60_000 };
   const due = Date.parse(status.nextCheckAt ?? "");
   if (!Number.isFinite(due)) return null;
-  return due <= now ? { method: "POST", delay: 5000 } : { method: "GET", delay: Math.min(due - now, 86_400_000) };
+  return due <= now ? { method: "POST", delay: 5000 } : { method: "GET", delay: Math.min(due - now, status.mode === "live" ? 60_000 : 86_400_000) };
 }
 
 export function catalogCheckNotice(status: Pick<CatalogUpgradeStatus, "noticeId" | "priceChangedSupplierIds" | "changedConnectionIds" | "manualConnectionIds" | "retainedPriceModelCount">): string {

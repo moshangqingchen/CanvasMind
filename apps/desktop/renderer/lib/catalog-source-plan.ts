@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import type { CatalogApplyScope, CatalogAuthScope, CatalogEvidenceRole, CatalogReadItemSpec } from "./catalog-read-contracts";
 import { mikotoNativeImageCatalogUrl, monsterNativeImageCatalogUrl } from "./monster-native-image-catalog";
+import { MIKOTO_ANNOUNCEMENTS_URL, MIKOTO_GUIDE_URLS, MIKOTO_PUBLIC_SETTINGS_URL } from "./mikoto-catalog-documentation";
+import { keyDirectoryUrls } from "./key-directory-urls";
 
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const CATALOG_READ_PARSER_VERSION = "catalog-read-slice1-v1";
@@ -43,7 +45,7 @@ export function catalogConnectionScopes(connection: ProviderConnectionRecord, su
   return { apply: { supplierId, supplierSourceId: sourceId, connectionIds: [connection.id], groupIdentity: group },
     anonymous: { kind: "anonymous", principalRef: sourceId, credentialEpoch: digest([sourceId, supplier?.siteUrl ?? origin]) },
     key: { kind: "connection-key", principalRef: connection.id, credentialEpoch: digest([sourceId, connection.encryptedSecret,
-      connection.config.baseUrl, group, connection.config.directorProtocol, connection.config.protocol]) },
+      connection.config.baseUrl, group, connection.config.protocol]) },
     account: { kind: "site-account", principalRef: supplierId, credentialEpoch: digest([sourceId, supplier?.siteUrl, supplier?.state?.siteLogin]) } };
 }
 
@@ -54,7 +56,8 @@ export function catalogSourcePlan(connection: ProviderConnectionRecord, supplier
   const officialRoot = !parsedBase.port && /^\/(?:v1|v1beta)?\/?$/u.test(parsedBase.pathname);
   const add = (id: string, url: string, role: CatalogEvidenceRole, auth = scopes.anonymous, required = false) =>
     plan.push(catalogReadItem(id, url, role, auth, scopes.apply, required));
-  add("key-models", `${base}/models`, "key-membership", scopes.key, true);
+
+  add("key-models", keyDirectoryUrls(base, connection.config.protocol)[0]!, "key-membership", scopes.key, true);
   const native = officialRoot ? monsterNativeImageCatalogUrl(connection.config) ?? mikotoNativeImageCatalogUrl(connection.config) : undefined;
   if (native) add("native-key-models", native, "key-membership", scopes.key, true);
   if (officialRoot && host === "ai.cangyuansuanli.cn") {
@@ -102,14 +105,18 @@ export function catalogSourcePlan(connection: ProviderConnectionRecord, supplier
     entry("status", "/api/status", "health");
   }
   const site = supplier?.siteUrl.replace(/\/$/u, "") ?? parsedBase.origin;
+  if (officialRoot && parsedBase.origin === "https://api.mikoto.vip" && site === parsedBase.origin) {
+    add("supplement:mikoto-settings", MIKOTO_PUBLIC_SETTINGS_URL, "health");
+    add("supplement:mikoto-announcements", MIKOTO_ANNOUNCEMENTS_URL, "health", scopes.account);
+    for (const url of MIKOTO_GUIDE_URLS)
+      add(`supplement:mikoto-guide:${new URL(url).pathname}`, url, "schema");
+  }
   if (officialRoot && site === "https://synoralink.com" && parsedBase.origin === site) {
     add("supplement:synora-usage", `${site}/api/v1/usage?page=1&page_size=100`, "price", scopes.account);
     add("supplement:synora-announcements", `${site}/api/v1/announcements`, "price", scopes.account);
   }
   if (officialRoot && parsedBase.origin === "https://asian-acc.we-token.cc" && site === parsedBase.origin)
     add("supplement:weai-legacy-index", `${site}/api/v1/model-plaza-legacy/models`, "catalog-offer", scopes.account);
-  if (officialRoot && parsedBase.origin === "https://api.hangzhale.com" && site === parsedBase.origin)
-    add("supplement:hang-pricing", "https://price.hangzhale.com/api/provider/pricing", "price");
   if (officialRoot && parsedBase.origin === "https://ai.jiasuapi.com" && site === parsedBase.origin)
     add("supplement:jiasu-index", `${site}/`, "schema");
   if (officialRoot && parsedBase.origin === "https://api.eaheng.com" && site === parsedBase.origin) {

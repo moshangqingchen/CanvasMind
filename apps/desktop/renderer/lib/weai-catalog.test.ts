@@ -92,7 +92,7 @@ describe("We-AI static catalog", () => {
       WEAI_ADOBE_PER_REQUEST_GROUP,
     ).find((model) => model.id === "gpt-image-2-low");
     expect(adobeModel).toBeDefined();
-    expect(weAiSizePresetForTier(adobeModel!, "1k", "16:9")).toBe("1024x1024");
+    expect(weAiSizePresetForTier(adobeModel!, "1k", "16:9")).toBeUndefined(); // Exact 1K long-edge + minimum pixels has no legal 16:9 preset.
     expect(weAiSizePresetForTier(adobeModel!, "2k", "16:9")).toBe("2048x1152");
     expect(weAiSizePresetForTier(adobeModel!, "4k", "16:9")).toBe("3840x2160");
     expect(weAiSizePresetForTier(adobeModel!, "4k", "9:16")).toBe("2160x3840");
@@ -269,9 +269,9 @@ describe("We-AI static catalog", () => {
         model.parameters?.map((parameter) => parameter.key),
       ),
     ).toEqual([
-      ["aspect_ratio", "size", "response_format", "n"],
-      ["aspect_ratio", "size", "response_format", "n"],
-      ["aspect_ratio", "size", "response_format", "n"],
+      ["aspect_ratio", "size", "n", "background", "output_format", "response_format"],
+      ["aspect_ratio", "size", "n", "background", "output_format", "response_format"],
+      ["aspect_ratio", "size", "n", "background", "output_format", "response_format"],
     ]);
     const defaultModel = models.find((model) => model.id === "gpt-image-2-low");
     expect(defaultModel).toMatchObject({
@@ -293,20 +293,17 @@ describe("We-AI static catalog", () => {
     ).toEqual([
       "auto",
       "1024x1024",
-      "1536x1024",
-      "1024x1536",
       "2048x2048",
-      "2048x1152",
+      "2880x2880",
       "3840x2160",
-      "2160x3840",
     ]);
     expect(
       defaultModel?.parameters?.find(
         (parameter) => parameter.key === "response_format",
       ),
     ).toMatchObject({
-      default: "url",
-      options: [{ label: "URL（供应商要求，避免大图断线）", value: "url" }],
+      default: "b64_json",
+      options: [{ label: "b64_json", value: "b64_json" }, { label: "url", value: "url" }],
     });
     const highDefault = weAiCanvasModelDescriptors(
       WEAI_ADOBE_PER_REQUEST_GROUP,

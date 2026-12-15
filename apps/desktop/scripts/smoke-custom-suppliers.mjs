@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 
 /** Exercise managed supplier identity through the real packaged API and canvas UI. */
 export async function smokeCustomSuppliers(page, api, origin) {
+  const generationPosts = [], directoryReads = [];
+  const observeRequest = request => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/runs") generationPosts.push("POST /api/runs");
+  };
+  page.on("request", observeRequest);
   const modelLabels = {
     "gpt-image-2": "GPT Image 2",
     "gpt-image-2.5": "GPT Image 2.5",
@@ -27,9 +32,11 @@ export async function smokeCustomSuppliers(page, api, origin) {
       },
     });
     assert.equal(connection.config.supplierName, name);
-    await page.route(`**/api/providers/${connection.id}/models*`, (route) => route.fulfill({
-      json: models, headers: { "X-Model-Scan-Status": "live" },
-    }));
+    await page.route(`**/api/providers/${connection.id}/models*`, route => {
+      assert.equal(route.request().method(), "GET");
+      directoryReads.push({ connectionId: connection.id, method: "GET", path: new URL(route.request().url()).pathname, source: "explicit local mock" });
+      return route.fulfill({ json: models, headers: { "X-Model-Scan-Status": "live" } });
+    });
     fixtures.push({ supplier, connection, group });
   }
   const monster = fixtures[1];
@@ -49,15 +56,15 @@ export async function smokeCustomSuppliers(page, api, origin) {
   const panel = page.getByRole("dialog", { name: "供应商验收 模型与参数", exact: true });
   const routeTrigger = panel.getByRole("button", { name: "供应商验收 线路", exact: true });
   const routes = panel.getByRole("dialog", { name: "供应商验收 候选线路", exact: true });
-  const supplierHeading = (name) => routes.getByRole("heading", { name, exact: true });
+  const supplierButton = (name) => routes.getByRole("button", { name: `查看 ${name} 线路`, exact: true });
   const routeRow = (connection) => routes.locator(`[data-route-id="${connection.id}"]`);
   const openRoutes = async () => { await routeTrigger.click(); await routes.waitFor({ state: "visible" }); };
   const closeRoutes = async () => { await page.keyboard.press("Escape"); await routes.waitFor({ state: "hidden" }); };
   await openRoutes();
-  await supplierHeading("怪兽ai").waitFor({ state: "visible" });
-  assert.equal(await supplierHeading("智元api").count(), 1);
-  assert.equal(await supplierHeading("怪兽ai").count(), 1);
-  assert.equal(await routes.getByRole("heading").filter({ hasText: /custom-/u }).count(), 0);
+  await supplierButton("怪兽ai").waitFor({ state: "visible" });
+  assert.equal(await supplierButton("智元api").count(), 1);
+  assert.equal(await supplierButton("怪兽ai").count(), 1);
+  assert.equal(await routes.locator("[data-route-open-supplier]").filter({ hasText: /custom-/u }).count(), 0);
   await closeRoutes();
   // Use the real route popup: API writes or programmatic selection would miss
   // clicks bubbling through this portal into the owning canvas node.
@@ -65,12 +72,16 @@ export async function smokeCustomSuppliers(page, api, origin) {
   await openRoutes();
   assert.equal(await page.locator('.react-flow__node[data-id="supplier-image"]')
     .evaluate((element) => element.classList.contains("selected")), false);
+  await supplierButton("怪兽ai").click();
   const monsterRow = routeRow(monster.connection);
   assert.equal(await monsterRow.getAttribute("data-route-group"), monster.group);
   await monsterRow.locator("[data-route-choice]").click();
   assert.equal(await routeTrigger.getAttribute("aria-expanded"), "false");
   assert.ok((await panel.getByLabel("当前线路", { exact: true }).textContent()).includes(monster.group));
   await panel.getByRole("combobox", { name: /^供应商验收 模型(?: ·|$)/u }).click();
+  // This explicit local catalog fixture carries no successful Key-membership
+  // evidence. Use All; never make it a default member by relaxing production.
+  await panel.getByRole("tab", { name: /^全部型号\s/u }).click();
   for (const model of models) {
     const option = panel.getByRole("option", { name: modelLabels[model.id], exact: true });
     await option.waitFor({ state: "visible" });
@@ -86,19 +97,25 @@ export async function smokeCustomSuppliers(page, api, origin) {
   await page.reload();
   await open();
   await openRoutes();
-  await supplierHeading("怪兽设计").waitFor({ state: "visible" });
-  assert.equal(await supplierHeading("怪兽设计").count(), 1);
+  await supplierButton("怪兽设计").waitFor({ state: "visible" });
+  assert.equal(await supplierButton("怪兽设计").count(), 1);
+  await supplierButton("怪兽设计").click();
   assert.equal(await routeRow(monster.connection).locator("[data-route-choice]").getAttribute("aria-pressed"), "true");
   await closeRoutes();
   assert.ok((await panel.getByLabel("当前线路", { exact: true }).textContent()).includes("怪兽设计"));
-  assert.equal(await panel.getByTestId("param-panel-unit-price").textContent(), "—");
+  assert.equal(await panel.getByLabel("当前型号单价", { exact: true }).textContent(), "—");
   await panel.getByRole("button", { name: "账号余额与消耗", exact: true }).click();
   const billing = panel.getByLabel("供应商余额与消耗", { exact: true });
-  assert.equal(await billing.locator("span").filter({ hasText: /^余额\s*未读取$/u }).count(), 1);
+  // Isolated supplier fixtures have no website login. Wait for the account
+  // lookup to finish, then verify the explicit unconfigured state.
+  const balance = billing.locator("[data-supplier-balance]");
+  await balance.getByText("未配置", { exact: true }).waitFor({ state: "visible" });
+  assert.equal(await balance.count(), 1);
+  assert.equal(await balance.getAttribute("data-stale"), "true");
   await openRoutes();
   for (const fixture of fixtures) {
     const name = fixture === monster ? "怪兽设计" : "智元api";
-    assert.equal(await supplierHeading(name).isVisible(), true);
+    await supplierButton(name).click();
     const row = routeRow(fixture.connection);
     assert.equal(await row.getAttribute("data-route-group"), fixture.group);
     assert.equal(await row.getByLabel("同型号报价", { exact: true }).textContent(), "—");
@@ -109,6 +126,7 @@ export async function smokeCustomSuppliers(page, api, origin) {
     const description = await choice.evaluate(element => (element.getAttribute("aria-describedby") ?? "")
       .split(/\s+/u).filter(Boolean).map(id => document.getElementById(id)?.textContent ?? "").join("\n"));
     assert.ok(description.includes("余额未读取"));
+    if (fixture !== monster) await routes.getByRole("button", { name: "返回供应商列表", exact: true }).click();
   }
   assert.ok(await routes.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
   assert.ok(await routes.getByRole("list", { name: "候选线路", exact: true }).evaluate(element => element.scrollWidth <= element.clientWidth + 1));
@@ -134,4 +152,9 @@ export async function smokeCustomSuppliers(page, api, origin) {
   assert.equal(await settings.getByLabel("云端服务访问密钥").getAttribute("type"), "password");
   await settings.getByRole("button", { name: "关闭设置" }).click();
   // This check never submits a generation, and its credentials/profile are isolated.
+  page.off("request", observeRequest);
+  assert.deepEqual(generationPosts, [], "Supplier identity/menu smoke must not submit any generation");
+  return { directoryReads, generationPosts, credentialKind: "synthetic offline fixture only",
+    sources: fixtures.map(fixture => ({ connectionId: fixture.connection.id, supplierId: fixture.supplier.id,
+      origin: new URL(fixture.supplier.apiUrl).origin, group: fixture.group })) };
 }

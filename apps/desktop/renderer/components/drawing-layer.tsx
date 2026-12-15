@@ -1,6 +1,15 @@
 "use client";
 
 import { ViewportPortal } from "@xyflow/react";
+import {
+  memo,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { drawingStrokeBounds, normalizeDrawingRect } from "../lib/drawing";
 import type { CanvasDrawingPoint, CanvasDrawingStroke } from "./types";
 
@@ -18,7 +27,7 @@ function localPath(
     .join(" ");
 }
 
-function DrawingStrokeView({
+const DrawingStrokeView = memo(function DrawingStrokeView({
   stroke,
   selected = false,
   active = false,
@@ -31,6 +40,10 @@ function DrawingStrokeView({
   const width = Math.max(1, bounds.maxX - bounds.minX);
   const height = Math.max(1, bounds.maxY - bounds.minY);
   const point = stroke.points[0];
+  const path =
+    stroke.points.length > 1
+      ? localPath(stroke.points, bounds.minX, bounds.minY)
+      : undefined;
   return (
     <svg
       className={`canvas-drawing-stroke ${selected ? "selected" : ""} ${active ? "active" : ""}`}
@@ -39,6 +52,7 @@ function DrawingStrokeView({
         top: bounds.minY,
         width,
         height,
+        transform: selected ? "var(--drawing-translation, none)" : undefined,
       }}
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
@@ -54,7 +68,7 @@ function DrawingStrokeView({
         ) : (
           <path
             className="canvas-drawing-selection-outline"
-            d={localPath(stroke.points, bounds.minX, bounds.minY)}
+            d={path}
             strokeWidth={stroke.width + 7}
           />
         )
@@ -69,7 +83,7 @@ function DrawingStrokeView({
           />
         ) : (
           <path
-            d={localPath(stroke.points, bounds.minX, bounds.minY)}
+            d={path}
             fill="none"
             stroke={stroke.color}
             strokeWidth={stroke.width}
@@ -78,28 +92,98 @@ function DrawingStrokeView({
       ) : null}
     </svg>
   );
+});
+
+type Preview =
+  | { stroke: CanvasDrawingStroke }
+  | { start: CanvasDrawingPoint; end: CanvasDrawingPoint };
+
+type PreviewUpdate = Preview | { offset: CanvasDrawingPoint } | null;
+export type DrawingPreviewHandle = {
+  update: (next: PreviewUpdate) => void;
+};
+
+// Pointer samples are retained synchronously by the gesture handler. Only
+// the transient preview is frame-limited, independently of the graph and
+// previously committed strokes. Finishing a gesture cancels a queued paint.
+function DrawingPreview({
+  previewRef,
+  viewport,
+}: {
+  previewRef: Ref<DrawingPreviewHandle>;
+  viewport: RefObject<HTMLDivElement | null>;
+}) {
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const latest = useRef<PreviewUpdate>(null);
+  const frame = useRef<number | null>(null);
+  useImperativeHandle(
+    previewRef,
+    () => ({
+      update(next) {
+        latest.current = next;
+        if (!next) {
+          if (frame.current !== null) cancelAnimationFrame(frame.current);
+          frame.current = null;
+          viewport.current?.style.removeProperty("--drawing-translation");
+          setPreview(null);
+        } else if (frame.current === null) {
+          frame.current = requestAnimationFrame(() => {
+            frame.current = null;
+            const current = latest.current;
+            if (current && "offset" in current) {
+              // One transform moves the selected strokes without rebuilding
+              // their point arrays or paths for every pointer event.
+              viewport.current?.style.setProperty(
+                "--drawing-translation",
+                `translate(${current.offset.x}px, ${current.offset.y}px)`,
+              );
+            } else {
+              setPreview(current);
+            }
+          });
+        }
+      },
+    }),
+    [viewport],
+  );
+  useLayoutEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+    },
+    [],
+  );
+
+  if (!preview) return null;
+  if ("stroke" in preview)
+    return <DrawingStrokeView stroke={preview.stroke} active />;
+  const rect = normalizeDrawingRect(preview.start, preview.end);
+  return (
+    <div
+      className="canvas-drawing-selection-box"
+      style={{
+        left: rect.minX,
+        top: rect.minY,
+        width: Math.max(1, rect.maxX - rect.minX),
+        height: Math.max(1, rect.maxY - rect.minY),
+      }}
+    />
+  );
 }
 
-export function DrawingLayer({
+export const DrawingLayer = memo(function DrawingLayer({
   drawings,
-  activeStroke,
+  previewRef,
   selectedIds,
-  selectionStart,
-  selectionEnd,
 }: {
   drawings: readonly CanvasDrawingStroke[];
-  activeStroke: CanvasDrawingStroke | null;
+  previewRef: Ref<DrawingPreviewHandle>;
   selectedIds: ReadonlySet<string>;
-  selectionStart: CanvasDrawingPoint | null;
-  selectionEnd: CanvasDrawingPoint | null;
 }) {
-  const selectionRect =
-    selectionStart && selectionEnd
-      ? normalizeDrawingRect(selectionStart, selectionEnd)
-      : null;
+  const viewport = useRef<HTMLDivElement>(null);
   return (
     <ViewportPortal>
-      <div className="canvas-drawing-viewport" aria-hidden="true">
+      <div ref={viewport} className="canvas-drawing-viewport" aria-hidden="true">
         {drawings.map((stroke) => (
           <DrawingStrokeView
             key={stroke.id}
@@ -107,21 +191,8 @@ export function DrawingLayer({
             selected={selectedIds.has(stroke.id)}
           />
         ))}
-        {activeStroke ? (
-          <DrawingStrokeView stroke={activeStroke} active />
-        ) : null}
-        {selectionRect ? (
-          <div
-            className="canvas-drawing-selection-box"
-            style={{
-              left: selectionRect.minX,
-              top: selectionRect.minY,
-              width: Math.max(1, selectionRect.maxX - selectionRect.minX),
-              height: Math.max(1, selectionRect.maxY - selectionRect.minY),
-            }}
-          />
-        ) : null}
+        <DrawingPreview previewRef={previewRef} viewport={viewport} />
       </div>
     </ViewportPortal>
   );
-}
+});

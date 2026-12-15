@@ -1,30 +1,40 @@
+import { CHENTU_MEDIA_GUIDE, CHENTU_UNMAPPED_FLASH, chentuDecemberVideoContracts } from "./chentu-december-video.js";
+import { chentuSeedreamDescriptor } from "./chentu-seedream.js";
+import { remainingVideoModel } from "./remaining-video-contracts.js";
 import { fetchProviderJson, providerFetch, ProviderHttpError } from "./http.js";
 import type { FetchImplementation, ModelDescriptor } from "./contracts.js";
-import { catalogPriceLabel, scopedCatalogMediaPricing, chentuCatalogVideoPricing } from "./catalog-pricing.js";
+import { imageCatalogTariff, catalogPriceLabel, scopedCatalogMediaPricing, chentuCatalogVideoPricing, chentuGroupImagePricing } from "./catalog-pricing.js";
 import { chuangxiangCatalogPricing, isChuangxiangCatalogSource } from "./chuangxiang-catalog-pricing.js";
 import { parseProviderModelFacts, scanProviderModelCatalog } from "./model-catalog.js";
 import { endpointGenerationMediaKinds, modelGenerationMediaKinds } from "./model-media.js";
 import { parseSupplierGroupDetails, type SupplierGroupDetails } from "./supplier-group-details.js";
 import { isTk1688CatalogSource, parseTk1688AccountModelIds, parseTk1688Marketplace, TK1688_MARKETPLACE_URL } from "./tk1688-catalog.js";
-import { secureSkillCatalogPricing, secureSkillCatalogVideoDeclaration } from "./secure-skill-catalog-pricing.js";
+import { secureSkillCatalogPricing, secureSkillCatalogVideoDeclaration, secureSkillCatalogPriceConflict } from "./secure-skill-catalog-pricing.js";
 import { isWeAiLegacyCatalogSource, readWeAiLegacyCatalog, WEAI_LEGACY_PRICE_UNIT_NOTE } from "./weai-legacy-catalog.js";
 import { isSub2apiPlazaPricingSource, sub2apiPlazaPricing } from "./sub2api-plaza-pricing.js";
+import { monsterImageBillingConflict } from "./monster-image-billing.js";
 import { isMiaowuCatalogSource, miaowuCatalogMediaKind, miaowuCatalogMediaPricing } from "./miaowu-catalog-pricing.js";
 import { isCyberAfeiUnpricedCatalogVideo } from "./cyberafei-catalog-evidence.js";
-import { HANG_PRICE_URL, isHangCatalogSource, parseHangChatPrices } from "./hang-catalog-pricing.js";
 import { isSynoraLedgerSource, readSynoraLedgerPrices, type SupplierLedgerPrice } from "./supplier-ledger-pricing.js";
 import { isJiasuCatalogSource, jiasuCatalogMediaKind, jiasuCatalogMediaPricing, jiasuCatalogRecord } from "./jiasu-catalog-pricing.js";
 import { jiasuVideoApiExampleContract, readJiasuVideoApiExampleTemplate } from "./jiasu-api-examples.js";
 import { latestJiasuVideoApiExampleContract, type JiasuVideoApiExampleContract } from "./jiasu-api-example-contract.js";
 import { isJijiuCatalogSource, jijiuCatalogMediaPricing } from "./jijiu-catalog-pricing.js";
 import { isJijiuApiUrl, jijiuVideoModel } from "./jijiu-video-contract.js";
+import { isJijiuMusicRequest, jijiuMusicCatalogPricing } from "./jijiu-music-contract.js";
+import { mediaPricingLabel } from "./media-billing.js";
 import { applyJijiuImageCapabilities } from "./jijiu-image-contract.js";
 import { normalizeCangyuanAudioCatalogModel } from "./cangyuan-audio-catalog.js";
+import { cangyuanTopazTariff } from "./cangyuan-topaz.js";
 import { cangyuanCatalogVideoPricing } from "./cangyuan-catalog-video-pricing.js";
+import { cangyuanSeedream55PriceLabel } from "./cangyuan-current-models.js";
+import { FRIMODEL_GEMINI_IMAGE_DOC, friModelGeminiGroup } from "./frimodel-gemini.js";
 import { isChuangxiangVideoModel } from "./chuangxiang-video-contract.js";
 import { readMonsterChannelPlaza, type SupplierChannelPlazaEvidence } from "./supplier-channel-plaza.js";
 import { supplierDirectoryPayloadComplete } from "./supplier-directory-completeness.js";
 import { isLangframeCatalogSource, parseLangframeCatalog } from "./langframe-catalog.js";
+import { applyMikotoGroup16PriceEvidence } from "./mikoto-group-price-conflict.js";
+import { mikotoSeedanceIds } from "./mikoto-seedance-video.js";
 export { isCyberAfeiUnpricedCatalogVideo } from "./cyberafei-catalog-evidence.js";
 
 export type SupplierSiteKind =
@@ -47,6 +57,33 @@ export interface DiscoveredSupplierModel {
   limits?: ModelDescriptor["limits"];
   metadata?: ModelDescriptor["metadata"];
 }
+export function chentuDecemberOfferContract(origin: string | undefined, group: string, id: string):
+  (Partial<DiscoveredSupplierModel> & Pick<Partial<ModelDescriptor>, "parameters">) | undefined {
+  if (!/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(origin ?? "")) return;
+  const seedream = chentuSeedreamDescriptor(id, group);
+  if (seedream) return { capability: "image", protocol: "openai-images", inputKinds: seedream.inputKinds, outputKinds: seedream.outputKinds,
+    ...(seedream.parameters ? { parameters: seedream.parameters } : {}), metadata: { ...seedream.metadata, modelScopeOperations: seedream.operations } };
+  if (group !== "视频模型") return;
+  if (id === CHENTU_UNMAPPED_FLASH) return { capability: "video", protocol: "unknown", outputKinds: ["video"], metadata: {
+    canvasRunnable: false, modelScopeOperations: [], documentationUrl: CHENTU_MEDIA_GUIDE, documentationUpdatedAt: "2026-12-05",
+    canvasUnavailableReason: "供应商已列出单价，但尚未配置此线路的上游映射。",
+  } };
+  if (!Object.hasOwn(chentuDecemberVideoContracts, id)) return;
+  const model = remainingVideoModel("chentu", id, undefined, { group });
+  if (!model) return;
+  return { capability: "video", protocol: "openai-videos", inputKinds: model.inputKinds, outputKinds: model.outputKinds,
+    limits: model.limits, ...(model.parameters ? { parameters: model.parameters } : {}), metadata: { ...model.metadata, modelScopeOperations: model.operations,
+      ...(["wan3.0-video", "wan3.0-video-nsfw"].includes(id) ? { missingReferenceWireFields: [], chentuPreviousVideoDeclaration: {
+        sourceUrl: CHENTU_MEDIA_GUIDE, updatedAt: "2026-11-30", checkedAt: "2026-12-02T10:36:35.447Z",
+        minDuration: 2, maxDuration: 30, maxInputImages: 10, maxInputVideos: 5, maxInputAudios: 5,
+      } } : {}), documentationUpdatedAt: "2026-12-05", inputKindsSource: "declared", outputKindsSource: "declared" } };
+}
+
+/** Compatibility entry point for integrations requesting only the Wan rows. */
+export function chentuWanOfferContract(origin: string | undefined, group: string, id: string): Partial<DiscoveredSupplierModel> | undefined {
+  return ["wan3.0-video", "wan3.0-video-nsfw"].includes(id) ? chentuDecemberOfferContract(origin, group, id) : undefined;
+}
+
 export interface DiscoveredSupplierGroup {
   id: string;
   label: string;
@@ -115,7 +152,19 @@ function mergeCatalogModel(previous: DiscoveredSupplierModel, incoming: Discover
       model.priceLabel ? [{ label: model.priceLabel, channel: text(model.metadata?.supplierPriceChannel) }] : []);
   const safe = alternatives.flatMap(value => {
     const alternative = record(value), label = text(alternative?.label), channel = text(alternative?.channel);
-    return label ? [{ label, channel }] : [];
+    if (!label) return [];
+    // Keep the exact supplier/group/model and raw field attribution of a
+    // documented price conflict through repeated source merges. Never turn
+    // competing supplier quotes into one executable price.
+    const evidence = Object.fromEntries(["sourceUrl", "supplierGroupId", "modelId", "fieldPath", "billingMode", "rawCurrency", "rawAmount", "checkedAt", "multiplier"]
+      .filter(key => alternative?.[key] === null || typeof alternative?.[key] === "string" || typeof alternative?.[key] === "number" && Number.isFinite(alternative[key]))
+      .map(key => [key, alternative![key]]));
+    const values = Array.isArray(alternative?.values) ? alternative.values.slice(0, 16).flatMap(value => {
+      const row = record(value);
+      return row && typeof row.resolution === "string" && typeof row.rawAmount === "number" && Number.isFinite(row.rawAmount)
+        ? [{ resolution: row.resolution, rawAmount: row.rawAmount }] : [];
+    }) : [];
+    return [{ label, channel, ...evidence, ...(values.length ? { values } : {}) }];
   });
   const unique = [...new Map(safe.map(value => [JSON.stringify(value), value])).values()].slice(0, 10);
   delete merged.metadata.secureSkillCatalogPricing;
@@ -152,7 +201,7 @@ function accountGroupNames(groups: DiscoveredSupplierGroup[], available: Discove
     if (!previous) { if (merged.size < 500) merged.set(key, account); continue; }
     if (named && groupIdentity(named) !== key) merged.delete(groupIdentity(named));
     if (groupIdentity(previous) !== key) merged.delete(groupIdentity(previous));
-    merged.set(key, { ...previous, ...account, models: previous.models,
+    merged.set(key, { ...previous, ...account, models: account.models.length ? mergeCatalogGroups(previous, account).models : previous.models,
       ...((previous.details || account.details) ? { details: { ...previous.details, ...account.details,
         ...(account.details?.description ? { referencePrice: account.details.referencePrice,
           supportedResolutions: account.details.supportedResolutions, unsupportedResolutions: account.details.unsupportedResolutions,
@@ -203,7 +252,7 @@ export function supplierDirectoryBase(value: string): string {
 export function parseSupplierKeyGroups(
   payload: unknown,
   kind: "newapi" | "sub2api",
-  options: { supplierSiteUrl?: string } = {},
+  options: { supplierSiteUrl?: string; checkedAt?: string } = {},
 ): DiscoveredSupplierGroup[] | null {
   const root = record(payload);
   if (
@@ -218,9 +267,43 @@ export function parseSupplierKeyGroups(
       ? { rate_multiplier_unit_scale: 10, ...raw } : raw, "key-groups");
     const officialId = kind === "sub2api" ? supplierGroupId(raw.id) : undefined;
     const key = officialId ? `site-id:${officialId}` : `name:${id}`;
-    if (id && groups.size < 500 && !groups.has(key))
-      groups.set(key, { id, label: label || id, source: "catalog", models: [],
+    if (id && groups.size < 500 && !groups.has(key)) {
+      const models: DiscoveredSupplierModel[] = [];
+      if (options.supplierSiteUrl === "https://api.mikoto.vip" && officialId === "45" && typeof raw.description === "string") {
+        const sourceUrl = `${options.supplierSiteUrl}/api/v1/groups/available`;
+        for (const line of raw.description.split(/\r?\n/u)) {
+          const match = /^\s*(seedream-[\w.-]+)\s+([￥¥]?)\s*(\d+(?:\.\d+)?)\s*(?:一张|\/张)(?=\s|（|$)/u.exec(line);
+          if (!match || models.some(model => model.id === match[1])) continue;
+          const modelId = match[1]!, symbol = match[2], amount = match[3];
+          models.push({ id: modelId, name: modelId, capability: "image", outputKinds: ["image"], priceLabel: `${symbol}${amount}/张`,
+            metadata: { catalogCapability: "image", supplierGroupId: officialId, supplierGroupDescription: line.trim(), priceSourceUrl: sourceUrl,
+              ...(options.checkedAt ? { priceCheckedAt: options.checkedAt } : {}),
+              ...(symbol && options.checkedAt ? { officialCatalogPricing: { kind: "per-image", billingUnit: "image", currency: "CNY",
+                unitAmount: Number(amount), checkedAt: options.checkedAt, sourceUrl, confidence: "snapshot" } } : {}) } });
+        }
+      }
+      if (options.supplierSiteUrl === "https://api.mikoto.vip" && officialId === "46" && typeof raw.description === "string") {
+        const sourceUrl = `${options.supplierSiteUrl}/api/v1/groups/available`;
+        for (const line of raw.description.split(/\r?\n/u)) {
+          const match = /^\s*(\S+)\s+[￥¥]\s*(\d+(?:\.\d+)?)\s*\/\s*条(?:\s|$)/u.exec(line);
+          if (!match || !mikotoSeedanceIds.includes(match[1]!) || models.some(model => model.id === match[1])) continue;
+          const modelId = match[1]!, unitAmount = Number(match[2]);
+          if (!Number.isFinite(unitAmount)) continue;
+          models.push({ id: modelId, name: modelId, capability: "video", outputKinds: ["video"], priceLabel: `¥${unitAmount}/条`,
+            metadata: { catalogCapability: "video", supplierGroupId: officialId, supplierGroupDescription: line.trim(), priceSourceUrl: sourceUrl,
+              ...(modelId === "seedance-2.0-933" && unitAmount === 3.4 ? { supplierPriceAlternatives: [
+                { label: "当前分组说明 ¥3.4/条", sourceUrl, rawAmount: 3.4, rawCurrency: "CNY", billingMode: "request" },
+                { label: "11 月 26 日公告 ¥3.7/条", sourceUrl: "https://api.mikoto.vip/api/v1/announcements",
+                  publishedAt: "2026-11-26T19:34:42.532124+08:00", rawAmount: 3.7, rawCurrency: "CNY", billingMode: "request" },
+              ] } : {}),
+              documentationUrl: "https://api.mikoto.vip/custom/video-api", ...(options.checkedAt ? { officialCatalogPricing: {
+                kind: "per-request", billingUnit: "request", currency: "CNY", unitAmount, checkedAt: options.checkedAt, sourceUrl, confidence: "snapshot",
+              } } : {}) } });
+        }
+      }
+      groups.set(key, { id, label: label || id, source: "catalog", models,
         ...(officialId ? { supplierGroupId: officialId } : {}), ...(details ? { details } : {}) });
+    }
   };
   if (kind === "sub2api") {
     const entries = Array.isArray(data) ? data : record(data)?.groups;
@@ -384,6 +467,12 @@ export function parseSupplierCatalog(
         }
         const current = isChuangxiangCatalogSource(priceDisplay.supplierSiteUrl) ? chuangxiangCatalogPricing(rawModel, priceDisplay.checkedAt) : undefined;
         if (isSub2apiPlazaPricingSource(priceDisplay.supplierSiteUrl)) {
+          const conflict = monsterImageBillingConflict({ siteUrl: priceDisplay.supplierSiteUrl, groupId: officialId, groupName: group.name, description: group.description,
+            modelId: model.id, pricing: record(rawModel)?.pricing, checkedAt: priceDisplay.checkedAt ?? "" });
+          if (conflict) {
+            add(id, label, { ...model, priceLabel: conflict.priceLabel, metadata: { ...model.metadata, ...conflict } }, officialId);
+            continue;
+          }
           const plaza = sub2apiPlazaPricing(rawModel, group, { supplierSiteUrl: priceDisplay.supplierSiteUrl ?? "",
             ...(priceDisplay.checkedAt ? { checkedAt: priceDisplay.checkedAt } : {}) });
           add(id, label, { ...model, priceLabel: plaza?.priceLabel ?? "价格条件待确认", metadata: { ...model.metadata,
@@ -438,6 +527,48 @@ export function parseSupplierCatalog(
     id: string,
   ) => {
     model = normalizeCangyuanAudioCatalogModel(model, priceDisplay.supplierSiteUrl, id, raw);
+    if (/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(priceDisplay.supplierSiteUrl ?? "") && id === "视频模型" &&
+        model.id === "seedance_v2.5-线路4" && !record(raw)?.billing_mode && !values(record(raw)?.supported_endpoint_types).includes("openai-video")) {
+      // The Dec 2 listing declares a video product, but its compatibility
+      // endpoints describe text/chat transports and do not declare video creation.
+      model = { ...model, capability: "video", protocol: "unknown", outputKinds: ["video"], metadata: { ...model.metadata,
+        canvasRunnable: false, modelScopeOperations: [], canvasUnavailableReason: "当前广场条目尚未声明视频生成接口，见该组的完整型号说明。" } };
+    }
+    const historicalChentuListing = model.id === "seedance_v2.5-线路4" && !record(raw)?.billing_mode && !values(record(raw)?.supported_endpoint_types).includes("openai-video");
+    const documented = !historicalChentuListing && chentuDecemberOfferContract(priceDisplay.supplierSiteUrl, id, model.id);
+    if (documented) model = { ...model, ...documented, metadata: { ...model.metadata, ...documented.metadata } };
+    if (priceDisplay.supplierSiteUrl === "https://platform.frimodel.com" && friModelGeminiGroup(model.id, id) &&
+        values(record(raw)?.supported_endpoint_types).includes("gemini")) {
+      model = { ...model, capability: "image", protocol: "gemini", outputKinds: ["image"], metadata: {
+        ...model.metadata, catalogCapability: "image", outputKindsSource: "declared", documentationUrl: FRIMODEL_GEMINI_IMAGE_DOC,
+      } };
+    }
+    const cangyuanRow = record(raw);
+    if (["https://ai.cangyuansuanli.cn", "https://direct-api.cangyuansuanli.cn"].includes(priceDisplay.supplierSiteUrl ?? "") &&
+        model.id === "doubao-seedream-5-5-x" && ["IMAGE", "全模型-无claude/gpt"].includes(id) &&
+        cangyuanRow?.model_price === 0.19 && typeof cangyuanRow.billing_expr === "string" &&
+        /^tier\("default",n\*0\.3\)$/u.test(cangyuanRow.billing_expr.replace(/\s/gu, ""))) {
+      return { ...model, priceLabel: "—", metadata: { ...model.metadata, supplierPriceConflict: true, officialCatalogPriceGroupVerified: false,
+        priceContractWarning: "此型号的目录基础金额为 0.19 元，计价表达式为 0.30 元/张，两项官方报价不一致。",
+        supplierPriceAlternatives: [{ sourceUrl: priceDisplay.supplierSiteUrl + "/api/pricing", model_price: cangyuanRow.model_price, billing_expr: cangyuanRow.billing_expr }] } };
+    }
+    if (priceDisplay.supplierSiteUrl === "https://ai.cangyuansuanli.cn" && ["IMAGE", "全模型-无claude/gpt"].includes(id) &&
+        cangyuanRow?.billing_mode === "tiered_expr" && cangyuanRow.billing_capability === "image" &&
+        Array.isArray(cangyuanRow.enable_groups) && cangyuanRow.enable_groups.includes(id)) {
+      const label = cangyuanSeedream55PriceLabel(model.id, cangyuanRow.billing_expr, Number(ratios?.[id]));
+      if (label) return { ...model, priceLabel: label, metadata: { ...model.metadata,
+        cangyuanConditionalPriceSource: "https://ai.cangyuansuanli.cn/api/pricing", cangyuanConditionalPriceCheckedAt: priceDisplay.checkedAt ?? "",
+        cangyuanConditionalPriceMultiplier: Number(ratios?.[id]), cangyuanConditionalPriceExpression: cangyuanRow.billing_expr, cangyuanConditionalPriceGroup: id } };
+    }
+    if (isJijiuMusicRequest(model.id, priceDisplay.supplierSiteUrl, id)) {
+      const pricing = jijiuMusicCatalogPricing(raw, id, Number(ratios?.[id]), priceDisplay.checkedAt ?? "");
+      return { ...model, capability: "music" as const, protocol: "chat-completions" as const,
+        inputKinds: ["text"] as const, outputKinds: ["audio"] as const,
+        priceLabel: pricing ? mediaPricingLabel(pricing) : "价格条件待确认",
+        metadata: { ...model.metadata,
+          ...(pricing ? { officialCatalogPricing: pricing, officialCatalogPriceGroupVerified: true }
+            : { jijiuMusicCatalogPricingIncomplete: true, priceUnavailableReason: "当前音乐型号报价或分组倍率待确认" }) } };
+    }
     if (isJijiuCatalogSource(priceDisplay.supplierSiteUrl) && (model.capability === "image" || model.capability === "video")) {
       const descriptor: ModelDescriptor = { id: model.id, name: model.name ?? model.id, operations: [], metadata: model.metadata ?? {},
         ...(model.outputKinds ? { outputKinds: model.outputKinds } : {}) };
@@ -447,12 +578,22 @@ export function parseSupplierCatalog(
       const protocol = documented?.metadata?.protocol === "gemini-generate-content" ? "gemini" as const
         : documented?.metadata?.protocol === "openai-images" ? "openai-images" as const
           : documented?.metadata?.protocol === "openai-videos" ? "openai-videos" as const : model.protocol;
+      // The Dec 14 price page publishes final CNY expressions without a group_ratio
+      // table. Partial tables still require an explicit rate for this exact group.
+      const directPrice = root?.group_ratio === undefined && data?.group_ratio === undefined &&
+        usable?.[id] === id && typeof root?.pricing_version === "string" && /^[a-f0-9]{32}$/iu.test(root.pricing_version) &&
+        (record(raw)?.billing_mode === "tiered_expr" || record(raw)?.quota_type === 1) && Boolean(documented);
+      const rate = ratios?.[id];
+      const rateKnown = typeof rate === "number" && Number.isFinite(rate) && rate >= 0;
       const native = jijiuCatalogMediaPricing(raw, { supplierSiteUrl: priceDisplay.supplierSiteUrl, group: id,
-        groupMultiplier: Number(ratios?.[id]), checkedAt: priceDisplay.checkedAt, kind: model.capability });
+        groupMultiplier: directPrice ? 1 : rateKnown ? rate : NaN, checkedAt: priceDisplay.checkedAt, kind: model.capability });
+      const paused = record(raw)?.display_status === "paused";
       return { ...model, ...(documented ? { ...(protocol ? { protocol } : {}), inputKinds: documented.inputKinds, outputKinds: documented.outputKinds, limits: documented.limits } : {}),
         priceLabel: native?.priceLabel ?? "价格条件待确认", metadata: { ...model.metadata, ...documented?.metadata,
+          ...(paused ? { canvasRunnable: false, supplierDisplayStatus: "paused", canvasUnavailableReason: "极九当前将此型号标为暂停。" } : {}),
           ...(native ? { officialCatalogPricing: native.pricing, jijiuCatalogPricingEvidence: native.evidence,
-            officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 }
+            ...(directPrice ? { jijiuPriceBasis: "published-group-price" } : {}),
+            officialCatalogPriceGroupVerified: directPrice || rateKnown }
             : { jijiuCatalogPricingIncomplete: true, priceUnavailableReason: "官方价格条件或当前分组倍率待确认" }) } };
     }
     if (isCyberAfeiUnpricedCatalogVideo(priceDisplay.supplierSiteUrl, model.id)) {
@@ -491,17 +632,25 @@ export function parseSupplierCatalog(
             officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 }
             : { jiasuCatalogPricingIncomplete: true, priceUnavailableReason: "官方视频用量/条件费率未完整公布" }) } };
     }
-    const miaowuNative = isMiaowuCatalogSource(priceDisplay.supplierSiteUrl) && (record(record(raw)?.image_api) || record(record(raw)?.video_api));
+    const miaowuSite = isMiaowuCatalogSource(priceDisplay.supplierSiteUrl);
+    const groupRatioKnown = typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0;
+    const miaowuNative = miaowuSite && (record(record(raw)?.image_api) || record(record(raw)?.video_api));
     if (miaowuNative) {
-      const native = miaowuCatalogMediaPricing(raw, { ...(priceDisplay.supplierSiteUrl ? { supplierSiteUrl: priceDisplay.supplierSiteUrl } : {}),
-        multiplier, ...(nativeDisplayCurrency ? { currency: nativeDisplayCurrency } : {}), ...(priceDisplay.checkedAt ? { checkedAt: priceDisplay.checkedAt } : {}) });
+      const native = groupRatioKnown ? miaowuCatalogMediaPricing(raw, { ...(priceDisplay.supplierSiteUrl ? { supplierSiteUrl: priceDisplay.supplierSiteUrl } : {}),
+        group: id, multiplier, ...(nativeDisplayCurrency ? { currency: nativeDisplayCurrency } : {}), ...(priceDisplay.checkedAt ? { checkedAt: priceDisplay.checkedAt } : {}) }) : undefined;
       return { ...model, ...(miaowuKind ? { capability: miaowuKind, protocol: miaowuKind === "image" ? "openai-images" as const : "openai-videos" as const,
-        outputKinds: [miaowuKind] } : {}), priceLabel: native?.priceLabel ?? "价格条件待确认",
+        outputKinds: [miaowuKind] } : {}), priceLabel: native?.priceLabel ?? "—",
         metadata: { ...model.metadata, ...(miaowuKind ? { catalogCapability: miaowuKind, outputKindsSource: "declared" } : {}),
-          ...(native ? { miaowuCatalogPricing: native.pricing } : { miaowuCatalogPricingIncomplete: true, priceUnavailableReason: "官方价格条件待确认" }) } };
+          marketplaceGroup: id,
+          ...(native ? { miaowuCatalogPricing: native.pricing, officialCatalogPriceGroupVerified: true, ...(native.inputVideoPricing ? { miaowuInputVideoPricing: native.inputVideoPricing } : {}) }
+            : { miaowuCatalogPricingIncomplete: true, ...(!groupRatioKnown ? { miaowuCatalogPricingGroupRatioMissing: true } : {}),
+              priceUnavailableReason: groupRatioKnown ? "官方价格条件待确认" : "官方当前分组倍率未公布" }) } };
     }
+    const topaz = cangyuanTopazTariff(model.id, record(raw)?.display_price, { origin: priceDisplay.supplierSiteUrl,
+      groups: record(raw)?.enable_groups, group: id, ratio: ratios?.[id], checkedAt: priceDisplay.checkedAt });
+    if (topaz) return { ...model, priceLabel: topaz.priceLabel, metadata: { ...model.metadata, ...topaz.metadata } };
     const cangyuan = cangyuanCatalogVideoPricing(raw, { supplierSiteUrl: priceDisplay.supplierSiteUrl, group: id,
-      multiplier: Number(ratios?.[id] ?? 1), currency: explicitCurrency || currency, checkedAt: priceDisplay.checkedAt });
+      multiplier: Number(ratios?.[id] ?? 1), groupRatioKnown, currency: explicitCurrency || currency, checkedAt: priceDisplay.checkedAt });
     if (cangyuan) {
       const metadata = { ...model.metadata, ...cangyuan.metadata };
       delete metadata.officialCatalogPricing;
@@ -509,21 +658,52 @@ export function parseSupplierCatalog(
         ...(cangyuan.pricing ? { officialCatalogPricing: cangyuan.pricing,
           officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 } : {}) } };
     }
+    if (priceDisplay.supplierSiteUrl === "https://tu.988236.xyz" && id === "wan系列视频" &&
+        ["wan-3.0-video", "wan-3.0-per-second", "wan-3.0-video-prime", "wan3.0-vedio-deal", "wan3.0-video-prime-1080"].includes(model.id) &&
+        Array.isArray(record(raw)?.enable_groups) && (record(raw)!.enable_groups as unknown[]).includes(id)) {
+      model = { ...model, capability: "video", protocol: "openai-videos", outputKinds: ["video"],
+        metadata: { ...model.metadata, catalogCapability: "video", outputKindsSource: "declared",
+          documentationUrl: "https://tu.988236.xyz/docs/api-media.zh-CN.md", protocolEvidence: "supplier-documentation" } };
+    }
+    const chentuSite = /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(priceDisplay.supplierSiteUrl ?? "");
+    if (miaowuSite && !groupRatioKnown) return { ...model, priceLabel: "—", metadata: { ...model.metadata, marketplaceGroup: id,
+      miaowuCatalogPricingIncomplete: true, miaowuCatalogPricingGroupRatioMissing: true, priceUnavailableReason: "官方当前分组倍率未公布" } };
+    if (chentuSite && ["image", "video"].includes(model.capability) && !groupRatioKnown)
+      return { ...model, priceLabel: "—", metadata: { ...model.metadata,
+        chentuCatalogPricingGroupRatioMissing: true, supplierPriceGroup: id,
+        priceUnavailableReason: "官方当前分组倍率未公布" } };
+    const chentuImage = chentuGroupImagePricing(raw, { supplierSiteUrl: priceDisplay.supplierSiteUrl, group: id,
+      multiplier: Number(ratios?.[id] ?? 1), currency: explicitCurrency || currency, checkedAt: priceDisplay.checkedAt });
+    if (chentuImage) return { ...model, priceLabel: chentuImage.priceLabel, metadata: { ...model.metadata, ...chentuImage.metadata,
+      ...(chentuImage.pricing ? { officialCatalogPricing: chentuImage.pricing,
+        chentuPriceGroupRatio: Number(ratios?.[id]),
+        officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 } : {}) } };
     const chentu = chentuCatalogVideoPricing(raw, { supplierSiteUrl: priceDisplay.supplierSiteUrl, group: id,
       multiplier: Number(ratios?.[id] ?? 1), currency: explicitCurrency || currency, checkedAt: priceDisplay.checkedAt });
     if (chentu) return { ...model, priceLabel: chentu.priceLabel, metadata: { ...model.metadata, ...chentu.metadata,
       ...(chentu.pricing ? { officialCatalogPricing: chentu.pricing,
+        chentuPriceGroupRatio: Number(ratios?.[id]),
         officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 } : {}) } };
     const scoped = scopedCatalogMediaPricing(raw, { supplierSiteUrl: priceDisplay.supplierSiteUrl, group: id, multiplier,
       currency: explicitCurrency || currency, checkedAt: priceDisplay.checkedAt });
     if (scoped) return { ...model, priceLabel: scoped.priceLabel, metadata: { ...model.metadata, officialCatalogPricing: scoped.pricing,
       officialCatalogPriceGroupVerified: typeof ratios?.[id] === "number" && Number.isFinite(ratios[id]) && Number(ratios[id]) >= 0 } };
+    const origin = (priceDisplay.supplierSiteUrl ?? "").replace(/(?:\/v1)?\/?$/u, "");
+    if (model.capability === "image" && groupRatioKnown && record(raw)) {
+      const image = imageCatalogTariff(record(raw)!, { origin, group: id, currency: explicitCurrency || currency || undefined,
+        multiplier, checkedAt: priceDisplay.checkedAt ?? "" });
+      if (image) return { ...model, priceLabel: image.priceLabel, metadata: { ...model.metadata, officialCatalogPricing: image.pricing,
+        officialCatalogPriceGroupVerified: true, supplierPriceGroup: id, ...(chentuSite ? { chentuPriceGroupRatio: Number(ratios?.[id]) } : {}) } };
+    }
     const priceLabel = catalogPriceLabel(raw, {
       newApi: isNewApi,
       multiplier,
       ...(currency ? { currency } : {}),
     });
-    return priceLabel ? { ...model, priceLabel } : model;
+    return priceLabel ? { ...model, priceLabel,
+      ...(miaowuSite ? { metadata: { ...model.metadata, marketplaceGroup: id, officialCatalogPriceGroupVerified: true } } : {}),
+      ...(chentuSite && groupRatioKnown && ["image", "video"].includes(model.capability) ? { metadata: { ...model.metadata,
+        officialCatalogPriceGroupVerified: true, chentuPriceGroupRatio: Number(ratios?.[id]), supplierPriceGroup: id } } : {}) } : model;
   };
   for (const raw of entries) {
     const item = record(raw);
@@ -558,6 +738,17 @@ export function parseSupplierCatalog(
     recognized: Array.isArray(rawItems) || isNewApi,
     ...(!complete ? { complete: false as const } : {}),
   };
+}
+
+export function newApiPriceDisplay(payload: unknown): { currency: "CNY" | "USD"; multiplier: number } | undefined {
+  const root = record(payload);
+  if (root?.success === false || root?.error || typeof root?.code === "number" && ![0, 200].includes(root.code)) return undefined;
+  const settings = record(root?.data), display = text(settings?.quota_display_type);
+  if (display === "USD") return { currency: "USD", multiplier: 1 };
+  const symbol = text(settings?.custom_currency_symbol);
+  if (display !== "CNY" && !(display === "CUSTOM" && ["￥", "¥", "CNY", "RMB"].includes(symbol ?? ""))) return undefined;
+  const exchange = Number(display === "CUSTOM" ? settings?.custom_currency_exchange_rate : settings?.usd_exchange_rate);
+  return Number.isFinite(exchange) && exchange > 0 ? { currency: "CNY", multiplier: exchange } : undefined;
 }
 
 export function supplierModelUrls(apiUrl: string): string[] {
@@ -614,17 +805,20 @@ export function parseSupplierPricingChannels(payload: unknown, currency?: string
           const intervals = Array.isArray(pricing?.intervals) ? pricing.intervals.map(record).filter(item => item && typeof item.per_request_price === "number") : [];
           const secure = secureSkillCatalogPricing(row, { supplierSiteUrl: source.supplierSiteUrl ?? "", multiplier, group: rawGroup,
             ...(source.checkedAt ? { checkedAt: source.checkedAt } : {}) });
-          // AvailableChannelsView's image popup formats per_request_price
-          // directly as USD (scale=1), without its token group multiplier.
-          // This convention belongs to this exact deployed Mikoto endpoint.
+          const secureConflict = secureSkillCatalogPriceConflict(row, { supplierSiteUrl: source.supplierSiteUrl ?? "", multiplier, group: rawGroup,
+            ...(source.checkedAt ? { checkedAt: source.checkedAt } : {}) });
+          // Preserve this deployed channel mapping for existing groups. Group16
+          // is reconciled against the independently read group explanation below:
+          // per_request_price and image_output_price are distinct raw fields,
+          // and a conflicting group explanation must not yield an exact quote.
           const channelImagePrice = source.supplierSiteUrl === "https://api.mikoto.vip" &&
             source.sourceUrl === "https://api.mikoto.vip/api/v1/channels/available" && pricing?.billing_mode === "image" &&
             rawGroup.peak_rate_enabled !== true && !intervals.length && typeof pricing.per_request_price === "number" &&
             Number.isFinite(pricing.per_request_price) && pricing.per_request_price >= 0 ? pricing.per_request_price : undefined;
-          const priceLabel = channelImagePrice !== undefined
+          const priceLabel = secureConflict?.priceLabel ?? (channelImagePrice !== undefined
             ? catalogPriceLabel(row, { currency: "USD", multiplier: 1 }) : secure?.priceLabel ?? (intervals.length
             ? intervals.map(tier => `${text(tier!.tier_label)} ${catalogPriceLabel({ pricing: { ...pricing, per_request_price: tier!.per_request_price } }, { ...(currency ? { currency } : {}), multiplier }) ?? ""}`).join(" · ")
-            : catalogPriceLabel(row, { ...(currency ? { currency } : {}), multiplier }));
+            : catalogPriceLabel(row, { ...(currency ? { currency } : {}), multiplier })));
           const incoming = { ...model, ...(priceLabel ? { priceLabel } : {}), metadata: { ...model.metadata,
             supplierChannelDescription: typeof channel.description === "string" ? channel.description.slice(0, 8000) : "",
             priceSource: "supplier-price-page",
@@ -636,6 +830,7 @@ export function parseSupplierPricingChannels(payload: unknown, currency?: string
               unitAmount: channelImagePrice, sourceUrl: source.sourceUrl!, checkedAt: source.checkedAt ?? "", confidence: "exact" },
               officialCatalogPriceGroupVerified: !!officialId, supplierChannelPriceDisplayMultiplier: 1 } : {}),
             ...(secure ? { secureSkillCatalogPricing: secure.pricing } : {}),
+            ...(secureConflict ? secureConflict : {}),
           } };
           const index = group.models.findIndex(item => item.id === model.id);
           if (index < 0) group.models.push(incoming);
@@ -675,6 +870,7 @@ export async function discoverSupplierCatalog(
   const probe = async (
     url: string,
     headers?: Record<string, string>,
+    maximumBytes = 4 * 1024 * 1024,
   ): Promise<{ status: number; payload?: unknown }> => {
     try {
       const payload = await fetchProviderJson(
@@ -684,7 +880,7 @@ export async function discoverSupplierCatalog(
         {
           phase: "connect",
           timeoutMs: 8000,
-          maxResponseBytes: 4 * 1024 * 1024,
+          maxResponseBytes: maximumBytes,
           ...(input.signal ? { signal: input.signal } : {}),
         },
       );
@@ -753,6 +949,10 @@ export async function discoverSupplierCatalog(
       ...(userId ? { "New-Api-User": userId } : {}),
     };
   };
+  let mikotoGroupPayload: unknown, mikotoChannelPayload: unknown;
+  const mikotoPrices = (groups: DiscoveredSupplierGroup[]) => applyMikotoGroup16PriceEvidence(groups, {
+    siteUrl, checkedAt, groupPayload: mikotoGroupPayload, channelPayload: mikotoChannelPayload,
+  });
   const keyGroups = async (
     platform: "newapi" | "sub2api",
   ): Promise<SupplierCatalogDiscovery | undefined> => {
@@ -763,12 +963,13 @@ export async function discoverSupplierCatalog(
     const result = await probe(`${siteUrl}${path}`, siteHeaders(platform));
     const groups =
       result.status === 200 && supplierDirectoryPayloadComplete(result.payload)
-        ? parseSupplierKeyGroups(result.payload, platform, { supplierSiteUrl: siteUrl })
+        ? parseSupplierKeyGroups(result.payload, platform, { supplierSiteUrl: siteUrl, checkedAt })
         : null;
     const groupData = record(result.payload)?.data;
     const nestedGroupData = record(groupData)?.groups;
     const rawGroupCount = platform === "newapi" ? Object.keys(record(groupData) ?? {}).length
       : Array.isArray(groupData) ? groupData.length : Array.isArray(nestedGroupData) ? nestedGroupData.length : 0;
+    if (groups && siteUrl === "https://api.mikoto.vip" && platform === "sub2api") mikotoGroupPayload = result.payload;
     if (groups)
       return {
         groups,
@@ -819,27 +1020,6 @@ export async function discoverSupplierCatalog(
     });
   };
   const pricePage = async (groups: DiscoveredSupplierGroup[]) => {
-    let fallbackPriceSource: string | undefined;
-    if (isHangCatalogSource(siteUrl)) {
-      // This host is linked by the supplier's own pricing page. Never pass
-      // account headers/cookies to the independent public price service.
-      const response = await probe(HANG_PRICE_URL);
-      const parsed = parseHangChatPrices(response.payload, siteUrl, checkedAt);
-      const merged = new Map(groups.map(group => [group.id, { ...group, models: [...group.models] }]));
-      for (const row of parsed.rows) {
-        const model = modelFrom({ name: row.modelId, capability: "chat", output_modalities: ["text"] });
-        if (!model || model.capability !== "chat") continue;
-        const group = merged.get(row.group) ?? { id: row.group, label: row.group, source: "catalog" as const, models: [] };
-        const priced = { ...model, priceLabel: row.priceLabel, metadata: { ...model.metadata,
-          hangCatalogPricing: row.pricing, supplierPriceGroup: row.group, priceSource: "supplier-hang-price-page" } };
-        const index = group.models.findIndex(model => model.id === row.modelId);
-        if (index < 0) group.models.push(priced); else group.models[index] = { ...group.models[index]!, ...priced };
-        merged.set(row.group, group);
-      }
-      groups = distinctGroupNames([...merged.values()]);
-      if (response.status === 200 && parsed.complete) return { groups, complete: true, legacyRequired: false };
-      fallbackPriceSource = `${siteUrl}/api/v1/channels/available`;
-    }
     // A missing/blocked page cannot establish an empty price catalogue. Only
     // the real channel envelope (including a genuinely empty array) can do so.
     const channelPageComplete = (response: { status: number; payload?: unknown }) => {
@@ -855,10 +1035,10 @@ export async function discoverSupplierCatalog(
           });
         });
     };
-    let sourceUrl = fallbackPriceSource ?? `${siteUrl}/api/v1/pricing/channels`;
+    let sourceUrl = `${siteUrl}/api/v1/pricing/channels`;
     let response = await probe(sourceUrl, siteHeaders("sub2api"));
     let complete = channelPageComplete(response);
-    if (!complete && !fallbackPriceSource && ["https://asian-acc.we-token.cc", "https://api.mikoto.vip", "https://api.eaheng.com", "https://tu.988236.xyz",
+    if (!complete && ["https://asian-acc.we-token.cc", "https://api.mikoto.vip", "https://api.eaheng.com", "https://tu.988236.xyz",
       "https://api.hangzhale.com", "https://synoralink.com", "https://vapi.chuangxiangai.asia", "https://ai.whyshy.cn", "https://token.secure-skill.com"].includes(siteUrl)) {
       // These sites expose channel prices in their deployed available-channel
       // screen even when the newer model plaza is disabled. Preserve the old
@@ -871,6 +1051,8 @@ export async function discoverSupplierCatalog(
     // 2026-09-23 price/usage audit); this is a currency convention, not a price.
     const currency = new URL(siteUrl).hostname === "token.secure-skill.com" ? "CNY" : undefined;
     const prices = complete ? parseSupplierPricingChannels(response.payload, currency, { supplierSiteUrl: siteUrl, checkedAt, sourceUrl }) : [];
+    if (complete && siteUrl === "https://api.mikoto.vip" && sourceUrl === "https://api.mikoto.vip/api/v1/channels/available")
+      mikotoChannelPayload = response.payload;
     // Reading one channel list does not establish empty models/prices for
     // other account groups omitted by that independent screen.
     if (complete && sourceUrl.endsWith("/api/v1/channels/available")) {
@@ -947,7 +1129,7 @@ export async function discoverSupplierCatalog(
     }
     const priceComplete = priced.complete ||
       ((fallback.status === "live" || fallback.status === "empty") && fallback.complete !== false);
-    const groups = await channelPlazaGroups(await ledgerGroups(accountComplete ? accountGroupNames(priced.groups, available.groups) : priced.groups));
+    const groups = mikotoPrices(await channelPlazaGroups(await ledgerGroups(accountComplete ? accountGroupNames(priced.groups, available.groups) : priced.groups)));
     return { ...result, groups, ...(groups.length ? { status: "live" as const } : {}),
       complete: priceComplete && accountComplete,
       ...(!priceComplete && accountComplete ? {
@@ -994,7 +1176,7 @@ export async function discoverSupplierCatalog(
         // factors when /api/pricing omits group_ratio. Join only exact groups.
         parsed = parseSupplierCatalog({ ...payload, group_ratio: ratios }, currentPrice.options);
       }
-      return { ...success({ ...parsed, groups: await channelPlazaGroups(await ledgerGroups(accountGroupNames(parsed.groups, available.groups))) }, platform),
+      return { ...success({ ...parsed, groups: mikotoPrices(await channelPlazaGroups(await ledgerGroups(accountGroupNames(parsed.groups, available.groups)))) }, platform),
         ...(available.modelListsComplete === false || !accountModelListsComplete(parsed.groups, available.groups) ? { modelListsComplete: false } : {}) };
     }
     return { ...success({ ...parsed, groups: await channelPlazaGroups(await ledgerGroups(parsed.groups)) }, platform), complete: false,
@@ -1005,7 +1187,9 @@ export async function discoverSupplierCatalog(
   // /api/pricing. Read the same retail-price/description feed as its own UI.
   if (isTk1688CatalogSource(siteUrl, input.apiUrl)) {
     const [market, status, available, account] = await Promise.all([
-      probe(TK1688_MARKETPLACE_URL), probe(`${siteUrl}/api/status`), keyGroups("newapi"),
+      // The complete current marketplace exceeds 6MiB; truncation is not an
+      // authentication failure or evidence that its new offers disappeared.
+      probe(TK1688_MARKETPLACE_URL, undefined, 16 * 1024 * 1024), probe(`${siteUrl}/api/status`), keyGroups("newapi"),
       probe(`${siteUrl}/api/user/models`, siteHeaders("newapi")),
     ]);
     const accountIds = parseTk1688AccountModelIds(account.payload);
@@ -1061,22 +1245,11 @@ export async function discoverSupplierCatalog(
           })
         ) {
           const status = await probe(`${siteUrl}/api/status`);
-          const settings = record(record(status.payload)?.data);
-          const display = text(settings?.quota_display_type);
-          const customSymbol = text(settings?.custom_currency_symbol);
-          const currency = display === "CUSTOM" && ["￥", "¥", "CNY", "RMB"].includes(customSymbol ?? "") ? "CNY" : display;
-          const exchange = Number(display === "CUSTOM" ? settings?.custom_currency_exchange_rate : settings?.usd_exchange_rate);
-          if (currency === "CNY" && Number.isFinite(exchange) && exchange > 0)
-            return supplementGroups(
-              parseSupplierCatalog(pricing.payload, {
-                currency,
-                multiplier: exchange,
-                supplierSiteUrl: siteUrl,
-                checkedAt,
-              }),
-              "newapi",
-              { payload: pricing.payload, options: { currency, multiplier: exchange, supplierSiteUrl: siteUrl, checkedAt } },
-            );
+          const display = newApiPriceDisplay(status.payload);
+          if (display?.currency === "CNY" || isJiasuCatalogSource(siteUrl)) {
+            const options = { ...(display ?? { currency: "unknown" }), supplierSiteUrl: siteUrl, checkedAt };
+            return supplementGroups(parseSupplierCatalog(pricing.payload, options), "newapi", { payload: pricing.payload, options });
+          }
         }
         return supplementGroups(parsed, "newapi", { payload: pricing.payload, options: { supplierSiteUrl: siteUrl, checkedAt } });
       }

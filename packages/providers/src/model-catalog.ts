@@ -2,7 +2,9 @@ import type { ModelDescriptor, ProviderOperation } from "./contracts.js";
 import { catalogPriceLabel } from "./catalog-pricing.js";
 import { modelInterfaceEvidence } from "./documented-interface.js";
 import { inferredMediaOperations, modelGenerationMediaKinds } from "./model-media.js";
+import { captureModelOutputEvidence, readModelOutputEvidence } from "./model-product-scope.js";
 import { remainingVideoModel, remainingVideoSupplier } from "./remaining-video-contracts.js";
+import { chuangxiangVideoModel, isChuangxiangVideoConnection } from "./chuangxiang-video-contract.js";
 
 export interface ProviderCatalogGroup {
   id: string;
@@ -81,54 +83,6 @@ function documentedInputCount(documentation: string, kind: "image" | "video" | "
   return undefined;
 }
 
-const documentedReasoningValues = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
-type ReasoningOption = { value: string; label: string };
-
-/** A named parameter and an explicit enumeration are required; prose adjectives are not evidence. */
-function documentedReasoningOptions(records: Record<string, unknown>[], prose: string): ReasoningOption[] {
-  const found = new Map<string, ReasoningOption>();
-  const add = (raw: unknown) => {
-    const value = (typeof raw === "string" ? text(raw, 20) : isRecord(raw) ? text(raw.value ?? raw.const, 20) : undefined)?.toLowerCase();
-    if (value && documentedReasoningValues.has(value) && !found.has(value)) {
-      found.set(value, { value, label: isRecord(raw) ? text(raw.label, 40) ?? value : value });
-    }
-  };
-  const isParameter = (path: string) => /(?:^|\.)(?:reasoning(?:[._]effort)?|thinking(?:[._](?:effort|level))?|思考强度|思考档位)$/iu.test(path);
-  let visited = 0;
-  const visit = (raw: unknown, path = "", depth = 0) => {
-    if (depth > 7 || ++visited > 600) return;
-    if (Array.isArray(raw)) {
-      for (const entry of raw.slice(0, 100)) visit(entry, path, depth + 1);
-      return;
-    }
-    if (!isRecord(raw)) return;
-    const name = text(raw.name ?? raw.key ?? raw.parameter);
-    const currentPath = name ?? path;
-    if (isParameter(currentPath)) {
-      for (const value of [raw.enum, raw.options].filter(Array.isArray)) value.slice(0, 50).forEach(add);
-    }
-    for (const [key, value] of Object.entries(raw)) {
-      if (["enum", "options", "name", "key", "parameter"].includes(key)) continue;
-      const next = ["properties", "schema", "parameters"].includes(key) ? currentPath : `${currentPath}.${key}`;
-      visit(value, next, depth + 1);
-    }
-  };
-  for (const record of records) for (const schema of [record.parameters, record.input_schema, record.request_schema, record.schema]) visit(schema);
-  if (found.size) return [...found.values()];
-  const label = /(?:\breasoning[._]effort\b|思考强度|思考档位)[`"']?\s*/giu;
-  const marker = /^(?:(?:支持(?:的)?(?:值|选项|档位)?|可选(?:值|项|档位)?|取值|枚举)(?:为)?\s*[:：=]?|(?:allowed values|supported values|enum|one of|can be)\s*[:=]?|[:：=]|\|\s*(?:string\s*\|\s*)?(?:enum\s*[:=]?\s*)?)\s*/iu;
-  const token = "[`\"']?(?:none|minimal|low|medium|high|xhigh|max|ultra)[`\"']?";
-  const list = new RegExp(`^[\\[({]?\\s*(${token}(?:(?:\\s*[,，、/|]\\s*|\\s+(?:or|and)\\s+|\\s*或\\s*)${token})*)(?=\\s*(?:[\\])}|。.;；]|$))`, "iu");
-  for (const match of prose.matchAll(label)) {
-    const tail = prose.slice(match.index + match[0].length).split(/[\r\n]/u, 1)[0]!.slice(0, 300);
-    const declaration = marker.exec(tail);
-    if (!declaration) continue;
-    const choices = list.exec(tail.slice(declaration[0].length));
-    if (choices) for (const value of choices[1]!.match(/[a-z]+/giu) ?? []) add(value);
-  }
-  return [...found.values()];
-}
-
 /** Preserve explicit model facts separately from the scanner's display defaults. */
 export function parseProviderModelFacts(entry: Record<string, unknown>, source: ModelFactsSource = "model-api"): {
   inputKinds?: ModelDescriptor["inputKinds"];
@@ -141,29 +95,32 @@ export function parseProviderModelFacts(entry: Record<string, unknown>, source: 
   const architecture = isRecord(entry.architecture) ? entry.architecture : {};
   const documentation = [entry.documentation, entry.docs].filter(isRecord);
   const records = [entry, metadata, capabilities, architecture,
-    ...(isRecord(metadata.agentCapabilities) ? [metadata.agentCapabilities] : []),
     ...documentation.flatMap(value => [value, ...(isRecord(value.capabilities) ? [value.capabilities] : [])])];
   const input = modalities(entry.input_modalities ??
     (metadata.inputKindsSource === "inferred" ? undefined : entry.inputKinds) ??
     records.map(record => record.input_modalities ?? record.inputModalities).find(Array.isArray));
-  const output = modalities(entry.output_modalities ??
+  const outputValue = entry.output_modalities ??
     (metadata.outputKindsSource === "inferred" ? undefined : entry.outputKinds) ??
-    records.map(record => record.output_modalities ?? record.outputModalities).find(Array.isArray));
-  const flags: Record<string, boolean> = {};
-  const names: Record<string, string[]> = {
-    imageInput: ["imageInput", "image_input", "vision", "supports_vision", "supports_image_input"],
-    audioInput: ["audioInput", "audio_input", "supports_audio_input"],
-    videoInput: ["videoInput", "video_input", "supports_video_input"],
-    structuredOutput: ["structuredOutput", "structured_output", "structured_outputs", "json_schema"],
-    toolCalling: ["toolCalling", "tool_calling", "function_calling"], reasoning: ["reasoning", "supportsReasoning", "supports_reasoning"],
-  };
-  for (const [key, aliases] of Object.entries(names)) {
-    const explicit = records.flatMap(record => aliases.map(alias => record[alias])).find(value => typeof value === "boolean");
-    if (typeof explicit === "boolean") flags[key] = explicit;
-  }
-  if (input) for (const kind of ["image", "audio", "video"]) {
-    flags[`${kind}Input`] ??= input.some(value => value === kind || value === `${kind}[]`);
-  }
+    records.map(record => record.output_modalities ?? record.outputModalities).find(Array.isArray);
+  const output = modalities(outputValue);
+  const directOutput = entry.output_modalities != null;
+  const normalizedOutput = !directOutput && metadata.outputKindsSource !== "inferred" && entry.outputKinds != null;
+  const priorOutputEvidence = readModelOutputEvidence(metadata.modelOutputEvidence);
+  const recordNames = ["entry", "metadata", "capabilities", "architecture", ...documentation.flatMap((value, index) =>
+    [`documentation[${index}]`, ...(isRecord(value.capabilities) ? [`documentation[${index}].capabilities`] : [])])];
+  const nestedOutputIndex = records.findIndex(record => Array.isArray(record.output_modalities ?? record.outputModalities));
+  const outputField = directOutput ? "output_modalities" : normalizedOutput ? "outputKinds"
+    : `${recordNames[nestedOutputIndex] ?? "entry"}.${records[nestedOutputIndex]?.output_modalities != null ? "output_modalities" : "outputModalities"}`;
+  // The runtime normalization above stays unchanged. Scope separately retains
+  // unknown raw outputs and never promotes a source-less saved text default.
+  const rawOutputFields = records.flatMap((record, index) => ["output_modalities", "outputModalities"].flatMap(key =>
+    Array.isArray(record[key]) ? [{ field: `${recordNames[index]}.${key}`, values: record[key] as unknown[] }] : []));
+  const rawOutputEvidence = rawOutputFields.length ? captureModelOutputEvidence(rawOutputFields.flatMap(item => item.values),
+    rawOutputFields.map(item => item.field).join("|"), "raw-field") : undefined;
+  const outputEvidence = rawOutputEvidence ?? (Array.isArray(outputValue) ? normalizedOutput && priorOutputEvidence ? priorOutputEvidence
+    : captureModelOutputEvidence(outputValue, outputField, normalizedOutput ? "normalized-field" : "raw-field") : undefined);
+  const normalizedDeclared = normalizedOutput && (metadata.modelOutputNormalizedDeclared === true ||
+    !priorOutputEvidence && metadata.outputKindsSource === "declared");
   const prose = records.flatMap(record => [record.description, record.documentation, record.notes, record.text, record.content])
     .flatMap(value => typeof value === "string" ? [value.slice(0, 16000)] : []).join("\n");
   const limits: NonNullable<ModelDescriptor["limits"]> = {};
@@ -182,12 +139,7 @@ export function parseProviderModelFacts(entry: Record<string, unknown>, source: 
     if (count !== undefined && Number.isSafeInteger(count) && count >= 0) {
       limits[key] = count;
       limitSources[key] = declared === undefined ? "documentation" : "declared";
-      flags[`${kind}Input`] ??= count > 0;
     }
-    const chinese = { image: "(?:图片|图像|视觉)", video: "视频", audio: "音频" }[kind];
-    const denied = new RegExp(`(?:不支持|禁止)\\s*${chinese}\\s*(?:输入|上传|理解)|(?:does not support|no)\\s+${kind}\\s+inputs?`, "iu").test(prose);
-    const supported = new RegExp(`支持\\s*${chinese}\\s*(?:输入|上传|理解)|supports?\\s+${kind}\\s+inputs?`, "iu").test(prose);
-    if (flags[`${kind}Input`] === undefined && (denied || supported)) flags[`${kind}Input`] = !denied;
   }
   const total = limitRecords.flatMap(record => [record.maxInputAssets, record.max_input_assets, record.maxAttachments, record.max_attachments].map(number))
     .find(value => value !== undefined && Number.isSafeInteger(value) && value >= 0);
@@ -195,18 +147,7 @@ export function parseProviderModelFacts(entry: Record<string, unknown>, source: 
     limits.maxInputAssets = total;
     limitSources.maxInputAssets = "declared";
   }
-  const reasoningRecord = records.find(record => Array.isArray(record.reasoningOptions ?? record.reasoning_efforts ?? record.supported_reasoning_efforts ??
-    (isRecord(record.reasoning) ? record.reasoning.efforts : undefined)));
-  const reasoning = reasoningRecord && (reasoningRecord.reasoningOptions ?? reasoningRecord.reasoning_efforts ?? reasoningRecord.supported_reasoning_efforts ??
-    (isRecord(reasoningRecord.reasoning) ? reasoningRecord.reasoning.efforts : undefined));
-  const reasoningOptions = Array.isArray(reasoning) ? reasoning.flatMap(raw => {
-    const value = typeof raw === "string" ? text(raw, 20) : isRecord(raw) ? text(raw.value, 20) : undefined;
-    return value && /^[a-z][a-z0-9_-]*$/u.test(value) ? [{ value, label: isRecord(raw) ? text(raw.label, 40) ?? value : value }] : [];
-  }) : documentedReasoningOptions(records, prose);
-  const reasoningOptionsSource = reasoningRecord
-    ? (reasoningRecord.reasoningOptionsSource === "documentation" || documentation.includes(reasoningRecord) ? "documentation" : "declared")
-    : "documentation";
-  const protocol = records.map(record => text(record.agentProtocol ?? record.protocol)).find(Boolean);
+  const protocol = records.map(record => text(record.protocol)).find(Boolean);
   // Preserve explicit upstream identities, including conflicts/dynamic routes.
   // Similar names and reseller suffixes are never an identity mapping.
   const officialModelCandidates = [...new Set(records.flatMap(record => [
@@ -225,10 +166,10 @@ export function parseProviderModelFacts(entry: Record<string, unknown>, source: 
       ...modelInterfaceEvidence(entry),
       inputKindsSource: input ? "declared" : "inferred",
       outputKindsSource: output ? "declared" : "inferred",
+      ...(outputEvidence ? { modelOutputEvidence: outputEvidence } : {}),
+      ...(outputEvidence?.basis === "normalized-field" ? { modelOutputNormalizedDeclared: normalizedDeclared } : {}),
       ...(Object.keys(limitSources).length ? { inputLimitSources: limitSources } : {}),
-      ...(Object.keys(flags).length ? { agentCapabilities: flags } : {}),
-      ...(reasoningOptions.length ? { reasoningOptions, reasoningOptionsSource } : {}),
-      ...(protocol ? { agentProtocol: protocol } : {}),
+      ...(protocol ? { protocol } : {}),
       ...(officialModelCandidates.length ? { officialModelCandidates } : {}),
       ...(kind ? { modelKind: kind } : {}),
       ...(catalogCapability && ["image", "video", "music", "chat", "text", "audio", "other"].includes(catalogCapability)
@@ -298,6 +239,13 @@ function entriesFromPayload(payload: unknown): Record<string, unknown>[] {
   });
 }
 
+function officialSecureCatalogSource(baseUrl: string | undefined): boolean {
+  try {
+    const url = new URL(baseUrl ?? "");
+    return url.origin === "https://token.secure-skill.com" && !url.username && !url.password && !url.search && !url.hash && /^(?:\/v1)?\/?$/u.test(url.pathname);
+  } catch { return false; }
+}
+
 /**
  * Convert common OpenAI-compatible model responses into isolated descriptors.
  * The parser is deliberately conservative: unknown models remain visible,
@@ -307,11 +255,16 @@ function entriesFromPayload(payload: unknown): Record<string, unknown>[] {
  */
 export function scanProviderModelCatalog(
   payload: unknown,
-  options: { defaultModel?: string; checkedAt?: string; baseUrl?: string; modelGroup?: string; groupDescription?: string } = {},
+  options: { defaultModel?: string; checkedAt?: string; baseUrl?: string; modelGroup?: string; groupDescription?: string;
+    officialGroupId?: string | number; manualProtocol?: unknown; keyInventory?: boolean } = {},
 ): ProviderCatalogScan {
   const byId = new Map<string, ModelDescriptor>();
   const groupIds = new Map<string, string[]>();
-  for (const entry of entriesFromPayload(payload)) {
+  const entries = entriesFromPayload(payload);
+  const currentKeyModelIds = options.keyInventory === true ? entries.flatMap(entry => {
+    const id = text(entry.id ?? entry.model_name ?? entry.model ?? entry.name);return id ? [id] : [];
+  }) : undefined;
+  for (const entry of entries) {
     const rawId = text(
       entry.id ?? entry.model_name ?? entry.model ?? entry.name,
     );
@@ -368,13 +321,25 @@ export function scanProviderModelCatalog(
     };
     const videoSupplier = remainingVideoSupplier(options.baseUrl);
     const hasDeclaredNonVideoOutput = facts.metadata.outputKindsSource === "declared" && !modelGenerationMediaKinds(descriptor).includes("video");
-    const documentedVideo = videoSupplier && !hasDeclaredNonVideoOutput ? remainingVideoModel(videoSupplier, id, descriptor, {
+    const documentedVideo = videoSupplier && !hasDeclaredNonVideoOutput && (videoSupplier !== "secure" || officialSecureCatalogSource(options.baseUrl)) ? remainingVideoModel(videoSupplier, id, descriptor, {
       baseUrl: options.baseUrl,
       group: options.modelGroup ?? (group === "默认群组" ? undefined : group), groupDescription: options.groupDescription,
+      officialGroupId: options.officialGroupId, manualProtocol: options.manualProtocol, currentKeyModelIds,
     }) : undefined;
     const videoMetadata = documentedVideo ? { ...documentedVideo.metadata, canvasRunnable: documentedVideo.metadata?.jijiuGroupUnavailable !== true } : undefined;
     if (videoMetadata?.canvasRunnable) delete (videoMetadata as Record<string, unknown>).canvasUnavailableReason;
-    const current = documentedVideo && videoMetadata ? { ...documentedVideo, metadata: videoMetadata } : descriptor;
+    let current = documentedVideo && videoMetadata ? { ...documentedVideo, metadata: videoMetadata } : descriptor;
+    // Sparse Key lists omit modalities for Muse/GF1/Omni. Their exact supplier
+    // contract supplies output identity before canvas filtering, never a broad
+    // model-name guess or public-catalog permission.
+    if (options.keyInventory === true && options.manualProtocol !== true && !hasDeclaredNonVideoOutput &&
+        !["manual", "paid-test"].includes(String(descriptor.metadata?.source)) && descriptor.metadata?.protocolEvidence !== "paid-test" &&
+        isChuangxiangVideoConnection({ baseUrl: options.baseUrl, accountKeyGroupId: options.officialGroupId,
+          accountKeyGroup: options.modelGroup }, id)) {
+      const documented = chuangxiangVideoModel(id, descriptor), metadata = { ...documented.metadata, canvasRunnable: true };
+      delete (metadata as Record<string, unknown>).canvasUnavailableReason;
+      current = { ...documented, metadata };
+    }
     if (!byId.has(id)) byId.set(id, current);
     const memberships = Array.isArray(entry.enable_groups)
       ? entry.enable_groups.flatMap((value) =>

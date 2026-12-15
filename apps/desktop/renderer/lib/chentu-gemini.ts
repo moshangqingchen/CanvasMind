@@ -18,13 +18,13 @@ const PREVIOUSLY_TESTED_NATIVE_MODELS = new Set([
   "ad-gemini-3-pro-image-preview", "ad-gemini-3.1-flash-image-preview", "leo-gemini-3.1-flash-image-preview",
 ]);
 export function isChentuNativeGeminiModel(id: string): boolean {
-  return id === GEMINI_NANO_BANANA_21_MODEL || /^gemini-[\d.]+-(?:pro|flash)-image(?:-preview)?$/u.test(id) ||
+  return id === "gemini-nano-banana-3" || id === GEMINI_NANO_BANANA_21_MODEL || /^gemini-[\d.]+-(?:pro|flash)-image(?:-preview)?$/u.test(id) ||
     (CHENTU_NATIVE_GEMINI_MODELS as readonly string[]).includes(id);
 }
 
-export function chentuNativeGeminiDescriptor(id: string): ModelDescriptor {
+export function chentuNativeGeminiDescriptor(id: string, group?: string): ModelDescriptor {
   if (!PREVIOUSLY_TESTED_NATIVE_MODELS.has(id) && isChentuNativeGeminiModel(id)) {
-    const model = applyBananaImageCapabilities({ provider: "openai", config: { baseUrl: "https://tu.988236.xyz/v1", scannedModelIds: [id] } }, {
+    const model = applyBananaImageCapabilities({ provider: "openai", config: { baseUrl: "https://tu.988236.xyz/v1", modelGroup: group, scannedModelIds: [id] } }, {
       id, name: id, operations: ["image.generate", "image.edit"], metadata: { supplier: "chentu", canvasRunnable: true, liveInventory: true },
     });
     // This is the connector's upload limit, not a supplier claim for the new alias.

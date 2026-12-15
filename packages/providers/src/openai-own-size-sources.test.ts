@@ -57,25 +57,29 @@ describe("OpenAI-compatible size rules stay within each actual source", () => {
       await expect(f.adapter.submit({ ...f.request, parameters: { size: "1920x1088", aspect_ratio: "1:1" } })).rejects.toThrow(/不一致/u);
       expect(f.fetch).toHaveBeenCalledTimes(beforeConflict);
     });
-  it.each(["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("preserves CODEX %s's actual quality and size on generation and edit wires", async model => {
+  it.each(["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("preserves CODEX %s's old choices while requiring automatic new requests", async model => {
     const fetch = vi.fn<FetchImplementation>(async () => Response.json({ data: [{ b64_json: "aW1hZ2U=" }] }));
     const adapter = new WeAIImageAdapter(new StaticConnectionResolver([{ id: "codex", provider: "weai", apiKey: "fixture-key",
       baseUrl: "https://asian-acc.we-token.cc/v1", settings: { accountKeyGroupId: "6", modelGroup: "生图-openai-codex-token计费", scannedModelIds: [model] } }]), { fetch });
     const parameters = { n: 1, size: model === "gpt-image-2" ? "1024x1024" : "2497x3313", quality: model === "gpt-image-2" ? "high" : "supplier-quality-original" };
     const before = structuredClone(parameters), request: NormalizedRequest = { connectionId: "codex", operation: "image.generate", model,
       prompt: "mock-only", idempotencyKey: "source-only", parameters };
-    await adapter.submit(request);
-    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toMatchObject({ ...parameters, model });
-    const reference = { id: "fixture-image", kind: "image" as const, mimeType: "image/png", data: new Uint8Array([1, 2, 3]) };
-    await adapter.submit({ ...request, operation: "image.edit", assets: [reference] });
-    const form = fetch.mock.calls[1]![1]?.body as FormData;
-    expect(form.get("size")).toBe(parameters.size); expect(form.get("quality")).toBe(parameters.quality);
+    await expect(adapter.submit(request)).rejects.toThrow(/自动/u);
     expect(parameters).toEqual(before);
-    await expect(adapter.submit({ ...request, operation: "image.edit", assets: [reference, { ...reference, id: "fixture-mask", role: "mask" }] })).rejects.toThrow(/蒙版/u);
+    expect(fetch).not.toHaveBeenCalled();
+    const automatic = { ...request, parameters: { n: 1, size: "auto", quality: "auto" } };
+    await adapter.submit(automatic);
+    expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ model, prompt: request.prompt, n: 1 });
+    const reference = { id: "fixture-image", kind: "image" as const, mimeType: "image/png", data: new Uint8Array([1, 2, 3]) };
+    await adapter.submit({ ...automatic, operation: "image.edit", assets: [reference] });
+    const form = fetch.mock.calls[1]![1]?.body as FormData;
+    expect(form.has("size")).toBe(false); expect(form.has("quality")).toBe(false);
+    expect(new Uint8Array(await (form.get("image") as Blob).arrayBuffer())).toEqual(reference.data);
+    expect(parameters).toEqual(before);
+    await expect(adapter.submit({ ...automatic, operation: "image.edit", assets: [reference, { ...reference, id: "fixture-mask", role: "mask" }] })).rejects.toThrow(/蒙版/u);
     expect(fetch).toHaveBeenCalledTimes(2);
-    await adapter.submit({ ...request, parameters: { ...parameters, size: "auto", size_tier: "4K", aspect_ratio: "16:9" } });
-    expect(fetch).toHaveBeenCalledTimes(3);
-    expect(JSON.parse(String(fetch.mock.calls[2]![1]?.body))).toMatchObject({ size: "3840x2160", quality: parameters.quality });
+    await expect(adapter.submit({ ...automatic, parameters: { ...automatic.parameters, size_tier: "4K", aspect_ratio: "16:9" } })).rejects.toThrow(/自动/u);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
   it("maps all eight additional Fri own-table entries by exact tier AND ratio", async () => {
     for (const [tier, ratio, size] of [

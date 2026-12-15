@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("../../../../../lib/server", () => ({
+  inlineRecoveryReady: undefined,
   runService: { getRun: mocks.getRun, subscribe: mocks.subscribe },
   publicRunSnapshot: (snapshot: unknown) => snapshot,
   publicRuntimeEvent: (event: unknown) => event,

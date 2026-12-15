@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ProviderConnectionRecord, Repository, SupplierRecord } from "@super-canvas/db";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { collectCatalogReadCycle, type CatalogCollectorDependencies } from "./catalog-read-collector";
 import { catalogConnectionScopes } from "./catalog-source-plan";
 import { supplierOwnsStoredConnection } from "./supplier-stored-identity";
 import type { CatalogReadObservation } from "./catalog-read-contracts";
 import type { SupplierReadOnlyCatalogChange, SupplierReadOnlyCheckReport, SupplierReadOnlyConnectionCheck, SupplierReadOnlySource } from "./supplier-readonly-check-contracts";
+import { catalogGroupHasScope, catalogScopeComparison } from "./catalog-scope-comparison";
+import { catalogModelVisible, classifyModelProductScope, connectionModelScopeIdentity } from "./model-product-scope";
 
 type ReadRepository = Pick<Repository, "getSupplier" | "listConnections">;
 type ReadTransport = Pick<CatalogCollectorDependencies, "apiKey" | "fetchFor">;
@@ -74,14 +77,18 @@ function catalogChanges(supplier: SupplierRecord, observations: readonly Catalog
     for (const group of observation.facts.supplierGroups ?? []) {
       const identity = groupIdentity(group), matches = oldGroups.get(identity) ?? [];
       const oldGroup = baseline && matches.length === 1 ? matches[0] : undefined;
+      const scopeIdentity = (modelId: string) => ({ modelId, supplierId: supplier.id, sourceId: supplier.state?.sourceId,
+        sourceUrl: supplier.apiUrl, groupId: group.supplierGroupId ?? group.id });
+      if (!catalogGroupHasScope(group.models, scopeIdentity)) continue;
       const add = (change: Pick<SupplierReadOnlyCatalogChange, "kind" | "after" | "before" | "modelId">) => changes.push({
         groupIdentity: identity, groupName: group.label, sourceUrl: sourceUrl(observation.receipt.spec.sourceUrl),
         checkedAt: observation.receipt.checkedAt, ...change });
       if (!baseline || !matches.length) add({ kind: baseline ? "group-added" : "group-discovered", after: group.label });
       else if (oldGroup && (oldGroup.label !== group.label || oldGroup.id !== group.id))
         add({ kind: "group-renamed", before: oldGroup.label, after: group.label });
-      const oldModels = new Map(oldGroup?.models.map(model => [model.id, model]));
-      for (const model of group.models) {
+      const compared = catalogScopeComparison(oldGroup?.models ?? [], group.models, scopeIdentity);
+      const oldModels = compared.before;
+      for (const model of compared.after.values()) {
         const old = oldModels.get(model.id);
         if (!old) { add({ kind: baseline && oldGroup ? "model-added" : "model-discovered", modelId: model.id, after: model.name ?? model.id }); continue; }
         if (model.name && old.name && model.name !== old.name) add({ kind: "model-name", modelId: model.id, before: old.name, after: model.name });
@@ -129,12 +136,21 @@ export async function checkSupplierReadOnly(id: string, dependencies: SupplierRe
       const timestamp = connection.config.modelScanLastSuccessAt ?? connection.config.modelScanCheckedAt;
       const hasBaseline = validTime(timestamp) && connection.config.modelScanComplete === true &&
         (Array.isArray(connection.config.modelCatalogModels) || Array.isArray(connection.config.scannedModelIds));
-      const oldIds = new Set([...modelIds(connection.config.modelCatalogModels),
-        ...(Array.isArray(connection.config.scannedModelIds) ? connection.config.scannedModelIds.filter((id): id is string => typeof id === "string") : [])]);
-      const currentIds = modelIds(collection.keyVisibleModels), current = new Set(currentIds);
+      const previousModels = currentModelCatalog(connection.config);
+      const comparison = catalogScopeComparison([
+        ...(Array.isArray(connection.config.scannedModelIds) ? connection.config.scannedModelIds.filter((id): id is string => typeof id === "string").map(id => ({ id })) : []),
+        ...previousModels,
+      ], collection.keyVisibleModels, modelId => connectionModelScopeIdentity(connection, modelId));
+      const currentModels = collection.keyVisibleModels.filter(model => catalogModelVisible(model,
+        connectionModelScopeIdentity(connection, model.id), { audioVisible: true }));
+      const oldIds = new Set(comparison.before.keys()), current = new Set(modelIds(currentModels));
+      const currentIds = [...comparison.after.keys()].sort();
       connections.push({ connectionId: connection.id, name: connection.name, groupIdentity: scopes.apply.groupIdentity ?? "name:",
         hasBaseline, ...(hasBaseline ? { baselineCheckedAt: timestamp } : {}), membershipComplete: collection.manifest.complete,
-        currentModelCount: currentIds.length,
+        currentModelCount: current.size, rawModelCount: modelIds(collection.keyVisibleModels).length,
+        hiddenModelCount: collection.keyVisibleModels.length - currentModels.length,
+        excludedTextModelCount: collection.keyVisibleModels.filter(model => classifyModelProductScope(model,
+          connectionModelScopeIdentity(connection, model.id)).kind === "text-only").length,
         addedModelIds: hasBaseline ? currentIds.filter(id => !oldIds.has(id)) : [],
         firstDiscoveredModelIds: hasBaseline ? [] : currentIds,
         missingModelIds: hasBaseline && collection.manifest.complete && currentIds.length > 0 ? [...oldIds].filter(id => !current.has(id)).sort() : [],

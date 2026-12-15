@@ -42,6 +42,42 @@ export function isPdogImageConnection(config: Readonly<Record<string, unknown>> 
     config?.manualProtocol !== true && config?.usage !== "agent" && config?.usage !== "disabled" && config?.supplierArchived !== true;
 }
 
+export const PDOG_TEMPORARY_IMAGE25_REASON = "PDog 原生分组公告：GPT Image 2.5 系列临时不可用；本次尚未提交生成。";
+const NATIVE_GROUP_NAME = "【生图】image2/2.5-2K4K(原生)";
+
+/** A current group description is availability evidence, separate from a still-visible Key directory. */
+export function pdogTemporaryImageAvailabilityIssues(config: Readonly<Record<string, unknown>>, model: string | undefined,
+  descriptor?: ModelDescriptor): ValidationIssue[] {
+  if (!model || model === "gpt-image-2" || !isPdogImageConnection(config, model)) return [];
+  const stable = config.accountKeyGroupId;
+  if (config.customGroup === true && (stable === undefined || stable === null || String(stable) === "")) return [];
+  if (stable !== undefined && stable !== null && String(stable) !== ""
+    ? String(stable) !== "5" : String(config.accountKeyGroup ?? config.modelGroup ?? "") !== NATIVE_GROUP_NAME) return [];
+  const saved = Array.isArray(config.modelCatalogModels) ? (config.modelCatalogModels as ModelDescriptor[]).find(row => row.id === model) : undefined;
+  const description = descriptor?.metadata?.supplierGroupDescription ?? config.supplierGroupDescription ?? saved?.metadata?.supplierGroupDescription;
+  return typeof description === "string" && /2\.5\s*系列模型临时不可用/u.test(description)
+    ? [{ path: "model", code: "supplier_temporarily_unavailable", message: PDOG_TEMPORARY_IMAGE25_REASON }] : [];
+}
+
+export function applyPdogTemporaryAvailability(connection: Connection, model: ModelDescriptor): ModelDescriptor {
+  if (!["openai", "rest"].includes(connection.provider) || !isPdogImageConnection(connection.config, model.id) ||
+      model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test") return model;
+  const unavailable = pdogTemporaryImageAvailabilityIssues(connection.config, model.id, model).length > 0;
+  if (!unavailable && model.metadata?.pdogTemporaryImage25Unavailable !== true) return model;
+  const metadata = { ...model.metadata };
+  if (unavailable) return { ...model, metadata: { ...metadata, pdogTemporaryImage25Unavailable: true,
+    canvasRunnable: false, canvasUnavailableReason: PDOG_TEMPORARY_IMAGE25_REASON,
+    supplierTemporaryAvailabilitySource: "https://ai.whyshy.cn/api/v1/groups/available", supplierTemporaryAvailabilityGroupId: "5" } };
+  delete metadata.pdogTemporaryImage25Unavailable;
+  delete metadata.supplierTemporaryAvailabilitySource;
+  delete metadata.supplierTemporaryAvailabilityGroupId;
+  if (metadata.canvasUnavailableReason === PDOG_TEMPORARY_IMAGE25_REASON) {
+    delete metadata.canvasUnavailableReason;
+    metadata.canvasRunnable = true;
+  }
+  return { ...model, metadata };
+}
+
 // The guide publishes these pixels, without declaring them an exclusive enum.
 export const PDOG_GPT_IMAGE_SIZES = [
   { tier: "1K", ratio: "1:1", value: "1024x1024" },
@@ -108,7 +144,8 @@ function pdogImageTiers(config: Readonly<Record<string, unknown>>, model: ModelD
 export function applyPdogImageCapabilities(connection: Connection, model: ModelDescriptor): ModelDescriptor {
   if (connection.provider !== "openai" || !isPdogImageConnection(connection.config, model.id) ||
       model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test" ||
-      !model.operations.some(operation => operation.startsWith("image.")) || model.metadata?.canvasRunnable === false) return model;
+      !model.operations.some(operation => operation.startsWith("image.")) ||
+      model.metadata?.canvasRunnable === false && model.metadata.pdogTemporaryImage25Unavailable !== true) return applyPdogTemporaryAvailability(connection, model);
   const tiers = pdogImageTiers(connection.config, model);
   const measuredQuality = pdogImageMeasuredQuality(connection.config, model.id);
   const acceptedQuality = pdogAcceptedImageQualityEvidence(connection.config, model.id);
@@ -117,7 +154,7 @@ export function applyPdogImageCapabilities(connection: Connection, model: ModelD
   for (const key of ["imageOutputDimensions", "imageFixedResolution", "imageResolutionProfiles", "imageSizeCapabilitiesSource", "imagePixelBudget", "imageSizeStep", "imageSizeMax", "pdogMeasuredQuality", "imageMeasuredQuality",
     "imageUserSizePresets", "imageUserSizeSourceOptions", "imageUserSizeSourceDescription", "imageUserQualityPresets", "imageUserQualitySourceParameter"])
     delete metadata[key];
-  return { ...model, operations: ["image.generate", "image.edit"], capabilities: ["image.generate", "image.edit"],
+  return applyPdogTemporaryAvailability(connection, { ...model, operations: ["image.generate", "image.edit"], capabilities: ["image.generate", "image.edit"],
     inputKinds: ["text", "image", "image[]"], outputKinds: ["image"],
     parameters: [
       { key: "size_tier", label: "分辨率档位", control: "select", valueType: "string", default: tiers.at(-1) ?? "auto", options: [
@@ -152,5 +189,5 @@ export function applyPdogImageCapabilities(connection: Connection, model: ModelD
       ...(measuredQuality ? { pdogMeasuredQuality: { value: measuredQuality.request.quality, checkedAt: measuredQuality.checkedAt,
         hostname: measuredQuality.hostname, group: measuredQuality.group, fullModelId: measuredQuality.model,
         transport: measuredQuality.transport, request: measuredQuality.request } } : {}),
-      documentationUrl: PDOG_IMAGE_DOCUMENTATION, parameterControlsUnavailable: false } };
+      documentationUrl: PDOG_IMAGE_DOCUMENTATION, parameterControlsUnavailable: false } });
 }

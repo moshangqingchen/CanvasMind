@@ -13,7 +13,6 @@ async function fixture(page: Page, origin: string, options: { fallbackDimensions
   await page.setViewportSize({ width: 1800, height: 1200 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(input => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     localStorage.setItem("supercanvas:canvas-arrangement-order", input.order);
     if (input.fallbackDimensions) Object.defineProperty(window, "createImageBitmap", { value: undefined, configurable: true });
   }, { fallbackDimensions: options.fallbackDimensions, order: options.order ?? "filename" });
@@ -75,15 +74,13 @@ async function fixture(page: Page, origin: string, options: { fallbackDimensions
       : route.fulfill({ contentType: "image/png", body: file.bytes });
     if (path === `/api/projects/${id}/archive`) return route.fulfill({ json: { archivedAssetIds: [] } });
     if (path === "/api/suppliers/catalog-upgrade") return route.fulfill({ json: idleCatalogCheckFixture() });
-    if (path === "/api/runs" && method !== "GET" || path === "/api/agent/turn") { counts.paid++; return route.abort("blockedbyclient"); }
+    if (path === "/api/runs" && method !== "GET") { counts.paid++; return route.abort("blockedbyclient"); }
     if (method !== "GET" && method !== "HEAD") { counts.unexpectedMutations++; return route.abort("blockedbyclient"); }
-    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/agent/models", "/api/agent/sessions"].includes(path)) return route.fulfill({ json: [] });
+    if (["/api/providers", "/api/suppliers", "/api/runs"].includes(path)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { groups: [], items: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${id}`);
   await expect(page.locator('.react-flow__node[data-id="obstacle"]')).toBeVisible();
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
   return { canvas, files, counts, errors, drops, releaseClaim,
     drop: async (mixed = false) => {
       await page.locator(".react-flow__pane").evaluate((pane, input) => {

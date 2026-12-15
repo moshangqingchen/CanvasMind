@@ -58,6 +58,76 @@ async function fixture(page: Page, count = 3, options: { metadata?: boolean; gro
   return { dialog, calls, writes, connections: () => connections };
 }
 
+test("设置分类和供应商详情支持键盘导航，清空搜索时保留设置窗口", async ({ page }) => {
+  const { dialog, writes } = await fixture(page);
+  const categories = dialog.getByRole("tablist", { name: "设置分类" });
+  const sections = dialog.getByRole("tablist", { name: "供应商管理页面" });
+  const appearance = categories.getByRole("tab", { name: "外观" });
+  const supplierTab = categories.getByRole("tab", { name: "供应商与模型" });
+  await supplierTab.press("End");
+  await expect(appearance).toBeFocused();
+  await expect(supplierTab).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Control+f");
+  const search = dialog.getByLabel("搜索供应商", { exact: true });
+  await expect(search).toBeFocused();
+  await search.fill("备用");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  const models = sections.getByRole("tab", { name: "模型与分组" });
+  await models.press("ArrowRight");
+  const connection = sections.getByRole("tab", { name: "连接配置" });
+  await expect(connection).toBeFocused();
+  await expect(models).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("tabpanel", { name: "连接配置" })).toBeVisible();
+  await connection.press("Control+f");
+  await expect(dialog.getByLabel("查找分组或模型", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test("缺失自动检查字段时可以继续管理供应商，重试后显示实际配置", async ({ page }) => {
+  let broken = true;
+  await page.route("**/api/suppliers/catalog-upgrade*", route =>
+    route.fulfill({ json: broken ? {} : { mode: "off", connections: [], history: [], manualConnectionIds: [], changedConnectionIds: [] } }));
+  const { dialog, writes } = await fixture(page);
+  const policy = dialog.getByLabel("自动检查供应商目录与价格", { exact: true });
+  await expect(policy).toBeDisabled();
+  await expect(policy).toHaveValue("");
+  broken = false;
+  await dialog.getByRole("button", { name: "重试读取设置" }).click();
+  await expect(policy).toHaveValue("off");
+  await expect(policy).toBeEnabled();
+  expect(writes).toEqual([]);
+});
+
+test("低高度窗口可切换供应商，菜单与详情定位在可见区域", async ({ page }) => {
+  await page.setViewportSize({ width: 1550, height: 420 });
+  const { dialog, writes } = await fixture(page);
+  const main = dialog.locator(".sm-main");
+  await main.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const supplier = dialog.locator(".sm-supplier-row").filter({ hasText: "备用供应商" });
+  await supplier.locator(".sm-supplier-item").click();
+  await expect(main.getByRole("heading", { name: "备用供应商", exact: true })).toBeVisible();
+  await expect.poll(() => main.evaluate(el => el.scrollTop)).toBe(0);
+  const more = supplier.getByRole("button", { name: "备用供应商 的更多操作" });
+  await more.click();
+  const menu = dialog.getByRole("menu", { name: "备用供应商 操作" });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 640 });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(dialog.getByLabel("当前供应商", { exact: true })).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "备用供应商 的更多操作", exact: true })).toBeFocused();
+  for (const tab of await dialog.getByRole("tablist", { name: "设置分类" }).getByRole("tab").all()) {
+    await tab.focus();
+    await expect(tab).toBeInViewport({ ratio: 1 });
+  }
+  expect(writes).toEqual([]);
+});
+
 for (const viewport of [
   { width: 1024, height: 768 },
   { width: 1366, height: 768 },
@@ -145,6 +215,32 @@ test("供应商缺少编号、倍率或刷新时间时使用占位符，不补�
   expect(writes).toEqual([]);
 });
 
+test("官网和 API 地址分开显示，分组筛选和型号搜索可直接定位官网清单", async ({ page }) => {
+  const { dialog, writes } = await fixture(page, 3, { groups: 3 });
+  const addresses = dialog.getByRole("group", { name: "供应商地址" });
+  await expect(addresses.getByRole("link", { name: "打开 主供应商 官网" })).toHaveAttribute("href", "https://example.invalid");
+  await expect(addresses.locator("code")).toHaveText("https://example.invalid/v1");
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async (value: string) => { document.body.dataset.copied = value; } },
+  }));
+  await addresses.getByRole("button", { name: "复制 API 地址" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", "https://example.invalid/v1");
+  const scope = dialog.getByLabel("筛选分组范围", { exact: true });
+  await scope.selectOption("key");
+  await expect(dialog.locator(".sm-group-card")).toHaveCount(1);
+  const search = dialog.getByLabel("查找分组或模型", { exact: true });
+  await search.fill("public-only");
+  await search.press("Enter");
+  await expect(dialog.getByLabel("vip 模型来源", { exact: true })).toHaveValue("catalog");
+  await expect(dialog.locator(".sm-model-item")).toContainText("public-only");
+  await scope.selectOption("history");
+  await expect(dialog.getByRole("button", { name: "显示全部分组" })).toBeVisible();
+  await dialog.getByRole("button", { name: "显示全部分组" }).click();
+  await expect(dialog.locator(".sm-group-card")).toHaveCount(3);
+  await expect(dialog.getByLabel("vip 模型来源", { exact: true })).toHaveValue("actual");
+  expect(writes).toEqual([]);
+});
+
 test("供应商型号表保留虚拟化，滚动时表头可读且价格右对齐", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { dialog, writes } = await fixture(page, 125, { groups: 8 });
@@ -178,7 +274,7 @@ test("保存 Key 后自动读取目录，默认模型保存不扫描，测试和
   await dialog.getByRole("tab", { name: "连接配置", exact: true }).click();
   await dialog.getByLabel("vip API Key", { exact: true }).fill("isolated-replacement-key");
   await dialog.getByRole("tab", { name: "模型与分组", exact: true }).click();
-  await dialog.getByPlaceholder("选择或填写准确模型 ID").fill("model-1");
+  await dialog.getByRole("combobox", { name: "vip 默认模型", exact: true }).selectOption("model-1");
   await dialog.getByRole("button", { name: "保存默认", exact: true }).click();
   await expect(dialog.getByText("默认模型已保存。", { exact: true })).toBeVisible();
   expect(connections()[0]!.config.defaultModel).toBe("model-1");

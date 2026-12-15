@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import { saveBeforeDesktopExit, type DesktopExitProgress } from "../lib/desktop-client";
 import { exitProgressPresentation } from "../../src/exit-policy.mjs";
-import { fetchAppUpdate, requestAppUpdate, type AppUpdateView } from "../lib/client-api";
+import { appUpdates } from "../lib/app-update-session";
 import { AppUpdateModal } from "./app-update-modal";
 import { CatalogCheckBridge } from "./catalog-check-bridge";
 import feedbackStyles from "./blocking-feedback.module.css";
@@ -25,30 +25,18 @@ function DesktopErrorToast({ message, visible, onDismiss }: { message: string; v
 export function DesktopBridge() {
   const [draining, setDraining] = useState(false);
   const [exitProgress, setExitProgress] = useState<DesktopExitProgress | null>(null);
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<AppUpdateView | null>(null);
-  const [busy, setBusy] = useState(false);
+  const update = useSyncExternalStore(appUpdates.subscribe, appUpdates.getSnapshot, appUpdates.getServerSnapshot);
   const [error, setError] = useState("");
   const [toastError, setToastError] = useState<{ id: number; message: string } | null>(null);
   const toastSequence = useRef(0);
   const dismissToast = useCallback(() => setToastError(null), []);
-  const noticedVersion = useRef("");
   useEffect(() => {
     const api = window.superCanvasDesktop;
     if (!api) return;
     const cleanups = [
       api.onPrepareExit((id) => { void saveBeforeDesktopExit().then(() => api.completePrepareExit(id), (failure: unknown) => api.completePrepareExit(id, failure instanceof Error ? failure.message : "画布未保存")); }),
       api.onDraining(value => { setDraining(value); setExitProgress(null); if (value) setError(""); }),
-      api.onOpenUpdate(() => {
-        if (location.pathname.startsWith("/canvas/")) return;
-        setOpen(true); void fetchAppUpdate().then(setStatus).catch(() => {});
-      }),
-      api.onUpdate((next) => {
-        setStatus(next);
-        if (next.phase === "available" && next.latest?.version !== noticedVersion.current && !location.pathname.startsWith("/canvas/")) {
-          noticedVersion.current = next.latest?.version ?? ""; setOpen(true);
-        }
-      }),
+      appUpdates.connect(api),
     ];
     if (api.onExitProgress) cleanups.push(api.onExitProgress(progress => {
       setExitProgress(progress);
@@ -57,30 +45,21 @@ export function DesktopBridge() {
         setToastError({ id: ++toastSequence.current, message: progress.error });
       }
     }));
-    void fetchAppUpdate().then(next => {
-      setStatus(next);
-      if (next.phase === "available" && !location.pathname.startsWith("/canvas/")) {
-        noticedVersion.current = next.latest?.version ?? ""; setOpen(true);
-      }
-    }).catch(() => {});
     return () => cleanups.forEach((cleanup) => cleanup());
   }, []);
-  const update = async (action: "check" | "download" | "apply" | "defer") => {
-    setBusy(true); setError("");
-    try { await requestAppUpdate(action); setStatus(await fetchAppUpdate()); if (action === "defer") setOpen(false); }
-    catch (failure) {
-      const message = failure instanceof Error ? failure.message : "更新失败";
+  const run = (action: Parameters<typeof appUpdates.run>[0]) => {
+    setError("");
+    void appUpdates.run(action, message => {
       setError(message);
       setToastError({ id: ++toastSequence.current, message });
-    }
-    finally { setBusy(false); }
+    });
   };
   const exit = exitProgressPresentation(exitProgress);
   return <>
     <CatalogCheckBridge />
-    <AppUpdateModal open={open} status={status} busy={busy} onClose={() => setOpen(false)}
-      onCheck={() => void update("check")} onDownload={() => void update("download")}
-      onApply={() => void update("apply")} onDefer={() => void update("defer")} />
+    <AppUpdateModal {...update} onClose={appUpdates.close} onReload={() => window.location.reload()}
+      onCheck={() => run("check")} onDownload={() => run("download")}
+      onApply={() => run("apply")} onDefer={() => run("defer")} />
     {toastError && <DesktopErrorToast key={toastError.id} message={toastError.message} visible={!draining} onDismiss={dismissToast} />}
     {draining ? <div role="dialog" aria-modal="true" aria-label={exit.label} className={feedbackStyles.overlay}>
       <div className={feedbackStyles.card}>

@@ -54,7 +54,7 @@ export function latestJiasuVideoApiExampleContract(modelId: string, ...values: u
       !Array.isArray(candidate.fields) || !candidate.fields.length || !candidate.fields.every(field => typeof field === "string" && /^[a-zA-Z][a-zA-Z\d_]{0,63}$/u.test(field))) continue;
     try {
       const url = new URL(candidate.sourceUrl);
-      if (url.origin !== JIASU_ORIGIN || !/^\/static\/js\/index\.[\da-f]+\.js$/u.test(url.pathname) ||
+      if (url.origin !== JIASU_ORIGIN || !/^\/static\/js\/(?:index|async\/\d+)\.[\da-f]+\.js$/u.test(url.pathname) ||
         url.username || url.password || url.search || url.hash) continue;
     } catch { continue; }
     if (!best || candidate.sourceStatus === "live" && best.sourceStatus !== "live" ||

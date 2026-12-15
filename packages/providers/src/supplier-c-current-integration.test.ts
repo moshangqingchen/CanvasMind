@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StructuredModelPricing } from "./contracts.js";
 import { chuangxiangCatalogPricing } from "./chuangxiang-catalog-pricing.js";
 import { chuangxiangVideoModel, isChuangxiangVideoConnection } from "./chuangxiang-video-contract.js";
-import { parseHangChatPrices } from "./hang-catalog-pricing.js";
 import { modelPriceAmount } from "./media-billing.js";
 import { parseSupplierCatalog, parseSupplierKeyGroups } from "./supplier-catalog.js";
 import { parseSupplierGroupDetails, supplierGroupPriceLabel } from "./supplier-group-details.js";
@@ -14,7 +13,7 @@ type Snapshot = {
   changes: Change[];
   videoPriceChanges: { fullModelId: string; rawAfter: { billing_mode: string } | null; CnyAfter: Record<string, number> | null }[];
   chuangxiangPlaza: { data: { groups: (Row & { id: number; models: Row[] })[] } };
-  chuangxiangGroups: unknown; synoraGroups: unknown; hangGroups: unknown; hangPrices: unknown;
+  chuangxiangGroups: unknown; synoraGroups: unknown; hangGroups: unknown;
   keys: { supplier: string; officialGroupId: string | null; group: string; httpStatus: number; baselineModels: string[]; currentModels: string[] }[];
 };
 const snapshot = JSON.parse(readFileSync(new URL("./fixtures/supplier-c-20261014.json", import.meta.url), "utf8")) as Snapshot;
@@ -97,17 +96,6 @@ describe("October 14 supplier C source contracts", () => {
       expect(group?.models).toEqual([]);
       if (row.officialGroupId === "99") expect(supplierGroupPriceLabel(group?.details)).toBe("0.04/张（分组说明参考）");
       if (row.officialGroupId === "125") expect(group?.details?.referencePrice).toBe("2 006/张；2.5 008/张");
-    });
-
-  it.each(snapshot.changes.filter(row => row.supplier === "hang" && row.fullModelId))(
-    "reads Hang $officialGroupId/$fullModelId as token evidence with the published multiplier already applied", row => {
-      const parsed = parseHangChatPrices(snapshot.hangPrices, "https://api.hangzhale.com", checkedAt);
-      const current = parsed.rows.find(item => item.modelId === row.fullModelId && item.group === row.group);
-      if (!row.after) { expect(current).toBeUndefined(); return; }
-      expect(current?.pricing).toMatchObject({ kind: "token", currency: "CNY" });
-      const after = row.after as Row;
-      for (const [kind, field] of [["input", "input_price"], ["output", "output_price"], ["cache_read", "cache_input_price"]])
-        expect(modelPriceAmount(current!.pricing, { token_kind: kind })).toBe(after[field!]);
     });
 
   it("keeps Hang 104 and Synora 125 public group declarations separate from uncreated Key permissions", () => {

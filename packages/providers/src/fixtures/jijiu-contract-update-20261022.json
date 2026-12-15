@@ -1,0 +1,289 @@
+{
+  "source": "https://newapi.jijiucanvas.com/api/pricing",
+  "sampledAt": "2026-10-22T23:21:47.221Z",
+  "data": [
+    {
+      "model_name": "wan3.0-video特价720",
+      "description": "视频生成：720P 固定档；时长 5/10/15/30 秒（默认 30 秒）；参考图最多 10 张、参考音频最多 5 条，不支持参考视频；按次计费 ¥3/次。",
+      "icon": "Wan",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频WAN3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"videos\") * 3)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "videos": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5,
+            "videos": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0满血稳定933-线路一",
+      "description": "视频生成：支持 9 张参考图 + 0个参考视频+3音频，720P；原生过真人不卡脸，可生成 4-15 秒。按次计费 ¥2.6/次",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 2.9,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "wan3.0-video特价1080",
+      "description": "视频生成：1080P 固定档；时长 5/10/15/30 秒（默认 30 秒）；参考图最多 10 张、参考音频最多 5 条，不支持参考视频；按次计费 ¥4/次。",
+      "icon": "Wan",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频WAN3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"videos\") * 4)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "videos": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5,
+            "videos": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "Minimax-h3-933特价",
+      "description": "视频生成：支持 9 张参考图 + 3 段参考视频 + 3 段参考音频；固定 768P；5-30 秒；画幅 21:9/16:9/4:3/3:2/1:1/2:3/3:4/9:16；按秒计费 ¥0.05/秒",
+      "icon": "Minimax.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频-MnimaxH3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.05)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "videos": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5,
+            "videos": 1
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15,
+            "videos": 1
+          }
+        },
+        {
+          "label": "30s",
+          "facts": {
+            "seconds": 30,
+            "videos": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0特价933-线路七",
+      "description": "视频生成：支持 9 张参考图 + 3 段参考视频 + 3 段参考音频，720P，画幅自适应/16:9/9:16/4:3/3:4/1:1，可生成 10-15 秒。按次计费 ¥3/次。",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 3,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "10s",
+          "facts": {
+            "seconds": 10
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.5特价30-10线路二",
+      "description": "视频生成：支持 30 张参考图 + 10 段参考视频 + 10 段参考音频，720P；5-30 秒；参考视频合计 ≤30 秒、参考音频合计 ≤30 秒，每段 ≥2 秒；单个素材图片 ≤20MB、音频 ≤16MB。",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 4,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "视频SD2.5"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    }
+  ],
+  "group_ratio": {
+    "ChatGPT-Pro稳定号池": 0.26,
+    "auto": 1,
+    "default": 1,
+    "图片-GPT-image-2-2K/4K": 1,
+    "图片-GPT-image-2/2.5-1K": 1,
+    "图片-香蕉Pro1K/2K/4K": 1,
+    "稳定满血视频模型": 1,
+    "视频-MnimaxH3": 1,
+    "视频SD2.0": 1,
+    "视频SD2.5": 1,
+    "视频WAN3": 1,
+    "音频音乐生成模型": 1
+  }
+}

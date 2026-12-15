@@ -151,14 +151,14 @@ test("画布供应商选择显示对应报价余额，切换后刷新对应账�
   ] } } });
   expect(response.ok()).toBeTruthy(); const canvas = await response.json();
   await page.goto(`/canvas/${canvas.id}`);
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await agent.getAttribute("aria-expanded") === "true") await agent.click();
   await page.getByRole("button", { name: "打开 账务测试 模型与参数", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "账务测试 模型与参数" });
   await panel.getByRole("button", { name: "账务测试 线路", exact: true }).click();
   const candidates = panel.getByRole("dialog", { name: "账务测试 候选线路", exact: true });
   const candidateList = candidates.getByRole("list", { name: "候选线路", exact: true });
   for (const [index, [name, price, balance]] of ([["报价甲", "0.4 CNY / 张", "余额 10 CNY"], ["报价乙", "0.8 USD / 张", "余额 22 USD"]] as const).entries()) {
+    if (index > 0) await candidates.getByRole("button", { name: "返回供应商列表", exact: true }).click();
+    await candidates.getByRole("button", { name: `查看 ${name} 线路`, exact: true }).click();
     const row = candidateList.locator(`[data-route-id="${data.connections[index]!.id}"]`);
     await expect(row).toBeVisible();
     const supplierGroup = candidates.getByRole("group", { name: `${name} 线路`, exact: true });
@@ -193,6 +193,9 @@ test("画布供应商选择显示对应报价余额，切换后刷新对应账�
   await candidateList.locator(`[data-route-id="${data.connections[1]!.id}"]`).getByRole("button", { name: /^选择线路 /u }).click();
   await expect(candidates).toHaveCount(0);
   await expect(panel.getByTestId("param-panel-unit-price")).toContainText("0.8 USD");
+  // This disclosure mounts after the footer and its price, on a later frame.
+  const billingToggle = panel.getByRole("button", { name: "账号余额与消耗", exact: true });
+  await expect(billingToggle).toBeVisible();
   await openParameterDetails(panel, "账号余额与消耗");
   const billing = panel.getByRole("region", { name: "供应商余额与消耗" });
   await expect(billing).toContainText("22 USD");
@@ -206,6 +209,7 @@ test("画布供应商选择显示对应报价余额，切换后刷新对应账�
   await expect(panel).toHaveCount(0);
   await page.getByRole("button", { name: "打开 账务测试 模型与参数", exact: true }).click();
   await expect(panel.getByTestId("param-panel-unit-price")).toContainText("0.8 USD");
+  await expect(billingToggle).toBeVisible();
   await openParameterDetails(panel, "账号余额与消耗");
   await expect(billing).toContainText("9.6 USD");
   await expect(billing).toContainText("今日消耗 0.4 USD");

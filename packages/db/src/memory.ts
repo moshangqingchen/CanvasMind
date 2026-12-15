@@ -6,17 +6,19 @@ import {
 } from "./supplier-verification.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { validViewport } from "./canvas-viewport.js";
 import { SupplierConflictError } from "./types.js";
 import type {
   AssetRecord,
   AssetImageDesignReviewInput,
   CanvasRecord,
   CanvasRevisionRecord,
+  CanvasViewportUpdate,
   DirectorMessageRecord,
   DirectorProfileRecord,
   DirectorProposalRecord,
-  DirectorProposalUpdateOptions,
   DirectorSessionRecord,
+  InitialNodeRun,
   JsonObject,
   NodeRunRecord,
   ProviderConnectionRecord,
@@ -29,9 +31,13 @@ import type {
   CatalogSnapshotCommit,
   WorkflowRunRecord,
 } from "./types.js";
-import { CanvasAssetReferenceError, CanvasRevisionConflictError } from "./types.js";
+import { CanvasAssetReferenceError, CanvasRevisionConflictError, isCreativeThreadId } from "./types.js";
 import { applyImageDesignReview } from "./image-design-review.js";
 import { collectReferencedAssetIds } from "./asset-references.js";
+import { restoreRunConnections } from "./frozen-run-connections.js";
+import { ProjectFileAssetIndex, type ProjectFileLookup } from "./project-file-assets.js";
+import { queryAssetPage, type AssetQuery, type AssetPage } from "./asset-query.js";
+import { queryTaskHistoryPage, type TaskHistoryQuery, type TaskHistoryPageRecords } from "./task-history.js";
 import {
   catalogObservationModeSetting,
   assertCatalogPipelineState,
@@ -48,7 +54,6 @@ import {
   type CatalogPipelineState,
 } from "./catalog-observation.js";
 import {
-  assertSnapshotCredentials,
   assertRunConnections,
   assertSupplierCommit,
   assertConnectionSave,
@@ -91,11 +96,14 @@ export interface LegacyMemoryRepositorySnapshot {
 }
 
 export type MemoryRepositorySnapshotInput =
-  MemoryRepositorySnapshot | LegacyMemoryRepositorySnapshot;
+  MemoryRepositorySnapshot | LegacyMemoryRepositorySnapshot |
+  (Omit<MemoryRepositorySnapshot, "version"> & { version: 3 });
 
 export function migrateMemoryRepositorySnapshot(
   snapshot: MemoryRepositorySnapshotInput,
 ): MemoryRepositorySnapshot {
+  if (snapshot.version === 3)
+    return { ...snapshot, version: 2, runs: restoreRunConnections(snapshot.runs) };
   if (snapshot.version === 2) return snapshot;
   return {
     ...snapshot,
@@ -116,8 +124,10 @@ export class MemoryRepository implements Repository {
   >();
   private readonly suppliers = new Map<string, SupplierRecord>();
   private readonly canvases = new Map<string, CanvasRecord>();
+  private readonly lastViewCapture = new WeakMap<CanvasRecord, number>();
   private readonly revisions = new Map<string, CanvasRevisionRecord>();
   private readonly assets = new Map<string, AssetRecord>();
+  private readonly fileAssets = new ProjectFileAssetIndex();
   private readonly connections = new Map<string, ProviderConnectionRecord>();
   private readonly directorProfiles = new Map<string, DirectorProfileRecord>();
   private readonly directorSessions = new Map<string, DirectorSessionRecord>();
@@ -151,8 +161,11 @@ export class MemoryRepository implements Repository {
       this.canvases.set(record.id, clone(record));
     for (const record of snapshot.revisions)
       this.revisions.set(record.id, clone(record));
-    for (const record of snapshot.assets)
-      this.assets.set(record.id, clone(record));
+    for (const record of snapshot.assets) {
+      const owned = clone(record);
+      this.fileAssets.index(owned, this.assets.get(record.id));
+      this.assets.set(record.id, owned);
+    }
     for (const record of snapshot.connections)
       this.connections.set(record.id, clone(record));
     for (const record of snapshot.directorProfiles)
@@ -542,7 +555,7 @@ export class MemoryRepository implements Repository {
   }
 
   async ensureDefaultCanvas(): Promise<CanvasRecord> {
-    const existing = [...this.canvases.values()][0];
+    const existing = [...this.canvases.values()].find(canvas => !canvas.creativeThread);
     if (existing) return clone(existing);
     const timestamp = now();
     const record: CanvasRecord = {
@@ -562,12 +575,12 @@ export class MemoryRepository implements Repository {
     return clone(record);
   }
 
-  async listCanvases(): Promise<CanvasRecord[]> {
-    return [...this.canvases.values()].map(clone);
+  async listCanvases(scope: "projects" | "creative-threads" = "projects"): Promise<CanvasRecord[]> {
+    return [...this.canvases.values()].filter(canvas => Boolean(canvas.creativeThread) === (scope === "creative-threads")).map(clone);
   }
 
   async listCanvasTitles(): Promise<Array<Pick<CanvasRecord, "id" | "title">>> {
-    return [...this.canvases.values()].map(({ id, title }) => ({ id, title }));
+    return [...this.canvases.values()].filter(canvas => !canvas.creativeThread).map(({ id, title }) => ({ id, title }));
   }
 
   async getCanvas(id: string, expectedRevision?: number, acceptChangedRevision?: (canvas: CanvasRecord) => boolean): Promise<CanvasRecord | null> {
@@ -584,6 +597,45 @@ export class MemoryRepository implements Repository {
   /** File persistence can detect a no-op without cloning a large canvas. */
   protected savedCanvasRevision(id: string): number | undefined {
     return this.canvases.get(id)?.revision;
+  }
+
+  protected viewportOwner(input: CanvasViewportUpdate): CanvasRecord | undefined {
+    const owner = this.canvases.get(input.id);
+    if (!owner || owner.creativeThread) return undefined;
+    if (input.expectedRevision !== owner.revision)
+      throw new CanvasRevisionConflictError(input.expectedRevision, owner.revision);
+    if (!validViewport(input.viewport)) throw new TypeError("画布位置无效");
+    return owner;
+  }
+
+  protected isOlderView(owner: CanvasRecord, input: CanvasViewportUpdate): boolean {
+    return input.capturedAt !== undefined && input.capturedAt <= (this.lastViewCapture.get(owner) ?? -1);
+  }
+
+  /** Serialize only the small amount of navigation state, never graph nodes or drawings. */
+  protected viewportRows(input: CanvasViewportUpdate) {
+    const rows = [];
+    for (const { id, revision, graph, createdAt, updatedAt, creativeThread } of this.canvases.values()) {
+      if (creativeThread) continue;
+      const viewport = id === input.id ? input.viewport : graph.viewport;
+      if (!validViewport(viewport)) continue;
+      const { x, y, zoom } = viewport;
+      rows.push({ id, revision, createdAt, updatedAt, viewport: { x, y, zoom } });
+    }
+    return rows;
+  }
+
+  async saveCanvasViewport(input: CanvasViewportUpdate): Promise<boolean> {
+    const owner = this.viewportOwner(input);
+    if (!owner) return false;
+    if (this.isOlderView(owner, input)) return true;
+    const { x, y, zoom } = input.viewport;
+    const next = { ...owner, graph: { ...owner.graph, viewport: { x, y, zoom } } };
+    this.canvases.set(owner.id, next);
+    // The ordering fence concerns in-flight requests only. A process restart
+    // has no old client requests to replay and must tolerate a clock reset.
+    this.lastViewCapture.set(next, input.capturedAt ?? Math.max(Date.now() * 1000, this.lastViewCapture.get(owner) ?? 0));
+    return true;
   }
 
   async deleteCanvas(id: string): Promise<void> {
@@ -618,6 +670,7 @@ export class MemoryRepository implements Repository {
 
   async saveCanvas(input: {
     id: string;
+    creativeThread?: true;
     title?: string;
     graph: JsonObject;
     reason?: string;
@@ -625,6 +678,11 @@ export class MemoryRepository implements Repository {
   }): Promise<CanvasRecord> {
     const previous = this.canvases.get(input.id);
     const currentRevision = previous?.revision ?? 0;
+    // Check ownership inside the same synchronous section as revision CAS.
+    // A legacy project can have a caller-selected ID, even one matching the new namespace.
+    if (previous && previous.creativeThread !== input.creativeThread ||
+        input.creativeThread && (!isCreativeThreadId(input.id) || input.expectedRevision === undefined))
+      throw new CanvasRevisionConflictError(input.expectedRevision ?? 0, currentRevision);
     if (
       input.expectedRevision !== undefined &&
       input.expectedRevision !== currentRevision
@@ -644,8 +702,19 @@ export class MemoryRepository implements Repository {
     // Leaving a canvas flushes the full snapshot even when no edit occurred.
     // Keep that durability/CAS path, without creating an identical autosave.
     if (previous && input.reason === "autosave" &&
-        (input.title === undefined || input.title === previous.title) &&
-        isDeepStrictEqual(input.graph, previous.graph)) return clone(previous);
+        (input.title === undefined || input.title === previous.title)) {
+      if (isDeepStrictEqual(input.graph, previous.graph)) return clone(previous);
+      // A full flush (exit, pagehide or an older client) can race a navigation
+      // patch. A position-only autosave still must not evict undoable content.
+      const viewport = input.graph.viewport;
+      if (!previous.creativeThread && validViewport(viewport) &&
+          !isDeepStrictEqual(viewport, previous.graph.viewport) &&
+          isDeepStrictEqual(input.graph, { ...previous.graph, viewport })) {
+        if (!await this.saveCanvasViewport({ id: input.id, expectedRevision: currentRevision, viewport }))
+          throw new CanvasRevisionConflictError(currentRevision, this.savedCanvasRevision(input.id) ?? 0);
+        return clone({ ...previous, graph: { ...previous.graph, viewport } });
+      }
+    }
     const timestamp = now();
     const record: CanvasRecord = previous
       ? {
@@ -657,6 +726,7 @@ export class MemoryRepository implements Repository {
         }
       : {
           id: input.id,
+          ...(input.creativeThread ? { creativeThread: true as const } : {}),
           title: input.title ?? "未命名画布",
           graph: clone(input.graph),
           revision: 1,
@@ -695,11 +765,44 @@ export class MemoryRepository implements Repository {
       .map(clone);
   }
 
+  async projectFileAssets(canvasId: string, files: readonly ProjectFileLookup[]): Promise<(AssetRecord | null)[]> {
+    const canvas = this.canvases.get(canvasId);
+    if (!canvas || canvas.creativeThread) return files.map(() => null);
+    return files.map(file => this.fileAssets.match(file, canvas, this.assets, this.runs));
+  }
+
   async listAssets(): Promise<AssetRecord[]> {
     return [...this.assets.values()]
       .filter((item) => !item.deleted)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(clone);
+  }
+
+  async listTaskHistoryPage(options: TaskHistoryQuery): Promise<TaskHistoryPageRecords> {
+    return queryTaskHistoryPage(this.runs.values(), this.nodeRuns.values(), options);
+  }
+
+  async queryAssets(options: AssetQuery): Promise<AssetPage> {
+    const projectIds = options.canvasId ? new Set<string>() : undefined;
+    if (projectIds && options.canvasId) {
+      for (const node of this.nodeRuns.values()) {
+        const run = this.runs.get(node.workflowRunId);
+        if (run?.canvasId !== options.canvasId) continue;
+        for (const id of node.outputAssetIds) {
+          const asset = this.assets.get(id);
+          if (asset?.metadata.runId === run.id && asset.metadata.nodeId === node.nodeId) projectIds.add(id);
+        }
+      }
+      const canvas = this.canvases.get(options.canvasId);
+      if (canvas) for (const id of collectReferencedAssetIds(canvas.graph)) {
+        const asset = this.assets.get(id);
+        if (asset?.kind === "image" && asset.metadata.imageDesignReview) projectIds.add(id);
+      }
+    }
+    const records = options.ids === undefined ? this.assets.values() : options.ids.flatMap(id => {
+      const asset = this.assets.get(id); return asset ? [asset] : [];
+    });
+    return queryAssetPage(records, options, projectIds);
   }
 
   async getAsset(id: string): Promise<AssetRecord | null> {
@@ -732,6 +835,7 @@ export class MemoryRepository implements Repository {
       deleted: input.deleted ?? false,
       metadata,
     };
+    this.fileAssets.index(record, existing);
     this.assets.set(record.id, record);
     return clone(record);
   }
@@ -766,6 +870,13 @@ export class MemoryRepository implements Repository {
     // No await between inspection and tombstones. Retained revisions also own originals.
     for (const record of [...this.canvases.values(), ...this.revisions.values()])
       for (const id of collectReferencedAssetIds(record.graph)) referenced.add(id);
+    // Thread turns outlive the rolling list of editable canvas revisions.
+    for (const run of this.runs.values()) {
+      if (!this.canvases.get(run.canvasId)?.creativeThread) continue;
+      for (const id of collectReferencedAssetIds(run.revisionGraph)) referenced.add(id);
+      for (const nodeId of this.nodeRunIdsByRun.get(run.id) ?? [])
+        for (const id of this.nodeRuns.get(nodeId)?.outputAssetIds ?? []) referenced.add(id);
+    }
     const unique = [...new Set(ids)];
     const deletedIds = unique.filter(id => !referenced.has(id));
     for (const id of deletedIds) {
@@ -815,50 +926,6 @@ export class MemoryRepository implements Repository {
     return record ? clone(record) : null;
   }
 
-  async saveDirectorProfile(
-    input: Omit<DirectorProfileRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProfileRecord> {
-    const previous = this.directorProfiles.get(input.id);
-    const timestamp = now();
-    const record: DirectorProfileRecord = {
-      ...input,
-      config: clone(input.config),
-      createdAt: previous?.createdAt ?? timestamp,
-      updatedAt: timestamp,
-    };
-    this.directorProfiles.set(record.id, record);
-    return clone(record);
-  }
-
-  async deleteDirectorProfile(id: string): Promise<void> {
-    this.directorProfiles.delete(id);
-    for (const [sessionId, session] of this.directorSessions) {
-      if (session.profileId === id) {
-        this.directorSessions.set(sessionId, {
-          ...session,
-          profileId: null,
-          updatedAt: now(),
-        });
-      }
-    }
-  }
-
-  async createDirectorSession(
-    input: Omit<DirectorSessionRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorSessionRecord> {
-    if (this.directorSessions.has(input.id))
-      throw new Error(`Director session already exists: ${input.id}`);
-    const timestamp = now();
-    const record: DirectorSessionRecord = {
-      ...input,
-      metadata: clone(input.metadata),
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    this.directorSessions.set(record.id, record);
-    return clone(record);
-  }
-
   async getDirectorSession(id: string): Promise<DirectorSessionRecord | null> {
     const record = this.directorSessions.get(id);
     return record ? clone(record) : null;
@@ -871,61 +938,6 @@ export class MemoryRepository implements Repository {
       .filter((session) => !canvasId || session.canvasId === canvasId)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .map(clone);
-  }
-
-  async updateDirectorSession(
-    id: string,
-    patch: Partial<
-      Pick<DirectorSessionRecord, "title" | "metadata" | "profileId">
-    >,
-    options?: { expectedTurnId: string | null },
-  ): Promise<DirectorSessionRecord | null> {
-    const existing = this.directorSessions.get(id);
-    if (
-      !existing ||
-      (options &&
-        (existing.metadata.activeTurnId ?? null) !== options.expectedTurnId)
-    )
-      return null;
-    const record: DirectorSessionRecord = {
-      ...existing,
-      ...patch,
-      metadata: patch.metadata ? clone(patch.metadata) : existing.metadata,
-      updatedAt: now(),
-    };
-    this.directorSessions.set(id, record);
-    return clone(record);
-  }
-
-  async deleteDirectorSession(id: string): Promise<void> {
-    this.directorSessions.delete(id);
-    for (const [messageId, message] of this.directorMessages) {
-      if (message.sessionId === id) this.directorMessages.delete(messageId);
-    }
-    for (const [proposalId, proposal] of this.directorProposals) {
-      if (proposal.sessionId === id) this.directorProposals.delete(proposalId);
-    }
-  }
-
-  private touchDirectorSession(id: string): void {
-    const session = this.directorSessions.get(id);
-    if (session)
-      this.directorSessions.set(id, { ...session, updatedAt: now() });
-  }
-
-  async createDirectorMessage(
-    input: Omit<DirectorMessageRecord, "createdAt">,
-  ): Promise<DirectorMessageRecord> {
-    if (this.directorMessages.has(input.id))
-      throw new Error(`Director message already exists: ${input.id}`);
-    const record: DirectorMessageRecord = {
-      ...input,
-      metadata: clone(input.metadata),
-      createdAt: now(),
-    };
-    this.directorMessages.set(record.id, record);
-    this.touchDirectorSession(record.sessionId);
-    return clone(record);
   }
 
   async getDirectorMessage(id: string): Promise<DirectorMessageRecord | null> {
@@ -946,47 +958,6 @@ export class MemoryRepository implements Repository {
       .map(clone);
   }
 
-  async updateDirectorMessage(
-    id: string,
-    patch: Partial<Pick<DirectorMessageRecord, "content" | "metadata">>,
-  ): Promise<DirectorMessageRecord | null> {
-    const existing = this.directorMessages.get(id);
-    if (!existing) return null;
-    const record: DirectorMessageRecord = {
-      ...existing,
-      ...patch,
-      metadata: patch.metadata ? clone(patch.metadata) : existing.metadata,
-    };
-    this.directorMessages.set(id, record);
-    this.touchDirectorSession(record.sessionId);
-    return clone(record);
-  }
-
-  async deleteDirectorMessage(id: string): Promise<void> {
-    const existing = this.directorMessages.get(id);
-    this.directorMessages.delete(id);
-    if (existing) this.touchDirectorSession(existing.sessionId);
-  }
-
-  async createDirectorProposal(
-    input: Omit<DirectorProposalRecord, "createdAt" | "updatedAt">,
-  ): Promise<DirectorProposalRecord> {
-    if (this.directorProposals.has(input.id))
-      throw new Error(`Director proposal already exists: ${input.id}`);
-    assertSnapshotCredentials(input.plan, [...this.connections.values()]);
-    const timestamp = now();
-    const record: DirectorProposalRecord = {
-      ...input,
-      plan: clone(input.plan),
-      quote: clone(input.quote),
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-    this.directorProposals.set(record.id, record);
-    this.touchDirectorSession(record.sessionId);
-    return clone(record);
-  }
-
   async getDirectorProposal(
     id: string,
   ): Promise<DirectorProposalRecord | null> {
@@ -1003,48 +974,6 @@ export class MemoryRepository implements Repository {
       .map(clone);
   }
 
-  async updateDirectorProposal(
-    id: string,
-    patch: Partial<
-      Omit<
-        DirectorProposalRecord,
-        "id" | "sessionId" | "canvasId" | "createdAt" | "updatedAt"
-      >
-    >,
-    options: DirectorProposalUpdateOptions = {},
-  ): Promise<DirectorProposalRecord | null> {
-    if (patch.plan)
-      assertSnapshotCredentials(patch.plan, [...this.connections.values()]);
-    const existing = this.directorProposals.get(id);
-    if (
-      !existing ||
-      (options.expectedVersion !== undefined &&
-        existing.version !== options.expectedVersion) ||
-      (options.expectedStatuses !== undefined &&
-        !options.expectedStatuses.includes(existing.status)) ||
-      (options.expectedPreflightId !== undefined &&
-        (existing.plan.preflight as JsonObject | undefined)?.id !==
-          options.expectedPreflightId)
-    )
-      return null;
-    const record: DirectorProposalRecord = {
-      ...existing,
-      ...patch,
-      plan: patch.plan ? clone(patch.plan) : existing.plan,
-      quote: patch.quote ? clone(patch.quote) : existing.quote,
-      updatedAt: now(),
-    };
-    this.directorProposals.set(id, record);
-    this.touchDirectorSession(record.sessionId);
-    return clone(record);
-  }
-
-  async deleteDirectorProposal(id: string): Promise<void> {
-    const existing = this.directorProposals.get(id);
-    this.directorProposals.delete(id);
-    if (existing) this.touchDirectorSession(existing.sessionId);
-  }
-
   async getRunByClientRequest(
     canvasId: string,
     clientRequestId: string,
@@ -1056,15 +985,18 @@ export class MemoryRepository implements Repository {
     return record ? clone(record) : null;
   }
 
-  async createRun(
+  /** Validate the entire owned batch before exposing even its request ID.
+   * FileRepository uses the same candidate for the durable and memory commits. */
+  protected prepareRunCreation(
     input: Omit<WorkflowRunRecord, "createdAt" | "updatedAt">,
-  ): Promise<WorkflowRunRecord> {
+    initialNodes: readonly InitialNodeRun[],
+  ): { run: WorkflowRunRecord; nodes: NodeRunRecord[]; existing: boolean } {
     const existing = [...this.runs.values()].find(
       (run) =>
         run.canvasId === input.canvasId &&
         run.clientRequestId === input.clientRequestId,
     );
-    if (existing) return clone(existing);
+    if (existing) return { run: existing, nodes: [], existing: true };
     assertRunConnections(
       input,
       [...this.connections.values()],
@@ -1073,25 +1005,118 @@ export class MemoryRepository implements Repository {
     if (this.runs.has(input.id))
       throw new Error(`Run already exists: ${input.id}`);
     const timestamp = now();
-    const record = {
+    const run = {
       ...input,
       createdAt: timestamp,
       updatedAt: timestamp,
-      revisionGraph: clone(input.revisionGraph),
-      nodeIds: input.nodeIds ? [...input.nodeIds] : input.nodeIds,
     };
-    this.runs.set(record.id, record);
+    const ids = new Set<string>();
+    const nodeIds = new Set<string>();
+    for (const id of this.nodeRunIdsByRun.get(input.id) ?? []) {
+      const prior = this.nodeRuns.get(id);
+      if (prior) nodeIds.add(prior.nodeId);
+    }
+    const nodes = initialNodes.map(({ id, nodeId, inputJson }): NodeRunRecord => {
+      if (ids.has(id) || this.nodeRuns.has(id) || nodeIds.has(nodeId))
+        throw new Error("Duplicate node in initial run batch");
+      ids.add(id);
+      nodeIds.add(nodeId);
+      return {
+        id, nodeId, workflowRunId: input.id, inputJson,
+        status: "queued", attempt: 0, providerTaskId: null,
+        outputAssetIds: [], errorJson: null, createdAt: timestamp, updatedAt: timestamp,
+      };
+    });
+    return { run, nodes, existing: false };
+  }
+
+  protected publishRunCreation({ run, nodes, existing }: ReturnType<MemoryRepository["prepareRunCreation"]>): void {
+    if (existing) return;
+    this.runs.set(run.id, run);
     // Imported/custom repositories may create a run after its node records.
-    for (const id of this.nodeRunIdsByRun.get(record.id) ?? []) {
+    for (const id of this.nodeRunIdsByRun.get(run.id) ?? []) {
       const nodeRun = this.nodeRuns.get(id);
       if (nodeRun) this.indexNodeRun(nodeRun);
     }
-    return clone(record);
+    for (const node of nodes) {
+      this.nodeRuns.set(node.id, node);
+      this.indexNodeRun(node);
+    }
+  }
+
+  async createRun(
+    input: Omit<WorkflowRunRecord, "createdAt" | "updatedAt">,
+    initialNodes: readonly InitialNodeRun[] = [],
+  ): Promise<WorkflowRunRecord> {
+    const prepared = this.prepareRunCreation(clone(input), clone(initialNodes));
+    this.publishRunCreation(prepared);
+    return clone(prepared.run);
   }
 
   async getRun(id: string): Promise<WorkflowRunRecord | null> {
     const record = this.runs.get(id);
     return record ? clone(record) : null;
+  }
+
+  async listActivityHeaders() {
+    // Keep project-first, then thread insertion order for identical timestamps.
+    type Header = Awaited<ReturnType<Repository["listActivityHeaders"]>>[number];
+    const owners = new Map<string, Header>();
+    const projects: Header[] = [], threads: Header[] = [];
+    for (const { id, title, creativeThread } of this.canvases.values()) {
+      const header: Header = { id, title, ...(creativeThread ? { creativeThread: true } : {}), runs: [] };
+      owners.set(id, header);
+      (creativeThread ? threads : projects).push(header);
+    }
+    for (const { id, canvasId, status, createdAt } of this.runs.values()) {
+      owners.get(canvasId)?.runs.push({ id, status, createdAt });
+    }
+    return [...projects, ...threads].filter(owner => owner.runs.length);
+  }
+
+  async listCreativeThreadHeaders() {
+    const candidates = new Map<string, Set<string>>();
+    for (const canvas of this.canvases.values()) {
+      if (!canvas.creativeThread) continue;
+      const ids = new Set<string>();
+      for (const id of collectReferencedAssetIds(canvas.graph)) {
+        const asset = this.assets.get(id);
+        if (asset?.kind === "image" && asset.metadata.imageDesignReview) ids.add(id);
+      }
+      candidates.set(canvas.id, ids);
+    }
+    if (!candidates.size) return [];
+    // Match queryAssets' two ownership paths without scanning every run and
+    // every asset per thread. Generated legacy outputs may lack canvasId.
+    for (const run of this.runs.values()) {
+      const ids = candidates.get(run.canvasId);
+      if (!ids) continue;
+      for (const key of this.nodeRunIdsByRun.get(run.id) ?? []) {
+        const node = this.nodeRuns.get(key)!;
+        for (const id of node.outputAssetIds) {
+          const asset = this.assets.get(id);
+          if (asset?.kind === "image" && asset.metadata.runId === run.id && asset.metadata.nodeId === node.nodeId) ids.add(id);
+        }
+      }
+    }
+    for (const asset of this.assets.values()) {
+      if (asset.kind === "image" && typeof asset.metadata.runId === "string" && typeof asset.metadata.canvasId === "string")
+        candidates.get(asset.metadata.canvasId)?.add(asset.id);
+    }
+    return Array.from(candidates, ([id, ids]) => {
+      const { title, updatedAt, revision } = this.canvases.get(id)!;
+      const cover = queryAssetPage(Array.from(ids, key => this.assets.get(key)!),
+        { canvasId: id, kind: "image", historicalOnly: true, limit: 1 }, ids).items[0];
+      return { id, title, updatedAt, revision, ...(cover?.metadata.runId ? { coverAssetId: cover.id } : {}) };
+    });
+  }
+
+  async listRunHeaders(canvasId: string) {
+    const result: Pick<WorkflowRunRecord, "id" | "status" | "createdAt" | "clientRequestId">[] = [];
+    for (const { id, canvasId: owner, clientRequestId, status, createdAt } of this.runs.values()) {
+      if (owner === canvasId) result.push({ id, clientRequestId, status, createdAt });
+    }
+    return result;
   }
 
   async listRuns(canvasId?: string): Promise<WorkflowRunRecord[]> {

@@ -1,4 +1,6 @@
 "use client";
+import { assetDownloadBridge, retainAssetDownloadUrl, startAssetDownload, updateAssetDownload } from "./asset-download-status";
+import { safeErrorDisplay } from "./safe-error-display";
 export type ImageDownloadFormat = "original" | "png" | "jpg" | "webp";
 
 export function assetDownloadPath(
@@ -31,10 +33,29 @@ export async function downloadAssetPreferLocal(
   filename?: string,
   format: ImageDownloadFormat = "original",
 ): Promise<"current-origin"> {
+  const id = crypto.randomUUID();
+  const bridge = assetDownloadBridge();
+  startAssetDownload({ id, assetId, filename: filename || "素材文件", state: "preparing", native: Boolean(bridge) });
+  try {
+    return await prepareDownload(id, bridge, assetId, filename, format);
+  } catch (error) {
+    updateAssetDownload(id, { state: "interrupted", error: safeErrorDisplay(error instanceof Error ? error.message : undefined,
+      format === "original" ? "原图下载失败，请重试" : "图片转换失败，请重试") || "下载失败，请重试" });
+    throw error;
+  }
+}
+
+async function prepareDownload(id: string, bridge: ReturnType<typeof assetDownloadBridge>, assetId: string, filename: string | undefined,
+  format: ImageDownloadFormat): Promise<"current-origin"> {
   const url = await canvasRequestUrlPreferLocal(
     assetDownloadPath(assetId, format),
   );
   if (format === "original") {
+    if (bridge) {
+      url.searchParams.set("desktopDownloadId", id);
+      await bridge.registerAssetDownload!({ id, url: url.href });
+    }
+    updateAssetDownload(id, { state: bridge ? "pending" : "browser-handed-off" });
     clickDownload(url.toString(), filename);
     return "current-origin";
   }
@@ -78,10 +99,20 @@ export async function downloadAssetPreferLocal(
   }
   const objectUrl = URL.createObjectURL(blob);
   try {
+    if (bridge) {
+      await bridge.registerAssetDownload!({ id, url: objectUrl });
+      retainAssetDownloadUrl(id, () => URL.revokeObjectURL(objectUrl));
+    }
+    updateAssetDownload(id, { filename: downloadName, state: bridge ? "pending" : "browser-handed-off" });
     clickDownload(objectUrl, downloadName);
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl);
+    throw error;
   } finally {
-    // Give the browser time to hand the Blob to its download manager.
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    // Native URLs must remain valid while the user's save dialog is open.
+    // Only a terminal receipt releases them; a delayed native start is unknown,
+    // not a failure, and must still be able to consume the original Blob.
+    if (!bridge) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
   }
   return "current-origin";
 }

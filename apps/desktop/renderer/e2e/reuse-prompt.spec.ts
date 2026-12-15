@@ -85,7 +85,6 @@ for (const { history, kind, failed } of [
     const snapshot = async () => (await (await request.get(`/api/canvas/${fixture.id}`)).json()).graph;
     try {
       await page.goto(`/canvas/${fixture.id}`);
-      await page.getByRole("button", { name: "关闭智能体", exact: true }).click();
       await page.locator('.react-flow__node[data-id="result"] .generated-result-node').click();
       const toolbar = page.getByRole("toolbar", { name: "生成结果操作" });
       for (const width of [390, 1280]) {

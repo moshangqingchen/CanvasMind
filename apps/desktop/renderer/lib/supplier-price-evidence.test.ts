@@ -48,3 +48,27 @@ describe("fixed supplier quote evidence", () => {
     expect(pricingFromSupplierEvidence(label, undefined, "2026-10-09T00:00:00Z")).toBeUndefined();
   });
 });
+
+describe("complete supplier token quotes", () => {
+  it.each([
+    ["输入 ¥12/1M · 输出 ¥12/1M", "CNY", 12, 12],
+    ["输入 ¥12.5/1M · 输出 ¥75/1M", "CNY", 12.5, 75],
+    ["输入 $0/1M · 输出 $2.5/1M", "USD", 0, 2.5],
+  ])("retains exact input/output rates without inventing a request price: %s", (label, currency, inputPerMillion, outputPerMillion) => {
+    expect(pricingFromSupplierEvidence(String(label), undefined, "2026-10-29T09:00:00Z", "https://tu.988236.xyz/api/pricing"))
+      .toEqual({ kind: "token", currency, inputPerMillion, outputPerMillion, confidence: "exact",
+        checkedAt: "2026-10-29T09:00:00Z", sourceUrl: "https://tu.988236.xyz/api/pricing" });
+  });
+  it("leaves an undeclared token direction absent", () => {
+    const price = pricingFromSupplierEvidence("输出 ￥75/1M", undefined, "now");
+    expect(price).toMatchObject({ kind: "token", currency: "CNY", outputPerMillion: 75 });
+    expect(price?.inputPerMillion).toBeUndefined();
+    expect(price?.unitAmount).toBeUndefined();
+  });
+  it.each([
+    "输入 ¥12/1M · 输出 $75/1M", "输入 ¥12/1M · 输入 ¥75/1M", "输入 ¥12/1K · 输出 ¥75/1M",
+    "输入 ¥12/1M · 输出 ¥75/1M（720p）", "输入 ¥12/1M · 输出 ¥75/1M 起", "输入 ¥12/1M · 输出 ¥75/1M · 缓存 ¥1/1M",
+  ])("does not erase mixed units, currencies or conditions: %s", label => {
+    expect(pricingFromSupplierEvidence(label, undefined, "now")).toBeUndefined();
+  });
+});

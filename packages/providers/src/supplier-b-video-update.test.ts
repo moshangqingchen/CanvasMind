@@ -9,8 +9,8 @@ const fixture = JSON.parse(readFileSync(new URL("./fixtures/supplier-b-video-202
 const request = (model: string, parameters: Record<string, unknown> = {}): NormalizedRequest => ({ connectionId: "offline", model, operation: "video.generate", prompt: "海边", idempotencyKey: "offline", parameters });
 const models = [
   ["sd16-seedance-2.0", 4, 15, 9, 3, 3], ["sd16-seedance-2.0-fast", 4, 15, 9, 3, 3], ["sd16-seedance-2.0-mini", 4, 15, 9, 3, 3],
-  ["sd17-seedance-2.0", 5, 15, 9, 0, 3], ["sd17-seedance-2.0-2", 5, 15, 9, 0, 3], ["sd17-seedance-2.0-3", 5, 15, 9, 0, 0],
-  ["sd17-seedance-2.5", 5, 30, 30, 10, 0], ["sd17-seedance-2.5-2", 10, 30, 30, 10, 10], ["sd17-seedance-2.5-3", 30, 30, 9, 0, 0],
+  ["sd17-seedance-2.0", 4, 15, 9, 3, 3], ["sd17-seedance-2.0-2", 5, 15, 9, 0, 3], ["sd17-seedance-2.0-3", 5, 15, 9, 0, 0],
+  ["sd17-seedance-2.5", 5, 30, 30, 10, 0], ["sd17-seedance-2.5-2", 10, 30, 30, 10, 10], ["sd17-seedance-2.5-3", 5, 15, 9, 0, 0],
   ["gv4-grok-imagine-video-1.5", 6, 15, 7, 0, 0], ["mm4-minimax-h3-2k", 5, 15, 9, 3, 3],
 ] as const;
 
@@ -25,8 +25,8 @@ describe("October 13 Cangyuan exact-model video contracts", () => {
     expect(cangyuanVideoTransport(id)?.poll?.path).toBe("/v1/videos/{taskId}");
     for (const [field, limit] of [["reference_image_urls", images], ["reference_videos", videos], ["reference_audios", audios]] as const) {
       const values = Array.from({ length: limit + 1 }, (_, i) => `https://assets.example/${field}/${i}`);
-      expect(validateCangyuanVideoRequest(request(id, { [field]: values }))).not.toEqual([]);
-      if (limit) expect(validateCangyuanVideoRequest(request(id, { [field]: values.slice(0, limit) }))).toEqual([]);
+      expect(validateCangyuanVideoRequest(request(id, { duration: min, [field]: values }))).not.toEqual([]);
+      if (limit) expect(validateCangyuanVideoRequest(request(id, { duration: min, [field]: values.slice(0, limit) }))).toEqual([]);
     }
   });
   it("keeps explicit plaza exclusions but leaves documented suggestion strings open", () => {
@@ -34,8 +34,13 @@ describe("October 13 Cangyuan exact-model video contracts", () => {
       for (const resolution of ["1080p", "1080P", "4k", "4K"]) expect(validateCangyuanVideoRequest(request(id, { resolution }))).not.toEqual([]);
       expect(validateCangyuanVideoRequest(request(id, { resolution: "720p", aspect_ratio: "5:4" }))).toEqual([]);
     }
-    expect(validateCangyuanVideoRequest(request("sd16-seedance-2.0", { resolution: "4k", duration: 7, generate_audio: false }))).toEqual([]);
-    expect(validateCangyuanVideoRequest(request("sd17-seedance-2.0", { resolution: "1080p" }))).not.toEqual([]);
+    expect(validateCangyuanVideoRequest(request("sd16-seedance-2.0", { resolution: "4k", duration: 7, generate_audio: false })).map(x => x.path)).toEqual(expect.arrayContaining(["parameters.resolution", "parameters.generate_audio"]));
+    const sd17 = cangyuanVideoModel({ id: "sd17-seedance-2.0", name: "sd17", operations: ["video.generate"] });
+    expect(sd17.parameters?.find(p => p.key === "resolution")).toMatchObject({ allowCustomValue: true, default: "720p",
+      options: ["480p", "720p"].map(value => ({ label: value, value })) });
+    const saved = request("sd17-seedance-2.0", { resolution: "1080p" });
+    expect(validateCangyuanVideoRequest(saved)).toEqual([]);
+    expect(saved.parameters?.resolution).toBe("1080p");
     expect(validateCangyuanVideoRequest(request("mm4-minimax-h3-2k", { resolution: "2K" }))).toEqual([]);
     expect(validateCangyuanVideoRequest(request("mm4-minimax-h3-2k", { resolution: "720p" }))).not.toEqual([]);
   });
@@ -53,14 +58,17 @@ describe("October 13 Cangyuan exact-model video contracts", () => {
     expect(validateCangyuanVideoRequest(r)).toEqual([]);
     expect(validateCangyuanVideoRequest(request(r.model!, { reference_videos: [{ url: "https://assets.example/v.mp4", duration: 5 }] }))).not.toEqual([]);
   });
-  it("validates paired SD16 frames and maps audio aliases without changing saved input", () => {
+  it("rejects obsolete SD16 frames and audio flags, while mapping supported references without changing saved input", () => {
     const id = "sd16-seedance-2.0", parameters = { seconds: 7, audio: false, first_image_url: "https://assets.example/first.jpg", last_image_url: "https://assets.example/last.jpg", reference_image_urls: ["https://assets.example/ref.jpg"] };
-    expect(validateCangyuanVideoRequest(request(id, parameters))).toEqual([]);
-    expect(normalizeCangyuanVideoParameters(request(id, parameters))).toMatchObject({ duration: 7, generate_audio: false });
+    expect(validateCangyuanVideoRequest(request(id, parameters)).map(v => v.path)).toEqual(expect.arrayContaining(["parameters.audio", "parameters.first_image_url", "parameters.last_image_url"]));
+    expect(normalizeCangyuanVideoParameters(request(id, parameters))).toMatchObject({ duration: 7, audio: false });
     expect(parameters).toHaveProperty("seconds", 7);
-    expect(validateCangyuanVideoRequest(request(id, { first_image_url: parameters.first_image_url }))).not.toEqual([]);
+    expect(validateCangyuanVideoRequest(request(id, { duration: 4, resolution: "720p", reference_image_urls: parameters.reference_image_urls }))).toEqual([]);
+    expect(validateCangyuanVideoRequest(request(id, {})).map(v => v.path)).toContain("parameters.duration");
     expect(validateCangyuanVideoRequest(request("sd17-seedance-2.0", { first_image_url: parameters.first_image_url }))).not.toEqual([]);
-    for (const target of ["/duration", "/generate_audio", "/first_image_url", "/last_image_url", "/reference_image_urls"]) expect(cangyuanVideoTransport(id)?.submit?.mappings?.some(m => m.target === target)).toBe(true);
+    const fields = cangyuanVideoTransport(id)?.submit?.mappings?.map(m => m.target);
+    expect(fields).toEqual(expect.arrayContaining(["/duration", "/resolution", "/reference_image_urls", "/reference_videos", "/reference_audios"]));
+    for (const target of ["/generate_audio", "/first_image_url", "/last_image_url"]) expect(fields).not.toContain(target);
   });
 });
 

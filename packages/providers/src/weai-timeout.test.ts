@@ -91,8 +91,11 @@ describe.each(operations)("We-AI OpenAI-compatible %s waiting", operation => {
     if (operation === "image.edit") {
       expect((init!.body as FormData).get("quality")).toBe("max");
       expect((init!.body as FormData).get("size")).toBe("2880x2880");
-      expect((init!.body as FormData).get("response_format")).toBe("url");
-    } else expect(JSON.parse(String(init?.body))).toMatchObject({ model, quality: "max", size: "2880x2880", response_format: "url" });
+      expect((init!.body as FormData).has("response_format")).toBe(false);
+    } else {
+      expect(JSON.parse(String(init?.body))).toMatchObject({ model, quality: "max", size: "2880x2880" });
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty("response_format");
+    }
     await vi.advanceTimersByTimeAsync(120_000);
     expect(f.result()).toBeUndefined();
     expect(init?.signal?.aborted).toBe(false);

@@ -25,7 +25,8 @@ describe("image editing configuration", () => {
     expect(imageModeParameters({ background: "auto", output_format: "webp" }, true))
       .toEqual({ background: "auto", output_format: "webp" });
     expect(imageModeParameters({ background: "auto", output_format: "webp" }, true, "transparent"))
-      .toEqual({ background: "transparent", output_format: "png" });
+      .toEqual({ background: "transparent", output_format: "webp" });
+    expect(parametersWithDefaults([], { background: "transparent", output_format: "webp" })).toMatchObject({ background: "transparent", output_format: "webp" });
   });
   it("retains explicit modes and mask references during catalog normalization and execution preparation", () => {
     const current = { background: "transparent", output_format: "jpeg", maskAssetId: "mask", maskSourceAssetId: "source" };

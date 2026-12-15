@@ -37,6 +37,29 @@ export function supplierSiteLoginCacheIdentity(login: SiteLogin | undefined) {
     : ["password", login.username, login.encryptedPassword];
 }
 
+/** These exact public directories remain useful when account credentials fail. */
+export function canReadPublicCatalogAfterLoginFailure(error: unknown, siteUrl: string, apiUrl: string): error is SupplierLoginError {
+  if (!(error instanceof SupplierLoginError)) return false;
+  if (error.code === "network") return true;
+  if (error.code === "invalid_token") {
+    try {
+      const site = new URL(siteUrl), api = new URL(apiUrl);
+      const publicPair = (site.origin === "https://tk1688.com" && ["https://tk1688.com", "https://api.tk1688.com", "https://ai.tk1688.com"].includes(api.origin)) ||
+        (site.origin === "https://platform.frimodel.com" && api.origin === "https://api.frimodel.com");
+      return publicPair &&
+        [site, api].every(url => !url.username && !url.password && !url.search && !url.hash && /^(?:\/v1)?\/?$/u.test(url.pathname));
+    } catch { return false; }
+  }
+  if (error.code !== "invalid_credentials") return false;
+  return [siteUrl, apiUrl].every(value => {
+    try {
+      const url = new URL(value);
+      return url.origin === "https://vapi.chuangxiangai.asia" && !url.username && !url.password && !url.search && !url.hash &&
+        /^(?:\/v1)?\/?$/u.test(url.pathname);
+    } catch { return false; }
+  });
+}
+
 /** Request-local authenticated session; no plaintext is returned to a public DTO. */
 export async function openSupplierSiteSession(site: Site, fetchImpl?: FetchImplementation) {
   const login = currentSupplierSiteLogin(site);

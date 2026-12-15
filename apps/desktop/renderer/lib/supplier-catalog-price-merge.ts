@@ -1,14 +1,29 @@
+import { modelPriceNote } from "./model-price-sources";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { modelPickerPriceData } from "./model-picker-data";
+import { miaowuPriceHasGroupEvidence } from "./miaowu-price-evidence";
+import { chentuPriceHasGroupEvidence } from "./chentu-price-evidence";
 
 type Row = Record<string, unknown>;
 const object = (value: unknown): Row => value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 const historicalSuffix = /（上次价格）$/u;
-const priceMetadata = (key: string): boolean => /price|pricing|billing/iu.test(key) ||
+export const priceMetadata = (key: string): boolean => /price|pricing|billing/iu.test(key) ||
   ["tk1688FxRate", "tk1688FxRateSourceUrl", "tk1688FxRateCheckedAt", "tk1688PlatformMarkupPercent", "tk1688RetailPriceIncludesMarkup"].includes(key);
 const pricingFields = ["secureSkillCatalogPricing", "chuangxiangCatalogPricing", "tk1688Pricing", "weaiLegacyPricing",
-  "sub2apiPlazaPricing", "miaowuCatalogPricing", "hangCatalogPricing", "officialCatalogPricing"];
+  "sub2apiPlazaPricing", "miaowuCatalogPricing", "langframePricing", "hangCatalogPricing", "officialCatalogPricing"];
+
+/** Repair saved automatic rows that copied another full model's price evidence with its transport. */
+export function removeInheritedCatalogPriceEvidence(model: ModelDescriptor): ModelDescriptor {
+  const metadata = model.metadata, sourceModel = metadata?.protocolSourceModel;
+  if (!metadata || typeof sourceModel !== "string" || sourceModel === model.id || model.pricing ||
+      ["manual", "paid-test"].includes(String(metadata.source)) || metadata.protocolEvidence === "paid-test" || metadata.customBilling === true ||
+      ["manual", "generated-result"].includes(String(metadata.priceSource))) return model;
+  const evidence = object(metadata.catalogPriceEvidence), entries = evidence.entries;
+  if (evidence.schemaVersion !== 1 || !Array.isArray(entries) || !entries.length ||
+      !entries.every(entry => object(entry).modelId === sourceModel)) return model;
+  return { ...model, metadata: Object.fromEntries(Object.entries(metadata).filter(([key]) => !priceMetadata(key) && key !== "supplierChannelDescription")) };
+}
 
 /** A numeric-looking group name is not an official group ID. Joining these
  * namespaces would transfer a quote across unrelated supplier groups. */
@@ -28,7 +43,8 @@ export function catalogPriceDescriptor(value: unknown): ModelDescriptor {
 }
 export function catalogHasPrice(value: unknown, fresh = false): boolean {
   const descriptor = catalogPriceDescriptor(value), metadata = object(descriptor.metadata);
-  if (metadata.supplierPriceConflict === true || metadata.priceStatus === "conflict") return false;
+  if (metadata.supplierPriceConflict === true || metadata.priceStatus === "conflict" ||
+      metadata.accountPriceReference && modelPriceNote(descriptor)) return false;
   if (fresh && (["partial", "failed", "unknown", "unavailable", "unconfirmed", "conflict"].includes(String(metadata.priceStatus ?? "")) ||
     ["partial", "failed", "unauthorized"].includes(String(metadata.priceLastAttemptStatus ?? "")) ||
     historicalSuffix.test(String(metadata.priceLabel ?? "")))) return false;
@@ -63,11 +79,23 @@ function mergeModel(previous: unknown, current: unknown, scope: PriceScope): { m
   if (object(object(next.metadata).catalogPriceEvidence).schemaVersion === 1)
     return { model: next, retained: object(next.metadata).priceStatus === "partial" };
   if (!Object.keys(old).length || !exactPriceGroup(old, scope.groupId, scope.groupName)) return { model: next, retained: false };
+  if (object(next.metadata).miaowuCatalogPricingGroupRatioMissing === true &&
+    !miaowuPriceHasGroupEvidence(old, String(object(next.metadata).marketplaceGroup ?? scope.groupName ?? "")))
+    return { model: next, retained: false };
+  if (object(next.metadata).chentuCatalogPricingGroupRatioMissing === true &&
+    !chentuPriceHasGroupEvidence(old, String(object(next.metadata).supplierPriceGroup ?? object(next.metadata).modelGroup ?? scope.groupName ?? "")))
+    return { model: next, retained: false };
   // Observed charges are an independent, parameter-scoped source of evidence.
   // A catalog check never rewrites that evidence, even when an advertised rate
   // is now available. Its parameters and original timestamp stay untouched.
   if (object(old.metadata).priceSource === "generated-result")
     return { model: copyPrice(old, next), retained: false };
+  if (object(next.metadata).supplierPriceConflict === true && Array.isArray(object(next.metadata).supplierPriceAlternatives) &&
+      object(old.metadata).customBilling !== true && object(old.metadata).priceSource !== "manual") {
+    delete next.pricing;
+    delete object(next.metadata).officialCatalogPricing;
+    return { model: next, retained: false };
+  }
   if (catalogHasPrice(next, true) || !catalogHasPrice(old)) return { model: next, retained: false };
   const model = copyPrice(old, next), metadata = object(model.metadata);
   const at = sampledAt(old, scope.previousSample);
@@ -135,10 +163,19 @@ export function mergeCatalogSnapshotPrices(before: ProviderConnectionRecord, aft
   // current quotes do not authorize a guess between caches.
   const fresh = new Map<string, Row>(), conflicts = new Set<string>(), freshPriority = new Map<string, number>();
   const primary = indexModels(after.config.modelCatalogModels);
-  for (const value of [after.config.modelCatalogModels, object(after.config.connector).models, object(after.config.modelProtocolTemplate).models])
+  const snapshots = (config: ProviderConnectionRecord["config"]) =>
+    [config.modelCatalogModels, object(config.connector).models, object(config.modelProtocolTemplate).models];
+  const previousSlots = snapshots(before.config).map(indexModels);
+  for (const [slot, value] of snapshots(after.config).entries())
     for (const [id, model] of indexModels(value)) if (object(model.metadata).priceSource !== "generated-result" &&
       catalogHasPrice(model, true) && exactPriceGroup(model, scope.groupId, scope.groupName)) {
       const saved = old.get(id), sample = sampledAt(model), oldSample = sampledAt(saved);
+      // A stale copy may differ from yesterday's primary. Compare it to the
+      // same slot before treating it as an independent current observation.
+      const priorSlot = previousSlots[slot]?.get(id), advertised = primary.get(id), advertisedAt = sampledAt(advertised);
+      if (slot > 0 && priorSlot && sample && advertisedAt && Date.parse(advertisedAt) > Date.parse(sample) &&
+        catalogHasPrice(advertised, true) && exactPriceGroup(advertised, scope.groupId, scope.groupName) &&
+        sampledAt(priorSlot) === sample && priceIdentity(priorSlot) === priceIdentity(model)) continue;
       // A protocol template may retain yesterday's rate unchanged; that is not
       // a second current observation. A changed quote or a newer price sample
       // can supply a missing primary entry, never a template merely existing.
@@ -169,7 +206,10 @@ export function mergeCatalogSnapshotPrices(before: ProviderConnectionRecord, aft
     if (existing) return copyPrice(existing, structuredClone(model));
     const current = conflicts.has(id) ? { ...copyPrice({}, model), metadata: { ...object(copyPrice({}, model).metadata),
       priceLabel: "价格存在冲突，待确认", priceStatus: "conflict", supplierPriceConflict: true } } :
-      fresh.has(id) ? copyPrice(fresh.get(id)!, model) : model;
+      fresh.has(id) && (object(model.metadata).miaowuCatalogPricingGroupRatioMissing !== true ||
+        miaowuPriceHasGroupEvidence(fresh.get(id), String(object(model.metadata).marketplaceGroup ?? scope.groupName ?? ""))) &&
+        (object(model.metadata).chentuCatalogPricingGroupRatioMissing !== true || chentuPriceHasGroupEvidence(fresh.get(id),
+          String(object(model.metadata).supplierPriceGroup ?? object(model.metadata).modelGroup ?? scope.groupName ?? ""))) ? copyPrice(fresh.get(id)!, model) : model;
     const result = mergeModel(old.get(id), current, scope);
     if (result.retained && visibleIds.has(id)) retained.add(id);
     merged.set(id, result.model);

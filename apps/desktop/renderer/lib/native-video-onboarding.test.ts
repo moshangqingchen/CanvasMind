@@ -59,11 +59,13 @@ describe("native video refresh pipeline", () => {
       expect(unavailableRead).not.toHaveBeenCalled();
       const model: ModelDescriptor = { ...rawModel(id), operations: [], outputKinds: ["text"],
         metadata: { catalogCapability: "chat", operationsSource: "declared", outputKindsSource: "declared", canvasRunnable: false, canvasUnavailableReason: "403 Key 未开通视频" } };
-      const bound = bindScannedModelProtocols(connection, [model]);
-      const result = await discoverSupplierModelInterfaces(connection, bound.models, connection, vi.fn(async () => []));
-      expect(result.models[0]?.operations).toEqual([]);
-      expect(result.models[0]?.outputKinds).toEqual(["text"]);
-      expect(result.models[0]?.metadata?.canvasRunnable).toBe(false);
+      const before = JSON.stringify(model), bound = bindScannedModelProtocols(connection, [model]);
+      const readText = vi.fn(async () => []);
+      const result = await discoverSupplierModelInterfaces(connection, bound.models, connection, readText);
+      expect(result.models).toEqual([]);
+      expect(result.bindings).toEqual({});
+      expect(readText).not.toHaveBeenCalled();
+      expect(JSON.stringify(model)).toBe(before);
     }
   });
 
@@ -95,8 +97,10 @@ describe("native video refresh pipeline", () => {
       expect(model.parameters?.length).toBeGreaterThan(0);
     }
     const declared: ModelDescriptor = { ...models[0]!, operations: [], metadata: { ...models[0]!.metadata, catalogCapability: "chat", operationsSource: "declared", outputKindsSource: "declared" } };
-    expect(bindScannedModelProtocols(connection, [declared]).models[0]?.operations).toEqual([]);
-    expect(bindScannedModelProtocols(connection, [declared]).models[0]?.outputKinds).toEqual(["text"]);
+    const before = JSON.stringify(declared), blocked = bindScannedModelProtocols(connection, [declared]);
+    expect(blocked.models).toEqual([]);
+    expect(blocked.connector?.modelOverrides?.[declared.id]).toBeUndefined();
+    expect(JSON.stringify(declared)).toBe(before);
   });
 
   it("replaces stale generic bindings with the exact native contract without widening model IDs", async () => {

@@ -11,7 +11,7 @@ import { parseSupplierCatalog } from "./supplier-catalog.js";
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/supplier-a-update-20261021.json", import.meta.url), "utf8"));
 const request = (model: string, parameters: Record<string, unknown>, assets: ProviderAssetInput[] = []): NormalizedRequest => ({ connectionId: "test", model, parameters, assets,
   operation: assets.length ? "video.image-to-video" : "video.generate", prompt: "Offline contract", idempotencyKey: "offline-once" });
-const video: ProviderAssetInput = { id: "video", kind: "video", mimeType: "video/mp4", url: "https://media.example/original.mp4", durationSeconds: 5 };
+const video: ProviderAssetInput = { id: "video", kind: "video", mimeType: "video/mp4", url: "https://media.example/original.mp4", durationSeconds: 5, width: 1280, height: 720 };
 const image: ProviderAssetInput = { id: "image", kind: "image", mimeType: "image/png", url: "https://media.example/original.png" };
 
 describe("current Secure61 Kling contract", () => {
@@ -21,8 +21,8 @@ describe("current Secure61 Kling contract", () => {
     for (const bad of [{ ...context, officialGroupId: "60" }, { ...context, officialGroupId: undefined }, { ...context, baseUrl: "https://other.example" }, { ...context, manualProtocol: true }])
       expect(remainingVideoTransport("secure", id, bad)).toBeUndefined();
     const model = remainingVideoModel("secure", id, undefined, context)!;
-    expect(model.parameters?.find(p => p.key === "duration")).toMatchObject({ min: 1, required: true });
-    expect(model.parameters?.find(p => p.key === "duration")).not.toHaveProperty("default");
+    expect(model.parameters?.find(p => p.key === "duration")).toMatchObject({ min: 3, max: 30, default: 10 });
+    expect(model.parameters?.find(p => p.key === "duration")?.required).not.toBe(true);
   });
   it("restores an old missing-contract descriptor through the real OpenAI registry and recovers the same task", async () => {
     const old: ModelDescriptor = { id, name: id, operations: ["video.generate", "video.image-to-video"], outputKinds: ["video"],
@@ -33,30 +33,30 @@ describe("current Secure61 Kling contract", () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id: "same-task", status: "queued" }))
       .mockResolvedValueOnce(Response.json({ id: "same-task", status: "completed", video_url: "https://result.example/original.mp4" }));
     const registry = () => createDefaultProviderRegistry(resolver, { fetch: fetcher }).get("openai");
-    const input = request(id, { duration: 5, resolution: "1080p", aspect_ratio: "3:2" }, [image, video]);
+    const input = request(id, { duration: 5, resolution: "1080p", aspect_ratio: "21:9" }, [image, video]);
     const before = structuredClone(input);
     expect(await registry().validate(input)).toEqual({ valid: true, issues: [] });
     expect(fetcher).not.toHaveBeenCalled();
     const task = await registry().submit(input);
     expect(fetcher.mock.calls[0]![0]).toBe("https://token.secure-skill.com/v1/videos");
-    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ model: id, prompt: input.prompt, duration: 5, resolution: "1080p", ratio: "3:2",
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({ model: id, prompt: input.prompt, duration: 5, resolution: "1080p", ratio: "21:9",
       media: [{ type: "reference_image", url: image.url }, { type: "reference_video", url: video.url }] });
     const done = await registry().poll(JSON.parse(JSON.stringify(task)));
     expect(done.status).toBe("succeeded");
     expect(await registry().extractOutputs(done.result)).toMatchObject([{ kind: "video", url: "https://result.example/original.mp4" }]);
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
     expect(input).toEqual(before);
-    for (const parameters of [{}, { duration: 0 }, { duration: 1.5 }, { duration: 5, resolution: "4k" }, { duration: 5, stream: true }])
+    for (const parameters of [{ duration: 31 }, { duration: 0 }, { duration: 1.5 }, { duration: 5, resolution: "4k" }, { duration: 5, stream: true }, { duration: 5, aspect_ratio: "3:2" }])
       expect(remainingVideoRequestIssues("secure", request(id, parameters), context).length).toBeGreaterThan(0);
   });
 });
 
 describe("current Jijiu exact lines and input duration billing", () => {
-  it.each(["SD2.0满血稳定933-线路二", "稳定seedance-2.5全参D"])("maps measured references for %s and rejects duration-free URLs before POST", async id => {
+  it.each(["SD2.0满血稳定933-线路二", "官转seedance-2.5全参"])("maps measured references for %s and rejects duration-free URLs before POST", async id => {
     const group = id.startsWith("SD2.0") ? "视频SD2.0" : "稳定满血视频模型";
     const input = request(id, { duration: 5, resolution: "1080p", aspect_ratio: "9:16" }, [image, video]), before = structuredClone(input);
     expect(jijiuVideoRequestIssues(input)).toEqual([]);
-    const normalized = normalizeJijiuVideoParameters(input), field = id.startsWith("SD2.0") ? "videos" : "video_refs";
+    const normalized = normalizeJijiuVideoParameters(input), field = "videos";
     expect(normalized[field]).toEqual([{ url: video.url, durationMs: 5000 }]);
     expect(normalizeJijiuVideoParameters({ ...input, parameters: { ...input.parameters, [field]: [{ url: video.url, durationMs: 5000 }] } })[field]).toEqual([{ url: video.url, durationMs: 5000 }]);
     expect(jijiuVideoBillingSeconds(id, normalized)).toBe(10);
@@ -80,7 +80,7 @@ describe("current Jijiu exact lines and input duration billing", () => {
     expect(jijiuVideoRequestIssues(request(id, { duration: 4, resolution: "720p", aspect_ratio: "21:9" }, [image]))).toEqual([]);
     expect(jijiuVideoRequestIssues(request(id, { duration: 4 }))).toContainEqual(expect.objectContaining({ path: "assets" }));
     expect(jijiuVideoModel("SD2.0满血稳定933-线路六")?.parameters?.find(p => p.key === "duration")).toMatchObject({ min: 5, max: 15 });
-    expect(jijiuVideoRequestIssues(request("稳定seedance-2.5全参D", { duration: 5, aspect_ratio: "1:1" }))).toContainEqual(expect.objectContaining({ path: "parameters.aspect_ratio" }));
+    expect(jijiuVideoRequestIssues(request("稳定seedance-2.5全参D", { duration: 5, aspect_ratio: "1:1" }))).toEqual([]);
   });
   it("reads the exact new expression prices without lending another line or multiplying per-item charges", () => {
     const groups = parseSupplierCatalog({ data: fixture.jijiu.data, group_ratio: { "视频SD2.0": 1, "稳定满血视频模型": 1 } }, { supplierSiteUrl: "https://newapi.jijiucanvas.com", checkedAt: fixture.jijiu.checkedAt }).groups;

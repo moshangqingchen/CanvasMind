@@ -84,7 +84,7 @@ describe("saved Jiasu video parameters through the execution runtime", () => {
         if (url === "https://ai.jiasuapi.com/v1/media/uploads") {
           expect(init?.method).toBe("POST");
           expect(JSON.parse(String(init?.body)).items).toEqual([{ name: "Original alpha.png", content_type: "image/png", size: sourceBytes.length, kind: "image" }]);
-          return Response.json({ success: true, data: { items: [{ url: "https://cdn.fixture.invalid/original.png", put: {
+          return Response.json({ success: true, data: { items: [{ upload_id: "fixture-original", url: "https://cdn.fixture.invalid/original.png", put: {
             url: "https://storage.fixture.invalid/original.png", method: "PUT",
           } }] } });
         }
@@ -94,6 +94,12 @@ describe("saved Jiasu video parameters through the execution runtime", () => {
           const body = init!.body as Blob; expect(body.type).toBe("image/png");
           expect(new Uint8Array(await body.arrayBuffer())).toEqual(sourceBytes);
           return new Response(null, { status: 204 });
+        }
+        if (url === "https://ai.jiasuapi.com/v1/media/uploads/fixture-original/complete") {
+          expect(init?.method).toBe("POST");
+          expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-key");
+          expect(JSON.parse(String(init?.body))).toEqual({});
+          return Response.json({ success: true, data: { url: "https://cdn.fixture.invalid/original.png" } });
         }
         if (url === "https://cdn.fixture.invalid/original.png") {
           expect(init?.method).toBe("GET"); expect(new Headers(init?.headers).has("authorization")).toBe(false);
@@ -109,7 +115,14 @@ describe("saved Jiasu video parameters through the execution runtime", () => {
       const service = new VideoParameterService(fixtureFetch, { repository, storage, executionMode: "inline" });
       const run = await service.createRun({ canvasId: "canvas", clientRequestId: `own-upload-${provider}`, scope: "all" });
       await expect.poll(async () => (await service.getRun(run.id))?.run.status, { timeout: 4000 }).toBe("failed");
-      expect(fixtureFetch).toHaveBeenCalledTimes(4); expect(forbidden).not.toHaveBeenCalled();
+      expect(fixtureFetch).toHaveBeenCalledTimes(5); expect(forbidden).not.toHaveBeenCalled();
+      expect(fixtureFetch.mock.calls.map(([url, init]) => [String(url), init?.method])).toEqual([
+        ["https://ai.jiasuapi.com/v1/media/uploads", "POST"],
+        ["https://storage.fixture.invalid/original.png", "PUT"],
+        ["https://ai.jiasuapi.com/v1/media/uploads/fixture-original/complete", "POST"],
+        ["https://cdn.fixture.invalid/original.png", "GET"],
+        [expect.stringMatching(/^https:\/\/ai\.jiasuapi\.com\/v1\/(?:video\/generations|videos(?:\/generations)?)$/u), "POST"],
+      ]);
       expect(fixtureFetch.mock.calls.filter(([url, init]) => /\/v1\/(?:video\/generations|videos(?:\/generations)?)$/u.test(String(url)) && init?.method === "POST")).toHaveLength(1);
       expect(await repository.getAsset("original")).toEqual(reference);
       expect((await storage.get("original.png"))?.bytes).toEqual(sourceBytes);

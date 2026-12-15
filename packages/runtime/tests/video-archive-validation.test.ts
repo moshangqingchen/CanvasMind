@@ -8,6 +8,9 @@ import * as remote from "../src/remote-download.js";
 import * as videoValidation from "../src/video-output-validation.js";
 import { validWebmBytes, validWebmWithAudioBytes } from "./fixtures/video-bytes.js";
 
+// Keep real media verification and recovery; only these cases receive a local startup budget.
+const MEDIA_ARCHIVE_TEST_TIMEOUT_MS = 30_000;
+
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 class StreamStorage implements ObjectStorage {
@@ -42,7 +45,7 @@ async function fixture(parameters: JsonObject = {}) {
 }
 
 describe("original video archive verification", () => {
-  it("streams genuine WebM with a reported MP4 MIME into its original encoding and filename", async () => {
+  it("streams genuine WebM with a reported MP4 MIME into its original encoding and filename", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture();
     const download = vi.spyOn(remote, "consumeRemoteArtifact").mockImplementation(async (_url, consume) =>
       consume((async function* () { yield validWebmBytes.slice(0, 9); yield validWebmBytes.slice(9); })(), "video/mp4"));
@@ -66,7 +69,7 @@ describe("original video archive verification", () => {
     expect(storage.put).not.toHaveBeenCalled(); expect(storage.putStream).not.toHaveBeenCalled();
   });
 
-  it("retains the paid original when requested native sound is absent and reuses it on recovery", async () => {
+  it("retains the paid original when requested native sound is absent and reuses it on recovery", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture({ generate_audio: true });
     const artifact: RemoteArtifact = { kind: "video", data: validWebmBytes, mimeType: "video/webm" };
     await expect(archive(artifact)).rejects.toThrow("原文件已保留");
@@ -81,7 +84,7 @@ describe("original video archive verification", () => {
     expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("preserves an unverified original and completes its local verification after tools recover", async () => {
+  it("preserves an unverified original and completes its local verification after tools recover", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture();
     vi.stubEnv("SUPERCANVAS_FFPROBE_PATH", "supercanvas-nonexistent-test-ffprobe");
     await expect(archive({ kind: "video", data: validWebmBytes, mimeType: "video/mp4" })).rejects.toThrow("尚未完成画面解码验证");
@@ -96,7 +99,7 @@ describe("original video archive verification", () => {
     expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("retains and reuses the original when decoded output dimensions or duration do not match the paid request", async () => {
+  it("retains and reuses the original when decoded output dimensions or duration do not match the paid request", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture({ size: "1280x720", aspect_ratio: "16:9", duration: 5, fps: 24 });
     await expect(archive({ kind: "video", data: validWebmBytes, mimeType: "video/webm" })).rejects.toThrow("请求尺寸 1280 × 720");
     const [asset] = await repository.listAssets();
@@ -112,7 +115,7 @@ describe("original video archive verification", () => {
     expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("applies new parameter checks to a previously decoded archive without fetching or repurchasing it", async () => {
+  it("applies new parameter checks to a previously decoded archive without fetching or repurchasing it", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture({ width: 1280, height: 720, duration: 5 });
     await expect(archive({ kind: "video", data: validWebmBytes, mimeType: "video/webm" })).rejects.toThrow("请求尺寸");
     const [asset] = await repository.listAssets();
@@ -128,7 +131,7 @@ describe("original video archive verification", () => {
     expect(download).not.toHaveBeenCalled(); expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("retains requested controls separately when the actual editing payload omits duration", async () => {
+  it("retains requested controls separately when the actual editing payload omits duration", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository } = await fixture({ duration: 8 });
     const [node] = await repository.listNodeRuns("original-video-run");
     await repository.updateNodeRun(node.id, { inputJson: { ...node.inputJson, providerTask: { result: { videoOutputParameters: {} } } } });
@@ -137,7 +140,7 @@ describe("original video archive verification", () => {
       videoEffectiveOutputParameters: {}, videoMediaVerified: true, durationSeconds: 1 } });
   });
 
-  it("recovers legacy Chat video using its saved messages-only contract without enforcing unsent UI controls", async () => {
+  it("recovers legacy Chat video using its saved messages-only contract without enforcing unsent UI controls", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository } = await fixture({ duration: 8, aspect_ratio: "16:9" });
     const [node] = await repository.listNodeRuns("original-video-run");
     await repository.updateNodeRun(node.id, { inputJson: { ...node.inputJson, providerTask: { result: { config: {
@@ -149,7 +152,7 @@ describe("original video archive verification", () => {
       videoEffectiveOutputParameters: {}, videoMediaVerified: true, durationSeconds: 1 } });
   });
 
-  it("rechecks only the stored original when video decoded but the audio measurement previously timed out", async () => {
+  it("rechecks only the stored original when video decoded but the audio measurement previously timed out", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture({ generate_audio: true });
     const inspectOriginal = videoValidation.inspectVideoOutput;
     const inspector = vi.spyOn(videoValidation, "inspectVideoOutput").mockImplementation((bytes, options) =>
@@ -168,7 +171,7 @@ describe("original video archive verification", () => {
     expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("does not accept unmeasured sound as silence and verifies the same stored original on recovery", async () => {
+  it("does not accept unmeasured sound as silence and verifies the same stored original on recovery", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture({ generateAudio: false });
     const inspectOriginal = videoValidation.inspectVideoOutput;
     const inspector = vi.spyOn(videoValidation, "inspectVideoOutput").mockImplementation((bytes, options) =>
@@ -183,7 +186,7 @@ describe("original video archive verification", () => {
     expect(download).not.toHaveBeenCalled(); expect(storage.put).toHaveBeenCalledOnce();
   });
 
-  it("does not skip real media verification because a URL contains an example.invalid substring", async () => {
+  it("does not skip real media verification because a URL contains an example.invalid substring", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { archive, repository, storage } = await fixture();
     vi.spyOn(remote, "consumeRemoteArtifact").mockImplementation(async (_url, consume) =>
       consume((async function* () { yield Buffer.from("<html>expired upstream result</html>"); })(), "video/mp4"));

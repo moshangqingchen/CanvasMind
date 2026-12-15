@@ -3,6 +3,21 @@ import { modelGenerationMediaKinds, inferGenerationMediaKinds } from "./model-me
 import { scanProviderModelCatalog } from "./model-catalog.js";
 
 describe("strict output media classification", () => {
+  it("excludes the audio-only Muse podcast behind a video endpoint without dropping Muse media", () => {
+    const models = scanProviderModelCatalog([
+      { id: "mu1-muse-podcast", capability: "video", supported_endpoint_types: ["openai-video"] },
+      { id: "mu1-muse-image", supported_endpoint_types: ["openai-image"] },
+      ...["", "-20s", "-30s", "-40s", "-50s", "-60s"].map(suffix => ({
+        id: `mu1-muse-video${suffix}`, supported_endpoint_types: ["openai-video"],
+      })),
+    ]).models;
+    expect(models[0]?.operations).toEqual([]);
+    expect(models.map(modelGenerationMediaKinds)).toEqual([[], ["image"], ...Array.from({ length: 6 }, () => ["video"])]);
+    expect(modelGenerationMediaKinds({
+      id: "mu1-muse-podcast", operations: ["video.generate"], outputKinds: ["video"],
+      metadata: { operationsSource: "declared", catalogCapability: "video" },
+    })).toEqual([]);
+  });
   it("recognizes declared generation endpoints for exact opaque and Chinese IDs", () => {
     const models = scanProviderModelCatalog([
       { id: "SD2.0fast稳定903A", supported_endpoint_types: ["openai", "openai-video"] },

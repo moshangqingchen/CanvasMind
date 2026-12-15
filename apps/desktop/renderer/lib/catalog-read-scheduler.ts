@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import type { CatalogReadItemSpec } from "./catalog-read-contracts";
+import { CATALOG_LIVE_MINUTES, type CatalogCheckMode } from "./supplier-catalog-contracts";
 
 export const CATALOG_SCHEDULER_VERSION = 1;
 export const CATALOG_DAILY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+export const CATALOG_LIVE_INTERVAL_MS = CATALOG_LIVE_MINUTES * 60_000;
 export const CATALOG_STARTUP_DELAY_MS = 60_000;
 export const CATALOG_JOB_LEASE_MS = 2 * 60 * 1000;
 export const CATALOG_SCHEDULER_SOFT_BYTES = 8 * 1024 * 1024;
@@ -10,7 +12,7 @@ export const CATALOG_SCHEDULER_MAX_BYTES = 32 * 1024 * 1024;
 export const CATALOG_SCHEDULER_MAX_JOBS = 4096;
 export const CATALOG_HOST_BACKOFF_MS = [15 * 60_000, 60 * 60_000, 6 * 60 * 60_000, CATALOG_DAILY_INTERVAL_MS] as const;
 
-export type CatalogScheduledMode = "daily" | "upgrade" | "manual";
+export type CatalogScheduledMode = Exclude<CatalogCheckMode, "off"> | "manual";
 export type CatalogJobStatus = "queued" | "running" | "deferred" | "completed" | "failed" | "unknown" | "superseded";
 export type CatalogSchedulerReason = "network" | "authentication" | "balance" | "unsupported" | "incomplete" | "invalid-response" |
   "cancelled" | "mode-off" | "draining" | "identity-changed" | "host-cooldown" | "budget" | "lease-expired" | "upstream" | "attempt-consumed";
@@ -100,6 +102,20 @@ export interface CatalogInitialSourceEligibility {
   lastAttemptAt?: number;
   failureStreak?: number;
 }
+
+/** The persisted daily reservation also protects a switch back to daily.
+ * Only the model lists use a shorter interval. Documents and per-model
+ * details, explicit delays and terminal errors keep their original cadence. */
+export function catalogSourceDue(source: CatalogInitialSourceEligibility | undefined,
+  spec: CatalogReadItemSpec, mode: CatalogScheduledMode | "off"): number {
+  if (!source) return 0;
+  const { lastAttemptAt, nextEligibleAt } = source;
+  if (mode !== "live" || lastAttemptAt === undefined || nextEligibleAt !== lastAttemptAt + CATALOG_DAILY_INTERVAL_MS ||
+      source.paused || source.failureStreak || spec.applyScope.modelId ||
+      (spec.role !== "key-membership" && spec.role !== "catalog-offer")) return nextEligibleAt;
+  return lastAttemptAt + CATALOG_LIVE_INTERVAL_MS;
+}
+
 export function enqueueCatalogReadJobs(current: CatalogSchedulerState, specs: readonly CatalogReadItemSpec[], options: CatalogEnqueueOptions):
   { state: CatalogSchedulerState; jobIds: string[]; deferred: number } {
   if (options.mode === "off") return { state: clone(current), jobIds: [], deferred: 0 };
@@ -110,7 +126,7 @@ export function enqueueCatalogReadJobs(current: CatalogSchedulerState, specs: re
     const source = current.sources[spec.sourceKey], manual = scheduledMode === "manual";
     if (pendingBySource.has(spec.sourceKey)) return false;
     if (current.jobs[catalogScheduledJobId(spec.sourceKey, options.identityEpoch, options.observationCycleId, scheduledMode)]) return false;
-    const due = source?.nextEligibleAt ?? options.initialEligibility?.[spec.sourceKey]?.nextEligibleAt ?? 0;
+    const due = catalogSourceDue(source ?? options.initialEligibility?.[spec.sourceKey], spec, scheduledMode);
     const paused = source?.paused ?? options.initialEligibility?.[spec.sourceKey]?.paused ?? false;
     const lastRevision = source?.lastAttemptRevision ?? options.initialEligibility?.[spec.sourceKey]?.lastAttemptRevision;
     return manual || !paused && options.now >= due && !(options.mode === "upgrade" && lastRevision === options.revision);
@@ -140,7 +156,8 @@ export function enqueueCatalogReadJobs(current: CatalogSchedulerState, specs: re
     const pending = pendingBySource.get(sourceKey);
     if (pending) { jobIds.push(pending.id); continue; }
     const manual = options.mode === "manual";
-    if (!manual && (source.paused || options.now < source.nextEligibleAt ||
+    const due = catalogSourceDue(source, spec, scheduledMode);
+    if (!manual && (source.paused || options.now < due ||
       options.mode === "upgrade" && source.lastAttemptRevision === options.revision)) { deferred++; continue; }
     const id = catalogScheduledJobId(sourceKey, options.identityEpoch, options.observationCycleId, options.mode);
     if (state.jobs[id]) { jobIds.push(id); continue; }
@@ -148,7 +165,7 @@ export function enqueueCatalogReadJobs(current: CatalogSchedulerState, specs: re
     const job: CatalogReadJob = { id, sourceKey, supplierId: spec.applyScope.supplierId, identityEpoch: options.identityEpoch,
       observationCycleId: options.observationCycleId, mode: options.mode, revision: options.revision, spec: clone(spec),
       status: "queued", queuedAt: options.now, order: state.nextOrder++, nextAttemptEligibleAt: manual ? options.now :
-        Math.max(options.now, source.nextEligibleAt, options.sessionStartedAt + CATALOG_STARTUP_DELAY_MS) };
+        Math.max(options.now, due, options.sessionStartedAt + CATALOG_STARTUP_DELAY_MS) };
     state.jobs[id] = job;
     if (Buffer.byteLength(JSON.stringify(state), "utf8") > CATALOG_SCHEDULER_MAX_BYTES) { delete state.jobs[id]; deferred++; continue; }
     jobIds.push(id);
@@ -158,7 +175,7 @@ export function enqueueCatalogReadJobs(current: CatalogSchedulerState, specs: re
   return { state, jobIds, deferred };
 }
 
-export interface CatalogDispatchGuards { now: number; owner: string; mode: "daily" | "upgrade" | "off"; draining: boolean; identityEpoch: string }
+export interface CatalogDispatchGuards { now: number; owner: string; mode: CatalogCheckMode; draining: boolean; identityEpoch: string }
 export function claimCatalogReadJob(current: CatalogSchedulerState, jobId: string, guard: CatalogDispatchGuards):
   { state: CatalogSchedulerState; claimed: boolean } {
   const state = clone(current), job = state.jobs[jobId];
@@ -180,7 +197,7 @@ export function claimCatalogReadJob(current: CatalogSchedulerState, jobId: strin
     return { state, claimed: true };
   }
   const source = state.sources[job.sourceKey];
-  if (!source || source.identityEpoch !== job.identityEpoch || job.mode !== "manual" && (source.paused || guard.now < source.nextEligibleAt))
+  if (!source || source.identityEpoch !== job.identityEpoch || job.mode !== "manual" && (source.paused || guard.now < catalogSourceDue(source, job.spec, guard.mode)))
     return { state, claimed: false };
   job.status = "running"; job.attemptConsumedAt = guard.now; job.lease = { owner: guard.owner, expiresAt: guard.now + CATALOG_JOB_LEASE_MS };
   delete job.reason;

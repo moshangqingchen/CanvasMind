@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogReadItemSpec } from "./catalog-read-contracts";
 import {
   CATALOG_DAILY_INTERVAL_MS, CATALOG_JOB_LEASE_MS, CATALOG_SCHEDULER_MAX_JOBS, CATALOG_STARTUP_DELAY_MS, assertCatalogSchedulerState,
-  catalogHostStartInterval, claimCatalogReadJob, compactCatalogSchedulerState, emptyCatalogSchedulerState,
+  catalogHostStartInterval, catalogSourceDue, claimCatalogReadJob, compactCatalogSchedulerState, emptyCatalogSchedulerState,
   enqueueCatalogReadJobs, finishCatalogReadJob, parseCatalogRetryAfter, recordCatalogHostResponse, recoverCatalogReadJobs,
   type CatalogSchedulerState,
 } from "./catalog-read-scheduler";
@@ -17,6 +17,16 @@ function claimed() { const { state, jobIds } = queued(); return { id: jobIds[0]!
   { now: options.now, owner: "owner-1", mode: "daily", draining: false, identityEpoch: options.identityEpoch }) }; }
 
 describe("catalog scheduler durable eligibility", () => {
+  it("only accelerates regular list reads, preserving detail budgets, explicit delays and terminal failures", () => {
+    const source = { lastAttemptAt: 1000, nextEligibleAt: 1000 + day, paused: false };
+    const offer = { ...spec(), role: "catalog-offer" as const, requiredForMembership: false };
+    expect(catalogSourceDue(source, spec(), "live")).toBe(301000);
+    expect(catalogSourceDue(source, offer, "live")).toBe(301000);
+    expect(catalogSourceDue(source, { ...offer, applyScope: { ...offer.applyScope, modelId: "image-4k" } }, "live")).toBe(source.nextEligibleAt);
+    expect(catalogSourceDue({ ...source, failureStreak: 1 }, spec(), "live")).toBe(source.nextEligibleAt);
+    expect(catalogSourceDue({ ...source, nextEligibleAt: 900000 }, offer, "live")).toBe(900000);
+    expect(catalogSourceDue(source, offer, "daily")).toBe(source.nextEligibleAt);
+  });
   it("off enqueues nothing and preserves migrated source state", () => {
     const initial = emptyCatalogSchedulerState();
     expect(enqueueCatalogReadJobs(initial, [spec()], { ...options, mode: "off" })).toEqual({ state: initial, jobIds: [], deferred: 0 });

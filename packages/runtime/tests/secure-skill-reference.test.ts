@@ -10,7 +10,9 @@ import * as channel from "../src/reference-channel.js";
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("supplier runtime reference delivery", () => {
-  it.each([true, false])("handles native video public references with channel configured=%s", async configured => {
+  // Only the configured branch archives and verifies real video; the rejected branch retains its default budget.
+  for (const configured of [true, false]) it(`handles native video public references with channel configured=${configured}`,
+    { timeout: configured ? 30_000 : undefined }, async () => {
     vi.stubEnv("SUPERCANVAS_DESKTOP", "true");
     vi.spyOn(channel, "localReferenceChannelConfigured").mockReturnValue(configured);
     vi.spyOn(channel, "localReferenceChannel").mockReturnValue({ enabled: configured, ready: configured, baseUrl: "https://assets.example.com", instance: "test", updatedAt: Date.now() });

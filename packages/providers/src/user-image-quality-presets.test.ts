@@ -8,6 +8,11 @@ import { OpenAIImageAdapter, WeAIImageAdapter } from "./openai.js";
 import { applyPdogImageCapabilities } from "./pdog-image-contract.js";
 import { applyJiasuImageCapabilities } from "./jiasu-image-contract.js";
 import { applyChuangxiangCurrentImageCapabilities } from "./chuangxiang-image-contract.js";
+import { evaluateImageParameters } from "./image-parameter-contract.js";
+import { applyJijiuImageCapabilities, jijiuGptImageParameters, jijiuGptImageRequestIssues } from "./jijiu-image-contract.js";
+import { mikotoImage26ModelDescriptor, mikotoImage26Parameters } from "./mikoto-image-contract.js";
+import { applyCOpenImageCapabilities, cOpenImageParameterIssues, cOpenImageParameters } from "./c-open-image-contract.js";
+import { applyGenimageImageCapabilities, genimageImageParameters } from "./genimage-image-capabilities.js";
 
 const base: ModelDescriptor = { id: "gpt-image-2.5-sunburst", name: "Sunburst", operations: ["image.generate", "image.edit"],
   parameters: [{ key: "quality", label: "质量", control: "select", valueType: "string", default: "high",
@@ -15,6 +20,53 @@ const base: ModelDescriptor = { id: "gpt-image-2.5-sunburst", name: "Sunburst", 
 const quality = (model: ModelDescriptor) => model.parameters?.find(parameter => parameter.key === "quality");
 
 describe("user-requested image highest quality", () => {
+  it("restores quality on Chentu's bare 2.6 and Jijiu's 1K generation routes using their existing high ceiling", () => {
+    const bare: ModelDescriptor = { id: "gpt-image-2.6", name: "GPT", operations: ["image.generate", "image.edit"],
+      metadata: { protocol: "openai-images", imageMenuContract: "chentu-image26-open-request" } };
+    const config = { baseUrl: "https://newapi.jijiucanvas.com/v1", modelGroup: "图片-GPT-image-2/2.5-1K", scannedModelIds: [bare.id] };
+    const source = { provider: "openai", config };
+    const jijiu = applyUserImageSizePresets(applyJijiuImageCapabilities(source, bare));
+    expect(quality(jijiu)?.operations).toEqual(["image.generate"]);
+    for (const model of [jijiu, applyUserImageSizePresets(bare)]) {
+      expect(quality(model)?.options?.map(p => p.value)).toEqual(["auto", "low", "medium", "high"]);
+      expect(quality(model)?.default).toBe("high");
+      expect(applyUserImageSizePresets(model)).toEqual(model);
+    }
+    const request: NormalizedRequest = { connectionId: "fixture", idempotencyKey: "offline", operation: "image.generate",
+      model: bare.id, prompt: "Test", parameters: { size: "1024x1024", quality: "medium" } };
+    expect(jijiuGptImageRequestIssues(source, request)).toEqual([]);
+    expect(jijiuGptImageParameters(request.parameters, bare.id).quality).toBe("medium");
+    expect(jijiuGptImageRequestIssues(source, { ...request, parameters: { quality: "max" } })).toContainEqual(expect.objectContaining({ code: "invalid_quality" }));
+  });
+
+  it("offers application presets on documented open strings without closing the input or widening supplier caps", () => {
+    const id = "gpt-image-2.6-sunburst";
+    const raw: ModelDescriptor = { id, name: id, operations: ["image.generate", "image.edit"] };
+    const monsterConfig = { baseUrl: "https://api.eaheng.com/v1", accountKeyGroupId: "13", modelGroup: "B1", scannedModelIds: [id] };
+    const monster = applyCOpenImageCapabilities({ provider: "openai", config: monsterConfig }, raw);
+    const gen = applyGenimageImageCapabilities({ provider: "openai", config: { baseUrl: "https://genimage.pro", modelGroup: "default" } }, raw);
+    const usual = ["auto", "low", "medium", "high", "xhigh", "max"];
+    for (const model of [mikotoImage26ModelDescriptor(id), monster, gen]) {
+      const projected = applyUserImageSizePresets(model);
+      expect(quality(projected)?.options?.map(p => p.value)).toEqual(model === gen ? usual.slice(0, 4) : usual);
+      expect(quality(projected)?.allowCustomValue).toBe(true);
+      expect(projected.metadata?.imageUserQualityPresetSource).toBe("user-request");
+      expect(applyUserImageSizePresets(projected)).toEqual(projected);
+      const custom = { quality: "custom-preset" };
+      expect(evaluateImageParameters(projected, custom).requestParameters).toEqual(custom);
+    }
+    expect(mikotoImage26Parameters({ quality: "xhigh" }).quality).toBe("xhigh");
+    expect(cOpenImageParameters(monsterConfig, id, { quality: "max" }).quality).toBe("max");
+    expect(cOpenImageParameterIssues(monsterConfig, id, { quality: "max" })).toEqual([]);
+    expect(genimageImageParameters({ quality: "medium" }).quality).toBe("medium");
+    const closed = applyCOpenImageCapabilities({ provider: "openai", config: { ...monsterConfig, accountKeyGroupId: "18" } }, raw);
+    expect(quality(applyUserImageSizePresets(closed))?.options?.map(p => p.value)).toEqual(["medium", "high", "xhigh", "max"]);
+    for (const restricted of [{ fixedQuality: "medium" }, { imageQualityParameterUnsupported: true }, { imageQualityOptionsCompleteEnum: true },
+      { source: "manual" }, { source: "paid-test" }, { imageUnsupportedParameters: ["quality"] }]) {
+      const original = { ...monster, metadata: { ...monster.metadata, ...restricted } };
+      expect(applyUserImageQualityPresets(original)).toBe(original);
+    }
+  });
   it("restores all quality controls without a size field and keeps source facts separate", () => {
     const projected = applyUserImageSizePresets(base);
     expect(quality(projected)).toMatchObject({ default: "max" });

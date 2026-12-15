@@ -8,8 +8,7 @@ import { launchMemoryTarget } from "./helpers/p0-memory-launcher";
 import { MemorySampler, observeNetwork } from "./helpers/p0-memory-metrics";
 
 // Explicitly opt in with the isolated P0 config, and run separately from
-// Agent retention / real-time performance samples.
-// It does not assume the connection branch has the Agent branch's growth rate.
+// real-time performance samples.
 const enabled = process.env.P0_MEMORY_RETENTION === "1";
 const rounds = 40;
 const responseBytes = 512 * 1024;
@@ -113,7 +112,7 @@ test("P0 connection snapshot releases 40 identical minute-refresh responses", as
   const sampler = new MemorySampler(target.page, target.cdp, output, target.renderer, network);
   const path = `/api/providers/${fixture.provider.id}/models`;
   const body = modelsBody();
-  const state = { providerReads: 0, modelReads: 0, fulfilled: 0, responseBytes: 0, agentReads: 0 };
+  const state = { providerReads: 0, modelReads: 0, fulfilled: 0, responseBytes: 0 };
   const details: Record<string, unknown> = {};
   let routes: Awaited<ReturnType<typeof installMemoryRoutes>> | null = null;
   let completed = false;
@@ -142,13 +141,6 @@ test("P0 connection snapshot releases 40 identical minute-refresh responses", as
       } });
       state.fulfilled++; state.responseBytes += Buffer.byteLength(body);
     });
-    await target.page.route("**/api/agent/models**", route => {
-      if (!sameOriginGet(route.request().url(), route.request().method())) return route.fallback();
-      state.agentReads++;
-      return route.fulfill({ json: [] });
-    });
-    await target.page.route("**/api/agent/sessions**", route =>
-      sameOriginGet(route.request().url(), route.request().method()) ? route.fulfill({ json: [] }) : route.fallback());
     await installCounter(target.page, path);
     await target.page.clock.install({ time: new Date("2026-10-15T08:00:00Z") });
     await sampler.initialize();
@@ -193,9 +185,7 @@ test("P0 connection snapshot releases 40 identical minute-refresh responses", as
     details.heapAfterSelectionCommitBytes = postGcBytes(sampler, "after-selection-commit");
     await writeFile(join(output, "manifest.json"), JSON.stringify({
       timestamp: new Date().toISOString(), expectedBuildId, target: target.metadata, nodeId, modelId, rounds, responseBytes,
-      fixture: "One selected synthetic generator, executable provider Fake; display-only preset/supplierKey chentu triggers minute refresh",
-      agentResponse: "Always [] to exclude the confirmed Agent large-response branch",
-      clock: "40 separate fastForward(60000) calls; each must produce one actual selected-connection models GET and JSON parse",
+      fixture: "One selected synthetic generator, executable provider Fake; display-only preset/supplierKey chentu triggers minute refresh",      clock: "40 separate fastForward(60000) calls; each must produce one actual selected-connection models GET and JSON parse",
       payload: "Constant 512 KiB JSON; response arrays are parsed anew by production fetchModels/applyModels",
       marker: "metadata.p0ConnectionPollingPayload",
       retainedPathToInspect: "React hook queue.pending -> update.next/action -> updater closure/context -> items -> metadata.p0ConnectionPollingPayload",

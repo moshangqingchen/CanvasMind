@@ -24,12 +24,14 @@ export function stepNeuralSpring(spring: NeuralSpring, target: number, seconds: 
 export function neuralLayout(width: number, height: number, selected: NeuralModule | null): NeuralLayout {
   const w = Math.max(1, width), h = Math.max(1, height);
   const short = Math.min(w, h);
+  // Leave room for the tilted outer belt and the module cards in square windows.
+  const coreRadius = Math.min(short * .22, w * .141);
   const hub: Record<NeuralModule, [number, number]> = {
     canvases: [.28, .29], suppliers: [.71, .27], accounts: [.77, .56], starts: [.24, .57],
   };
   const others = NEURAL_MODULES.filter(module => module !== selected);
   return {
-    core: { x: w * (selected ? .085 : .5), y: h * (selected ? .5 : .48), radius: short * (selected ? .06 : .22) },
+    core: { x: w * (selected ? .085 : .5), y: h * (selected ? .5 : .48), radius: selected ? short * .06 : coreRadius },
     modules: Object.fromEntries(NEURAL_MODULES.map(module => {
       const index = others.indexOf(module);
       const y = module === selected ? .5 : [.23, .72, .86][index];
@@ -48,17 +50,6 @@ export function neuralFrameInterval(motion: boolean, dimmed: boolean, focused: b
 }
 
 export interface NeuralQualityState { level: 0 | 1 | 2; slowSeconds: number }
-/** A lower particle budget must retain every module's point cloud. */
-export function neuralParticleDrawRanges(total: number, groups: number, fraction: number) {
-  const count = Math.max(0, Math.floor(total));
-  const groupCount = Math.max(1, Math.floor(groups));
-  const keep = Math.max(0, Math.min(1, fraction));
-  return Array.from({ length: groupCount }, (_, index) => {
-    const first = Math.floor(count * index / groupCount);
-    const end = Math.floor(count * (index + 1) / groupCount);
-    return { first, count: Math.floor((end - first) * keep) };
-  });
-}
 /** Only sustained slow frames reduce quality; focused/inactive throttling is excluded by the caller. */
 export function stepNeuralQuality(state: NeuralQualityState, frameMilliseconds: number, seconds: number): NeuralQualityState {
   if (state.level === 2) return state;

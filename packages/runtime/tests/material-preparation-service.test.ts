@@ -38,7 +38,7 @@ describe("material preparation generation scope", () => {
     let paidPosts = 0;
     const fetch = vi.fn<FetchImplementation>(async (_url, init) => {
       if (stage !== "upload" || init?.method === "PUT") throw new DOMException("fixture timeout", "TimeoutError");
-      return Response.json({ success: true, data: { items: [{ url: "https://cdn.test/a.png", put: { url: "https://storage.test/a", method: "PUT" } }] } });
+      return Response.json({ success: true, data: { items: [{ upload_id: "fixture-upload", url: "https://cdn.test/a.png", put: { url: "https://storage.test/a", method: "PUT" } }] } });
     });
     const adapter = baseAdapter();
     adapter.submit = vi.fn(async () => {

@@ -19,7 +19,7 @@ interface ShortcutGroup {
 const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   {
     title: "快速查找",
-    rows: [{ label: "搜索操作与节点", keys: ["Ctrl", "K"] }],
+    rows: [{ label: "搜索模型、节点与操作", keys: ["Ctrl", "K"] }],
   },
   {
     title: "运行",

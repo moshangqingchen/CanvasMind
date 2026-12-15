@@ -103,7 +103,7 @@ describe("Cangyuan same-token local media upload", () => {
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/edits"))).toBe(false);
   });
 
-  it("uploads a local first frame before the exact native video JSON request", async () => {
+  it("uploads an explicit local Grok reference before the exact native video JSON request", async () => {
     const id = "grok-imagine-video", transport = cangyuanVideoTransport(id)!;
     const connector: RestConnectorConfig = { submit: transport.submit!, output: transport.output!, poll: transport.poll,
       models: [cangyuanVideoModel({ id, name: id, operations: ["video.generate", "video.image-to-video"] })] };
@@ -111,8 +111,8 @@ describe("Cangyuan same-token local media upload", () => {
       : init?.method === "PUT" ? new Response(null, { status: 204 }) : init?.method === "GET"
         ? new Response(image.data!, { headers: { "content-type": image.mimeType } }) : Response.json({ id: "offline-video", status: "running" }));
     const video = new GenericRestAdapter(new StaticConnectionResolver([{ ...connection, settings: { connector } }]), { fetch: fetcher });
-    await video.submit({ connectionId: "one", model: id, operation: "video.image-to-video", prompt: "offline mocked first-frame test",
-      parameters: { duration: 7 }, assets: [{ ...image, role: "firstFrame" }], idempotencyKey: "mocked-video" });
+    await video.submit({ connectionId: "one", model: id, operation: "video.image-to-video", prompt: "offline mocked reference test",
+      parameters: { duration: 7 }, assets: [{ ...image, role: "reference" }], idempotencyKey: "mocked-video" });
     expect(fetcher).toHaveBeenCalledTimes(4);
     const generation = fetcher.mock.calls.filter(([url, init]) => String(url).endsWith("/v1/videos") && init?.method === "POST");
     expect(generation).toHaveLength(1);

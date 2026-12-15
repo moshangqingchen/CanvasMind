@@ -13,7 +13,7 @@ describe("supplier task evidence", () => {
     expect(taskOutcomeLabel("needs_attention")).toBe("提交结果未知");
     expect(taskOutcomeLabel("needs_attention", { taskId: "img-1", status: "running" })).toBe("已接单，查询需处理");
     expect(taskOutcomeLabel("needs_attention", { taskId: "img-1", status: "failed" })).toBe("已接单，生成失败");
-    expect(taskOutcomeLabel("failed", { taskId: "img-1", status: "succeeded" })).toBe("生成成功，结果保存失败");
+    expect(taskOutcomeLabel("failed", { taskId: "img-1", status: "succeeded" })).toBe("生成成功，结果待取回");
     expect(taskOutcomeLabel("needs_attention", undefined, "resume_archive")).toBe("生成成功，结果待取回");
     expect(taskOutcomeNote("needs_attention")).toContain("提交和费用尚未确认");
     expect(taskOutcomeNote("failed", { taskId: "img-1", status: "failed" })).toContain("费用请到供应商核对");

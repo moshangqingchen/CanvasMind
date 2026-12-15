@@ -1,0 +1,271 @@
+{
+  "sd14-seedance-2.0": {
+    "checkedAt": "2026-12-14T23:27:32Z",
+    "sha256": "e31bcc1491b564c31906f5c3db86a4badb6ee0c88e26af72fd38f167a8c19be7",
+    "lastReviewed": "2026-10-14",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "sd8-seedance-2.5-s": {
+    "checkedAt": "2026-12-14T23:27:30Z",
+    "sha256": "7e62f4456548aa9906edb2845a9288d9a01761dd69c84002dead487fcdd6782f",
+    "lastReviewed": "2026-11-29",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios"
+    ]
+  },
+  "sd16-seedance-2.0": {
+    "checkedAt": "2026-12-14T23:27:34Z",
+    "sha256": "840f49d6019cc8636fd2a4fca7421233e8a5dee4c142f5ef4a807b7ab548d236",
+    "lastReviewed": "2026-11-28",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios"
+    ]
+  },
+  "sd17-seedance-2.0": {
+    "checkedAt": "2026-12-14T23:27:36Z",
+    "sha256": "2228b152d52854d658b03b156870f6d6ca0be668eea1402d32a3f061eb7c0770",
+    "lastReviewed": "2026-10-14",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios"
+    ]
+  },
+  "sd23-seedance-2.5": {
+    "checkedAt": "2026-12-14T23:27:34Z",
+    "sha256": "60a2b387df6bb9b3b1db6619e7f179872cab0c2d8926e1ecaea74bc97601fdd7",
+    "lastReviewed": "2026-11-15",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_audios"
+    ]
+  },
+  "seedance-2.0": {
+    "checkedAt": "2026-12-14T23:27:35Z",
+    "sha256": "6cd5fc6dd654b8e2a17195f5573c3101b9c80ce11bae719532619358e609551a",
+    "lastReviewed": "2026-12-02",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios"
+    ]
+  },
+  "seedance-2.0-fast": {
+    "checkedAt": "2026-12-14T23:27:35Z",
+    "sha256": "c514a59a6fcc3740e625cab3c2deb582f46304daa245056bf983f8375181d76b",
+    "lastReviewed": "2026-12-02",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "seedance-2.0-mini": {
+    "checkedAt": "2026-12-14T23:27:35Z",
+    "sha256": "7b5fc76aaf2a68c6c327ad4db4f78004836e6d21c0405f43fd37dcbdf47ca299",
+    "lastReviewed": "2026-12-02",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos",
+      "reference_audios",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "grok-imagine-video": {
+    "checkedAt": "2026-12-14T23:27:25Z",
+    "sha256": "5ce7b5faec0fc1723e4354d01065736031ee076da2d2a2c7d63de0e8d987e579",
+    "lastReviewed": "2026-09-03",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls",
+      "reference_videos"
+    ]
+  },
+  "gv6-grok-imagine-video-1.5": {
+    "checkedAt": "2026-12-14T23:27:35Z",
+    "sha256": "c0b9778be40f15c7fdd20232955eeef1a3b109be8d6edc0854f4e89fc4bbf38b",
+    "lastReviewed": "2026-11-11",
+    "fields": [
+      "aspect_ratio",
+      "duration",
+      "resolution",
+      "reference_image_urls"
+    ]
+  },
+  "mu1-muse-video": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "797ee8a181d07d247bbb0d00c3b648d78b1ec063655ac03b74f0ecd6c2fea4ba",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "mu1-muse-video-20s": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "ad91711385db9b535254e060e9728c22a1ea92c7550fff6042fb33d745f0cc2c",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "reference_videos",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "mu1-muse-video-30s": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "bfe135ee15e0636b7deb4edda653052a998a5edfbf37a17f616c130a63c41421",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "reference_videos",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "mu1-muse-video-40s": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "1b7acb147dfd3df36701ed44b10c6bcef4d661e5048d4dedd823a19eae1195ff",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "reference_videos",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "mu1-muse-video-50s": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "26407d61fdb428c831cd3689be25e47d82d212d2de33b36d6b34c5d24421e950",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "reference_videos",
+      "first_image_url",
+      "last_image_url"
+    ]
+  },
+  "mu1-muse-video-60s": {
+    "checkedAt": "2026-12-14T23:27:37Z",
+    "sha256": "194cd74f066b13f2edad78f5a6473c9534c1fac314dec361eb71db78eed93760",
+    "lastReviewed": "2026-11-01",
+    "fields": [
+      "aspect_ratio",
+      "camera_movement",
+      "custom_skill",
+      "custom_style",
+      "duration",
+      "mute_voice",
+      "negative_prompt",
+      "script",
+      "seed",
+      "skill_preset",
+      "style",
+      "style_preset",
+      "reference_image_urls",
+      "reference_videos",
+      "first_image_url",
+      "last_image_url"
+    ]
+  }
+}

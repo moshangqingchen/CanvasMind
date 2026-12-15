@@ -1,12 +1,13 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import type { ProviderConnectionView } from "../lib/client-api";
 
 const before = process.env.ROUTE_HIERARCHY_PHASE === "before";
-const evidence = process.env.ROUTE_HIERARCHY_SCREENSHOTS
-  ?? "D:/project development/超级画布/.codex-logs/2026-10-19-route-hierarchy/screenshots";
+const evidence = process.env.ROUTE_HIERARCHY_SCREENSHOTS ?? join(
+  import.meta.dirname, "../../../../.codex-logs/route-picker/screenshots",
+);
 const label = "线路层级";
 const timestamp = "2026-10-19T08:00:00.000Z";
 const longQuote = "0.123456 CNY / 张 · 最高质量及参考素材条件下的完整报价";
@@ -17,12 +18,11 @@ const image: ModelDescriptor = {
   pricing: { kind: "per-image", currency: "CNY", unitAmount: .4, confidence: "exact", checkedAt: timestamp },
 };
 
-async function fixture(page: Page, request: APIRequestContext, options: { currentId?: string; longList?: boolean; emptySecondary?: boolean; longAliasDisplay?: boolean; tableDetails?: boolean } = {}) {
+async function fixture(page: Page, request: APIRequestContext, options: { currentId?: string; longList?: boolean; emptySecondary?: boolean; longAliasDisplay?: boolean; tableDetails?: boolean; suppliers?: "all" | "single" | "none" } = {}) {
   const { currentId = "equal-name", longList = false, emptySecondary = false, longAliasDisplay = false, tableDetails = false } = options;
   expect(process.env.PLAYWRIGHT_BASE_URL, "仅使用本地隔离运行时").toBeFalsy();
   const prohibited: string[] = [], errors: string[] = [], writes: Record<string, unknown>[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (["data:", "blob:", "about:"].includes(url.protocol)) return route.fallback();
@@ -54,7 +54,7 @@ async function fixture(page: Page, request: APIRequestContext, options: { curren
     connection("beta-target", "目标连接", "另一账户组", { beta: true, account: "account-c", models: [{ ...image, id: "saved-target-model", name: "已保存目标模型" }] }),
     connection("beta-unavailable", "不可用连接", "停用组", { beta: true, unavailable: true,
       models: [{ ...image, pricing: undefined, metadata: { canvasRunnable: false, canvasUnavailableReason: "隔离目录仅展示" } }] }),
-  ];
+  ].filter(candidate => options.suppliers !== "none" && (options.suppliers !== "single" || candidate.config.supplierId === "account-a"));
   if (longAliasDisplay) for (const candidate of connections.filter(item => ["alias-a", "alias-b"].includes(item.id))) {
     candidate.config.modelGroupLabel = longGroup.repeat(3);
   }
@@ -97,25 +97,31 @@ async function fixture(page: Page, request: APIRequestContext, options: { curren
   } } });
   expect(response.ok()).toBeTruthy();
   const canvas = await response.json();
-  const readNode = async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data;
+  const readNode = async () => (await (await request.get(`/api/canvas/${canvas.id}`, { maxRetries: 2 })).json()).graph.nodes[0].data;
   await page.goto(`/canvas/${canvas.id}`);
   await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
-  const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
   const panel = page.getByRole("dialog", { name: `${label} 模型与参数`, exact: true });
   const trigger = panel.getByRole("button", { name: `${label} 线路`, exact: true });
   const routes = panel.getByRole("dialog", { name: `${label} 候选线路`, exact: true });
   const row = (id: string) => routes.locator(`[data-route-id="${id}"]`);
   const choice = (id: string) => row(id).locator("[data-route-choice]");
-  return { connections, panel, trigger, routes, row, choice, readNode, writes,
+  const supplier = (name: string) => routes.getByRole("button", { name: `查看 ${name} 线路`, exact: true });
+  const back = routes.getByRole("button", { name: "返回供应商列表", exact: true });
+  return { connections, panel, trigger, routes, row, choice, supplier, back, readNode, writes,
     assertSafe: () => expect({ prohibited, errors }).toEqual({ prohibited: [], errors: [] }) };
 }
 
 async function expectFocusedRowVisible(choice: Locator) {
   await expect(choice).toBeFocused();
   await expect.poll(() => choice.evaluate(element => {
-    const list = element.closest('ul[aria-label="候选线路"]')!.getBoundingClientRect(), item = element.getBoundingClientRect();
-    return item.top >= list.top - 1 && item.bottom <= list.bottom + 1;
+    const item = element.getBoundingClientRect();
+    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+      const bounds = parent.getBoundingClientRect();
+      if (/auto|scroll|hidden|clip/u.test(getComputedStyle(parent).overflowY)
+        && (item.top < bounds.top - 1 || item.bottom > bounds.bottom + 1)) return false;
+      if (parent.matches(":popover-open")) break;
+    }
+    return item.top >= 0 && item.bottom <= innerHeight + 1;
   })).toBe(true);
 }
 
@@ -134,22 +140,24 @@ for (const theme of ["light", "dark"] as const) for (const width of [360, 320]) 
     const phase = before ? "before" : "after", directory = join(evidence, phase);
     await mkdir(directory, { recursive: true });
     await page.mouse.move(2, 2);
-    await f.routes.screenshot({ path: join(directory, `route-hierarchy-${theme}-${width}.png`), animations: "disabled" });
-    await writeFile(join(directory, `route-hierarchy-${theme}-${width}.json`), JSON.stringify({
-      theme, requestedSurfaceWidth: width, surface: await f.routes.boundingBox(), phase, fixture: "hierarchy-v1",
-    }, null, 2), "utf8");
+    await f.routes.screenshot({ path: join(directory, `suppliers-${theme}-${width}.png`), animations: "disabled" });
     if (!before) {
-      await expect(f.routes.getByRole("group", { name: "供应商甲 线路", exact: true })).toContainText("7 条线路");
+      await expect(f.supplier("供应商甲")).toContainText("7 条线路");
+      await expect(f.routes.locator("[data-route-choice]")).toHaveCount(0);
+      await f.supplier("供应商乙").click();
+      await expect(f.choice("beta-long")).toBeVisible();
+      await page.mouse.move(2, 2);
+      await f.routes.screenshot({ path: join(directory, `routes-${theme}-${width}.png`), animations: "disabled" });
       await expect(f.routes).not.toContainText("切换后将使用：—");
       const quote = f.row("beta-long").getByLabel("同型号报价", { exact: true });
       await expect(quote).toHaveText(longQuote);
       expect(await quote.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
       await expect(f.routes.getByText("同型号", { exact: true })).toHaveCount(0);
-      const summary = f.row("equal-name").locator("summary");
+      const summary = f.row("beta-long").locator("summary");
       await expect(summary).toHaveText("明细");
       await expect(summary).toHaveAccessibleName(/价格明细$/u);
       expect(await summary.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-      const rowBox = (await f.row("equal-name").boundingBox())!, summaryBox = (await summary.boundingBox())!;
+      const rowBox = (await f.row("beta-long").boundingBox())!, summaryBox = (await summary.boundingBox())!;
       expect(summaryBox.x + summaryBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
     }
     f.assertSafe();
@@ -162,21 +170,22 @@ test("供应商余额分层、身份去重、报价与可访问描述完整", as
   const f = await fixture(page, request); await f.trigger.click();
   const alpha = f.routes.getByRole("group", { name: "供应商甲 线路", exact: true });
   const beta = f.routes.getByRole("group", { name: "供应商乙 线路", exact: true });
+  await expect(f.supplier("供应商甲")).toContainText("余额 26.637338 CNY");
+  await expect(f.supplier("供应商甲")).toHaveAttribute("aria-current", "true");
+  await expect(f.supplier("供应商乙")).not.toContainText(/余额 (?:22|33) CNY/u);
+  await expect(f.routes.getByRole("button", { name: "管理供应商与密钥" })).toBeVisible();
+  await f.supplier("供应商甲").click();
+  await expect(alpha).toBeVisible();
   await expect(alpha.getByRole("heading", { name: "供应商甲", exact: true })).toBeVisible();
-  await expect(alpha.getByText("余额 26.637338 CNY", { exact: true })).toHaveCount(1);
   await expect(alpha).toHaveAccessibleDescription(/余额 26\.637338 CNY/u);
+  await expect(beta).toHaveCount(0);
+  await expect(f.routes.getByText("余额 26.637338 CNY", { exact: true })).toHaveCount(1);
   await expect(alpha.locator("[data-route-choice]")).not.toContainText(["余额", "余额", "余额", "余额", "余额", "余额", "余额"]);
-  await expect(beta.getByText("余额 22 CNY", { exact: true })).toHaveCount(2);
-  await expect(beta.getByText("余额 33 CNY", { exact: true })).toHaveCount(1);
   await expect(f.choice("equal-name").locator("strong")).toHaveText("AZURE-openai");
   await expect(f.choice("prefix-backup").locator("strong")).toHaveText("生图-openai-adobe-按次-备用");
   for (const suffix of ["1", "2"]) await expect(f.choice(`same-prefix-${suffix}`)).toContainText(`same-prefix-${suffix}`);
   for (const suffix of ["a", "b"]) await expect(f.choice(`alias-${suffix}`)).toContainText(`langframe-key:stable-${suffix}`);
   await expect(f.choice("mojibake")).toContainText("Â· AZURE-openai");
-  await expect(f.choice("beta-unavailable")).toHaveAttribute("aria-disabled", "true");
-  await expect(f.choice("beta-unavailable")).toContainText("密钥未配置或不可用");
-  await expect(f.choice("beta-unavailable")).not.toContainText("切换后将使用");
-  await expect(f.choice("beta-target")).toContainText("切换后将使用：已保存目标模型");
   await expect(f.choice("equal-name")).toHaveAccessibleDescription(/同型号；切换后将使用/u);
   await expect(f.choice("equal-name")).toHaveAttribute("title", /同型号；切换后将使用/u);
   await expect(f.routes.getByText("同型号", { exact: true })).toHaveCount(0);
@@ -187,14 +196,31 @@ test("供应商余额分层、身份去重、报价与可访问描述完整", as
   await expect(summaries.first()).toHaveAccessibleName(/价格明细$/u);
   await expect(summaries.first()).toHaveText("明细");
   await summaries.first().click(); await expect(summaries.first().locator("..")).toHaveAttribute("open", "");
-  for (const connection of f.connections) {
-    await expect(f.choice(connection.id)).toHaveAccessibleDescription(new RegExp(`连接 ID：${connection.id}`, "u"));
-    await expect(f.choice(connection.id)).toHaveAccessibleDescription(new RegExp(`分组 ID：${String(connection.config.modelGroup)}`, "u"));
-    if (connection.config.supplierId === "account-a") await expect(f.choice(connection.id)).toHaveAccessibleDescription(/余额 26\.637338 CNY/u);
+  for (const supplierName of ["供应商甲", "供应商乙"]) {
+    if (supplierName === "供应商乙") {
+      await f.back.click();
+      await expect(f.supplier("供应商甲")).toBeFocused();
+      await f.supplier(supplierName).click();
+      await expect(alpha).toHaveCount(0);
+    }
+    for (const connection of f.connections.filter(item => item.config.supplierName === supplierName)) {
+      await expect(f.choice(connection.id)).toHaveAccessibleDescription(new RegExp(`连接 ID：${connection.id}`, "u"));
+      await expect(f.choice(connection.id)).toHaveAccessibleDescription(new RegExp(`分组 ID：${String(connection.config.modelGroup)}`, "u"));
+      if (connection.config.supplierId === "account-a") await expect(f.choice(connection.id)).toHaveAccessibleDescription(/余额 26\.637338 CNY/u);
+    }
+    const missingDescriptions = await f.routes.evaluate(element => [...element.querySelectorAll("[aria-describedby]")].flatMap(node =>
+      (node.getAttribute("aria-describedby") ?? "").split(/\s+/u).filter(id => id && !document.getElementById(id))));
+    expect(missingDescriptions).toEqual([]);
   }
-  const missingDescriptions = await f.routes.evaluate(element => [...element.querySelectorAll("[aria-describedby]")].flatMap(node =>
-    (node.getAttribute("aria-describedby") ?? "").split(/\s+/u).filter(id => id && !document.getElementById(id))));
-  expect(missingDescriptions).toEqual([]);
+  await expect(beta.getByText("余额 22 CNY", { exact: true })).toHaveCount(2);
+  await expect(beta.getByText("余额 33 CNY", { exact: true })).toHaveCount(1);
+  await expect(f.choice("beta-unavailable")).toHaveAttribute("aria-disabled", "true");
+  await expect(f.choice("beta-unavailable")).toContainText("密钥未配置或不可用");
+  await expect(f.choice("beta-unavailable")).not.toContainText("切换后将使用");
+  await expect(f.choice("beta-target")).toContainText("切换后将使用：已保存目标模型");
+  await f.choice("beta-unavailable").press("Enter");
+  await expect(f.routes).toBeVisible();
+  expect((await f.readNode()).connectionId).toBe("equal-name");
   f.assertSafe();
 });
 
@@ -202,7 +228,7 @@ test("普通线路单行、320px单价明细完整且当前标记覆盖明细列
   test.skip(before, "改动前仅采集相同 fixture 截图");
   const f = await fixture(page, request, { tableDetails: true });
   await f.trigger.evaluate(element => { element.style.width = "320px"; });
-  await f.trigger.click();
+  await f.trigger.click(); await f.supplier("供应商甲").click();
   const current = f.row("equal-name"), choice = f.choice("equal-name"), summary = current.locator("summary");
   await expect(current).toHaveAttribute("data-route-current", "true");
   await expect(summary).toHaveText("明细");
@@ -237,24 +263,32 @@ test("普通线路单行、320px单价明细完整且当前标记覆盖明细列
   f.assertSafe();
 });
 
-test("长列表初焦点可见、跨供应商键盘循环且仅保存连接 ID", async ({ page, request }) => {
+test("供应商和线路分别支持键盘循环、返回保留焦点且只有选线路才切换连接", async ({ page, request }) => {
   test.skip(before, "改动前仅采集相同 fixture 截图");
   await page.setViewportSize({ width: 1440, height: 720 });
   const f = await fixture(page, request, { currentId: "long-27", longList: true }); await f.trigger.click();
+  const suppliers = f.routes.locator("[data-route-open-supplier]");
+  await expect(f.supplier("供应商乙")).toBeFocused();
+  await f.supplier("供应商乙").press("ArrowRight");
   await expectFocusedRowVisible(f.choice("long-27"));
-  await page.keyboard.press("Escape"); await expect(f.trigger).toBeFocused();
-  await f.trigger.press("ArrowDown");
   const choices = f.routes.locator("[data-route-choice]");
-  await expectFocusedRowVisible(choices.first());
+  await page.keyboard.press("Home"); await expectFocusedRowVisible(choices.first());
   await page.keyboard.press("ArrowUp"); await expectFocusedRowVisible(choices.last());
   await page.keyboard.press("ArrowDown"); await expectFocusedRowVisible(choices.first());
-  await page.keyboard.press("Escape"); await expect(f.trigger).toBeFocused();
-  await f.trigger.press("ArrowUp"); await expectFocusedRowVisible(choices.last());
-  const lastAlpha = f.routes.getByRole("group", { name: "供应商甲 线路", exact: true }).locator("[data-route-choice]").last();
-  await lastAlpha.focus(); await page.keyboard.press("ArrowDown");
-  await expectFocusedRowVisible(f.routes.getByRole("group", { name: "供应商乙 线路", exact: true }).locator("[data-route-choice]").first());
   await page.keyboard.press("End"); await expectFocusedRowVisible(choices.last());
-  await page.keyboard.press("Home"); await expectFocusedRowVisible(choices.first());
+  await page.keyboard.press("ArrowLeft"); await expect(f.supplier("供应商乙")).toBeFocused();
+  expect((await f.readNode()).connectionId).toBe("long-27");
+  await page.keyboard.press("Escape"); await expect(f.trigger).toBeFocused();
+  await f.trigger.press("ArrowDown");
+  await expectFocusedRowVisible(suppliers.first());
+  await page.keyboard.press("ArrowUp"); await expectFocusedRowVisible(suppliers.last());
+  await page.keyboard.press("ArrowDown"); await expectFocusedRowVisible(suppliers.first());
+  await page.keyboard.press("Escape"); await expect(f.trigger).toBeFocused();
+  await f.trigger.press("ArrowUp"); await expectFocusedRowVisible(suppliers.last());
+  await page.keyboard.press("Home"); await expectFocusedRowVisible(suppliers.first());
+  await page.keyboard.press("End"); await expectFocusedRowVisible(suppliers.last());
+  await f.supplier("供应商甲").press("Enter");
+  await expectFocusedRowVisible(choices.first());
   const id = await choices.first().locator("..").getAttribute("data-route-id");
   const beforeData = await f.readNode();
   await page.keyboard.press("Enter"); await expect(f.routes).toBeHidden(); await expect(f.trigger).toBeFocused();
@@ -267,9 +301,12 @@ test("长列表初焦点可见、跨供应商键盘循环且仅保存连接 ID",
   f.assertSafe();
 });
 
-test("空次要行不占位、Space仅选择连接且标题不进入Tab序列", async ({ page, request }) => {
+test("单供应商直接进入线路、空次要行不占位、Space选择连接", async ({ page, request }) => {
   test.skip(before, "改动前仅采集相同 fixture 截图");
-  const f = await fixture(page, request, { emptySecondary: true }); await f.trigger.click();
+  const f = await fixture(page, request, { emptySecondary: true, suppliers: "single" }); await f.trigger.click();
+  await expect(f.back).toHaveCount(0);
+  await expect(f.routes.locator("[data-route-open-supplier]")).toHaveCount(0);
+  await expect(f.choice("equal-name")).toBeFocused();
   const empty = f.choice("empty-secondary");
   await expect(empty).not.toContainText("切换后将使用");
   await expect(empty.locator("small")).toHaveCount(0);
@@ -284,11 +321,25 @@ test("空次要行不占位、Space仅选择连接且标题不进入Tab序列", 
   f.assertSafe();
 });
 
+test("连接被移除时保留节点引用和供应商管理入口", async ({ page, request }) => {
+  test.skip(before, "改动前仅采集相同 fixture 截图");
+  const f = await fixture(page, request, { suppliers: "none", currentId: "archived-connection" });
+  await expect(f.panel.getByRole("status").filter({ hasText: "archived-connection" })).toBeVisible();
+  await f.trigger.click();
+  await expect(f.routes.getByText("暂无连接，请先配置供应商。", { exact: true })).toBeVisible();
+  await expect(f.routes.getByRole("button", { name: "管理供应商与密钥" })).toBeVisible();
+  await expect(f.routes.locator("[data-route-open-supplier], [data-route-choice]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(f.trigger).toBeFocused();
+  expect((await f.readNode()).connectionId).toBe("archived-connection");
+  f.assertSafe();
+});
+
 test("超长同名分组的不同组 ID 仍完整可见", async ({ page, request }) => {
   test.skip(before, "改动前仅采集相同 fixture 截图");
   const f = await fixture(page, request, { longAliasDisplay: true });
   await f.trigger.evaluate(element => { element.style.width = "320px"; });
-  await f.trigger.click();
+  await f.trigger.click(); await f.supplier("供应商甲").click();
   for (const suffix of ["a", "b"]) {
     const choice = f.choice(`alias-${suffix}`), groupId = `langframe-key:stable-${suffix}`;
     await choice.scrollIntoViewIfNeeded();

@@ -1,0 +1,699 @@
+[
+  {
+    "connectionId": "f6f122a4-b6da-434f-883d-5e187aca42b7",
+    "provider": "rest",
+    "config": {
+      "baseUrl": "https://api.3365api.cn",
+      "group": "图片视频模型综合分组"
+    },
+    "model": {
+      "id": "grok-imagine-video",
+      "name": "grok-imagine-video",
+      "description": "由当前供应商 API 实时返回的模型。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": false,
+      "metadata": {
+        "endpointTypes": [
+          "openai"
+        ],
+        "operationsSource": "declared",
+        "outputKindsSource": "declared",
+        "catalogCapability": "video",
+        "supplier": "cyberafei",
+        "modality": "video",
+        "protocol": "openai-chat",
+        "documentationUrl": "https://api.3365api.cn/api/pricing",
+        "videoContractCheckedAt": "2026-10-09",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/chat/completions",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "videoReferenceVideoLimit": 0,
+        "videoReferenceAudioLimit": 0,
+        "supportsFirstLastFrames": false,
+        "videoSupportsFirstLastFrames": false,
+        "allowFrameMediaMix": false,
+        "videoSupportedResolutions": [],
+        "billingUnit": "request",
+        "billingLabel": "按次计费",
+        "videoParameterAliases": {},
+        "videoContractNote": "当前供应商目录为完整型号声明 OpenAI Chat 接口。只发送提示词和标准 image_url 图片，结果必须包含视频地址或视频数据；不会猜测视频时长、分辨率或异步任务协议。未进行收费生成验证。",
+        "modelGroup": "图片视频模型综合分组",
+        "groupRatio": 1,
+        "priceLabel": "$2/请求",
+        "priceStatus": "available",
+        "priceSource": "supplier-catalog",
+        "priceCheckedAt": "2026-11-11T10:35:04.004Z",
+        "priceLastAttemptAt": "2026-11-11T10:35:04.004Z",
+        "retainedProtocolSource": "https://api.3365api.cn/api/pricing",
+        "retainedProtocolCheckedAt": "2026-11-11T10:33:23.615Z",
+        "canvasRunnable": true,
+        "parameterControlsUnavailable": false,
+        "supplierPriceGroup": "图片视频模型综合分组"
+      },
+      "parameters": [],
+      "limits": {
+        "maxInputVideos": 0,
+        "maxInputAudios": 0
+      },
+      "pricing": {
+        "kind": "per-request",
+        "currency": "USD",
+        "unitAmount": 2,
+        "checkedAt": "2026-11-11T10:35:04.004Z",
+        "sourceUrl": "https://api.3365api.cn",
+        "confidence": "exact"
+      }
+    },
+    "override": {
+      "submit": {
+        "path": "/v1/chat/completions",
+        "method": "POST",
+        "bodyMode": "json",
+        "template": {
+          "stream": false
+        },
+        "idempotent": false,
+        "mappings": [
+          {
+            "target": "/model",
+            "source": {
+              "kind": "request",
+              "path": "$.model"
+            }
+          },
+          {
+            "target": "/messages",
+            "source": {
+              "kind": "openaiMessages"
+            }
+          }
+        ]
+      },
+      "output": {
+        "path": "$.choices[*].message",
+        "fallbackPaths": [
+          "$.video_url",
+          "$.url",
+          "$.data",
+          "$.output",
+          "$.result"
+        ],
+        "kind": "video",
+        "defaultMimeType": "video/mp4",
+        "format": "openai-chat-videos",
+        "requireOutput": true
+      }
+    },
+    "submit": {
+      "path": "/v1/images/generations",
+      "method": "POST",
+      "bodyMode": "json",
+      "mappings": [
+        {
+          "target": "/model",
+          "source": {
+            "kind": "request",
+            "path": "$.model"
+          }
+        },
+        {
+          "target": "/prompt",
+          "source": {
+            "kind": "request",
+            "path": "$.prompt"
+          }
+        },
+        {
+          "target": "/size",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.size"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/quality",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.quality"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/n",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.n"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/response_format",
+          "source": {
+            "kind": "literal",
+            "value": "url"
+          }
+        }
+      ],
+      "response": {
+        "statusPath": "$.status"
+      }
+    }
+  },
+  {
+    "connectionId": "f6f122a4-b6da-434f-883d-5e187aca42b7",
+    "provider": "rest",
+    "config": {
+      "baseUrl": "https://api.3365api.cn",
+      "group": "图片视频模型综合分组"
+    },
+    "model": {
+      "id": "grok-imagine-video-1.5",
+      "name": "grok-imagine-video-1.5",
+      "description": "由当前供应商 API 实时返回的模型。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": false,
+      "metadata": {
+        "endpointTypes": [
+          "openai"
+        ],
+        "operationsSource": "declared",
+        "outputKindsSource": "declared",
+        "catalogCapability": "video",
+        "supplier": "cyberafei",
+        "modality": "video",
+        "protocol": "openai-chat",
+        "documentationUrl": "https://api.3365api.cn/api/pricing",
+        "videoContractCheckedAt": "2026-10-09",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/chat/completions",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "videoReferenceVideoLimit": 0,
+        "videoReferenceAudioLimit": 0,
+        "supportsFirstLastFrames": false,
+        "videoSupportsFirstLastFrames": false,
+        "allowFrameMediaMix": false,
+        "videoSupportedResolutions": [],
+        "billingUnit": "request",
+        "billingLabel": "按次计费",
+        "videoParameterAliases": {},
+        "videoContractNote": "当前供应商目录为完整型号声明 OpenAI Chat 接口。只发送提示词和标准 image_url 图片，结果必须包含视频地址或视频数据；不会猜测视频时长、分辨率或异步任务协议。未进行收费生成验证。",
+        "modelGroup": "图片视频模型综合分组",
+        "groupRatio": 1,
+        "priceLabel": "$3/请求",
+        "priceStatus": "available",
+        "priceSource": "supplier-catalog",
+        "priceCheckedAt": "2026-11-11T10:35:04.004Z",
+        "priceLastAttemptAt": "2026-11-11T10:35:04.004Z",
+        "retainedProtocolSource": "https://api.3365api.cn/api/pricing",
+        "retainedProtocolCheckedAt": "2026-11-11T10:33:23.615Z",
+        "canvasRunnable": true,
+        "parameterControlsUnavailable": false,
+        "supplierPriceGroup": "图片视频模型综合分组"
+      },
+      "parameters": [],
+      "limits": {
+        "maxInputVideos": 0,
+        "maxInputAudios": 0
+      },
+      "pricing": {
+        "kind": "per-request",
+        "currency": "USD",
+        "unitAmount": 3,
+        "checkedAt": "2026-11-11T10:35:04.004Z",
+        "sourceUrl": "https://api.3365api.cn",
+        "confidence": "exact"
+      }
+    },
+    "override": {
+      "submit": {
+        "path": "/v1/chat/completions",
+        "method": "POST",
+        "bodyMode": "json",
+        "template": {
+          "stream": false
+        },
+        "idempotent": false,
+        "mappings": [
+          {
+            "target": "/model",
+            "source": {
+              "kind": "request",
+              "path": "$.model"
+            }
+          },
+          {
+            "target": "/messages",
+            "source": {
+              "kind": "openaiMessages"
+            }
+          }
+        ]
+      },
+      "output": {
+        "path": "$.choices[*].message",
+        "fallbackPaths": [
+          "$.video_url",
+          "$.url",
+          "$.data",
+          "$.output",
+          "$.result"
+        ],
+        "kind": "video",
+        "defaultMimeType": "video/mp4",
+        "format": "openai-chat-videos",
+        "requireOutput": true
+      }
+    },
+    "submit": {
+      "path": "/v1/images/generations",
+      "method": "POST",
+      "bodyMode": "json",
+      "mappings": [
+        {
+          "target": "/model",
+          "source": {
+            "kind": "request",
+            "path": "$.model"
+          }
+        },
+        {
+          "target": "/prompt",
+          "source": {
+            "kind": "request",
+            "path": "$.prompt"
+          }
+        },
+        {
+          "target": "/size",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.size"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/quality",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.quality"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/n",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.n"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/response_format",
+          "source": {
+            "kind": "literal",
+            "value": "url"
+          }
+        }
+      ],
+      "response": {
+        "statusPath": "$.status"
+      }
+    }
+  },
+  {
+    "connectionId": "f6f122a4-b6da-434f-883d-5e187aca42b7",
+    "provider": "rest",
+    "config": {
+      "baseUrl": "https://api.3365api.cn",
+      "group": "图片视频模型综合分组"
+    },
+    "model": {
+      "id": "kling-3.0",
+      "name": "kling-3.0",
+      "description": "由当前供应商 API 实时返回的模型。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": false,
+      "metadata": {
+        "endpointTypes": [
+          "openai"
+        ],
+        "operationsSource": "declared",
+        "outputKindsSource": "declared",
+        "catalogCapability": "video",
+        "supplier": "cyberafei",
+        "modality": "video",
+        "protocol": "openai-chat",
+        "documentationUrl": "https://api.3365api.cn/api/pricing",
+        "videoContractCheckedAt": "2026-10-09",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/chat/completions",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "videoReferenceVideoLimit": 0,
+        "videoReferenceAudioLimit": 0,
+        "supportsFirstLastFrames": false,
+        "videoSupportsFirstLastFrames": false,
+        "allowFrameMediaMix": false,
+        "videoSupportedResolutions": [],
+        "billingUnit": "request",
+        "billingLabel": "按次计费",
+        "videoParameterAliases": {},
+        "videoContractNote": "当前供应商目录为完整型号声明 OpenAI Chat 接口。只发送提示词和标准 image_url 图片，结果必须包含视频地址或视频数据；不会猜测视频时长、分辨率或异步任务协议。未进行收费生成验证。",
+        "modelGroup": "图片视频模型综合分组",
+        "groupRatio": 1,
+        "priceLabel": "$0.5/请求",
+        "priceStatus": "available",
+        "priceSource": "supplier-catalog",
+        "priceCheckedAt": "2026-11-11T10:35:04.004Z",
+        "priceLastAttemptAt": "2026-11-11T10:35:04.004Z",
+        "retainedProtocolSource": "https://api.3365api.cn/api/pricing",
+        "retainedProtocolCheckedAt": "2026-11-11T10:33:23.615Z",
+        "canvasRunnable": true,
+        "parameterControlsUnavailable": false,
+        "supplierPriceGroup": "图片视频模型综合分组"
+      },
+      "parameters": [],
+      "limits": {
+        "maxInputVideos": 0,
+        "maxInputAudios": 0
+      },
+      "pricing": {
+        "kind": "per-request",
+        "currency": "USD",
+        "unitAmount": 0.5,
+        "checkedAt": "2026-11-11T10:35:04.004Z",
+        "sourceUrl": "https://api.3365api.cn",
+        "confidence": "exact"
+      }
+    },
+    "override": {
+      "submit": {
+        "path": "/v1/chat/completions",
+        "method": "POST",
+        "bodyMode": "json",
+        "template": {
+          "stream": false
+        },
+        "idempotent": false,
+        "mappings": [
+          {
+            "target": "/model",
+            "source": {
+              "kind": "request",
+              "path": "$.model"
+            }
+          },
+          {
+            "target": "/messages",
+            "source": {
+              "kind": "openaiMessages"
+            }
+          }
+        ]
+      },
+      "output": {
+        "path": "$.choices[*].message",
+        "fallbackPaths": [
+          "$.video_url",
+          "$.url",
+          "$.data",
+          "$.output",
+          "$.result"
+        ],
+        "kind": "video",
+        "defaultMimeType": "video/mp4",
+        "format": "openai-chat-videos",
+        "requireOutput": true
+      }
+    },
+    "submit": {
+      "path": "/v1/images/generations",
+      "method": "POST",
+      "bodyMode": "json",
+      "mappings": [
+        {
+          "target": "/model",
+          "source": {
+            "kind": "request",
+            "path": "$.model"
+          }
+        },
+        {
+          "target": "/prompt",
+          "source": {
+            "kind": "request",
+            "path": "$.prompt"
+          }
+        },
+        {
+          "target": "/size",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.size"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/quality",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.quality"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/n",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.n"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/response_format",
+          "source": {
+            "kind": "literal",
+            "value": "url"
+          }
+        }
+      ],
+      "response": {
+        "statusPath": "$.status"
+      }
+    }
+  },
+  {
+    "connectionId": "7baa60c5-42aa-48c0-9be6-bd4cef789776",
+    "provider": "rest",
+    "config": {
+      "baseUrl": "https://api.3365api.cn",
+      "group": "特价seedance2.0"
+    },
+    "model": {
+      "id": "seedance-2.0:i2v",
+      "name": "seedance-2.0:i2v · $15 / 请求",
+      "description": "由当前供应商 API 实时返回的模型。",
+      "operations": [
+        "video.generate",
+        "video.image-to-video"
+      ],
+      "inputKinds": [
+        "text",
+        "image",
+        "image[]"
+      ],
+      "outputKinds": [
+        "video"
+      ],
+      "isDefault": false,
+      "metadata": {
+        "endpointTypes": [
+          "openai"
+        ],
+        "operationsSource": "declared",
+        "outputKindsSource": "declared",
+        "catalogCapability": "video",
+        "supplier": "cyberafei",
+        "modality": "video",
+        "protocol": "openai-chat",
+        "documentationUrl": "https://api.3365api.cn/api/pricing",
+        "videoContractCheckedAt": "2026-10-09",
+        "remoteMediaUrlsOnly": true,
+        "endpointPath": "/v1/chat/completions",
+        "endpointMethod": "POST",
+        "parameterSource": "supplier-documented-contract",
+        "protocolEvidence": "supplier-documentation",
+        "generationVerified": false,
+        "miaowuVideoContractPending": false,
+        "videoReferenceVideoLimit": 0,
+        "videoReferenceAudioLimit": 0,
+        "supportsFirstLastFrames": false,
+        "videoSupportsFirstLastFrames": false,
+        "allowFrameMediaMix": false,
+        "videoSupportedResolutions": [],
+        "videoParameterAliases": {},
+        "videoContractNote": "当前供应商目录为完整型号声明 OpenAI Chat 接口。只发送提示词和标准 image_url 图片，结果必须包含视频地址或视频数据；不会猜测视频时长、分辨率或异步任务协议。未进行收费生成验证。",
+        "modelGroup": "特价seedance2.0",
+        "groupRatio": 1,
+        "priceLabel": "$15 / 请求",
+        "billingLabel": "按次计费",
+        "canvasRunnable": true,
+        "parameterControlsUnavailable": false
+      },
+      "parameters": [],
+      "limits": {
+        "maxInputVideos": 0,
+        "maxInputAudios": 0
+      },
+      "pricing": {
+        "kind": "per-request",
+        "currency": "USD",
+        "unitAmount": 15,
+        "billingUnit": "request",
+        "sourceUrl": "https://api.3365api.cn/api/pricing",
+        "checkedAt": "2026-11-11T10:35:26.507Z",
+        "confidence": "exact"
+      }
+    },
+    "override": {
+      "submit": {
+        "path": "/v1/chat/completions",
+        "method": "POST",
+        "bodyMode": "json",
+        "template": {
+          "stream": false
+        },
+        "idempotent": false,
+        "mappings": [
+          {
+            "target": "/model",
+            "source": {
+              "kind": "request",
+              "path": "$.model"
+            }
+          },
+          {
+            "target": "/messages",
+            "source": {
+              "kind": "openaiMessages"
+            }
+          }
+        ]
+      },
+      "output": {
+        "path": "$.choices[*].message",
+        "fallbackPaths": [
+          "$.video_url",
+          "$.url",
+          "$.data",
+          "$.output",
+          "$.result"
+        ],
+        "kind": "video",
+        "defaultMimeType": "video/mp4",
+        "format": "openai-chat-videos",
+        "requireOutput": true
+      }
+    },
+    "submit": {
+      "path": "/v1/images/generations",
+      "method": "POST",
+      "bodyMode": "json",
+      "mappings": [
+        {
+          "target": "/model",
+          "source": {
+            "kind": "request",
+            "path": "$.model"
+          }
+        },
+        {
+          "target": "/prompt",
+          "source": {
+            "kind": "request",
+            "path": "$.prompt"
+          }
+        },
+        {
+          "target": "/size",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.size"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/quality",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.quality"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/n",
+          "source": {
+            "kind": "request",
+            "path": "$.parameters.n"
+          },
+          "omitIfUndefined": true
+        },
+        {
+          "target": "/response_format",
+          "source": {
+            "kind": "literal",
+            "value": "url"
+          }
+        }
+      ],
+      "response": {
+        "statusPath": "$.status"
+      }
+    }
+  }
+]

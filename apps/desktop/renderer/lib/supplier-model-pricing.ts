@@ -1,8 +1,10 @@
+import { withGroupDeclaration } from "./model-price-sources";
 import { pricingFromSupplierEvidence } from "./supplier-price-evidence";
 import { catalogScopedMap } from "./catalog-scope-cache";
 import {
   discoverSupplierCatalog,
   applySupplierModelAvailability,
+  monsterImageBillingConflict,
   normalizeSupplierSiteBase,
   supplierDirectoryBase,
   providerFetch,
@@ -19,13 +21,20 @@ import { modelGenerationMediaKinds } from "@super-canvas/providers/model-media";
 import { remainingVideoModel } from "@super-canvas/providers/remaining-video-contracts";
 import { parseSupplierGroupDetails, supplierGroupModelPriceDetails, supplierGroupMediaPriceDetails, supplierGroupPriceLabel, supplierGroupResolutionLabel, supplierTextMentionsModel } from "@super-canvas/providers/supplier-group-details";
 import { getSupplierRecord } from "./supplier-service";
-import { openSupplierSiteSession, supplierSiteLoginCacheIdentity } from "./supplier-site-session";
+import { canReadPublicCatalogAfterLoginFailure, openSupplierSiteSession, supplierSiteLoginCacheIdentity } from "./supplier-site-session";
 import { repository } from "./server";
 import type { SupplierRecord } from "@super-canvas/db";
 import { readSupplierDocument } from "./supplier-document";
-import { applyTk1688CatalogModel } from "./tk1688-catalog";
+import { applyTk1688PublicCatalogModel } from "./tk1688-catalog";
+import { CHENTU_PLATFORM_GROUPS } from "./chentu-presets";
+import { removeInheritedCatalogPriceEvidence } from "./supplier-catalog-price-merge";
+import { retainMiaowuLegacyDreamChatPrice } from "./miaowu-current-chat-contract";
+import { miaowuPriceHasGroupEvidence } from "./miaowu-price-evidence";
+import { recoverMiaowuImageTariff } from "./miaowu-image-tariff";
+import { recoverSavedImageCatalogTariff } from "./saved-image-catalog-tariff";
+import { chentuPriceHasGroupEvidence, recoverChentuPublishedRequestPrice } from "./chentu-price-evidence";
 
-type Connection = { config: Readonly<Record<string, unknown>> };
+type Connection = { id?: string; provider?: string; config: Readonly<Record<string, unknown>> };
 const unknownPrice =
   /价格以(?:平台|模型广场)为准|价格未公布|价格查询失败|价格需登录查询|价格未查询|价格目录未完整读取|暂未取得报价|价格未知|价格未确定|价格条件待确认/u;
 type CatalogCacheEntry = { until: number; result: Promise<SupplierCatalogDiscovery> };
@@ -68,6 +77,66 @@ type CatalogPriceOptions = {
   savedCatalog?: boolean; supplierGroupId?: string; sourceId?: string; accountKeyId?: string;
   keyGroupRenameEvidence?: KeyGroupRenameEvidence;
 };
+
+/** Earlier Chentu descriptors omitted priceSource. Recognize only their exact
+ * automatic quote, and keep its group/source boundary when adopting ownership.
+ */
+function chentuAutomaticCatalogPrice(model: ModelDescriptor, group: string,
+  selected: SupplierCatalogDiscovery["groups"][number] | undefined,
+  catalogModel: SupplierCatalogDiscovery["groups"][number]["models"][number] | undefined,
+  catalog: SupplierCatalogDiscovery, sourceUrl: string | undefined):
+  { retain: true } | { retain: false; pricing: NonNullable<ModelDescriptor["pricing"]>; groupRatio: number } | undefined {
+  const metadata = model.metadata;
+  let old = model.pricing;
+  const catalogUrl = "https://tu.988236.xyz/api/pricing";
+  // The built-in 2026-08-27 fallback had labels but no structured price.
+  // Recognize only that exact automatic group/model/rate/label tuple. It must
+  // not become an owned/manual quote that shadows a later same-group source.
+  const preset = CHENTU_PLATFORM_GROUPS.find(item => item.id === group);
+  const fallback = !old && metadata?.supplier === "chentu" && metadata.protocol === "openai-images" &&
+    metadata.modelGroup === group && metadata.groupRatio === preset?.ratio && metadata.liveInventory === true &&
+    metadata.canvasRunnable === true && metadata.billingLabel === "按请求" &&
+    preset?.models.some(item => item.id === model.id && item.priceLabel === metadata.priceLabel);
+  if (fallback) old = pricingFromSupplierEvidence(String(metadata.priceLabel), undefined, "2026-08-27T00:00:00.000Z", catalogUrl);
+  if (metadata?.supplier !== "chentu" || metadata.protocol !== "openai-images" ||
+    metadata.priceSource !== undefined && metadata.priceSource !== "supplier-catalog" ||
+    old?.sourceUrl !== catalogUrl) return undefined;
+  const retain = { retain: true } as const;
+  if (["manual", "paid-test"].includes(String(metadata.source)) || metadata.protocolEvidence === "paid-test" || metadata.measuredPrice || metadata.customBilling === true) return retain;
+  if (old.confidence !== "exact" || old.kind !== "per-request" || old.currency !== "CNY" ||
+    old.tiers?.length || !Number.isFinite(old.unitAmount) || old.unitAmount! < 0 ||
+    !model.operations.some(operation => operation.startsWith("image.")) || typeof metadata.priceLabel !== "string" ||
+    (!fallback && metadata.billingLabel !== "按次计费") || typeof metadata.modelGroup !== "string" ||
+    typeof metadata.groupRatio !== "number" || !Number.isFinite(metadata.groupRatio) || metadata.groupRatio < 0) return undefined;
+  const previous = pricingFromSupplierEvidence(metadata.priceLabel, undefined, old.checkedAt);
+  if (previous?.kind !== old.kind || previous.currency !== old.currency || previous.unitAmount !== old.unitAmount) return undefined;
+  try {
+    const url = new URL(sourceUrl ?? "");
+    if (url.origin !== "https://tu.988236.xyz" || url.username || url.password || url.search || url.hash || !/^(?:\/v1)?\/?$/u.test(url.pathname)) return retain;
+  } catch { return retain; }
+  if (metadata.modelGroup !== group || metadata.supplierPriceGroup !== undefined && metadata.supplierPriceGroup !== group ||
+    selected?.id !== group || selected.source !== "catalog" || selected.details?.stale === true ||
+    catalog.status !== "live" || catalogModel?.id !== model.id || selected.models.filter(row => row.id === model.id).length !== 1 ||
+    catalogModel.metadata?.supplierCatalogModelStale === true || catalogModel.metadata?.supplierPriceConflict === true) return retain;
+  const checkedAt = Date.parse(catalog.checkedAt), previousAt = Date.parse(old.checkedAt);
+  const labelledAt = metadata.priceCheckedAt === undefined ? previousAt : Date.parse(String(metadata.priceCheckedAt));
+  const groupRatio = selected.details?.rateMultiplier ?? catalogModel.metadata?.chentuPriceGroupRatio;
+  if (!Number.isFinite(checkedAt) || !Number.isFinite(previousAt) || !Number.isFinite(labelledAt) ||
+    checkedAt < Math.max(previousAt, labelledAt) || typeof groupRatio !== "number" || !Number.isFinite(groupRatio) || groupRatio < 0) return retain;
+  const structured = structuredCatalogPrice(catalogModel.metadata);
+  // A new exact group expression replaces the same group's old flat automatic
+  // placeholder. It cannot be reduced to a single amount by the label parser.
+  if (catalogModel.metadata?.chentuImageGroupPricing === true && catalogModel.metadata.chentuImagePriceGroup === group &&
+    catalogModel.metadata.officialCatalogPriceGroupVerified === true && structured?.sourceUrl === catalogUrl &&
+    structured.confidence === "exact" && structured.currency === "CNY" && structured.billingUnit === "image" && structured.tiers?.length)
+    return { retain: false, pricing: structured, groupRatio };
+  const pricing = pricingFromSupplierEvidence(catalogModel.priceLabel, undefined, catalog.checkedAt, catalogUrl);
+  if (pricing?.kind !== "per-request" || pricing.currency !== "CNY" || !Number.isFinite(pricing.unitAmount)) return retain;
+  if (structured && (structured.sourceUrl !== catalogUrl || structured.confidence !== "exact" || structured.tiers?.length ||
+    structured.kind !== pricing.kind || structured.currency !== pricing.currency || structured.unitAmount !== pricing.unitAmount)) return retain;
+  return { retain: false, pricing, groupRatio };
+}
+
 function provenJijiuPriceGroup(group: string, catalog: SupplierCatalogDiscovery, sourceUrl: string | undefined, options: CatalogPriceOptions): string | undefined {
   const e = options.keyGroupRenameEvidence;
   if (group !== "视频SD.2.5" || !e || e.from !== group || e.to !== "视频SD2.5" ||
@@ -90,11 +159,19 @@ function friSnapshotPriceLabel(model: ModelDescriptor, group: string, catalog: S
   } catch { return undefined; }
   const selected = catalog.groups.find(item => item.id === group), current = selected?.models.find(item => item.id === model.id);
   const next = current?.metadata?.officialCatalogPricing as ModelDescriptor["pricing"];
+  const geminiPreview = ["gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview"].includes(model.id) && ["gemini_image", "gemini_pro"].includes(group);
+  // The persisted fixed(request) formula has one unconditional tier and no unitAmount.
+  const fixed = geminiPreview && next?.kind === "tiered" && next.billingUnit === "request" && next.currency === "USD" &&
+    !next.timeMultipliers?.length && next.tiers?.length === 1 ? next.tiers[0] : undefined;
+  const fixedRequest = fixed?.id === "request" && fixed.otherwise === true && !fixed.conditions?.length &&
+    fixed.dimension === undefined && fixed.value === undefined && fixed.referenceVideoUnitAmount === undefined && Number.isFinite(fixed.price) && fixed.price >= 0;
+  if (geminiPreview && (model.metadata?.customBilling === true || model.metadata?.measuredPrice ||
+    ["manual", "paid-test"].includes(String(model.metadata?.source)) || model.metadata?.protocolEvidence === "paid-test")) return undefined;
   if (!selected || selected.source !== "catalog" || selected.details?.stale === true || current?.metadata?.supplierCatalogModelStale === true ||
     current?.metadata?.supplierPriceConflict === true || current?.metadata?.officialCatalogPriceGroupVerified !== true || next?.sourceUrl !== "https://platform.frimodel.com/api/pricing" || next.confidence !== "exact" ||
-    !["USD", "CNY", "RMB"].includes(next.currency) || !Number.isFinite(next.unitAmount)) return undefined;
+    !["USD", "CNY", "RMB"].includes(next.currency) || !Number.isFinite(next.unitAmount) && !fixedRequest) return undefined;
   const expected = model.id === "gpt-image-2-adobe" && group === "gpt_image_adobe" ? "$0.05/张" :
-    ["gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview"].includes(model.id) && ["gemini_image", "gemini_pro"].includes(group) ? "$0.1/次" :
+    geminiPreview ? "$0.1/次" :
     model.id === "gpt-image-2-w" && ["codex_image", "gpt_image_web"].includes(group) || model.id === "gpt-image-2-wc" && group === "gpt_image_wc" ? "$0.025/次" : undefined;
   if (!expected || model.metadata?.liveInventory !== true || !["frimodel-images", "gemini-generate-content"].includes(String(model.metadata?.protocol))) return undefined;
   const label = String(model.metadata?.priceLabel ?? "");
@@ -552,7 +629,7 @@ export function applySupplierCatalogPrices(
 ): ModelDescriptor[] {
   // Preserve every success quote and actual charge independently of this
   // source-scoped announcement, including pipeline/manual early returns.
-  models = models.map(model => {
+  models = models.map(removeInheritedCatalogPriceEvidence).map(model => {
     const notice = chuangxiangRejectedRequestFeeNotice(sourceUrl, model.id);
     if (notice) return { ...model, metadata: { ...model.metadata, chuangxiangRejectedRequestFeeNotice: notice } };
     if (model.metadata?.chuangxiangRejectedRequestFeeNotice === undefined) return model;
@@ -601,22 +678,141 @@ export function applySupplierCatalogPrices(
   const incomplete = catalog.complete === false || ["failed", "unauthorized"].includes(catalog.status);
   const groupModelIds = [...models.map(model => model.id), ...((selected ?? generic)?.models.map(model => model.id) ?? [])];
   const priced = models.map((model) => {
+    if (model.metadata?.topazPostProcessing === true && model.metadata.priceConditionsIncomplete === true) return model;
+
+    const secureBanana = isSecureCatalogSite(sourceUrl) && ["33", "43"].includes(resolvedGroupId ?? "");
+    const secureProAlias = secureBanana && model.id === "gemini-3-pro-image-preview";
+    const catalogModel = (selected ?? generic)?.models.find(item => item.id === model.id);
+    if (selected?.supplierGroupId === "18" && selected.details?.stale !== true &&
+        /^https:\/\/api\.eaheng\.com(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && catalog.status === "live" &&
+        !model.metadata?.customBilling && !["manual", "generated-result"].includes(String(model.metadata?.priceSource)) &&
+        !["manual", "paid-test"].includes(String(model.metadata?.source)) && model.metadata?.protocolEvidence !== "paid-test") {
+      const conflict = catalogModel?.metadata?.supplierPriceConflict === true && catalogModel.metadata.supplierPriceGroupId === "18" &&
+          Array.isArray(catalogModel.metadata.supplierPriceAlternatives) ? catalogModel.metadata :
+        !catalogModel && options.savedCatalog ? monsterImageBillingConflict({ siteUrl: sourceUrl, groupId: selected.supplierGroupId,
+          description: selected.details?.description, modelId: model.id, checkedAt: catalog.checkedAt, saved: true }) : undefined;
+      if (conflict && !(Date.parse(String(model.pricing?.checkedAt ?? model.metadata?.priceCheckedAt ?? "")) > Date.parse(String(conflict.priceCheckedAt)))) {
+        const metadata = { ...model.metadata };
+        delete metadata.sub2apiPlazaPricing;
+        delete metadata.officialCatalogPricing;
+        return { ...model, pricing: undefined, metadata: { ...metadata, priceSource: "supplier-catalog", priceStatus: "conflict",
+          supplierPriceGroupId: "18", supplierPriceConflict: true, supplierPriceAlternatives: conflict.supplierPriceAlternatives,
+          priceLabel: conflict.priceLabel, priceCheckedAt: conflict.priceCheckedAt } };
+      }
+    }
+    // Secure Skill explicitly bills this exact preview alias as nano-banana-pro.
+    // Reuse only the current same-group tariff, never the canonical ID's operations.
+    const secureProPrice = secureProAlias && !catalogModel && selected?.details?.stale !== true
+      ? selected?.models.find(item => item.id === "nano-banana-pro" && item.metadata?.secureSkillCatalogPricing && item.metadata.supplierCatalogModelStale !== true) : undefined;
+    if (officialId && !incomplete && selected?.id === group && selected.supplierGroupId === officialId) {
+      const declared = withGroupDeclaration(model, sourceUrl, selected, catalog.checkedAt);
+      if (declared !== model) return declared;
+    }
+    const unquotedSecureBanana = secureBanana && !catalogModel && ["gemini-2.5-flash-image-preview", "nano-banana-2-lite"].includes(model.id);
+    const mikotoGroupEvidence = selected?.models.find(item => item.id === "gpt-image-2")?.metadata?.mikotoGroupPriceEvidence as Record<string, unknown> | undefined;
+    if (/^https:\/\/api\.mikoto\.vip(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && resolvedGroupId === "16" && model.id !== "gpt-image-2" &&
+      mikotoGroupEvidence?.supplierSiteUrl === "https://api.mikoto.vip" && mikotoGroupEvidence.supplierGroupId === "16" &&
+      mikotoGroupEvidence.checkedAt === catalog.checkedAt) return model;
+    const mikotoEvidence = catalogModel?.metadata?.mikotoGroupPriceEvidence as Record<string, unknown> | undefined;
+    const mikotoGroupConflict = /^https:\/\/api\.mikoto\.vip(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && resolvedGroupId === "16" &&
+      model.id === "gpt-image-2" && mikotoEvidence?.supplierSiteUrl === "https://api.mikoto.vip" &&
+      mikotoEvidence.supplierGroupId === "16" && mikotoEvidence.modelId === model.id && mikotoEvidence.checkedAt === catalog.checkedAt &&
+      mikotoEvidence.groupSourceUrl === "https://api.mikoto.vip/api/v1/groups/available" &&
+      mikotoEvidence.channelSourceUrl === "https://api.mikoto.vip/api/v1/channels/available";
+    const canApplyMikotoEvidence = mikotoGroupConflict && catalog.status === "live" && catalog.complete !== false &&
+      selected?.details?.stale !== true && catalogModel?.metadata?.supplierCatalogModelStale !== true &&
+      model.metadata?.customBilling !== true && !model.metadata?.measuredPrice &&
+      !["manual", "paid-test"].includes(String(model.metadata?.source)) && model.metadata?.protocolEvidence !== "paid-test" &&
+      !["manual", "generated-result"].includes(String(model.metadata?.priceSource)) &&
+      !(Date.parse(String(model.metadata?.priceCheckedAt ?? model.pricing?.checkedAt ?? "")) > Date.parse(catalog.checkedAt));
+    if (canApplyMikotoEvidence && mikotoEvidence?.status === "consistent") {
+      const pricing = structuredCatalogPrice(catalogModel?.metadata);
+      const rawChannel = mikotoEvidence.rawChannelPricing as Record<string, unknown> | undefined;
+      if (pricing?.kind === "per-image" && pricing.confidence === "exact" && pricing.billingUnit === "image" &&
+        pricing.checkedAt === catalog.checkedAt && pricing.sourceUrl === mikotoEvidence.groupSourceUrl &&
+        ["USD", "CNY"].includes(pricing.currency) && pricing.currency === mikotoEvidence.groupCurrency &&
+        pricing.currency === rawChannel?.currency && pricing.unitAmount === rawChannel.per_request_price) {
+        const metadata: Record<string, unknown> = { ...model.metadata, ...catalogModel?.metadata, priceSource: "supplier-catalog",
+          supplierPriceGroup: group, supplierPriceGroupId: resolvedGroupId, priceCheckedAt: catalog.checkedAt,
+          priceLastAttemptAt: catalog.checkedAt, priceLabel: catalogModel?.priceLabel };
+        delete metadata.supplierPriceConflict;
+        return { ...model, pricing, metadata };
+      }
+      return model;
+    }
+    const decemberConflict = Array.isArray(catalogModel?.metadata?.supplierPriceAlternatives) && (
+      /^https:\/\/(?:ai|direct-api)\.cangyuansuanli\.cn(?:\/v1)?\/?$/u.test(sourceUrl ?? "") &&
+        (["MAGI-2-s", "happywan-TE"].includes(model.id) && ["VIDEO", "全模型-无claude/gpt"].includes(group) ||
+         model.id === "doubao-seedream-5-5-x" && ["IMAGE", "全模型-无claude/gpt"].includes(group)) ||
+      /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && group === "视频模型" && model.id === "seedance2.0-mini-线路6");
+    // A newly read exact-field disagreement supersedes an older automatic price,
+    // including a cached pipeline projection. User prices and paid evidence stay intact.
+    if ((/^https:\/\/token\.secure-skill\.com(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && resolvedGroupId === "4" && model.id === "gpt-image-2" || mikotoGroupConflict || decemberConflict) &&
+        catalog.status === "live" && selected?.details?.stale !== true && catalogModel?.metadata?.supplierCatalogModelStale !== true &&
+        catalogModel?.metadata?.supplierPriceConflict === true && model.metadata?.customBilling !== true &&
+        (!(mikotoGroupConflict || decemberConflict) || !model.metadata?.measuredPrice) &&
+        !["manual", "paid-test"].includes(String(model.metadata?.source)) && model.metadata?.protocolEvidence !== "paid-test" &&
+        !["manual", "generated-result"].includes(String(model.metadata?.priceSource)) &&
+        !(Date.parse(String(model.metadata?.priceCheckedAt ?? model.pricing?.checkedAt ?? "")) > Date.parse(catalog.checkedAt))) {
+      const metadata = { ...model.metadata };
+      if (model.pricing) metadata.supplierPricePreviousAutomatic = { pricing: model.pricing, priceLabel: model.metadata?.priceLabel,
+        checkedAt: model.metadata?.priceCheckedAt ?? model.pricing.checkedAt };
+      for (const field of ["secureSkillCatalogPricing", "officialCatalogPricing"]) delete metadata[field];
+      return { ...model, pricing: undefined, metadata: { ...metadata, supplierPriceConflict: true,
+        supplierPriceAlternatives: catalogModel.metadata.supplierPriceAlternatives, priceStatus: "conflict",
+        ...(mikotoGroupConflict ? { mikotoGroupPriceEvidence: mikotoEvidence,
+          supplierGroupDescription: mikotoEvidence.groupDescription } : {}),
+        priceLabel: (mikotoGroupConflict || decemberConflict) ? catalogModel.priceLabel : "价格存在冲突，待确认", priceSource: "supplier-catalog", supplierPriceGroup: group,
+        supplierPriceGroupId: resolvedGroupId, priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt } };
+    }
+    // A rejected exact Miko observation must not fall through to the generic
+    // conflict branch and erase manual/paid, newer or failed-source evidence.
+    if (catalogModel?.metadata?.mikotoGroupPriceEvidence) return model;
     // Pipeline prices already carry per-condition provenance and withdrawal
     // counters. A legacy enrichment pass must not replace that accepted view.
     if (model.metadata?.catalogPriceEvidence && typeof model.metadata.catalogPriceEvidence === "object" &&
-      (model.metadata.catalogPriceEvidence as { schemaVersion?: unknown }).schemaVersion === 1) return model;
-    const catalogModel = (selected ?? generic)?.models.find(item => item.id === model.id);
+      (model.metadata.catalogPriceEvidence as { schemaVersion?: unknown }).schemaVersion === 1) {
+      if (!options.savedCatalog || catalog.status !== "live" || selected?.id !== group || !catalogModel || model.pricing ||
+          selected.models.filter(row => row.id === model.id).length !== 1) return model;
+      if (selected.details?.stale !== true && /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "")) {
+        const prior = recoverChentuPublishedRequestPrice(model, group, catalogModel);
+        if (prior !== model) return prior;
+      }
+      if (selected.details?.stale !== true && /^https:\/\/api\.miaowuai\.store(?:\/v1)?\/?$/u.test(sourceUrl ?? ""))
+        return recoverMiaowuImageTariff(model, group, catalogModel);
+      return recoverSavedImageCatalogTariff(model, group, catalogModel, sourceUrl, selected.details?.stale === true);
+    }
     // Public API evidence refreshes independently of every price early-return.
     if (selected && catalogModel && isJiasuApiUrl(sourceUrl)) model = { ...model,
       metadata: jiasuExampleMetadata(model, catalogModel, catalog, selected.details?.stale === true, sourceUrl) };
     if (["manual", "generated-result"].includes(String(model.metadata?.priceSource)) && model.pricing) return model;
+    if (/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && catalogModel?.metadata?.chentuCatalogPricingGroupRatioMissing === true) {
+      if (chentuPriceHasGroupEvidence(model, group)) return { ...model, metadata: { ...model.metadata,
+        priceLabel: `${String(model.metadata?.priceLabel ?? "").replace(/（上次价格）$/u, "")}（上次价格）`,
+        priceStatus: "partial", priceLastAttemptAt: catalog.checkedAt, chentuCatalogPricingGroupRatioMissing: true } };
+      const metadata = { ...model.metadata };
+      for (const key of ["officialCatalogPricing", "officialCatalogPriceGroupVerified", "groupRatio"]) delete metadata[key];
+      const oldLabel = String(model.metadata?.priceLabel ?? "");
+      return { ...model, name: oldLabel ? model.name.replace(` · ${oldLabel}`, "").replace(`（${oldLabel}）`, "") : model.name,
+        pricing: undefined, metadata: { ...metadata, priceLabel: "—", priceSource: "supplier-catalog", priceStatus: "unconfirmed",
+          chentuCatalogPricingGroupRatioMissing: true, priceUnavailableReason: "官方当前分组倍率未公布",
+          priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt, supplierPriceGroup: group } };
+    }
+    if (model.metadata?.chentuCatalogPricingGroupRatioMissing === true && catalogModel?.metadata?.officialCatalogPriceGroupVerified === true &&
+      /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "")) {
+      const metadata: Record<string, unknown> = { ...model.metadata, priceSource: "supplier-catalog" };
+      delete metadata.chentuCatalogPricingGroupRatioMissing; delete metadata.priceUnavailableReason;
+      model = { ...model, metadata };
+    }
+    const chentuPrice = chentuAutomaticCatalogPrice(model, group, selected, catalogModel, catalog, sourceUrl);
+    if (chentuPrice?.retain) return model;
     // Exact Chentu rows currently disagree about dollars versus site CNY.
     // Retain the original supplier quote, but remove an automatic numeric
     // estimate even if an older scanner considered that estimate its own.
     if (/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") &&
       catalog.status === "live" && selected?.details?.stale !== true &&
       catalogModel?.metadata?.supplierCatalogModelStale !== true &&
-      (catalogModel?.metadata?.chentuCurrencyConflict === true || catalogModel?.metadata?.chentuVideoPricingIncomplete === true)) {
+      (catalogModel?.metadata?.chentuCurrencyConflict === true || catalogModel?.metadata?.chentuVideoPricingIncomplete === true || catalogModel?.metadata?.chentuImageGroupPricingIncomplete === true)) {
       if (model.metadata?.priceSource === "manual" || model.metadata?.source === "manual" ||
         model.metadata?.priceSource === "generated-result" && model.metadata?.measuredPrice) return model;
       const previousAt = Date.parse(String(model.metadata?.priceCheckedAt ?? model.pricing?.checkedAt ?? ""));
@@ -630,8 +826,8 @@ export function applySupplierCatalogPrices(
         priceStatus: catalogModel.metadata.chentuCurrencyConflict === true ? "conflict" : "unconfirmed",
         priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt, supplierPriceGroup: group } };
     }
-    // Hang's separate board has ambiguous image/token currency declarations.
-    // Its new chat feed must not overwrite an existing media quote.
+    // Historical Hang chat-board imports have ambiguous image/token units.
+    // Retained catalog evidence must not overwrite an existing media quote.
     if (isHangCatalogSite(sourceUrl) && model.pricing && modelGenerationMediaKinds(model).length) return model;
     if (isWeAiCatalogSite(sourceUrl) && model.metadata?.priceSource === "generated-result" && model.pricing) return model;
     if (resolvedGroupId && (["supplier-catalog", "supplier-group"].includes(String(model.metadata?.priceSource)) ||
@@ -667,6 +863,25 @@ export function applySupplierCatalogPrices(
       (model.pricing || typeof model.metadata?.priceLabel === "string" && !unknownPrice.test(model.metadata.priceLabel)) &&
       Number.isFinite(priceAt) && Number.isFinite(catalogAt) && priceAt > catalogAt) return model;
     const jijiuIncomplete = catalogModel?.metadata?.jijiuCatalogPricingIncomplete === true;
+    if (catalogModel?.metadata?.miaowuCatalogPricingGroupRatioMissing === true) {
+      if (miaowuPriceHasGroupEvidence(model, group) && model.pricing) {
+        // Exact schema quotes and declared earlier group tariffs remain useful
+        // history; an old fallback multiplier is deliberately not sufficient.
+        if (model.metadata?.priceSource === "generated-result" || model.metadata?.priceSource === "manual") return model;
+        if (/^dream\.(?:image|video)_schema\.pricing_display$/u.test(String(model.metadata?.pricingSource)) &&
+          Date.parse(model.pricing.checkedAt ?? "") >= Date.parse(catalog.checkedAt)) return model;
+        return { ...model, metadata: { ...model.metadata,
+          priceLabel: `${String(model.metadata?.priceLabel ?? "").replace(/（上次价格）$/u, "")}（上次价格）`,
+          priceStatus: "partial", priceLastAttemptAt: catalog.checkedAt, miaowuCatalogPricingGroupRatioMissing: true } };
+      }
+      const metadata = { ...catalogInterfaceMetadata(model, catalogModel, catalog, selected?.details?.stale === true) };
+      for (const key of ["miaowuCatalogPricing", "miaowuInputVideoPricing", "officialCatalogPricing", "officialCatalogPriceGroupVerified"]) delete metadata[key];
+      const oldLabel = String(model.metadata?.priceLabel ?? "");
+      return { ...model, name: oldLabel ? model.name.replace(`（${oldLabel}）`, "").replace(` · ${oldLabel}`, "") : model.name,
+        pricing: undefined, metadata: { ...metadata, priceLabel: "—", priceSource: "supplier-catalog", priceStatus: "unconfirmed",
+          miaowuCatalogPricingGroupRatioMissing: true, miaowuCatalogPricingIncomplete: true,
+          priceUnavailableReason: "官方当前分组倍率未公布", priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt, supplierPriceGroup: group } };
+    }
     // An unsupported new billing expression is a partial price read. Retain an
     // earlier exact quote only for this supplier, full model and same group.
     if (jijiuIncomplete && /^https:\/\/newapi\.jijiucanvas\.com(?:\/v1)?\/?$/u.test(sourceUrl ?? "") &&
@@ -685,10 +900,15 @@ export function applySupplierCatalogPrices(
       if (catalogModel?.metadata?.jiasuCatalogPricingIncomplete === true || jijiuIncomplete) delete metadata.officialCatalogPricing;
       const oldLabel = String(model.metadata?.priceLabel ?? "");
       const name = jiasuTokenPlaceholder && oldLabel ? model.name.replace(` · ${oldLabel}`, "").replace(`（${oldLabel}）`, "").replace(`(${oldLabel})`, "") : model.name;
-      return { ...model, name, pricing: undefined, metadata: { ...metadata, priceLabel: "价格条件待确认", priceSource: "supplier-catalog",
+      return { ...model, name, pricing: undefined, metadata: { ...metadata, priceLabel: catalogModel?.metadata?.miaowuCatalogPricingIncomplete === true ? "—" : "价格条件待确认", priceSource: "supplier-catalog",
         priceStatus: "unconfirmed", ...Object.fromEntries(incompletePricingFields.map(field => [field, true])),
         priceUnavailableReason: catalogModel?.metadata?.jiasuCatalogPricingIncomplete === true || jijiuIncomplete ? String(catalogModel?.metadata?.priceUnavailableReason ?? "官方价格条件待确认") : "官方价格条件待确认",
         priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt, supplierPriceGroup: group } };
+    }
+    // A retained public smart aggregate is still not this Key's merchant
+    // intersection. Apply its permission guard before generic old-price reuse.
+    if (catalogModel?.metadata?.tk1688Catalog === true) {
+      return applyTk1688PublicCatalogModel(model, catalogModel, catalog.checkedAt);
     }
     const historicalCatalogPrice = catalogModel?.metadata?.priceStatus === "partial" || /（上次价格）$/u.test(catalogModel?.priceLabel ?? "");
     if (catalogModel && (catalogModel.metadata?.supplierCatalogModelStale === true || historicalCatalogPrice) && !hasOwnPrice(model)) {
@@ -719,15 +939,22 @@ export function applySupplierCatalogPrices(
           priceCheckedAt: catalog.checkedAt, priceLastAttemptAt: catalog.checkedAt },
       };
     }
+    const miaowuGroupQuote = /^https:\/\/api\.miaowuai\.store(?:\/|$)/u.test(sourceUrl ?? "") &&
+      catalogModel?.metadata?.officialCatalogPriceGroupVerified === true && catalogModel.metadata.marketplaceGroup === group;
     if (catalogModel?.metadata?.sub2apiPlazaPricing && model.metadata?.sub2apiPlazaPricingIncomplete === true ||
       catalogModel?.metadata?.weaiLegacyPricing && model.metadata?.weaiLegacyPricingIncomplete === true ||
-      catalogModel?.metadata?.miaowuCatalogPricing && model.metadata?.miaowuCatalogPricingIncomplete === true ||
+      (catalogModel?.metadata?.miaowuCatalogPricing || miaowuGroupQuote) && (model.metadata?.miaowuCatalogPricingIncomplete === true || model.metadata?.miaowuCatalogPricingGroupRatioMissing === true) ||
       catalogModel?.metadata?.chuangxiangCatalogPricing && model.metadata?.chuangxiangCatalogPricingIncomplete === true ||
       catalogModel?.metadata?.officialCatalogPricing && (model.metadata?.jiasuCatalogPricingIncomplete === true || model.metadata?.jijiuCatalogPricingIncomplete === true)) {
       const metadata = { ...model.metadata };
       if (catalogModel?.metadata?.sub2apiPlazaPricing) delete metadata.sub2apiPlazaPricingIncomplete;
       if (catalogModel?.metadata?.weaiLegacyPricing) delete metadata.weaiLegacyPricingIncomplete;
-      if (catalogModel?.metadata?.miaowuCatalogPricing) delete metadata.miaowuCatalogPricingIncomplete;
+      if (catalogModel?.metadata?.miaowuCatalogPricing || miaowuGroupQuote) {
+        delete metadata.miaowuCatalogPricingIncomplete; delete metadata.miaowuCatalogPricingGroupRatioMissing;
+        metadata.officialCatalogPriceGroupVerified = catalogModel?.metadata?.officialCatalogPriceGroupVerified;
+        metadata.priceSource = "supplier-catalog";
+        delete metadata.priceUnavailableReason;
+      }
       if (catalogModel?.metadata?.chuangxiangCatalogPricing) delete metadata.chuangxiangCatalogPricingIncomplete;
       if (catalogModel?.metadata?.jiasuCatalogPricingEvidence) delete metadata.jiasuCatalogPricingIncomplete;
       if (catalogModel?.metadata?.jijiuCatalogPricingEvidence) {
@@ -740,13 +967,6 @@ export function applySupplierCatalogPrices(
       const metadata = { ...model.metadata };
       delete metadata.supplierPriceConflict; delete metadata.supplierPriceAlternatives;
       model = { ...model, metadata };
-    }
-    if (catalogModel?.metadata?.tk1688Catalog === true) {
-      model = applyTk1688CatalogModel(model, catalogModel, catalog.checkedAt);
-      // Retail marketplace prices already contain the platform markup. Keep
-      // structured SKU prices and smart-route ranges from the same live feed.
-      return { ...model, metadata: { ...model.metadata, tk1688CatalogStale: incomplete,
-        priceStatus: incomplete ? "partial" : "available", priceLastAttemptAt: catalog.checkedAt } };
     }
     if (catalogModel?.capability === "chat" && !model.operations.length) model = { ...model, metadata: { ...model.metadata,
       supplierAgentFacts: parseProviderModelFacts(catalogModel as unknown as Record<string, unknown>),
@@ -784,7 +1004,7 @@ export function applySupplierCatalogPrices(
       model = { ...model, metadata };
     }
     // A text-only catalog cannot replace parameter-dependent billing rules.
-    const catalogPricing = structuredCatalogPrice(catalogModel?.metadata);
+    const catalogPricing = structuredCatalogPrice(catalogModel?.metadata ?? secureProPrice?.metadata);
     const ledgerPrices = selected?.details?.ledgerPrices ?? [];
     const freshLedger = catalogModel?.metadata?.supplierLedgerPrice ?? ledgerPrices.filter(item => item.modelId === model.id)
       .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0];
@@ -803,9 +1023,9 @@ export function applySupplierCatalogPrices(
     const replacingWeAiSnapshot = canReplaceWeAiDocumentSnapshot(model, catalogModel, selected, catalog, sourceUrl);
     const friSnapshotLabel = friSnapshotPriceLabel(model, group, catalog, sourceUrl);
     const replacingMikotoSnapshot = canReplaceMikotoAutomaticSnapshot(model, catalogModel, selected, catalog, sourceUrl, resolvedGroupId);
-    if (hasOwnPrice(model) && !replacingWeAiSnapshot && !friSnapshotLabel && !replacingMikotoSnapshot) return model;
-    const modelPrice = prices.get(model.id);
-    const priceDetails = image || video ? supplierGroupMediaPriceDetails(supplierGroupModelPriceDetails(details, model.id, groupModelIds), image ? "image" : "video", model.id) : undefined;
+    if (hasOwnPrice(model) && !replacingWeAiSnapshot && !friSnapshotLabel && !replacingMikotoSnapshot && !chentuPrice) return model;
+    const modelPrice = prices.get(model.id) ?? secureProPrice?.priceLabel;
+    const priceDetails = (image || video) && !unquotedSecureBanana ? supplierGroupMediaPriceDetails(supplierGroupModelPriceDetails(details, model.id, groupModelIds), image ? "image" : "video", model.id) : undefined;
     const groupPrice = !priceDetails?.stale ? supplierGroupPriceLabel(priceDetails) : "";
     const groupFixedLabel = groupPrice.replace(/（分组说明参考）$/u, "").trim().replace(/\s*(?:分组|通道|专线)$/u, "").trim();
     // Group wording may contain several resolution or quality rates. Only an
@@ -814,14 +1034,13 @@ export function applySupplierCatalogPrices(
       ? groupFixedLabel : undefined;
     const fresh = modelPrice || groupPrice;
     const scopedGroupPrice = model.metadata?.priceSource === "supplier-group" && priceDetails !== details;
-    const pricing = catalogPricing ?? pricingFromSupplierEvidence(modelPrice || groupFixedPrice, priceDetails, catalog.checkedAt, sourceUrl) ??
+    const pricing = chentuPrice?.pricing ?? catalogPricing ?? pricingFromSupplierEvidence(modelPrice || groupFixedPrice, priceDetails, catalog.checkedAt, sourceUrl) ??
       (incomplete && !fresh && !scopedGroupPrice ? model.pricing : undefined);
     const missingCurrentVideoQuote = !incomplete && video &&
-      (isSecureCatalogSite(sourceUrl) && !pricing || !fresh &&
-        (isHangCatalogSite(sourceUrl) || /^https:\/\/api\.miaowuai\.store(?:\/|$)/u.test(sourceUrl ?? "") &&
-          ["dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini", "seedance-2.0-fast-deal", "seedance-2.5-deal", "video-editing"].includes(model.id)));
+      (isSecureCatalogSite(sourceUrl) && !pricing || !fresh && /^https:\/\/api\.miaowuai\.store(?:\/|$)/u.test(sourceUrl ?? "") &&
+          ["dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini", "seedance-2.0-fast-deal", "seedance-2.5-deal", "video-editing"].includes(model.id));
     const priceEvidenceSource = isSecureCatalogSite(sourceUrl) ? "https://token.secure-skill.com/api/v1/pricing/channels" :
-      isHangCatalogSite(sourceUrl) ? "https://price.hangzhale.com/api/provider/pricing" : "https://api.miaowuai.store/api/pricing";
+      "https://api.miaowuai.store/api/pricing";
     const old =
       !scopedGroupPrice &&
       ["supplier-catalog", "supplier-group"].includes(String(model.metadata?.priceSource)) &&
@@ -849,16 +1068,54 @@ export function applySupplierCatalogPrices(
       name = name.slice(0, -oldWeAiSuffix.length);
     else if (previous && name.includes(`（${previous}）`))
       name = name.replace(`（${previous}）`, "");
+    // Dedicated catalogs also append a dot-separated quote to the name. Once
+    // the quote changes, the picker only knows the new label and cannot strip
+    // that old suffix. Remove the exact old generated suffix here, while its
+    // provenance is still available; keep any user-authored trailing notes.
+    if (previous && name.endsWith(` · ${previous}`))
+      name = name.slice(0, -(` · ${previous}`).length);
     name = name.replace(
       /[（(](?:价格以(?:平台|模型广场)为准|价格未公布|价格查询失败|价格需登录查询|价格未查询)(?:·快照)?[）)]/gu,
       "",
     );
+    const priceMetadata = { ...model.metadata };
+    if (model.id === "happywan-TE-s" && (group === "VIDEO" || group === "全模型-无claude/gpt") &&
+        !incomplete && selected?.details?.stale !== true && catalogModel?.metadata?.supplierCatalogModelStale !== true &&
+        /^https:\/\/(?:ai|direct-api)\.cangyuansuanli\.cn(?:\/v1)?\/?$/u.test(sourceUrl ?? "") &&
+        /^https:\/\/(?:ai|direct-api)\.cangyuansuanli\.cn\/api\/pricing$/u.test(catalogPricing?.sourceUrl ?? "") &&
+        catalogPricing?.billingUnit === "second" && typeof catalogModel?.metadata?.billingIncludesInputDuration === "boolean") {
+      priceMetadata.billingIncludesInputDuration = catalogModel.metadata.billingIncludesInputDuration;
+    }
+    if ((model.id === "happywan-官" || model.id === "happywan-线路4") && group === "视频模型" && !incomplete && selected?.details?.stale !== true &&
+        catalogModel?.metadata?.supplierCatalogModelStale !== true && catalogPricing?.sourceUrl === "https://tu.988236.xyz/api/pricing" &&
+        /^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && catalogModel?.metadata?.officialCatalogPriceGroupVerified === true) {
+      if (catalogModel.metadata.chentuCombinedVideoSeconds === true && catalogModel.metadata.billingIncludesInputDuration === true) {
+        priceMetadata.chentuCombinedVideoSeconds = true;
+        priceMetadata.billingIncludesInputDuration = true;
+      } else if (priceMetadata.chentuCombinedVideoSeconds === true) {
+        delete priceMetadata.chentuCombinedVideoSeconds;
+        delete priceMetadata.billingIncludesInputDuration;
+      }
+    }
+    if (/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && catalogModel?.metadata?.officialCatalogPriceGroupVerified === true)
+      priceMetadata.officialCatalogPriceGroupVerified = true;
+    if (miaowuGroupQuote || catalogModel?.metadata?.miaowuCatalogPricing && catalogModel.metadata.officialCatalogPriceGroupVerified === true)
+      priceMetadata.officialCatalogPriceGroupVerified = true;
+    if (/^https:\/\/tu\.988236\.xyz(?:\/v1)?\/?$/u.test(sourceUrl ?? "") && !incomplete &&
+        catalogPricing?.sourceUrl === "https://tu.988236.xyz/api/pricing" && catalogPricing.confidence === "exact" &&
+        catalogModel?.metadata?.chentuImagePriceGroup === group && catalogModel.metadata.chentuImageGroupPricing === true &&
+        catalogModel.metadata.chentuImageGroupPricingIncomplete !== true) {
+      if (priceMetadata.chentuImageGroupPricingIncomplete === true) delete priceMetadata.priceUnavailableReason;
+      delete priceMetadata.chentuImageGroupPricingIncomplete;
+      for (const field of ["chentuImageGroupPricing", "chentuImageBillingExpression", "chentuImagePriceGroup", "chentuPriceSourceUrl", "chentuPriceCheckedAt"])
+        priceMetadata[field] = catalogModel.metadata[field];
+    }
     const pricedModel: ModelDescriptor = {
       ...model,
       name,
       pricing,
       metadata: {
-        ...model.metadata,
+        ...priceMetadata,
         priceLabel,
         priceSource: old && !fresh && incomplete ? model.metadata?.priceSource : !modelPrice && groupPrice ? "supplier-group" : "supplier-catalog",
         priceStatus: fresh
@@ -871,6 +1128,7 @@ export function applySupplierCatalogPrices(
         priceCheckedAt: old && !fresh && incomplete ? model.metadata?.priceCheckedAt : catalogPricing?.checkedAt || catalog.checkedAt,
         priceLastAttemptAt: catalog.checkedAt,
         supplierPriceGroup: group,
+        ...(chentuPrice ? { groupRatio: chentuPrice.groupRatio, priceSourceUrl: chentuPrice.pricing.sourceUrl } : {}),
         ...groupIdentityMetadata,
         ...(catalogModel?.metadata?.jijiuCatalogPricingEvidence ? { jijiuCatalogPricingEvidence: catalogModel.metadata.jijiuCatalogPricingEvidence } : {}),
         ...(missingCurrentVideoQuote ? { priceSourceUrl: priceEvidenceSource,
@@ -905,6 +1163,7 @@ export function applySupplierCatalogPrices(
 
 /** Only model-scoped lines can supply a documented price. */
 export function applyDocumentedModelPrice(model: ModelDescriptor, document: string | undefined, sourceUrl: string): ModelDescriptor {
+  if (model.metadata?.topazPostProcessing === true && model.metadata.priceConditionsIncomplete === true) return model;
   if (model.metadata?.catalogPriceEvidence && typeof model.metadata.catalogPriceEvidence === "object" &&
     (model.metadata.catalogPriceEvidence as { schemaVersion?: unknown }).schemaVersion === 1) return model;
   // A live expression we cannot interpret is not permission to flatten an
@@ -934,7 +1193,7 @@ async function documentedPrices(models: readonly ModelDescriptor[], siteUrl: str
 function retainedPriceOrigin(value: string): string | undefined {
   try {
     const url = new URL(value);
-    return ["https://genimage.pro", "https://vapi.chuangxiangai.asia"].includes(url.origin) &&
+    return ["https://genimage.pro", "https://vapi.chuangxiangai.asia", "https://token.secure-skill.com"].includes(url.origin) &&
       !url.username && !url.password && !url.search && !url.hash ? url.origin : undefined;
   } catch { return undefined; }
 }
@@ -994,6 +1253,23 @@ export async function enrichSupplierModelPrices(
   const group = String(
     connection.config.accountKeyGroup ?? connection.config.modelGroup ?? "默认群组",
   );
+  // Re-reading public documentation or a failed quote must not turn this
+  // replaced, resolution-bound Dream rate into a current Chat total again.
+  const retainLegacyMiaowuPrice = (rows: ModelDescriptor[]): ModelDescriptor[] => {
+    const config = connection.config;
+    if (!sameSource || typeof config.supplierSourceId !== "string" || config.supplierSourceId !== supplier.state?.sourceId ||
+        !["https://api.miaowuai.store", "https://api.miaowuai.store/", "https://api.miaowuai.store/v1", "https://api.miaowuai.store/v1/"].includes(apiUrl) ||
+        !["openai", "rest"].includes(connection.provider ?? "") || config.usage !== "canvas" ||
+        String(config.accountKeyGroupId ?? group) !== "default" || group !== "default" ||
+        config.manualProtocol === true || config.autoProtocol === false || config.supplierArchived === true ||
+        !["live", "failed"].includes(String(config.modelScanStatus)) ||
+        !Array.isArray(config.scannedModelIds) || !config.scannedModelIds.includes("seedance-2.0-fast-deal") ||
+        Array.isArray(config.manualModels) && config.manualModels.some(value => value && typeof value === "object" && value.id === "seedance-2.0-fast-deal")) return rows;
+    return rows.map(model => model.metadata?.parameterSource === "supplier-documented-contract" &&
+      model.metadata?.catalogMembershipVerified !== false && model.metadata?.catalogMembership !== false &&
+      !/401|403|权限|未开通|拒绝|下架|停用|未返回|unauthor|forbidden|not.?returned|unavailable|disabled/iu.test(String(model.metadata?.canvasUnavailableReason ?? ""))
+      ? retainMiaowuLegacyDreamChatPrice(model) : model);
+  };
   const supplierGroupId = sameSource ? String(connection.config.accountKeyGroupId ??
     supplier.catalog.groups.find(item => item.id === group)?.supplierGroupId ?? "") : undefined;
   const renameRecord = connection.config.supplierGroupRenameEvidence;
@@ -1051,7 +1327,7 @@ export async function enrichSupplierModelPrices(
         checkedAt: supplier.scannedAt ?? supplier.updatedAt }, supplier.siteUrl || supplier.apiUrl, { savedCatalog: true, supplierGroupId, ...keyPriceContext }) : [...models];
     if (savedPriceScope) catalogModels = catalogModels.map((model, index) =>
       retainFailedPriceAttempt(models[index]!, model, group, officialPriceGroupId, retainedOrigin!));
-    return savedMeasured(await applyMeasuredSupplierPrices(sameSource ? supplier.id : undefined, await documentedPrices(catalogModels, supplier?.siteUrl || apiUrl, false), group, supplier?.state?.sourceId ?? "legacy", supplierGroupId || undefined));
+    return retainLegacyMiaowuPrice(savedMeasured(await applyMeasuredSupplierPrices(sameSource ? supplier.id : undefined, await documentedPrices(catalogModels, supplier?.siteUrl || apiUrl, false), group, supplier?.state?.sourceId ?? "legacy", supplierGroupId || undefined)));
   }
   const siteUrl = sameSource
     ? supplier.siteUrl
@@ -1078,10 +1354,14 @@ export async function enrichSupplierModelPrices(
     cached.until <= Date.now()
   ) {
     const result = (async (): Promise<SupplierCatalogDiscovery> => {
+      let publicLoginFailure: SupplierLoginError | undefined;
       try {
-        const session = login
-          ? await openSupplierSiteSession({ siteUrl, kind, state: supplier?.state })
-          : undefined;
+        let session: Awaited<ReturnType<typeof openSupplierSiteSession>>;
+        try { session = login ? await openSupplierSiteSession({ siteUrl, kind, state: supplier?.state }) : undefined; }
+        catch (error) {
+          if (!canReadPublicCatalogAfterLoginFailure(error, siteUrl, apiUrl)) throw error;
+          publicLoginFailure = error;
+        }
         const deadline = AbortSignal.timeout(12000);
         const fetcher = session?.fetch ?? providerFetch;
         // Only receipts from this exact supplier scan can avoid a second JS
@@ -1094,7 +1374,7 @@ export async function enrichSupplierModelPrices(
               contract?.sourceStatus === "live" && source.jiasuApiExampleCheckedAt === contract.checkedAt
               ? [{ groupId: group.id, ...(group.supplierGroupId ? { supplierGroupId: group.supplierGroupId } : {}), contract }] : [];
           })) : undefined;
-        return await discoverSupplierCatalog(
+        const catalog = await discoverSupplierCatalog(
           { siteUrl, apiUrl, kind: session?.kind ?? kind, signal: deadline,
             ...(reusedJiasuApiExamples?.length ? { refreshId: readOptions.refreshId, reusedJiasuApiExamples } : {}) },
           (url, init) =>
@@ -1106,14 +1386,22 @@ export async function enrichSupplierModelPrices(
               ]),
             }),
         );
+        if (publicLoginFailure) {
+          if (["failed", "unauthorized"].includes(catalog.status)) throw publicLoginFailure;
+          return { ...catalog, complete: false,
+            error: `${publicLoginFailure.message}；已读取公开报价，账户专属分组报价尚未同步${catalog.error ? `；${catalog.error}` : ""}` };
+        }
+        return catalog;
       } catch (error) {
+        const failure = publicLoginFailure ?? error;
         return {
           groups: [],
           kind,
-          status: error instanceof SupplierLoginError &&
-            ["invalid_credentials", "invalid_token", "permission_denied", "user_id_required", "verification_required"].includes(error.code)
+          status: failure instanceof SupplierLoginError &&
+            ["invalid_credentials", "invalid_token", "permission_denied", "user_id_required", "verification_required"].includes(failure.code)
             ? "unauthorized" : "failed",
           checkedAt: new Date().toISOString(),
+          ...(failure instanceof SupplierLoginError ? { error: failure.message } : {}),
         };
       }
     })();
@@ -1158,5 +1446,5 @@ export async function enrichSupplierModelPrices(
       return { ...model, metadata };
     });
   }
-  return savedMeasured(await applyMeasuredSupplierPrices(sameSource ? supplier.id : undefined, await documentedPrices(catalogModels, siteUrl, allowNetwork), group, supplier?.state?.sourceId ?? "legacy", supplierGroupId || undefined));
+  return retainLegacyMiaowuPrice(savedMeasured(await applyMeasuredSupplierPrices(sameSource ? supplier.id : undefined, await documentedPrices(catalogModels, siteUrl, allowNetwork), group, supplier?.state?.sourceId ?? "legacy", supplierGroupId || undefined)));
 }

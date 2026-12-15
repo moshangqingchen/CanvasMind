@@ -79,7 +79,7 @@ describe("MikotoPro connector", () => {
       "生图（1k）",
       "生图（原生4k",
       "生图（2k4k 高质量）",
-      "生图（2k4k 中质量）",
+      "生图（2k中质量）",
       "grok生图",
       "gemini-3.1-flash-image-preview",
       "gemini-3-pro-image-preview",

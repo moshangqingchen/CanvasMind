@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createBalanceMonitor, balanceInterval } from "./balance-monitor";
+
+let page: EventTarget & { visibilityState: string };
+let windowEvents: EventTarget;
+beforeEach(() => {
+  vi.useFakeTimers();
+  page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  windowEvents = new EventTarget();
+  vi.stubGlobal("document", page);
+  vi.stubGlobal("window", windowEvents);
+  vi.stubGlobal("navigator", { onLine: true });
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+it("one account on several panels polls once, pauses in the background, and stops on unmount", async () => {
+  const read = vi.fn(async () => ({}));
+  const m = createBalanceMonitor(read);
+  const off = m.subscribe("a"), off2 = m.subscribe("a");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(read).toHaveBeenCalledOnce();
+  off();
+  await vi.advanceTimersByTimeAsync(balanceInterval);
+  expect(read).toHaveBeenCalledTimes(2);
+  page.visibilityState = "hidden";
+  page.dispatchEvent(new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(balanceInterval * 4);
+  expect(read).toHaveBeenCalledTimes(2);
+  page.visibilityState = "visible";
+  page.dispatchEvent(new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(5);
+  expect(read).toHaveBeenCalledTimes(3);
+  off2();
+  windowEvents.dispatchEvent(new Event("focus"));
+  await vi.advanceTimersByTimeAsync(balanceInterval * 4);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(0);
+});
+it("limits concurrency and discards queued rows that leave the menu", async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  const read = vi.fn(async () => { await gate; return {}; });
+  const m = createBalanceMonitor(read);
+  const subscriptions = Array.from({ length: 12 }, (_, n) => m.subscribe(String(n)));
+  await vi.advanceTimersByTimeAsync(10);
+  expect(read).toHaveBeenCalledTimes(3);
+  subscriptions.slice(5).forEach(off => off());
+  finish(); await vi.advanceTimersByTimeAsync(10);
+  expect(read).toHaveBeenCalledTimes(5);
+  subscriptions.slice(0,5).forEach(off => off());
+});
+it("keeps unrelated suppliers updating while credentials or quota prevent a read", async () => {
+  const read = vi.fn(async (id: string) => id === "expired" ? { needsLogin: true } : id === "limited" ? { retryAfterMs: 300000 } : {});
+  const m = createBalanceMonitor(read);
+  const stop = ["expired", "limited", "good"].map(id => m.subscribe(id));
+  await vi.advanceTimersByTimeAsync(60_010);
+  windowEvents.dispatchEvent(new Event("focus"));
+  m.request("limited");
+  await vi.advanceTimersByTimeAsync(1000);
+  const calls = (id: string) => read.mock.calls.filter(([key]) => key === id).length;
+  expect(calls("expired")).toBe(1);
+  expect(calls("limited")).toBe(1);
+  expect(calls("good")).toBe(4);
+  m.request("expired", true);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(calls("expired")).toBe(2);
+  stop.forEach(off => off());
+});
+it("coalesces multiple completions during an in-flight read and catches the resulting charge", async () => {
+  const read = vi.fn(() => new Promise<{ needsLogin?: boolean }>(done => setTimeout(() => done({}), 500)));
+  const m = createBalanceMonitor(read);
+  const off = m.subscribe("a");
+  await vi.advanceTimersByTimeAsync(50);
+  m.request("a"); m.request("a");
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(read).toHaveBeenCalledTimes(2);
+  off();
+});

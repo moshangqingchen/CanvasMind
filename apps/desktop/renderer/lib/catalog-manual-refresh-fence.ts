@@ -1,6 +1,6 @@
 import type { CatalogObservationCommit, CatalogPipelineState, JsonObject, ProviderConnectionRecord } from "@super-canvas/db";
-import type { ModelDescriptor } from "@super-canvas/providers";
 import { isTk1688ApiUrl } from "@super-canvas/providers";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { compactCatalogTk1688Inventory } from "./catalog-tk1688-state-storage";
 import type { CatalogInventoryState } from "./catalog-inventory-policy";
 import type { CatalogReadItemSpec } from "./catalog-read-contracts";
@@ -33,7 +33,7 @@ export function catalogManualRefreshPatches(pipeline: CatalogPipelineState, conn
   const inventoryKey = `membership:${connection.id}`, previous = pipeline.entries[inventoryKey] as unknown as CatalogInventoryState | undefined;
   if (previous?.schemaVersion === 1 && previous.identityEpoch === pipeline.identityEpoch) {
     const inventory = structuredClone(previous);
-    inventory.visibleModels = Array.isArray(connection.config.modelCatalogModels) ? structuredClone(connection.config.modelCatalogModels) as ModelDescriptor[] : [];
+    inventory.visibleModels = structuredClone(currentModelCatalog(connection.config));
     inventory.observedAt = new Date(now).toISOString();
     for (const source of Object.values(inventory.sources)) if (source.candidate) {
       delete source.candidate; source.lastOutcome = "incomplete";

@@ -3,10 +3,14 @@ import { readLangframeKeyInventory } from "./langframe-inventory";
 import { clearCatalogManualMarker } from "./supplier-catalog-policy";
 import { reconcileCangyuanNativeGroupConnection } from "./cangyuan-native-group-connection";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
+import { applyChentuAzTokenImageCapabilities } from "@super-canvas/providers/chentu-az";
+import { applySupplierImageConstraints } from "@super-canvas/providers/supplier-image-constraints";
 import { inventoryChanges } from "./model-availability";
-import { assertCompleteModelInventoryPayload, isCompleteModelInventoryResponse, ModelInventoryReadError, modelInventoryFailure, modelDirectoryDenialCode,
-  modelInventoryFailureConfig, modelInventoryFailureHeaders, type ModelInventoryFailure } from "./model-inventory-failure";
-import { randomUUID } from "node:crypto";
+import { keyDirectoryUrls } from "./key-directory-urls";
+import { assertListComplete, isCompleteModelInventoryResponse, ModelInventoryReadError, modelInventoryFailure, modelDirectoryDenialCode,
+  modelInventoryFailureConfig, modelInventoryFailureHeaders } from "./model-inventory-failure";
+import { createHash, randomUUID } from "node:crypto";
+import { MODEL_INVENTORY_IDENTITY_HEADER, modelInventoryIdentity } from "../features/models/inventory-identity";
 import { isDeepStrictEqual } from "node:util";
 import { SupplierConflictError } from "@super-canvas/db";
 import {
@@ -18,8 +22,6 @@ import { matchesSupplierTemplate, SUPPLIER_TEMPLATE_API_URLS } from "./supplier-
 import {
   decryptSecret,
   fetchProviderJson,
-  isTk1688ApiUrl,
-  joinUrl,
   providerFetch,
   scanProviderModelCatalog,
   ProviderHttpError,
@@ -50,9 +52,6 @@ import { bindScannedModelProtocols } from "./scanned-model-protocols";
 import { discoverSupplierModelInterfaces } from "./supplier-interface-discovery";
 import { withHighestModelQualityDefault } from "./model-quality";
 import { enrichSupplierModelPrices, type JiasuSupplierExampleContext } from "./supplier-model-pricing";
-import { discoverAgentModelCapabilities } from "./agent-model-discovery";
-import { isAgentTextModel } from "./agent-model-capabilities";
-import { unsupportedAgentModelReason } from "./agent-model-support";
 import { supplierSiteLoginCacheIdentity } from "./supplier-site-session";
 import { MIAOWU_PRESET_ID } from "./miaowu-presets";
 import { scanMiaowuConnection } from "./miaowu-server";
@@ -69,8 +68,11 @@ import {
   manualProviderModelDescriptors,
   mergeManualProviderModels,
 } from "./manual-provider-models";
-import { enrichTk1688ModelInventory, tk1688InventoryDefaultModel } from "./tk1688-catalog";
+import { enrichTk1688ModelInventory } from "./tk1688-catalog";
 import { mergeMonsterNativeImageCatalog, mikotoNativeImageCatalogUrl, monsterNativeImageCatalogUrl } from "./monster-native-image-catalog";
+import { catalogModelInScope, catalogModelNeedsEnrichment, catalogModelVisible, connectionModelScopeIdentity, preserveExcludedModelRows, preserveHiddenModelRows, retainScopeReviewRows } from "./model-product-scope";
+import { preserveLegacyAudioRows } from "./model-legacy-audio-history";
+import { currentInventoryModels, modelScopeCurrentFields, modelScopeCurrentModels } from "./model-scope-current-inventory";
 
 function adapterFor(service: RunService, provider: string) {
   const anyService = service as unknown as {
@@ -99,14 +101,77 @@ interface CustomGroupModelScan {
   models: ModelDescriptor[];
   groups: Array<{ id: string; label: string; modelIds: readonly string[] }>;
   checkedAt: string;
+  sourceUrl?: string;
+}
+
+// Group descriptions can arrive during price/document enrichment, after the
+// initial protocol binding. Reapply current service restrictions at the final
+// projection without changing the saved transport or user's parameter values.
+type InventoryConnection = Pick<NonNullable<Awaited<ReturnType<typeof repository.getConnection>>>, "provider" | "config"> & { id?: string };
+const inventoryNeedsEnrichment = (connection: InventoryConnection, model: ModelDescriptor) =>
+  catalogModelNeedsEnrichment(model, connectionModelScopeIdentity(connection, model.id));
+const keepHiddenInventoryRows = (previous: InventoryConnection, models: readonly ModelDescriptor[]) =>
+  preserveHiddenModelRows(currentInventoryModels(previous), models, id => connectionModelScopeIdentity(previous, id));
+
+/** Only the active subset enters per-model enrichment. Merge by exact ID and
+ * keep the original order; skipped rows never become pricing or schema inputs. */
+function mergeInventoryEnrichment(models: readonly ModelDescriptor[], enriched: readonly ModelDescriptor[]): ModelDescriptor[] {
+  const byId = new Map(enriched.map(model => [model.id, model]));
+  return models.map(model => byId.get(model.id) ?? model);
+}
+async function enrichInventoryModels(connection: InventoryConnection, models: readonly ModelDescriptor[],
+  enrich: (active: ModelDescriptor[]) => Promise<ModelDescriptor[]>): Promise<ModelDescriptor[]> {
+  const active = models.filter(model => inventoryNeedsEnrichment(connection, model));
+  return active.length ? mergeInventoryEnrichment(models, await enrich(active)) : [...models];
+}
+const currentScopeModels = (connection: InventoryConnection, models: readonly ModelDescriptor[]): ModelDescriptor[] =>
+  models.filter(model => catalogModelInScope(model, connectionModelScopeIdentity(connection, model.id), { audioVisible: true }))
+    .map(model => inventoryNeedsEnrichment(connection, model)
+      ? applySupplierImageConstraints(connection, applyChentuAzTokenImageCapabilities(connection, model)) : model);
+const finalImageRestrictions = (connection: InventoryConnection, models: readonly ModelDescriptor[]): ModelDescriptor[] =>
+  currentScopeModels(connection, models).filter(model => catalogModelInScope(model, connectionModelScopeIdentity(connection, model.id), { audioVisible: false }));
+/** Only the historical descriptor column is retained; it is never Key membership. */
+const persistedInventoryModels = (connection: InventoryConnection, models: readonly ModelDescriptor[]): ModelDescriptor[] => {
+  const previous = Array.isArray(connection.config.modelCatalogModels) ? connection.config.modelCatalogModels as unknown as ModelDescriptor[] : [];
+  const identity = connectionModelScopeIdentity(connection, "");
+  // These rows already passed the binder. Storage must not reapply parameter
+  // contracts independently of the connector/template saved alongside them.
+  const scoped = models.filter(model => catalogModelInScope(model, connectionModelScopeIdentity(connection, model.id), { audioVisible: true }));
+  return preserveExcludedModelRows(previous, preserveLegacyAudioRows(previous, scoped, identity), identity);
+};
+function bindInventoryProtocols(...args: Parameters<typeof bindScannedModelProtocols>): ReturnType<typeof bindScannedModelProtocols> {
+  // The pure binder can recover exact media facts from a current receipt and
+  // an existing contract. The resulting models gate network recognition.
+  const current = Array.isArray(args[0].config.modelScopeCurrentModels)
+    ? { ...args[0], config: { ...args[0].config, modelCatalogModels: currentInventoryModels(args[0]) } } : args[0];
+  const bound = bindScannedModelProtocols(current, args[1], args[2], args[3]);
+  return { ...bound, models: retainScopeReviewRows(args[1], bound.models, connectionModelScopeIdentity(args[0], "")) };
+}
+function mergeInventoryForDisplay(connection: InventoryConnection, models: ModelDescriptor[], authoritative = false): ModelDescriptor[] {
+  return retainScopeReviewRows(models, mergeManualProviderModels(connection, models, authoritative), connectionModelScopeIdentity(connection, ""));
+}
+
+function hasMalformedSavedInventory(config: InventoryConnection["config"]): boolean {
+  const snapshot = config.modelCatalogModels;
+  if (snapshot === undefined) return false;
+  return !Array.isArray(snapshot) || snapshot.some(row => !row || typeof row !== "object" || Array.isArray(row) ||
+    typeof row.id !== "string" || !row.id.trim() || row.operations !== undefined &&
+    (!Array.isArray(row.operations) || row.operations.some((operation: unknown) => typeof operation !== "string")));
+}
+
+/** Legacy ID-only rows remain facts without acquiring any callable operations. */
+function savedInventoryProjection(connection: InventoryConnection): ModelDescriptor[] {
+  return currentInventoryModels(connection).map(model => {
+    const name = typeof model.name === "string" && model.name.trim() ? model.name : model.id;
+    return model.operations !== undefined && name === model.name ? model
+      : { ...model, name, operations: model.operations ?? [] };
+  });
 }
 
 async function listCustomGroupModels(connection: {
   encryptedSecret?: string | null;
   config: Record<string, unknown>;
 }): Promise<CustomGroupModelScan> {
-  const unsupported = unsupportedAgentModelReason(connection.config);
-  if (unsupported) throw new Error(unsupported);
   const baseUrl =
     typeof connection.config.baseUrl === "string"
       ? connection.config.baseUrl.trim()
@@ -118,22 +183,15 @@ async function listCustomGroupModels(connection: {
     requireServerMasterKey(),
   );
   const nativeProtocol = String(
-    connection.config.directorProtocol ?? connection.config.protocol ?? "",
+    connection.config.protocol ?? "",
   );
   const nativeHeaders: Record<string, string> =
     nativeProtocol === "google-generate-content"
         ? { "x-goog-api-key": apiKey }
         : { authorization: `Bearer ${apiKey}` };
-  const candidates = [
-    joinUrl(baseUrl, "/models"),
-    joinUrl(
-      baseUrl,
-      nativeProtocol === "google-generate-content"
-        ? "/v1beta/models"
-        : "/v1/models",
-    ),
-  ].filter((url, index, all) => all.indexOf(url) === index);
+  const candidates = keyDirectoryUrls(baseUrl, nativeProtocol);
   let payload: OpenAIModelList | undefined;
+  let sourceUrl: string | undefined;
   let lastError: unknown;
   for (const url of candidates) {
     try {
@@ -151,8 +209,9 @@ async function listCustomGroupModels(connection: {
           allowLoopback: connection.config.allowLocalhost === true,
         },
       );
-      assertCompleteModelInventoryPayload(candidate);
+      assertListComplete(candidate);
       payload = candidate;
+      sourceUrl = url;
       break;
     } catch (error) {
       if (
@@ -168,101 +227,22 @@ async function listCustomGroupModels(connection: {
     typeof connection.config.defaultModel === "string"
       ? connection.config.defaultModel.trim()
       : "";
-  const scan = scanProviderModelCatalog(payload, { defaultModel, baseUrl });
+  const scan = scanProviderModelCatalog(payload, { defaultModel, baseUrl, keyInventory: true,
+    modelGroup: String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""),
+    officialGroupId: typeof connection.config.accountKeyGroupId === "string" || typeof connection.config.accountKeyGroupId === "number" ? connection.config.accountKeyGroupId : undefined,
+    groupDescription: String(connection.config.supplierGroupDescription ?? connection.config.groupDescription ?? connection.config.modelGroupDescription ?? ""),
+    manualProtocol: connection.config.manualProtocol });
   const nativeImageUrl = monsterNativeImageCatalogUrl(connection.config) ?? mikotoNativeImageCatalogUrl(connection.config);
-  if (!nativeImageUrl) return scan;
+  if (!nativeImageUrl) return { ...scan, sourceUrl };
   const nativeImages = await fetchProviderJson(providerFetch, nativeImageUrl, {
     method: "GET", headers: { "x-goog-api-key": apiKey }, cache: "no-store",
   }, { phase: "connect", timeoutMs: 20_000 });
+  assertListComplete(nativeImages, true);
   return mergeMonsterNativeImageCatalog(scan, nativeImages, defaultModel, baseUrl);
 }
 
-async function persistCustomGroupModelScan(
-  connection: NonNullable<Awaited<ReturnType<typeof repository.getConnection>>>,
-  scan: CustomGroupModelScan,
-): Promise<void> {
-  const latest = await repository.getConnection(connection.id);
-  if (
-    !latest ||
-    latest.updatedAt !== connection.updatedAt ||
-    latest.encryptedSecret !== connection.encryptedSecret
-  )
-    return;
-  const modelIds = [...new Set(scan.models.map((model) => model.id))];
-  const configuredDefault =
-    typeof latest.config.defaultModel === "string" && latest.config.defaultModel.trim()
-      ? latest.config.defaultModel
-      : "";
-  // A directory refresh changes availability, never an existing user choice.
-  // An absent/denied ID remains saved and is checked when actually submitted.
-  const candidates = latest.config.usage === "agent" ? scan.models.filter(isAgentTextModel) : scan.models;
-  const effectiveDefault = configuredDefault || (candidates.find((model) => model.isDefault)?.id ?? candidates[0]?.id);
-  const modelGroups = Object.fromEntries(
-    scan.groups.map((group) => [group.id, [...group.modelIds]]),
-  );
-  await repository.saveConnection(
-    {
-      id: latest.id,
-      name: latest.name,
-      provider: latest.provider,
-      encryptedSecret: latest.encryptedSecret,
-      config: {
-        ...latest.config,
-        modelScanStatus: modelIds.length > 0 ? "live" : "empty",
-        modelScanAttemptStatus: modelIds.length > 0 ? "live" : "empty",
-        modelScanCheckedAt: scan.checkedAt,
-        modelScanLastSuccessAt: scan.checkedAt,
-        modelScanComplete: true,
-        modelScanError: null,
-        modelScanErrorCode: null,
-        modelScanUpstreamErrorCode: null,
-        modelScanHttpStatus: null,
-        scannedModelIds: modelIds,
-        modelScanGroups: modelGroups,
-        modelCatalogModels: scan.models,
-        modelCatalogSource: "live",
-        ...(effectiveDefault ? { defaultModel: effectiveDefault } : {}),
-      },
-    },
-    { expected: connection },
-  );
-}
-
-async function persistCustomGroupScanFailure(
-  connection: NonNullable<Awaited<ReturnType<typeof repository.getConnection>>>,
-  status: "failed" | "unauthorized" = "failed",
-  failure?: ModelInventoryFailure,
-): Promise<void> {
-  const latest = await repository.getConnection(connection.id);
-  if (
-    !latest ||
-    latest.updatedAt !== connection.updatedAt ||
-    latest.encryptedSecret !== connection.encryptedSecret
-  )
-    return;
-  await repository.saveConnection(
-    {
-      id: latest.id,
-      name: latest.name,
-      provider: latest.provider,
-      encryptedSecret: latest.encryptedSecret,
-      config: {
-        ...latest.config,
-        // A transient failure cannot undo an explicit denial for the same key.
-        modelScanStatus:
-          status === "failed" &&
-          latest.config.modelScanStatus === "unauthorized"
-            ? "unauthorized"
-            : status,
-        modelScanCheckedAt: new Date().toISOString(),
-        modelScanAttemptStatus: status,
-        modelScanLastSuccessAt: modelInventoryLastSuccessAt(connection.config) ?? null,
-        modelCatalogSource: "saved",
-        ...(failure ? modelInventoryFailureConfig(failure) : { modelScanComplete: false }),
-      },
-    },
-    { expected: connection },
-  );
+function inventoryGroups(groups: CustomGroupModelScan["groups"]) {
+  return Object.fromEntries(groups.map(group => [group.id, [...group.modelIds]]));
 }
 
 function configuredStrings(value: unknown): string[] {
@@ -276,7 +256,7 @@ function savedConnectorModels(connection: {
   config: Record<string, unknown>;
 }, preferConnector = false): ModelDescriptor[] {
   const connector = connection.config.connector;
-  const configuredCatalog = connection.config.modelCatalogModels;
+  const configuredCatalog = Array.isArray(connection.config.modelCatalogModels) ? currentInventoryModels(connection) : undefined;
   const models = !preferConnector && Array.isArray(configuredCatalog)
     ? configuredCatalog
     : connector && typeof connector === "object" && !Array.isArray(connector)
@@ -315,64 +295,12 @@ function staleModelsResponse(
   });
 }
 
-function agentModelsFromMarketplaceGroup(
-  group:
-    | {
-        models?: Array<{
-          id: string;
-          name: string;
-          description?: string;
-          capability: string;
-          priceLabel?: string;
-          billingLabel?: string;
-          tags?: readonly string[];
-          endpointTypes?: readonly string[];
-        }>;
-      }
-    | null
-    | undefined,
-  defaultModel: string,
-): ModelDescriptor[] {
-  return (group?.models ?? [])
-    .filter((model) => model.capability === "chat")
-    .map((model): ModelDescriptor => ({
-      id: model.id,
-      name: model.name,
-      description: model.description,
-      operations: [],
-      provider: "openai",
-      capabilities: [],
-      inputKinds: ["text"],
-      outputKinds: ["text"],
-      isDefault: model.id === defaultModel,
-      ...(model.priceLabel ||
-      model.billingLabel ||
-      model.tags?.length ||
-      model.endpointTypes?.length
-        ? {
-            metadata: {
-              ...(model.priceLabel ? { priceLabel: model.priceLabel } : {}),
-              ...(model.billingLabel
-                ? { billingLabel: model.billingLabel }
-                : {}),
-              ...(model.tags?.length ? { tags: model.tags } : {}),
-              ...(model.endpointTypes?.length
-                ? { endpointTypes: model.endpointTypes }
-                : {}),
-              catalogSource: "cangyuan-marketplace",
-            },
-          }
-        : {}),
-    }));
-}
-
 /** Display/pricing hints may enrich only IDs returned by this exact Key. */
 function modelsFromAuthenticatedScan(scan: {
   modelIds: string[];
   canvasDisplayModels: ModelDescriptor[];
-  marketplaceGroup: Parameters<typeof agentModelsFromMarketplaceGroup>[0];
 }, defaultModel: string): ModelDescriptor[] {
-  const hints = new Map([...agentModelsFromMarketplaceGroup(scan.marketplaceGroup, defaultModel), ...scan.canvasDisplayModels]
+  const hints = new Map(scan.canvasDisplayModels
     .map(model => [model.id, model]));
   return scanProviderModelCatalog(scan.modelIds.map(id => ({ id })), { defaultModel }).models
     .map(model => ({ ...model, ...hints.get(model.id), isDefault: model.id === defaultModel }));
@@ -442,18 +370,12 @@ async function persistWeAiModelScan(
   )
     return;
   const modelIds = [...new Set(items.map((model) => model.id))];
-  const configuredDefault =
-    typeof latest.config.defaultModel === "string" && latest.config.defaultModel.trim()
-      ? latest.config.defaultModel
-      : "";
-  const effectiveDefault = configuredDefault || (items.find((model) => model.isDefault)?.id ?? modelIds[0]);
   const config = {
     ...latest.config,
     modelScanStatus: modelIds.length > 0 ? "live" : "empty",
     modelScanCheckedAt: new Date().toISOString(),
     scannedModelIds: modelIds,
     ...(livePricing ? { weAiLivePricing: livePricing } : {}),
-    ...(effectiveDefault ? { defaultModel: effectiveDefault } : {}),
   };
   await repository.saveConnection(
     {
@@ -545,29 +467,10 @@ function annotateFriModelPrices(
   });
 }
 
-async function listAgentModels(connection: {
-  encryptedSecret?: string | null;
-  config: Record<string, unknown>;
-}): Promise<ModelDescriptor[]> {
-  // Use the same exact-Key union as custom groups. A consumer's usage does
-  // not change which authenticated native directories belong to its group.
-  const scan = await listCustomGroupModels(connection);
-  const names =
-    connection.config.modelNames &&
-    typeof connection.config.modelNames === "object" &&
-    !Array.isArray(connection.config.modelNames)
-      ? (connection.config.modelNames as Record<string, unknown>)
-      : {};
-  // Keep the agent consumer and labels while retaining every media ID from
-  // that Key's generic/native directories, never from a sibling connection.
-  return scan.models
-    .filter(model => model.id !== "codex-auto-review")
-    .map(model => ({ ...model, name: typeof names[model.id] === "string" ? String(names[model.id]) : model.name }));
-}
-
 async function readModels(
   request: Request,
   context: { params: Promise<{ id: string }> },
+  pending: { groups?: CustomGroupModelScan["groups"] },
 ) {
   const params = await context.params;
   const parsedId = parseRouteIdentifier(params.id, "连接 ID");
@@ -575,8 +478,9 @@ async function readModels(
   const id = parsedId.data;
   const searchParams = new URL(request.url).searchParams;
   const refresh = searchParams.get("refresh") === "1";
-  let connection = await repository.getConnection(id);
-  if (!connection) return jsonError("供应商连接不存在", 404);
+  const storedConnection = await repository.getConnection(id);
+  if (!storedConnection) return jsonError("供应商连接不存在", 404);
+  let connection = storedConnection;
   if (connection.provider === "langframe") {
     const scan = await readLangframeKeyInventory(connection);
     await repository.saveConnection({ ...connection, config: { ...connection.config, ...scan.permissionConfig } }, { expected: connection });
@@ -694,7 +598,7 @@ async function readModels(
     }
   }
   let mikotoScanHeaders: Record<string, string> = {};
-  if (!alternateSource && connection.config.preset === "mikoto-pro" && connection.config.usage !== "agent") {
+  if (!alternateSource && connection.config.preset === "mikoto-pro") {
     const scan = await scanMikotoConnection(id, {
       force: refresh,
       persist: refresh,
@@ -723,21 +627,19 @@ async function readModels(
   if (connection.config.customGroup === true || alternateSource) {
     try {
       const keyScan = await listCustomGroupModels(connection);
-      const scan = { ...keyScan, models: await enrichTk1688ModelInventory(connection, keyScan.models,
-        { force: refresh, refreshId: String(connection.config.modelScanRequestId ?? "") }) };
-      if (refresh) await persistCustomGroupModelScan(connection, scan);
+      // This bulk join also classifies a raw ID from its exact marketplace row
+      // and proves membership. Keep the full receipt, skip hidden writebacks.
+      const joined = await enrichTk1688ModelInventory(connection, keyScan.models,
+        { force: refresh, refreshId: String(connection.config.modelScanRequestId ?? ""),
+          keyCheckedAt: keyScan.checkedAt, keySourceUrl: keyScan.sourceUrl });
+      const keyModels = new Map(keyScan.models.map(model => [model.id, model]));
+      const scan = { ...keyScan, models: joined.map(model => inventoryNeedsEnrichment(connection, model)
+        ? model : keyModels.get(model.id) ?? model) };
+      // Publish only after pricing and protocol discovery. A failed or
+      // superseded request must not leave a half-bound inventory on disk.
+      pending.groups = scan.groups;
       return Response.json(
-        mergeManualProviderModels(
-          {
-            ...connection,
-            config: {
-              ...connection.config,
-              modelScanStatus: scan.models.length ? "live" : "empty",
-            },
-          },
-          scan.models,
-          true,
-        ),
+        scan.models,
         {
           headers: {
             "Cache-Control": "no-store",
@@ -752,8 +654,6 @@ async function readModels(
       if (
         failure.code === "invalid_credentials" || failure.code === "permission_denied"
       ) {
-        if (refresh)
-          await persistCustomGroupScanFailure(connection, "unauthorized", failure);
         return Response.json(
           { error: failure.message },
           {
@@ -766,8 +666,6 @@ async function readModels(
           },
         );
       }
-      if (refresh)
-        await persistCustomGroupScanFailure(connection, "failed", failure);
       const stale = mergeManualProviderModels(
         connection,
         connection.config.modelScanStatus === "live" ||
@@ -828,7 +726,7 @@ async function readModels(
         `${connection.id}:${connection.config.modelScanRequestId ?? ""}`,
       ).catch(() => undefined);
       const pricedModels = livePricing
-        ? applyWeAiLivePricing(savedModels, livePricing)
+        ? mergeInventoryEnrichment(savedModels, applyWeAiLivePricing(savedModels.filter(model => inventoryNeedsEnrichment(connection, model)), livePricing))
         : savedModels;
       return Response.json(pricedModels, {
         headers: {
@@ -846,30 +744,6 @@ async function readModels(
             : {}),
         },
       });
-    }
-  }
-  if (connection.config.usage === "agent") {
-    try {
-      return Response.json(
-        mergeManualProviderModels(
-          connection,
-          await listAgentModels(connection),
-          true,
-        ),
-        {
-          headers: { "Cache-Control": "no-store" },
-        },
-      );
-    } catch (error) {
-      const failure = modelInventoryFailure(error);
-      const headers = modelInventoryFailureHeaders(failure);
-      if (failure.code === "invalid_credentials" || failure.code === "permission_denied")
-        return Response.json({ error: failure.message }, { status: failure.code === "invalid_credentials" ? 401 : 403,
-          headers: { ...headers, "X-Model-Scan-Status": "unauthorized" } });
-      const manual = manualProviderModelDescriptors(connection);
-      if (manual.length)
-        return staleModelsResponse(manual, { "X-Model-Scan-Source": "manual", ...headers });
-      return Response.json({ error: failure.message }, { status: 502, headers: { ...headers, "X-Model-Scan-Status": "failed" } });
     }
   }
   const adapter = adapterFor(getRunService(), connection.provider);
@@ -890,7 +764,7 @@ async function readModels(
       pricingRequest,
     ]);
     const priced = isWeAiConnectionConfig(connection)
-      ? applyWeAiLivePricing(listedItems, livePricing)
+      ? mergeInventoryEnrichment(listedItems, applyWeAiLivePricing(listedItems.filter(model => inventoryNeedsEnrichment(connection, model)), livePricing))
       : listedItems;
     if (isWeAiConnectionConfig(connection) && refresh)
       await persistWeAiModelScan(connection, priced, livePricing);
@@ -900,7 +774,7 @@ async function readModels(
         : connection.config.preset === FRIMODEL_PRESET_ID
           ? annotateFriModelPrices(priced)
           : priced;
-    return Response.json(mergeManualProviderModels(connection, items, true), {
+    return Response.json(items, {
       headers: {
         "Cache-Control": "no-store",
         ...mikotoScanHeaders,
@@ -959,12 +833,12 @@ async function offlineInventoryPrices(
   connection: NonNullable<Awaited<ReturnType<typeof repository.getConnection>>>,
   models: ModelDescriptor[],
 ): Promise<ModelDescriptor[]> {
-  const priced = await enrichSupplierModelPrices(connection, models, false, false);
+  const priced = await enrichInventoryModels(connection, models, active => enrichSupplierModelPrices(connection, active, false, false));
   const current = await repository.getConnection(connection.id);
   if (!current || JSON.stringify(current) !== JSON.stringify(connection))
     throw new SupplierConflictError("读取价格期间连接已改变，旧结果已丢弃，请重新读取");
   await assertCurrentSupplierConnection(current);
-  return priced;
+  return finalImageRestrictions(connection, priced);
 }
 
 /** Assistant/plan projection: saved facts only, with no migrations or write-back. */
@@ -994,13 +868,13 @@ async function readOnlySavedModelResponse(
         errorCode: original.config.modelScanErrorCode, upstreamErrorCode: original.config.modelScanUpstreamErrorCode },
       { "X-Model-Cache-Status": "saved" }), original.config, "saved");
     const snapshot = original.config.modelScanStatus === "empty" ? []
-      : structuredClone(original.config.modelCatalogModels as unknown as ModelDescriptor[]);
+      : structuredClone(savedInventoryProjection(original));
     // Protocol repairs are useful to the editor, but stay confined to this projection.
     const projected = reconcileCangyuanNativeGroupConnection(structuredClone(original));
-    const priced = await enrichSupplierModelPrices(projected, snapshot, false, false, { savedSupplier: supplier });
-    const bound = bindScannedModelProtocols(projected, priced);
-    const models = await enrichSupplierModelPrices(projected, mergeManualProviderModels(projected, bound.models),
-      false, false, { savedSupplier: supplier });
+    const priced = await enrichInventoryModels(projected, snapshot, active => enrichSupplierModelPrices(projected, active, false, false, { savedSupplier: supplier }));
+    const bound = bindInventoryProtocols(projected, priced);
+    const models = finalImageRestrictions(projected, await enrichInventoryModels(projected, mergeInventoryForDisplay(projected, bound.models),
+      active => enrichSupplierModelPrices(projected, active, false, false, { savedSupplier: supplier })));
     if (!isDeepStrictEqual(await repository.getConnection(original.id), original) ||
         supplierId && !isDeepStrictEqual(await repository.getSupplier(supplierId), supplier))
       return jsonError("读取期间连接已改变，请重新读取缓存", 409);
@@ -1014,6 +888,16 @@ async function readOnlySavedModelResponse(
   }
 }
 
+function matchesRequestedInventoryIdentity(request: Request,
+  connection: NonNullable<Awaited<ReturnType<typeof repository.getConnection>>>): boolean {
+  const requested = request.headers.get(MODEL_INVENTORY_IDENTITY_HEADER);
+  if (requested === null) return true;
+  const current = modelInventoryIdentity({ id: connection.id, provider: connection.provider, config: connection.config,
+    apiKeySet: Boolean(connection.encryptedSecret), ...(connection.encryptedSecret
+      ? { credentialEpoch: createHash("sha256").update(connection.encryptedSecret).digest("hex") } : {}) });
+  return requested === encodeURIComponent(current);
+}
+
 /** One request identity across every adapter prevents delayed results from restoring old state. */
 async function readModelResponse(
   request: Request,
@@ -1022,10 +906,22 @@ async function readModelResponse(
   const parsedId = parseRouteIdentifier((await context.params).id, "连接 ID");
   if (!parsedId.success) return parsedId.response;
   const id = parsedId.data;
-  let original = await repository.getConnection(id);
-  if (!original) return jsonError("供应商连接已删除，请重新选择连接", 404);
+  const storedConnection = await repository.getConnection(id);
+  if (!storedConnection) return jsonError("供应商连接已删除，请重新选择连接", 404);
+  let original = storedConnection;
+  // Another window can replace a Key before this page observes the new
+  // connection. Reject its old scope before any scan, repair or write.
+  if (!matchesRequestedInventoryIdentity(request, original))
+    return jsonError("连接已改变，请重新读取连接后再选择型号", 409);
+  if (original.config.usage === "agent") return Response.json([], { headers: { "Cache-Control": "no-store" } });
+  const query = new URL(request.url).searchParams;
+  // Validate the original snapshot before the tolerant current-facts reader,
+  // native repair or any write. Corruption must not become a successful empty scan.
+  if ((query.get("readonly") === "1" || query.get("cached") === "1") && hasMalformedSavedInventory(original.config))
+    return jsonError("无法读取已保存的模型目录，请先在设置中刷新", 500);
   // This explicit consumer flag precedes native repairs and supplier migrations.
-  // Ordinary canvas reads retain their existing refresh/rebind behavior.
+  // Canvas reads opt into saved-only projection; explicit refreshes use the
+  // guarded scan path below.
   if (new URL(request.url).searchParams.get("readonly") === "1")
     return readOnlySavedModelResponse(original);
   const nativeGroup = reconcileCangyuanNativeGroupConnection(original);
@@ -1036,7 +932,7 @@ async function readModelResponse(
   if (original.provider === "cli") {
     // Opening a canvas (including ?refresh=1 from legacy clients) must never
     // execute a local program. Only the explicit CLI POST action probes it.
-    return Response.json(original.config.modelCatalogModels ?? [], {
+    return Response.json(currentInventoryModels(original), {
       headers: {
         "Cache-Control": "no-store",
         "X-Model-Scan-Source": "cli-saved",
@@ -1055,9 +951,10 @@ async function readModelResponse(
         return withModelInventoryMetadata(deniedModelsResponse({ httpStatus: original.config.modelScanHttpStatus,
           errorCode: original.config.modelScanErrorCode, upstreamErrorCode: original.config.modelScanUpstreamErrorCode }), original.config, "saved");
       const snapshot = original.config.modelScanStatus !== "empty" && Array.isArray(original.config.modelCatalogModels)
-        ? original.config.modelCatalogModels as unknown as ModelDescriptor[] : [];
-      const bound = bindScannedModelProtocols(original, await enrichSupplierModelPrices(original, snapshot, false, false));
-      const models = await offlineInventoryPrices(original, mergeManualProviderModels(original, bound.models));
+        ? savedInventoryProjection(original) : [];
+      const bound = bindInventoryProtocols(original, await enrichInventoryModels(original, snapshot,
+        active => enrichSupplierModelPrices(original, active, false, false)));
+      const models = await offlineInventoryPrices(original, mergeInventoryForDisplay(original, bound.models));
       return withModelInventoryMetadata(Response.json(models, {
         headers: {
           "X-Model-Scan-Status": modelInventoryScanStatus(original.config),
@@ -1075,7 +972,7 @@ async function readModelResponse(
     ) {
       const url = new URL(request.url);
       url.searchParams.set("refresh", "1");
-      return readProviderModelInventory(new Request(url), context);
+      return readProviderModelInventory(new Request(url, { headers: request.headers }), context);
     }
 
     if (refresh)
@@ -1106,12 +1003,16 @@ async function readModelResponse(
     ) {
       // Cached inventories still contain the old protocol decisions after a
       // software update. Rebind those exact IDs without a new upstream scan.
-      const cached = original.config.modelCatalogModels as unknown as ModelDescriptor[];
-      const currentPrices = await refreshSavedCangyuanPrices(original, cached, { offline: true });
-      const bound = bindScannedModelProtocols(original, await enrichSupplierModelPrices(original, currentPrices, false, false));
+      const cached = currentInventoryModels(original);
+      const currentPrices = await enrichInventoryModels(original, cached,
+        active => refreshSavedCangyuanPrices(original, active, { offline: true }));
+      const bound = bindInventoryProtocols(original, await enrichInventoryModels(original, currentPrices,
+        active => enrichSupplierModelPrices(original, active, false, false)));
+      const modelsForStorage = keepHiddenInventoryRows(original, bound.models);
       const reboundConfig = {
         ...original.config,
-        modelCatalogModels: bound.models as unknown as typeof original.config.modelCatalogModels,
+        modelCatalogModels: persistedInventoryModels(original, modelsForStorage) as unknown as typeof original.config.modelCatalogModels,
+        ...modelScopeCurrentFields(original, modelsForStorage, configuredStrings(original.config.scannedModelIds)),
         ...(bound.connector ? { connector: bound.connector as unknown as typeof original.config.connector,
           modelProtocolTemplate: bound.templateConnector as unknown as typeof original.config.connector } : {}),
       };
@@ -1122,7 +1023,7 @@ async function readModelResponse(
       if (!isDeepStrictEqual(JSON.parse(JSON.stringify(reboundConfig)), JSON.parse(JSON.stringify(original.config)))) {
         original = await repository.saveConnection({ ...original, config: reboundConfig }, { expected: original });
       }
-      const models = await offlineInventoryPrices(original, mergeManualProviderModels(original, bound.models));
+      const models = await offlineInventoryPrices(original, mergeInventoryForDisplay(original, bound.models));
       return withModelInventoryMetadata(Response.json(
         models,
         {
@@ -1135,7 +1036,8 @@ async function readModelResponse(
         },
       ), original.config, "saved");
     }
-    const response = await readModels(request, context);
+    const pending: { groups?: CustomGroupModelScan["groups"] } = {};
+    const response = await readModels(request, context, pending);
     let latest = await repository.getConnection(id);
     if (
       !latest ||
@@ -1164,25 +1066,35 @@ async function readModelResponse(
       if (partialMiaowu) {
         if ((payload as ModelDescriptor[]).some(model => !model || typeof model.id !== "string" || !model.id.trim() || !Array.isArray(model.operations)))
           throw new ModelInventoryReadError("invalid_response", 200);
-        const bound = bindScannedModelProtocols(latest, payload as ModelDescriptor[], original);
-        const models = bound.models.map(withHighestModelQualityDefault);
+        const rawModels = payload as ModelDescriptor[];
+        const currentMemberIds = rawModels.map(model => model.id);
+        const partialConnection = { ...latest, config: { ...latest.config,
+          scannedModelIds: currentMemberIds, modelScanStatus: currentMemberIds.length ? "live" : "empty",
+          modelScopeCurrentModels: modelScopeCurrentModels(original, rawModels, currentMemberIds) as unknown as typeof latest.config.modelCatalogModels } };
+        const bound = bindInventoryProtocols(partialConnection, rawModels, original);
+        const models = keepHiddenInventoryRows(original, currentScopeModels(latest, bound.models.map(model =>
+          inventoryNeedsEnrichment(partialConnection, model) ? withHighestModelQualityDefault(model) : model)));
+        const currentIdentity = connectionModelScopeIdentity(latest, "");
         const failure = modelInventoryFailure(undefined, response);
         config = {
           ...config,
           ...(bound.connector ? {
-            connector: { ...bound.connector, models: models.filter(model => model.operations.length && model.metadata?.canvasRunnable !== false) } as unknown as typeof config.connector,
+            connector: { ...bound.connector, models: models.filter(model => model.operations.length && model.metadata?.canvasRunnable !== false &&
+              catalogModelInScope(model, { ...currentIdentity, modelId: model.id }, { audioVisible: false })) } as unknown as typeof config.connector,
             modelProtocolTemplate: bound.templateConnector as unknown as typeof config.connector,
           } : {}),
-          modelScanStatus: models.length ? "live" : "empty",
+          modelScanStatus: currentMemberIds.length ? "live" : "empty",
           modelScanAttemptStatus: "failed",
           modelScanLastSuccessAt: modelInventoryLastSuccessAt(original.config) ?? null,
           ...modelInventoryFailureConfig(failure),
-          modelCatalogModels: models as unknown as typeof config.modelCatalogModels,
-          scannedModelIds: models.map(model => model.id),
+          modelCatalogModels: persistedInventoryModels(original, models) as unknown as typeof config.modelCatalogModels,
+          ...modelScopeCurrentFields(original, models, currentMemberIds),
+          scannedModelIds: currentMemberIds,
           modelCatalogSource: "live",
+          ...inventoryChanges(original.config, models, false),
         };
         latest = await repository.saveConnection({ ...latest, config }, { expected: latest });
-        return withModelInventoryMetadata(Response.json(mergeManualProviderModels(latest, models, true), {
+        return withModelInventoryMetadata(Response.json(mergeInventoryForDisplay(latest, models, true), {
           headers: response.headers,
         }), config, "live");
       }
@@ -1201,8 +1113,11 @@ async function readModelResponse(
         // A complete authenticated read is the current inventory. Do not let
         // the previous cache deny new exact IDs while their contracts are bound.
         const liveDirectoryConnection = { ...latest, config: { ...latest.config,
-          scannedModelIds: visible.map(model => model.id), modelScanStatus: visible.length ? "live" : "empty" } };
-        const bound = bindScannedModelProtocols(liveDirectoryConnection, visible, original);
+          ...(pending.groups ? { modelScanGroups: inventoryGroups(pending.groups),
+            modelScanComplete: true, modelCatalogSource: "live" } : {}),
+          scannedModelIds: visible.map(model => model.id), modelScanStatus: visible.length ? "live" : "empty",
+          modelScopeCurrentModels: modelScopeCurrentModels(original, visible, visible.map(model => model.id)) as unknown as typeof latest.config.modelCatalogModels } };
+        const bound = bindInventoryProtocols(liveDirectoryConnection, visible, original);
         const owner = typeof latest.config.supplierId === "string" ? await getSupplierRecord(latest.config.supplierId) : null;
         const siteScope = (supplier: typeof owner) => supplier ? JSON.stringify([
           supplier.state?.sourceId, supplier.siteUrl, supplier.kind,
@@ -1210,16 +1125,22 @@ async function readModelResponse(
         ]) : null;
         const ownerSiteScope = siteScope(owner);
         const refreshId = context.supplierRefreshId ?? String(requestId);
-        const supplierPricedModels = await enrichSupplierModelPrices(liveDirectoryConnection, bound.models, true, true, {
+        // A declared manual media contract only applies to an exact current
+        // member. Use it before filtering a raw, otherwise opaque descriptor.
+        const manual = Array.isArray(latest.config.manualModels)
+          ? mergeManualProviderModels(liveDirectoryConnection, bound.models, true) : [];
+        const manualById = new Map(manual.filter(model => model.metadata?.source === "manual").map(model => [model.id, model]));
+        const active = bound.models.map(model => inventoryNeedsEnrichment(liveDirectoryConnection, model)
+          ? model : manualById.get(model.id) ?? model).filter(model => inventoryNeedsEnrichment(liveDirectoryConnection, model));
+        const supplierPricedModels = active.length ? await enrichSupplierModelPrices(liveDirectoryConnection, active, true, true, {
           refreshId, jiasuApiExampleContext: context.jiasuApiExampleContext,
-        });
-        const pricedModels = latest.config.modelGroup === "VIDEO-Seedance官转"
+        }) : [];
+        const pricedModels = supplierPricedModels.length && latest.config.modelGroup === "VIDEO-Seedance官转"
           ? await refreshSavedCangyuanPrices(latest, supplierPricedModels, { force: true }) : supplierPricedModels;
         const discoveryConnection = owner ? { ...liveDirectoryConnection, config: { ...liveDirectoryConnection.config, supplierWebsiteUrl: owner.siteUrl } } : liveDirectoryConnection;
-        const discovered = await discoverSupplierModelInterfaces(discoveryConnection, pricedModels, original, undefined, {
+        const discovered = pricedModels.length ? await discoverSupplierModelInterfaces(discoveryConnection, pricedModels, original, undefined, {
           force: true, refreshId,
-        });
-        const agentModels = await discoverAgentModelCapabilities(discoveryConnection, discovered.models);
+        }) : { models: [], bindings: {} };
         // Documentation GETs may overlap a Key/source edit or another scan.
         const afterDiscovery = await repository.getConnection(id);
         if (!afterDiscovery || afterDiscovery.updatedAt !== latest.updatedAt || afterDiscovery.config.modelScanRequestId !== requestId
@@ -1227,52 +1148,55 @@ async function readModelResponse(
         if (owner && siteScope(await getSupplierRecord(owner.id)) !== ownerSiteScope)
           throw new SupplierConflictError("刷新期间站点认证已改变，旧价格和接口结果已丢弃，请重新刷新");
         await assertCurrentSupplierConnection(afterDiscovery);
-        const models = agentModels.map(withHighestModelQualityDefault);
-        // Never replace a saved nonempty selection because its current Key
-        // directory is empty, changed, or marks it unavailable. New/blank
-        // connections still select a model appropriate to their consumer.
-        const hasSavedDefault = typeof config.defaultModel === "string" && config.defaultModel.trim();
-        const defaultModel = hasSavedDefault ? undefined : isTk1688ApiUrl(String(latest.config.baseUrl ?? ""))
-          ? tk1688InventoryDefaultModel(latest, models, config.defaultModel)
-          : latest.config.usage === "agent"
-            ? models.find(model => model.id === config.defaultModel && isAgentTextModel(model)) ?? models.find(isAgentTextModel)
-          : models.find((m) => m.id === config.defaultModel && m.metadata?.canvasRunnable !== false) ??
-            models.find((m) => m.metadata?.canvasRunnable !== false && m.operations.length > 0);
+        const models = keepHiddenInventoryRows(original, currentScopeModels(liveDirectoryConnection,
+          mergeInventoryEnrichment(bound.models, discovered.models.map(withHighestModelQualityDefault))));
+        const currentMemberIds = visible.map(model => model.id);
+        // A refresh preserves the exact saved default, even when blank or absent.
+        // Availability is validated when submitting, not by changing the choice.
         const checkedAt = new Date().toISOString();
+        // Block an empty Key immediately, but don't count a mass withdrawal
+        // until a second complete read confirms it for this same connection.
+        const pendingEmpty = currentMemberIds.length === 0 && (
+          currentInventoryModels(original).some(model => catalogModelInScope(model, connectionModelScopeIdentity(original, model.id), { audioVisible: true })) ||
+          Array.isArray(original.config.scannedModelIds) && original.config.scannedModelIds.length > 0 ||
+          Array.isArray(original.config.modelScanPendingBaseline) && original.config.modelScanAttemptStatus !== "empty"
+        );
         config = {
-          ...(context.clearCatalogMarker ? clearCatalogManualMarker(config) : config),
+          ...(context.clearCatalogMarker && !pendingEmpty ? clearCatalogManualMarker(config) : config),
           autoModelInterfaces: discovered.bindings as unknown as typeof config.autoModelInterfaces,
           ...(bound.connector
             ? {
-                connector: { ...bound.connector, models: models.filter(model => model.operations.length && model.metadata?.canvasRunnable !== false) } as unknown as typeof config.connector,
+                connector: { ...bound.connector, models: models.filter(model => model.operations.length && model.metadata?.canvasRunnable !== false &&
+                  catalogModelInScope(model, connectionModelScopeIdentity(liveDirectoryConnection, model.id), { audioVisible: false })) } as unknown as typeof config.connector,
                 modelProtocolTemplate: bound.templateConnector as unknown as typeof config.connector,
               }
             : {}),
-          ...(defaultModel ? { defaultModel: defaultModel.id } : {}),
-          modelScanStatus: models.length ? "live" : "empty",
-          modelScanAttemptStatus: models.length ? "live" : "empty",
+          modelScanStatus: currentMemberIds.length ? "live" : "empty",
+          modelScanAttemptStatus: currentMemberIds.length ? "live" : "empty",
           modelScanCheckedAt: checkedAt,
-          modelScanLastSuccessAt: checkedAt,
-          modelScanComplete: true,
+          modelScanLastSuccessAt: pendingEmpty ? modelInventoryLastSuccessAt(original.config) ?? null : checkedAt,
+          modelScanComplete: !pendingEmpty,
           modelScanError: null,
           modelScanErrorCode: null,
           modelScanUpstreamErrorCode: null,
           modelScanHttpStatus: null,
           modelCatalogModels:
-            models as unknown as typeof config.modelCatalogModels,
-          scannedModelIds: models.map((m) => m.id),
+            persistedInventoryModels(original, models) as unknown as typeof config.modelCatalogModels,
+          ...modelScopeCurrentFields(original, models, currentMemberIds),
+          scannedModelIds: currentMemberIds,
+          ...(pending.groups ? { modelScanGroups: inventoryGroups(pending.groups) } : {}),
           modelCatalogSource: "live",
-          ...inventoryChanges(original.config, models),
+          ...inventoryChanges(original.config, models, !pendingEmpty),
         };
         latest = await repository.saveConnection(
           { ...latest, config },
           { expected: latest },
         );
-        return withModelInventoryMetadata(Response.json(mergeManualProviderModels(latest, models, true), {
+        return withModelInventoryMetadata(Response.json(mergeInventoryForDisplay(latest, models, true), {
           headers: {
             "Cache-Control": "no-store",
-            "X-Model-Scan-Status": models.length ? "live" : "empty",
-            "X-Model-Scan-Complete": "true",
+            "X-Model-Scan-Status": currentMemberIds.length ? "live" : "empty",
+            "X-Model-Scan-Complete": String(!pendingEmpty),
           },
         }), config, "live");
       }
@@ -1292,6 +1216,7 @@ async function readModelResponse(
       config.modelScanCheckedAt = new Date().toISOString();
       config.modelScanAttemptStatus = unauthorized
         ? "unauthorized" : "failed";
+      config.modelCatalogSource = "saved";
       // Some legacy adapters update their own scan state; retain only the
       // success known before this failed attempt, never their attempt timestamp.
       config.modelScanLastSuccessAt = modelInventoryLastSuccessAt(original.config) ?? null;
@@ -1308,9 +1233,10 @@ async function readModelResponse(
       const payload: unknown = await response.clone().json().catch(() => null);
       if (Array.isArray(payload)) {
         const stale = ["stale", "failed"].includes(response.headers.get("X-Model-Scan-Status") ?? "");
-        const models = stale
+        const enriched = stale
           ? await offlineInventoryPrices(latest, payload as ModelDescriptor[])
-          : await enrichSupplierModelPrices(latest, payload as ModelDescriptor[]);
+          : await enrichInventoryModels(latest, payload as ModelDescriptor[], active => enrichSupplierModelPrices(latest, active));
+        const models = finalImageRestrictions(latest, mergeInventoryForDisplay(latest, enriched, true));
         return withModelInventoryMetadata(Response.json(models, { headers: response.headers }), latest.config);
       }
     }
@@ -1353,6 +1279,7 @@ async function readModelResponse(
           config: {
             ...latest.config,
             modelScanStatus: status,
+            modelCatalogSource: "saved",
             modelScanAttemptStatus: denied ? "unauthorized" : "failed",
             modelScanCheckedAt: new Date().toISOString(),
             modelScanLastSuccessAt: modelInventoryLastSuccessAt(original.config) ?? null,
@@ -1369,9 +1296,9 @@ async function readModelResponse(
       if (status === "empty") return withModelInventoryMetadata(staleModelsResponse([]), saved.config, "saved");
       if (Array.isArray(saved.config.modelCatalogModels))
         return withModelInventoryMetadata(staleModelsResponse(
-          await offlineInventoryPrices(saved, mergeManualProviderModels(
+          await offlineInventoryPrices(saved, mergeInventoryForDisplay(
             saved,
-            saved.config.modelCatalogModels as unknown as ModelDescriptor[],
+            currentInventoryModels(saved),
             true,
           )),
         ), saved.config, "saved");
@@ -1393,11 +1320,20 @@ async function readModelResponse(
 export async function readProviderModelInventory(request: Request, context: { params: Promise<{ id: string }>; supplierRefreshId?: string; jiasuApiExampleContext?: JiasuSupplierExampleContext; clearCatalogMarker?: boolean }): Promise<Response> {
   const response = await readModelResponse(request, { ...context,
     clearCatalogMarker: context.clearCatalogMarker ?? new URL(request.url).searchParams.get("refresh") === "1" });
-  if (response.headers.get("X-Model-Scan-Source") === "cli-saved") return response;
-  if (!response.ok || new URL(request.url).searchParams.get("verificationRaw") === "1") return response;
+  if (!response.ok) return response;
   const payload: unknown = await response.clone().json().catch(() => null);
   if (!Array.isArray(payload)) return response;
   const { enrichVerifiedSupplierModels } = await import("./supplier-verification");
   const models = await enrichVerifiedSupplierModels((await context.params).id, payload as ModelDescriptor[]);
-  return Response.json(models.map(applyUserImageSizePresets), { headers: response.headers });
+  const connection = await repository.getConnection((await context.params).id);
+  if (request.headers.has(MODEL_INVENTORY_IDENTITY_HEADER) && (!connection || !matchesRequestedInventoryIdentity(request, connection)))
+    return jsonError("连接已改变，请重新读取连接后再选择型号", 409);
+  // Filter only the final response. All scan, binder, historical storage and raw
+  // membership paths above retain unknown evidence, including hidden rows.
+  const displayModels = (connection ? finalImageRestrictions(connection, models) : models)
+    .filter(model => catalogModelVisible(model, connection ? connectionModelScopeIdentity(connection, model.id) : undefined,
+      { audioVisible: false })).map(applyUserImageSizePresets);
+  const headers = new Headers(response.headers);
+  headers.set("X-Model-Inventory-Visible-Count", String(displayModels.length));
+  return Response.json(displayModels, { headers });
 }

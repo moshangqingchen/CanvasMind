@@ -32,7 +32,6 @@ type IdentityWindow = Window & { __phase4NodeIdentity?: Record<string, NodeIdent
 type ParameterScrollWindow = Window & { __phase4ParameterScrollWrites?: { nodeId: string; value: number }[] };
 
 async function installFixture(page: Page, request: APIRequestContext, zoom = .8) {
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   let imageBuffer: Buffer | undefined;
   if (process.env.UI_PHASE4_VISUAL_ASSET_DIR) {
     const { loadPhase3VisualAssets } = await import("./helpers/phase3-visual-assets");
@@ -70,7 +69,6 @@ async function installFixture(page: Page, request: APIRequestContext, zoom = .8)
     if (path.endsWith("/events")) return route.fulfill({ contentType: "text/event-stream", body: ": fixture\n\n" });
     return route.fulfill({ json: path === "/api/runs" ? [f.snapshot] : f.snapshot });
   });
-  await page.route("**/api/agent/turn", route => { submissions++; return route.abort(); });
   await page.route(/\/api\/suppliers(?:\?.*)?$/u, route => route.fulfill({ json: [] }));
   await page.route("**/api/suppliers/catalog-upgrade*", route => route.fulfill({ json: idleCatalogCheckFixture() }));
   await page.route(/\/api\/providers(?:\?.*)?$/u, route => route.request().method() === "GET"
@@ -79,8 +77,6 @@ async function installFixture(page: Page, request: APIRequestContext, zoom = .8)
     headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } }));
   await page.route(`**/api/providers/${f.fake.id}/models*`, route => route.fulfill({ json: [{ id: "fake-image-v1", name: "Fake",
     operations: ["image.generate"], inputKinds: ["text", "image"], outputKinds: ["image"] }], headers: { "X-Model-Scan-Status": "live" } }));
-  await page.route("**/api/agent/models**", route => route.fulfill({ json: [] }));
-  await page.route("**/api/agent/sessions", route => route.fulfill({ json: [] }));
   const check = () => { expect(errors).toEqual([]); expect(warnings).toEqual([]); expect(submissions).toBe(0); expect(outbound).toBe(0); };
   return { ...f, errors, warnings, check, counters: () => ({ submissions, outbound }) };
 }
@@ -392,72 +388,6 @@ test("第四阶段LOD在0.55两侧切换，保留媒体和首行且不重挂节�
   f.check();
 });
 
-test("第四阶段Agent开关保留键盘焦点、草稿与可用画布避让", async ({ page, request }) => {
-  const f = await installFixture(page, request);
-  await openCanvas(page, f);
-  const toggle = page.getByRole("button", { name: "智能体面板", exact: true });
-  const aside = page.locator("aside.inspector");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.focus(); await expect(toggle).toBeFocused(); await page.keyboard.press("Enter");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(aside).toBeVisible(); await expect(aside).toHaveClass(/\bmobile-open\b/u);
-  await expect(toggle).toBeFocused();
-  const input = page.getByRole("textbox", { name: "创作任务要求", exact: true });
-  await expect(input).toBeVisible(); await input.fill("收起后仍保留的第四阶段输入草稿");
-  await page.getByRole("button", { name: "Fit View", exact: true }).click();
-  const clear = async () => {
-    const panel = await aside.boundingBox(); expect(panel).not.toBeNull();
-    expect(panel!.x).toBeGreaterThanOrEqual(0); expect(panel!.y).toBeGreaterThanOrEqual(0);
-    expect(panel!.x + panel!.width).toBeLessThanOrEqual(width); expect(panel!.y + panel!.height).toBeLessThanOrEqual(height);
-    await expect.poll(() => page.locator(".react-flow__node").evaluateAll((elements, right) =>
-      elements.every(element => element.getBoundingClientRect().right <= right - 8), panel!.x)).toBe(true);
-  };
-  await clear();
-  await node(page, "parameters").locator(".node-head").click();
-  await page.getByRole("button", { name: /定位所选/ }).click();
-  await expect.poll(async () => {
-    const [card, panel] = await Promise.all([node(page, "parameters").boundingBox(), aside.boundingBox()]);
-    return Boolean(card && panel && card.x >= 80 && card.x + card.width <= panel.x - 8);
-  }).toBe(true);
-  await toggle.focus(); await page.keyboard.press("Space");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(aside).toBeHidden(); await expect(toggle).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(toggle).toHaveAttribute("aria-expanded", "true"); await expect(aside).toBeVisible();
-  await expect(input).toHaveValue("收起后仍保留的第四阶段输入草稿");
-  await toggle.focus(); await page.keyboard.press("Enter"); await expect(aside).toBeHidden(); await expect(toggle).toBeFocused();
-  const minimapToggle = page.getByRole("button", { name: "小地图", exact: true });
-  if (await minimapToggle.getAttribute("aria-pressed") !== "true") await minimapToggle.click();
-  const minimap = page.locator(".react-flow__minimap"), toolbar = page.locator(".canvas-toolbar");
-  await expect(minimap).toBeVisible();
-  await waitForCanvasViewportStable(page);
-  const measureCanvas = () => node(page, "parameters").evaluate(wrapper => {
-    const rect = (element: Element) => {
-      const bounds = element.getBoundingClientRect();
-      return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
-    };
-    const viewport = document.querySelector<HTMLElement>(".react-flow__viewport")!;
-    return { node: rect(wrapper.querySelector(".node-card")!), handle: rect(wrapper.querySelector(".react-flow__handle")!),
-      viewport: rect(viewport), viewportWidth: viewport.offsetWidth, viewportHeight: viewport.offsetHeight,
-      transform: getComputedStyle(viewport).transform };
-  });
-  const geometryBeforeParameters = await measureCanvas();
-  await node(page, "parameters").getByRole("button", { name: "打开 完整图片参数 模型与参数", exact: true }).click();
-  const parameters = page.getByRole("dialog", { name: "完整图片参数 模型与参数", exact: true });
-  await expect(parameters).toBeVisible();
-  await expect(parameters.locator('[data-panel-loading="true"]')).toHaveCount(0);
-  expect(await page.locator(".canvas-editor").evaluate(element => (element as HTMLElement).style.getPropertyValue("--canvas-occluded-right"))).toBe("");
-  for (const consumer of [toolbar, minimap]) {
-    await expect.poll(() => consumer.evaluate(element => getComputedStyle(element).getPropertyValue("--canvas-occluded-right").trim())).toBe("392px");
-    await expect.poll(async () => {
-      const [tools, panel] = await Promise.all([consumer.boundingBox(), parameters.boundingBox()]);
-      return Boolean(tools && panel && tools.x + tools.width <= panel.x - 8);
-    }, { message: "仅工具消费者避让单参数卡，不能遮挡其内容" }).toBe(true);
-  }
-  expect(await measureCanvas()).toEqual(geometryBeforeParameters);
-  await parameters.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click();
-  f.check();
-});
-
 test("第四阶段减少动态效果下首次懒加载骨架静止且Esc可关闭", async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const f = await installFixture(page, request);
@@ -509,10 +439,7 @@ test("第四阶段两尺寸节点层级与远景视觉证据", async ({ page, re
   await panel.getByRole("group", { name: "自动与输出分辨率快捷档位", exact: true }).scrollIntoViewIfNeeded(); await shot("parameters-tiers");
   await panel.getByLabel("图片宽度", { exact: true }).scrollIntoViewIfNeeded(); await shot("parameters-dimensions");
   await panel.getByLabel("质量", { exact: true }).scrollIntoViewIfNeeded(); await shot("parameters-quality");
-  await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click();
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  await agent.click(); await expect(page.getByRole("textbox", { name: "创作任务要求", exact: true })).toBeVisible(); await shot("agent");
-  await agent.click(); await page.getByRole("button", { name: "Fit View", exact: true }).click();
+  await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click(); await page.getByRole("button", { name: "Fit View", exact: true }).click();
   await waitForCanvasViewportStable(page);
   await zoomTo(page, .42); await shot("canvas-far");
   await page.getByRole("button", { name: "Fit View", exact: true }).click();

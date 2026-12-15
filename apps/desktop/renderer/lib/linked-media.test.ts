@@ -109,9 +109,12 @@ describe("linked generation media", () => {
     const remainingEdges: CanvasEdge[] = [
       { id: "b", source: "source-b", target: "target" },
     ];
+    const previous = { nodes, edges: [
+      ...remainingEdges, { id: "a", source: "source-a", target: "target" },
+    ] };
 
     expect(
-      removeUnavailableAssetMentions(nodes, remainingEdges)[3]?.data.parts,
+      removeUnavailableAssetMentions(nodes, remainingEdges, previous)[3]?.data.parts,
     ).toEqual([
       { type: "text", text: "参考 " },
       { type: "asset", assetId: "image-2", role: "reference" },
@@ -121,8 +124,41 @@ describe("linked generation media", () => {
       removeUnavailableAssetMentions(nodes, [
         ...remainingEdges,
         { id: "a-copy", source: "source-a-copy", target: "target" },
-      ])[3]?.data.parts,
+      ], previous)[3]?.data.parts,
     ).toEqual(nodes[3]?.data.parts);
+  });
+
+  it("preserves independent prompt references when an unrelated node is deleted", () => {
+    const prompt = node("prompt", { label: "prompt", parts: [
+      { type: "text", text: "Use " }, { type: "asset", assetId: "independent", role: "reference" },
+    ] });
+    const unrelated = node("unrelated", { label: "unrelated" });
+    const result = removeUnavailableAssetMentions([prompt], [], { nodes: [prompt, unrelated], edges: [] });
+    expect(result[0]).toBe(prompt);
+  });
+
+  it("preserves references inherited from a standalone prompt, until that prompt is removed", () => {
+    const parts = [{ type: "asset" as const, assetId: "independent", role: "reference" as const }];
+    const prompt = node("prompt", { label: "legacy prompt", prompt: parts });
+    const target = node("target", { label: "target", parts });
+    const unrelated = node("unrelated", { label: "unrelated" });
+    const edges = [{ id: "p", source: prompt.id, target: target.id }];
+    const previous = { nodes: [prompt, target, unrelated], edges };
+    expect(removeUnavailableAssetMentions([target, prompt], edges, previous)).toEqual([target, prompt]);
+    expect(removeUnavailableAssetMentions([target], [], previous)[0]?.data.parts).toEqual([{ type: "text", text: "" }]);
+  });
+
+  it("clears lost linked references through prompt chains while retaining each independent reference", () => {
+    const parts = [{ type: "asset" as const, assetId: "linked", role: "reference" as const }];
+    const source = node("source", { label: "source", assetId: "linked" });
+    const prompt = node("prompt", { label: "prompt", parts });
+    const target = node("target", { label: "target", parts: [...parts, { type: "asset", assetId: "local", role: "reference" }] });
+    const edges = [{ id: "s", source: source.id, target: prompt.id }, { id: "p", source: prompt.id, target: target.id }];
+    const previous = { nodes: [source, prompt, target], edges };
+    const result = removeUnavailableAssetMentions([target, prompt], edges.slice(1), previous);
+    expect(result[0]?.data.parts).toEqual([{ type: "asset", assetId: "local", role: "reference" }]);
+    expect(result[1]?.data.parts).toEqual([{ type: "text", text: "" }]);
+    expect(previous.nodes[1]?.data.parts).toEqual(parts);
   });
 
   it("reports documented support, count, per-video, and total duration limits", () => {

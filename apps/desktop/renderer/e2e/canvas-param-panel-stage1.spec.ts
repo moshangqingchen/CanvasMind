@@ -2,9 +2,9 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from ".
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelDescriptor } from "@super-canvas/providers";
-import { expectParameterValue, openParameterDetails } from "./helpers/parameter-controls";
+import { expectParameterValue, openParameterAdvanced, openParameterDetails } from "./helpers/parameter-controls";
 
-const evidence = process.env.PARAM_PANEL_SCREENSHOT_DIR || "D:/project development/超级画布/.codex-logs/2026-10-18-param-panel/stage2/legacy-stage1-regression-screenshots";
+const evidence = process.env.PARAM_PANEL_SCREENSHOT_DIR || join(process.env.P2_ATLAS_DIR || "D:/project development/超级画布/.codex-logs/2026-11-16-refactor/atlas-after/p2", "S4", "legacy-stage1");
 
 const image: ModelDescriptor = {
   id: "stage1-image", name: "参数层级图片模型", operations: ["image.generate", "image.edit"],
@@ -31,39 +31,33 @@ const video: ModelDescriptor = {
     { key: "seed", label: "随机种子", control: "number", valueType: "integer" },
   ],
 };
-const music: ModelDescriptor = {
-  id: "stage1-music", name: "参数层级音乐模型", operations: ["music.generate"], inputKinds: ["text"], outputKinds: ["audio"], metadata: { canvasRunnable: true },
-  pricing: { kind: "per-request", currency: "CNY", unitAmount: .6, checkedAt: "2026-10-18", confidence: "exact" },
-  parameters: [
-    { key: "title", label: "作品名", control: "text", valueType: "string" },
-    { key: "instrumental", label: "纯音乐", control: "toggle", valueType: "boolean", default: false },
-    { key: "lyrics", label: "歌词", control: "text", valueType: "string", visibleWhen: [{ parameter: "instrumental", values: [false] }] },
-    { key: "duration", label: "目标时长（秒）", control: "number", valueType: "integer", min: 5, max: 300, step: 1 },
-    { key: "bpm", label: "节奏 BPM", control: "number", valueType: "integer", min: 30, max: 300, step: 1 },
-    { key: "audio_format", label: "音频格式", control: "select", valueType: "string", default: "mp3", options: [{ label: "MP3", value: "mp3" }, { label: "WAV", value: "wav" }] },
-  ],
-};
 type Graph = { nodes: Array<{ id: string; data: { parameters?: Record<string, unknown>; [key: string]: unknown } }> };
 type Submission = { nodeId?: string; scope?: string; graph: Graph };
-type Kind = "image" | "video" | "music";
-const labels = { a: "图片甲", b: "图片乙", video: "视频甲", music: "音乐甲", mask: "蒙版待修正", missing: "连接待修正", unknown: "缺价图片" };
+type Kind = "image" | "video";
+const labels = { a: "图片甲", b: "图片乙", video: "视频甲", mask: "蒙版待修正", missing: "连接待修正", unknown: "缺价图片" };
 
 async function fixture(page: Page, request: APIRequestContext) {
   expect(process.env.PLAYWRIGHT_BASE_URL, "stage1 只使用隔离数据运行时").toBeFalsy();
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     localStorage.setItem("supercanvas:appearance", "light");
   });
   const unknown: ModelDescriptor = { ...image, id: "stage1-unknown", name: "缺价图片模型", pricing: undefined };
-  const models = [image, video, music, unknown];
+  const models = [image, video, unknown];
+  // Fictional saved inventory, not a request to a supplier or a paid task.
+  const scanTime = "2026-11-16T12:00:00.000Z";
   const createdConnection = await request.post("/api/providers", { data: {
     provider: "rest", apiKey: "stage1-isolated-no-upstream", name: "参数层级隔离线路", config: { usage: "canvas", baseUrl: "http://127.0.0.1:9", defaultModel: image.id,
-      modelCatalogModels: models, scannedModelIds: models.map(model => model.id), modelScanStatus: "live",
       connector: { auth: { type: "none" }, models, restrictModels: true, submit: { path: "/stage1-never-submit", method: "POST", bodyMode: "json" }, output: { path: "$.data", kind: "image" } } },
   } });
   expect(createdConnection.ok()).toBeTruthy();
   const connection = await createdConnection.json();
+  // Simulate server-owned scan evidence in the browser response; provider
+  // creation deliberately does not accept client-supplied scan observations.
+  const savedConnection = { ...connection, config: { ...connection.config,
+    modelCatalogModels: models, scannedModelIds: models.map(model => model.id), modelScanStatus: "live",
+    modelScanCheckedAt: scanTime, modelScanLastSuccessAt: scanTime, modelScanComplete: true,
+    modelCatalogSource: "isolated-saved-fixture" } };
   const submissions: Submission[] = [], errors: string[] = [], external: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
@@ -74,8 +68,12 @@ async function fixture(page: Page, request: APIRequestContext) {
     }
     return route.fallback();
   });
+  await page.route(url => url.pathname === "/api/providers", route => route.request().method() === "GET"
+    ? route.fulfill({ json: [savedConnection] }) : route.fallback());
   await page.route(`**/api/providers/${connection.id}/models*`, route => route.fulfill({ json: models,
-    headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } }));
+    headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true",
+      "X-Model-Scan-Source": "isolated-saved-fixture", "X-Model-Scan-Checked-At": scanTime,
+      "X-Model-Scan-Last-Success-At": scanTime } }));
   let canvasId = "";
   const saved = async (): Promise<Graph> => {
     const response = await request.get(`/api/canvas/${canvasId}`); expect(response.ok()).toBeTruthy();
@@ -93,17 +91,16 @@ async function fixture(page: Page, request: APIRequestContext) {
   });
   const node = (id: keyof typeof labels, kind: Kind, index: number, parameters: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     id, type: "workflow", position: { x: 100 + index % 3 * 450, y: 140 + Math.floor(index / 3) * 310 }, style: { width: 360, height: 240 },
-    data: { nodeType: `${kind === "music" ? "music" : kind}-generation`, label: labels[id], provider: "rest", connectionId: connection.id,
-      model: ({ image, video, music })[kind].id, qualityMode: "custom", parameters,
+    data: { nodeType: `${kind}-generation`, label: labels[id], provider: "rest", connectionId: connection.id,
+      model: ({ image, video })[kind].id, qualityMode: "custom", parameters,
       parts: [{ type: "text", text: `${labels[id]}的隔离提示词。` }], inputs: [{ id: "prompt", kind: "text", label: "提示词" }],
-      outputs: [{ id: "output", kind: kind === "music" ? "audio" : kind, label: "结果" }], ...extra },
+      outputs: [{ id: "output", kind: kind, label: "结果" }], ...extra },
   });
   const created = await request.post("/api/canvas", { data: { title: `参数面板 stage1 隔离验收 ${connection.id}`, graph: {
     schemaVersion: 1, viewport: { x: 0, y: 0, zoom: 1 }, edges: [], nodes: [
       node("a", "image", 0, { size: "4096x4096", quality: "max", n: 1 }),
       node("b", "image", 1, { size: "2048x2048", quality: "high", n: 2 }),
       node("video", "video", 2, { duration: 8, aspect_ratio: "16:9", resolution: "1080p", generate_audio: true }),
-      node("music", "music", 3, { title: "晨光", instrumental: false, lyrics: "[Verse]\n晨光照进窗", duration: 90, bpm: 72, audio_format: "wav" }),
       node("mask", "image", 4, { size: "2048x2048", quality: "max", maskAssetId: "stage1-nonexistent-mask", maskSourceAssetId: "stage1-nonexistent-source" }),
       node("missing", "image", 5, { size: "2048x2048", quality: "max" }, { connectionId: "stage1-deleted-connection" }),
       node("unknown", "image", 6, { size: "2048x2048", quality: "max", n: 1 }, { model: unknown.id }),
@@ -111,16 +108,12 @@ async function fixture(page: Page, request: APIRequestContext) {
   } } });
   expect(created.ok()).toBeTruthy(); canvasId = (await created.json()).id;
   await page.goto(`/canvas/${canvasId}`);
-  await expect(page.getByRole("button", { name: "智能体面板", exact: true })).toBeVisible();
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
   const panel = (id: keyof typeof labels) => page.locator(`.node-config-docked[data-config-node-id="${id}"]`);
   const owner = (id: keyof typeof labels) => page.locator(`.react-flow__node[data-id="${id}"]`);
   const run = (id: keyof typeof labels, surface: "panel" | "node" = "panel") => (surface === "panel" ? panel(id) : owner(id)).getByRole("button", { name: `运行 ${labels[id]} 节点`, exact: true });
   const open = async (id: keyof typeof labels) => {
     await owner(id).getByRole("button", { name: `打开 ${labels[id]} 模型与参数`, exact: true }).click();
     await expect(panel(id)).toBeVisible();
-    await openParameterDetails(panel(id), "自定义宽高");
   };
   const closeAll = async () => {
     const buttons = page.getByRole("button", { name: "关闭模型与参数面板", exact: true });
@@ -131,6 +124,7 @@ async function fixture(page: Page, request: APIRequestContext) {
 
 test("stage1 step1 Ctrl+Enter 运行面板 owner 恰一次并先提交 W/H 草稿", async ({ page, request }) => {
   const f = await fixture(page, request); await f.open("a");
+  await openParameterAdvanced(f.panel("a"));
   // Keep A's parameter owner while React Flow's selected node is B.
   await f.owner("b").getByText(labels.b, { exact: true }).click();
   await expect(f.owner("b")).toHaveClass(/\bselected\b/u);
@@ -157,7 +151,9 @@ test("stage1 step1 自定义下拉与 ModelPicker 的 Enter/Escape 及 IME/repea
   await picker.click();
   const search = panel.getByRole("combobox", { name: "搜索模型名称或 ID", exact: true });
   await expect(search).toBeFocused(); await search.press("Escape"); await expect(panel).toBeVisible();
-  await picker.click(); await search.fill(image.id); await search.press("Enter");
+  await picker.click(); await search.fill(image.id);
+  await expect(panel.getByRole("listbox", { name: `${labels.a} 模型 可选模型`, exact: true }).getByRole("option")).toHaveCount(1);
+  await search.press("Enter");
   await expect(search).toHaveCount(0); await expect(panel).toBeVisible(); expect(f.submissions).toHaveLength(0);
   await panel.focus();
   await panel.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true });
@@ -197,6 +193,7 @@ test("stage1 step2 运行入口共享连接和蒙版禁用条件及原因", asyn
 
 test("stage1 step2 面板按钮运行先提交 W/H 草稿", async ({ page, request }) => {
   const f = await fixture(page, request); await f.open("a");
+  await openParameterAdvanced(f.panel("a"));
   const width = f.panel("a").getByLabel("图片宽度", { exact: true });
   await width.fill("2816"); await f.run("a").click();
   await expect.poll(() => f.submissions.length).toBe(1);
@@ -243,7 +240,7 @@ test("stage1 step2 线路浮层和参数下拉的 Escape 各自归还焦点且�
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });
 
-test("stage1 step2 侧开模型菜单在双卡和并排智能体中保持 owner、键盘和视口边界", async ({ page, request }) => {
+test("stage1 step2 侧开模型菜单在多卡页签中保持 owner、键盘和视口边界", async ({ page, request }) => {
   const f = await fixture(page, request); await f.open("a"); await f.open("b");
   const supplemental = join(evidence, "supplemental"); await mkdir(supplemental, { recursive: true });
   const panel = f.panel("b"), picker = panel.getByRole("combobox", { name: `${labels.b} 模型`, exact: false });
@@ -259,32 +256,33 @@ test("stage1 step2 侧开模型菜单在双卡和并排智能体中保持 owner�
     expect(bounds.x + bounds.width <= cardBounds.x + 1 || bounds.x >= cardBounds.x + cardBounds.width - 1).toBe(true);
   };
   await picker.click(); await expect(search).toBeFocused(); await expectMenuInsideViewport();
-  // The shared inventory has four media models. This image card's actual list
-  // contains its two image models plus the automatic entry; all stay reachable.
-  const names = ["自动模型", image.name, "缺价图片模型"];
+  // S2's default has the two positively recorded image members. The automatic
+  // entry remains reachable in All, without changing the saved selection.
+  await expect(panel.getByRole("tab", { name: "可用 2", exact: true })).toHaveAttribute("aria-selected", "true");
+  const names = [image.name, "缺价图片模型"];
   await expect(options.getByRole("option")).toHaveCount(names.length);
   await search.press("Home");
   for (const [index, name] of names.entries()) {
     if (index) await search.press("ArrowDown");
     await expect(options.getByRole("option", { name, exact: true })).toHaveAttribute("data-active", "true");
   }
-  await page.screenshot({ path: join(supplemental, "model-menu-two-cards.png"), animations: "disabled" });
+  await panel.getByRole("tab", { name: "全部型号 2", exact: true }).click();
+  const allNames = ["自动模型", ...names];
+  await expect(options.getByRole("option")).toHaveCount(allNames.length);
+  await search.press("Home");
+  for (const [index, name] of allNames.entries()) {
+    if (index) await search.press("ArrowDown");
+    await expect(options.getByRole("option", { name, exact: true })).toHaveAttribute("data-active", "true");
+  }
+  await page.screenshot({ path: join(supplemental, "model-menu-single-active-tabs.png"), animations: "disabled" });
   await search.press("Escape"); await expect(menu).toHaveCount(0); await expect(picker).toBeFocused();
   await expect(page.locator('.canvas-parameter-dock[data-parameter-node-id="b"]')).toHaveAttribute("data-active", "true");
   await picker.click(); await expectMenuInsideViewport();
-  await f.panel("a").locator(".node-config-header").click({ position: { x: 40, y: 20 } });
+  await page.getByRole("tab", { name: labels.a, exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.locator('.canvas-parameter-dock[data-parameter-node-id="a"]')).toHaveAttribute("data-active", "true");
   await expect(f.panel("a").getByRole("combobox", { name: `${labels.a} 模型`, exact: false })).toHaveAttribute("aria-expanded", "false");
   await f.closeAll();
-  const agent = page.getByRole("button", { name: "智能体面板", exact: true });
-  await agent.click(); await expect(agent).toHaveAttribute("aria-expanded", "true");
-  await f.open("b"); await expect(page.locator(".canvas-parameter-deck")).toHaveAttribute("data-alongside-agent", "true");
-  await picker.click(); await expectMenuInsideViewport(); await expect(search).toBeFocused();
-  await expect(options.getByRole("option")).toHaveCount(names.length);
-  await page.screenshot({ path: join(supplemental, "model-menu-alongside-agent.png"), animations: "disabled" });
-  await agent.click(); await expect(agent).toHaveAttribute("aria-expanded", "false");
-  await expect(menu).toHaveCount(0); await expect(panel).toBeVisible();
   expect((await f.saved()).nodes.find(node => node.id === "b")?.data.model).toBe(image.id);
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });
@@ -319,11 +317,11 @@ test("stage1 step2 顶部单价和底栏总价分别正确，详情默认折叠�
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });
 
-test("stage1 step2 浅深主题与 320/360/420 像素图片视频音乐 18 张及双卡低高度 2 张截图", async ({ page, request }) => {
+test("stage1 step2 浅深主题与 352 像素图片视频 4 张及多卡页签低高度 2 张截图", async ({ page, request }) => {
   test.setTimeout(120_000);
   const f = await fixture(page, request); await mkdir(evidence, { recursive: true });
   const screenshots: string[] = [];
-  for (const theme of ["light", "dark"] as const) for (const width of [320, 360, 420]) for (const id of ["a", "video", "music"] as const) {
+  for (const theme of ["light", "dark"] as const) for (const width of [352]) for (const id of ["a", "video"] as const) {
     await f.closeAll();
     await page.evaluate(value => { localStorage.setItem("supercanvas:appearance", value); window.dispatchEvent(new StorageEvent("storage", { key: "supercanvas:appearance", newValue: value })); }, theme);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -336,15 +334,17 @@ test("stage1 step2 浅深主题与 320/360/420 像素图片视频音乐 18 张�
   }
   await f.closeAll(); await page.setViewportSize({ width: 1920, height: 1080 });
   await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.removeProperty("width"); });
-  await f.open("a"); await f.open("b"); await expect(f.panel("a")).toBeVisible(); await expect(f.panel("b")).toBeVisible();
-  await noHorizontalOverflow(f.panel("a")); await noHorizontalOverflow(f.panel("b"));
-  await page.locator(".canvas-parameter-deck").screenshot({ path: join(evidence, "stage1-two-cards.png"), animations: "disabled" }); screenshots.push("stage1-two-cards.png");
+  await f.open("a"); await f.open("b"); await expect(f.panel("a")).toBeHidden(); await expect(f.panel("b")).toBeVisible();
+  await noHorizontalOverflow(f.panel("b"));
+  await page.getByRole("tab", { name: labels.a, exact: true }).click();
+  await noHorizontalOverflow(f.panel("a")); await expect(f.panel("b")).toBeHidden();
+  await page.locator(".canvas-parameter-deck").screenshot({ path: join(evidence, "stage1-single-active-tabs.png"), animations: "disabled" }); screenshots.push("stage1-single-active-tabs.png");
   await f.closeAll(); await page.setViewportSize({ width: 1280, height: 560 }); await f.open("a");
-  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "320px"; });
+  await page.locator(".canvas-parameter-deck").evaluate(element => { (element as HTMLElement).style.width = "352px"; });
   await noHorizontalOverflow(f.panel("a")); await expect(f.run("a")).toBeInViewport();
   const body = f.panel("a").locator(".node-config-popover-body");
   await body.evaluate(element => { element.scrollTop = element.scrollHeight; }); await expect(f.run("a")).toBeInViewport();
   await f.panel("a").screenshot({ path: join(evidence, "stage1-low-height.png"), animations: "disabled" }); screenshots.push("stage1-low-height.png");
-  expect(screenshots).toHaveLength(20); await writeFile(join(evidence, "screenshots.json"), `${JSON.stringify(screenshots, null, 2)}\n`, "utf8");
+  expect(screenshots).toHaveLength(6); await writeFile(join(evidence, "screenshots.json"), `${JSON.stringify(screenshots, null, 2)}\n`, "utf8");
   expect(f.submissions).toHaveLength(0); f.assertSafe();
 });

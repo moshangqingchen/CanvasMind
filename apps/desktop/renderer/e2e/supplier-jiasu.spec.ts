@@ -104,3 +104,48 @@ test("佳速视频分辨率秒价按当前时长计算并保存恢复", async ({
   await expect(price).toContainText("本次预计费用 5.5 CNY");
   await page.screenshot({ path: testInfo.outputPath("jiasu-video-parameters.png") }); f.safe();
 });
+
+test("佳速提示词优化独立报价提交、预览应用与原请求恢复", async ({ page, request }) => {
+  const model = remainingVideoModel("jiasu", "minimax-h3")!;
+  const f = await setup(page, request, model, [model]);
+  let posts = 0;
+  await page.route("**/api/providers/*/prompt-optimizations*", async route => {
+    if (route.request().method() === "POST") { posts++; expect(route.request().postDataJSON().quoteIdentity).toBe("reviewed-connection-identity"); return route.fulfill({ json: { status: "succeeded", optimizedPrompt: "已优化提示词", archived: true } }); }
+    return route.fulfill({ json: route.request().url().includes("requestId=") ? { status: "succeeded", optimizedPrompt: "已优化提示词" } : { quoteIdentity: "reviewed-connection-identity", amount: .2, group: "vip" } });
+  });
+  await f.panel.getByText("提示词优化 · 独立计费", { exact: true }).click();
+  await f.panel.getByLabel("待优化提示词", { exact: true }).fill("原始提示词");
+  await f.panel.getByRole("button", { name: "读取当前分组报价", exact: true }).click();
+  expect(posts).toBe(0);
+  await f.panel.getByRole("button", { name: "支付 ¥0.2 优化一次（vip）", exact: true }).click();
+  await expect(f.panel.getByLabel("优化结果", { exact: true })).toHaveValue("已优化提示词");
+  expect((await f.saved()).parts).toEqual([]);
+  await f.panel.getByRole("button", { name: "应用优化结果", exact: true }).click();
+  await expect.poll(async () => (await f.saved()).parts).toEqual([{ type: "text", text: "已优化提示词" }]);
+  const parameters = (await f.saved()).parameters;
+  await page.reload(); await f.open();
+  await f.panel.getByText("提示词优化 · 独立计费", { exact: true }).click();
+  await f.panel.getByRole("button", { name: "取回原记录", exact: true }).click();
+  await expect(f.panel.getByLabel("优化结果", { exact: true })).toHaveValue("已优化提示词");
+  expect((await f.saved()).parameters).toEqual(parameters); expect(posts).toBe(1); f.safe();
+});
+
+test("佳速提示词优化结果未知后重开面板禁止重复付费", async ({ page, request }) => {
+  const model = remainingVideoModel("jiasu", "minimax-h3")!;
+  const f = await setup(page, request, model, [model]);
+  let posts = 0;
+  await page.route("**/api/providers/*/prompt-optimizations*", async route => {
+    if (route.request().method() === "POST") { posts++; return route.fulfill({ status: 502, json: { status: "needs_attention", error: "原请求待核对" } }); }
+    return route.fulfill({ json: { quoteIdentity: "reviewed-connection-identity", amount: .2, group: "vip" } });
+  });
+  await f.panel.getByText("提示词优化 · 独立计费", { exact: true }).click();
+  await f.panel.getByLabel("待优化提示词", { exact: true }).fill("原始提示词");
+  await f.panel.getByRole("button", { name: "读取当前分组报价", exact: true }).click();
+  await f.panel.getByRole("button", { name: "支付 ¥0.2 优化一次（vip）", exact: true }).click();
+  await expect(f.panel.getByText("原请求待核对", { exact: true })).toBeVisible();
+  await page.reload(); await f.open();
+  await f.panel.getByText("提示词优化 · 独立计费", { exact: true }).click();
+  await f.panel.getByRole("button", { name: "读取当前分组报价", exact: true }).click();
+  await expect(f.panel.getByRole("button", { name: "支付 ¥0.2 优化一次（vip）", exact: true })).toBeDisabled();
+  await expect(f.panel.getByRole("button", { name: "取回原记录", exact: true })).toBeVisible(); expect(posts).toBe(1); f.safe();
+});

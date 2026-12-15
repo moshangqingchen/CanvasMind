@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "./helpers/canvas-offline-test";
 import type { ModelDescriptor } from "@super-canvas/providers";
+import type { LiuguangEngine } from "../features/canvas/effects/liuguang-engine";
+import { readLiuguangEdge, readLiuguangEffects } from "./helpers/liuguang-effects";
 
-type WheelSample = { trusted: boolean; interacting: boolean; motionDisplay: string; lightState: string; lightAnimation: string };
+type WheelSample = { trusted: boolean; interacting: boolean; gesture: boolean; motion: boolean; comets: number };
 type WheelFeedbackProbe = { samples: WheelSample[]; interactionMutations: number; parameterWheels: number };
 declare global { interface Window { __wheelFeedbackProbe?: WheelFeedbackProbe } }
 
@@ -24,7 +26,6 @@ const model: ModelDescriptor = {
 async function fixture(page: Page) {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     localStorage.setItem("super-canvas:gentle-motion", "on");
   });
   const id = "wheel-feedback-isolated";
@@ -52,7 +53,7 @@ async function fixture(page: Page) {
       external++; return route.abort("blockedbyclient");
     }
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (request.method() === "POST" && ["/api/runs", "/api/agent/turn"].includes(url.pathname)) {
+    if (request.method() === "POST" && ["/api/runs"].includes(url.pathname)) {
       submissions++; return route.fulfill({ status: 400, json: { error: "This UI fixture never submits" } });
     }
     if (url.pathname === "/api/projects") return route.fulfill({ json: { projects: [{ id, title: canvas.title,
@@ -64,14 +65,14 @@ async function fixture(page: Page) {
     if (url.pathname === "/api/providers") return route.fulfill({ json: [connection] });
     if (url.pathname === `/api/providers/${connection.id}/models`) return route.fulfill({ json: [model],
       headers: { "X-Model-Scan-Status": "live", "X-Model-Scan-Complete": "true" } });
-    if (["/api/suppliers", "/api/assets", "/api/runs", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
+    if (["/api/suppliers", "/api/assets", "/api/runs", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], messages: [], sessions: [], groups: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${id}`);
   const wrap = page.locator(".canvas-wrap");
   await expect(page.locator('.react-flow__node[data-id="wheel-prompt"] .node-title')).toBeVisible();
   await page.locator('.react-flow__node[data-id="wheel-prompt"] .node-title').click();
-  await expect(page.locator('.studio-edge-motion[data-edge-id="wheel-edge"]')).toHaveCount(1);
+  await expect.poll(async () => (await readLiuguangEdge(page, "wheel-edge"))?.registered).toBe(true);
   await expect(wrap).not.toHaveClass(/is-interacting/);
   return { wrap, check: () => expect({ external, submissions, errors }).toEqual({ external: 0, submissions: 0, errors: [] }) };
 }
@@ -79,16 +80,16 @@ async function fixture(page: Page) {
 async function observeWheelFeedback(page: Page) {
   await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>(".canvas-wrap")!;
-    const motion = root.querySelector<HTMLElement>('.studio-edge-motion[data-edge-id="wheel-edge"]')!;
-    const light = motion.querySelector<SVGGElement>(".studio-edge-light")!;
+    const flow = root.querySelector<HTMLElement>(".react-flow")!;
+    const overlay = flow.querySelector("canvas.liuguang-overlay") as HTMLCanvasElement & { getLiuguangMetrics: LiuguangEngine["metrics"] };
     const probe: WheelFeedbackProbe = { samples: [], interactionMutations: 0, parameterWheels: 0 };
     window.__wheelFeedbackProbe = probe;
     // Registered after the component's effect, on the same capture target. The
     // sample is synchronous, so a fast 160ms gesture cannot evade assertions.
-    root.addEventListener("wheel", event => {
+    flow.addEventListener("wheel", event => {
+      const metrics = overlay.getLiuguangMetrics();
       probe.samples.push({ trusted: event.isTrusted, interacting: root.classList.contains("is-interacting"),
-        motionDisplay: getComputedStyle(motion).display, lightState: getComputedStyle(light).animationPlayState,
-        lightAnimation: getComputedStyle(light).animationName });
+        gesture: metrics.gesture, motion: metrics.motion, comets: metrics.drawnComets });
     }, { capture: true, passive: true });
     new MutationObserver(records => {
       probe.interactionMutations += records.filter(record => root.classList.contains("is-interacting") || record.oldValue?.includes("is-interacting")).length;
@@ -103,12 +104,11 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`真实滚轮缩放在D3截断前降级，结束恢复并遵守减少动态效果（${reducedMotion}）`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     const f = await fixture(page);
-    const motion = page.locator('.studio-edge-motion[data-edge-id="wheel-edge"]');
-    const light = motion.locator(".studio-edge-light");
-    await expect(light.locator("ellipse")).toHaveCount(2);
-    await expect(page.locator(".studio-edge-dash")).toHaveCount(0);
-    if (reducedMotion === "reduce") { await expect(motion).toBeHidden(); await expect(light).toHaveCSS("animation-name", "none"); }
-    else { await expect(motion).toBeVisible(); await expect(light).toHaveCSS("animation-name", /edge-light-flow/); }
+    const effects = () => readLiuguangEffects(page);
+    await expect(page.locator("canvas.liuguang-overlay")).toHaveCount(1);
+    await expect.poll(async () => (await effects())?.motion).toBe(reducedMotion !== "reduce");
+    if (reducedMotion === "reduce") await expect.poll(async () => (await effects())?.drawnComets).toBe(0);
+    else await expect.poll(async () => (await effects())?.drawnComets ?? 0).toBeGreaterThan(0);
     await observeWheelFeedback(page);
     await page.mouse.move(500, 740);
     expect(await page.evaluate(() => document.elementFromPoint(500, 740)?.classList.contains("react-flow__pane"))).toBe(true);
@@ -116,16 +116,15 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     await page.mouse.wheel(0, -180);
     await expect.poll(() => page.evaluate(() => window.__wheelFeedbackProbe!.samples.length)).toBeGreaterThan(0);
     const samples = await page.evaluate(() => window.__wheelFeedbackProbe!.samples);
-    expect(samples.every(sample => sample.trusted && sample.interacting && sample.motionDisplay === "none" && sample.lightState === "paused")).toBe(true);
+    expect(samples.every(sample => sample.trusted && sample.interacting && sample.gesture && sample.motion === (reducedMotion !== "reduce"))).toBe(true);
     await expect.poll(() => page.locator(".react-flow__viewport").getAttribute("style")).not.toBe(before);
     await expect.poll(() => page.evaluate(() => window.__wheelFeedbackProbe!.interactionMutations)).toBeGreaterThan(0);
     await expect(f.wrap).not.toHaveClass(/is-interacting/);
-    if (reducedMotion === "reduce") { await expect(motion).toBeHidden(); await expect(light).toHaveCSS("animation-name", "none"); }
+    await expect.poll(async () => (await effects())?.gesture).toBe(false);
+    if (reducedMotion === "reduce") await expect.poll(async () => (await effects())?.drawnComets).toBe(0);
     else {
-      await expect(motion).toBeVisible();
-      await expect(light).toHaveCSS("animation-play-state", "running");
-      const offset = await light.evaluate(element => getComputedStyle(element).offsetDistance);
-      await expect.poll(() => light.evaluate(element => getComputedStyle(element).offsetDistance)).not.toBe(offset);
+      const count = (await effects())!.drawCount;
+      await expect.poll(async () => (await effects())!.drawCount).toBeGreaterThan(count);
     }
     f.check();
   });

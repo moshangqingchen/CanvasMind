@@ -2,6 +2,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import { mergeCatalogSnapshotPrices } from "./supplier-catalog-price-merge";
 import { modelPickerPriceData } from "./model-picker-data";
+import { cleanModelDisplayName } from "./model-display";
+
+it("removes the old generated dot-price from a saved Chentu title when its own group reprices", () => {
+  const id = "gpt-image-2.5-sunburst", group = "新渠道image2.5全参", oldLabel = "￥ 0.12 / 请求";
+  const old: ModelDescriptor = { id, name: `${id} · ${oldLabel}`, operations: ["image.generate", "image.edit"],
+    pricing: { kind: "per-request", currency: "CNY", unitAmount: .12, confidence: "exact", checkedAt: "2026-10-22T04:00:00Z" },
+    metadata: { priceSource: "supplier-catalog", supplierPriceGroup: group, priceLabel: oldLabel } };
+  const pricing = { ...old.pricing!, unitAmount: .1, checkedAt: "2026-10-22T14:00:00Z", sourceUrl: "https://tu.988236.xyz/api/pricing" };
+  const catalog: SupplierCatalogDiscovery = { kind: "newapi", status: "live", complete: true, checkedAt: pricing.checkedAt,
+    groups: [{ id: group, label: group, source: "catalog", models: [{ id, capability: "image", priceLabel: "￥ 0.10 / 请求",
+      metadata: { officialCatalogPricing: pricing } }] }] };
+  const fresh = applySupplierCatalogPrices([old], group, catalog, "https://tu.988236.xyz")[0]!;
+  expect(fresh.name).toBe(id);
+  expect(fresh.pricing?.unitAmount).toBe(.1);
+  const saved = JSON.parse(JSON.stringify(fresh)) as ModelDescriptor;
+  const reopened = applySupplierCatalogPrices([saved], group, catalog, "https://tu.988236.xyz", { savedCatalog: true })[0]!;
+  expect(cleanModelDisplayName(reopened.name, reopened.metadata?.priceLabel)).toBe("GPT Image 2.5 Sunburst");
+  expect(modelPickerPriceData(reopened)).toContain("0.1");
+  expect(modelPickerPriceData(reopened)).not.toContain("0.12");
+  const annotated = { ...old, name: `${old.name} · 用户备注` };
+  expect(applySupplierCatalogPrices([annotated], group, catalog, "https://tu.988236.xyz")[0]?.name).toBe(annotated.name);
+  const manual = { ...old, metadata: { ...old.metadata, priceSource: "manual" } };
+  expect(applySupplierCatalogPrices([manual], group, catalog, "https://tu.988236.xyz")[0]).toBe(manual);
+});
 
 it("automatic retained label-only quotes keep their sample through cached rebind and never price a new model from an old group quote", () => {
   const oldAt = "2026-10-11T02:03:04Z", checkedAt = "2026-10-17T04:00:00Z";
@@ -423,7 +447,43 @@ it("replaces only proven automatic Fri snapshots with current exact account grou
   }
 });
 
-it("imports and preserves secure/CX/Hang chat cache components without a fabricated media total", async () => {
+it("replaces the two 0.2.150 Fri Gemini preset labels with saved single-tier request prices on offline readback", async () => {
+  const now = "2026-11-20T01:34:59.562Z", origin = "https://platform.frimodel.com";
+  const rows = [["gemini-3.1-flash-image-preview", .045], ["gemini-3-pro-image-preview", .055]] as const;
+  for (const group of ["gemini_image", "gemini_pro"]) for (const [id, amount] of rows) {
+    const tier = { id: "request", label: "request", price: amount, otherwise: true };
+    const verified = { kind: "tiered" as const, billingUnit: "request" as const, currency: "USD", confidence: "exact" as const,
+      sourceUrl: origin + "/api/pricing", checkedAt: now, tiers: [tier] };
+    const row = { id, capability: "image" as const, priceLabel: `request $${amount}/请求`,
+      metadata: { officialCatalogPricing: verified, officialCatalogPriceGroupVerified: true } };
+    const catalog: SupplierCatalogDiscovery = { status: "live", complete: true, checkedAt: now, kind: "newapi",
+      groups: [{ id: group, source: "catalog", label: group, models: [row] }] };
+    const old: ModelDescriptor = { id, name: `${id}（$0.1/次·快照）`, operations: ["image.generate", "image.edit"], outputKinds: ["image"],
+      metadata: { liveInventory: true, modelGroup: group, protocol: "gemini-generate-content", billingLabel: "价格快照", priceLabel: "$0.1/次" } };
+    const supplier = { id: "fri", apiUrl: "https://api.frimodel.com/v1", siteUrl: origin, catalog: { groups: catalog.groups },
+      state: { sourceId: "fri-source" }, kind: "newapi", scanStatus: "live", scanComplete: true, scannedAt: now, updatedAt: now };
+    vi.mocked(getSupplierRecord).mockResolvedValue(supplier as unknown as Awaited<ReturnType<typeof getSupplierRecord>>);
+    const connection = { config: { supplierId: supplier.id, supplierSourceId: supplier.state.sourceId, baseUrl: supplier.apiUrl, accountKeyGroup: group } };
+    const [fresh] = await enrichSupplierModelPrices(connection, [old], false, false);
+    expect(fresh?.name).toBe(id);
+    expect(fresh?.pricing).toEqual(verified);
+    expect(modelPickerPriceData(fresh!)).toContain(String(amount));
+    const [cached] = await enrichSupplierModelPrices(connection, JSON.parse(JSON.stringify([fresh])), false, false);
+    expect(cached?.pricing).toEqual(verified);
+    // A custom price, a conditional tier or a second fallback cannot identify this precise fixed-tariff change.
+    for (const extra of [{ customBilling: true }, { priceSource: "generated-result" }, { source: "paid-test" }]) {
+      const custom: ModelDescriptor = { ...old, pricing: { kind: "per-request", billingUnit: "request", currency: "USD", unitAmount: .1,
+        confidence: "exact", checkedAt: now }, metadata: { ...old.metadata, ...extra } };
+      expect(applySupplierCatalogPrices([custom], group, catalog, origin)[0]).toEqual(custom);
+    }
+    for (const tiers of [[tier, tier], [{ ...tier, conditions: [{ parameter: "quality", operator: "equals", value: "max" }] }]]) {
+      const conditional = { ...row, metadata: { ...row.metadata, officialCatalogPricing: { ...verified, tiers } } };
+      expect(applySupplierCatalogPrices([old], group, { ...catalog, groups: [{ ...catalog.groups[0]!, models: [conditional] }] }, origin)[0]?.pricing).toBeUndefined();
+    }
+  }
+});
+
+it("preserves historical secure/CX/Hang token components without a fabricated media total", () => {
   const cases: SupplierCatalogDiscovery[] = [
     { kind: "sub2api", status: "live", complete: true, checkedAt: "now", groups: parseSupplierPricingChannels({ data: [{ name: "channel", platforms: [{
       name: "gpt", supported_models: [{ name: "gpt-5.4", pricing: { billing_mode: "token", input_price: 2.5e-6, output_price: 15e-6, cache_read_price: .25e-6, cache_write_price: 0 } }],
@@ -432,14 +492,19 @@ it("imports and preserves secure/CX/Hang chat cache components without a fabrica
       pricing: { billing_mode: "token", input_price: .00001, output_price: .00005, cache_read_price: .000001, cache_write_price: .0000125, cache_write_1h_price: .00002 } }] }] } },
     { supplierSiteUrl: "https://vapi.chuangxiangai.asia", checkedAt: "now" }), status: "live", complete: true, checkedAt: "now" },
   ];
-  const actual = await vi.importActual<typeof import("@super-canvas/providers")>("@super-canvas/providers");
-  cases.push(await actual.discoverSupplierCatalog({ siteUrl: "https://api.hangzhale.com", apiUrl: "https://api.hangzhale.com/v1", kind: "sub2api" }, async input => {
-    const url = new URL(String(input));
-    if (url.origin === "https://price.hangzhale.com") return Response.json({ data: { currency: "CNY", price_unit: "per_1m_tokens", models: [
-      { group_name: "GPT 稳定", model_name: "gpt-5.5", enabled: true, input_price: 1.25, output_price: 7.5, cache_input_price: .125, group_multiplier: .25 } ] } });
-    if (url.pathname === "/api/v1/groups/available") return Response.json({ code: 0, data: [{ id: 77, name: "GPT 稳定" }] });
-    return Response.json({}, { status: 404 });
-  }));
+  // Read-only historical price evidence survives retirement of its collector.
+  cases.push({ kind: "sub2api", status: "live", complete: true, checkedAt: "now", groups: [{
+    id: "GPT 稳定", label: "GPT 稳定", source: "catalog", supplierGroupId: "77", models: [{ id: "gpt-5.5", capability: "chat",
+      priceLabel: "输入 ¥1.25/1M · 输出 ¥7.5/1M · 缓存读取 ¥0.125/1M", metadata: { hangCatalogPricing: {
+        kind: "token", currency: "CNY", confidence: "exact", checkedAt: "now", sourceUrl: "https://price.hangzhale.com/api/provider/pricing",
+        tiers: [
+          { id: "input_price", label: "输入", price: 1.25, conditionMode: "all", conditions: [{ parameter: "token_kind", operator: "equals", value: "input" }] },
+          { id: "output_price", label: "输出", price: 7.5, conditionMode: "all", conditions: [{ parameter: "token_kind", operator: "equals", value: "output" }] },
+          { id: "cache_input_price", label: "缓存读取", price: .125, conditionMode: "all", conditions: [{ parameter: "token_kind", operator: "equals", value: "cache_read" }] },
+        ],
+      } },
+    }],
+  }] });
   for (const catalog of cases) {
     const group = catalog.groups[0]!, row = group.models[0]!, model: ModelDescriptor = { id: row.id, name: row.id, operations: [], outputKinds: ["text"] };
     const fresh = applySupplierCatalogPrices([model], group.id, catalog)[0]!;
@@ -778,12 +843,12 @@ it("keeps unknown Miaowu media price conditions pending and recovers only from f
   const origin = "https://api.miaowuai.store", id = "dola-seedance-2.5", checkedAt = "2026-10-08T22:37:14Z";
   const row = { model_name: id, quota_type: 0, model_ratio: 37.5, enable_groups: ["default"], video_api: { pricing: { unit: "per_call", rules: [{ size: "720p", price: .125 }] } } };
   const discovery = (payload: unknown): SupplierCatalogDiscovery => ({ kind: "newapi", status: "live", complete: true, checkedAt,
-    groups: parseSupplierCatalog({ data: [payload] }, { supplierSiteUrl: origin, currency: "CNY", multiplier: 7, checkedAt }).groups });
+    groups: parseSupplierCatalog({ data: [payload], group_ratio: { default: 1 } }, { supplierSiteUrl: origin, currency: "CNY", multiplier: 7, checkedAt }).groups });
   const model: ModelDescriptor = { id, name: id, operations: ["video.generate"], metadata: { canvasRunnable: false } };
   const current = applySupplierCatalogPrices([model], "default", discovery(row), origin)[0]!;
   const pending = applySupplierCatalogPrices([current], "default", discovery({ ...row, video_api: { pricing: { unit: "token", rules: row.video_api.pricing.rules } } }), origin)[0]!;
   expect(pending.pricing).toBeUndefined();
-  expect(pending.metadata).toMatchObject({ priceStatus: "unconfirmed", priceLabel: "价格条件待确认", miaowuCatalogPricingIncomplete: true });
+  expect(pending.metadata).toMatchObject({ priceStatus: "unconfirmed", priceLabel: "—", miaowuCatalogPricingIncomplete: true });
   expect(modelEstimatedCost(pending, { resolution: "720p" })).toBeUndefined();
   const restored = applySupplierCatalogPrices([pending], "default", discovery(row), origin)[0]!;
   expect(restored.metadata?.miaowuCatalogPricingIncomplete).toBeUndefined();
@@ -966,6 +1031,47 @@ it("parses pDog's exact official resolution intervals before saved cached pricin
   } finally { vi.mocked(getSupplierRecord).mockResolvedValue(null); }
 });
 
+it("replaces Mikoto group 5's inherited sibling evidence with the exact channel quote on refresh and saved readback", async () => {
+  const group = "生图（1k）", origin = "https://api.mikoto.vip", sourceUrl = `${origin}/api/v1/channels/available`;
+  const checkedAt = "2026-11-07T02:47:21.111Z", id = "gpt-image-2.6";
+  const sibling: ModelDescriptor = { id: "gpt-image-2", name: "GPT Image 2", operations: ["image.generate", "image.edit"],
+    outputKinds: ["image"], metadata: { priceSource: "supplier-catalog", priceStatus: "published", supplierPriceGroupId: "5",
+      catalogPriceEvidence: { schemaVersion: 1, entries: [{ modelId: "gpt-image-2" }] } } };
+  const connection = { provider: "rest", config: { baseUrl: origin, preset: "mikoto-pro", supplierKey: "mikoto", usage: "canvas",
+    modelGroup: group, accountKeyGroup: group, accountKeyGroupId: "5", scannedModelIds: [id], supplierId: "mikoto", supplierSourceId: "current",
+    connector: { submit: { path: "/v1/images/generations/async", method: "POST", bodyMode: "json",
+      mappings: [{ target: "/model", source: { kind: "request", path: "$.model" } }] }, output: { path: "$.data", kind: "image" },
+      models: [sibling] } } };
+  const unpriced: ModelDescriptor = { id, name: id, operations: ["image.generate", "image.edit"], outputKinds: ["image"] };
+  const bound = bindScannedModelProtocols(connection, [unpriced]).models[0]!;
+  expect(bound.metadata?.protocolSourceModel).toBe(sibling.id);
+  expect(bound.metadata?.catalogPriceEvidence).toBeUndefined();
+  expect(bound.metadata?.priceSource).toBeUndefined();
+  const inherited: ModelDescriptor = { ...bound, metadata: { ...bound.metadata, ...sibling.metadata } };
+  const cachedConnection = { ...connection, config: { ...connection.config,
+    connector: { ...connection.config.connector, models: [inherited, sibling] } } };
+  expect(bindScannedModelProtocols(cachedConnection, [unpriced]).models[0]?.metadata?.catalogPriceEvidence).toBeUndefined();
+
+  const groups = parseSupplierPricingChannels({ code: 0, data: [{ name: group, description: "按次计费，只能1k，一张0.02",
+    platforms: [{ platform: "openai", groups: [{ id: 5, name: group, rate_multiplier: 1 }], supported_models: [
+      { name: id, pricing: { billing_mode: "image", per_request_price: .02, intervals: [] } },
+    ] }] }] }, undefined, { supplierSiteUrl: origin, sourceUrl, checkedAt });
+  const catalog: SupplierCatalogDiscovery = { kind: "sub2api", status: "live", complete: false, checkedAt, groups };
+  const fresh = applySupplierCatalogPrices([inherited], group, catalog, origin, { supplierGroupId: "5" })[0]!;
+  expect(fresh.pricing).toMatchObject({ kind: "per-image", currency: "USD", billingUnit: "image", unitAmount: .02, sourceUrl });
+  expect(fresh.metadata).toMatchObject({ priceStatus: "available", supplierPriceGroupId: "5" });
+  expect(applySupplierCatalogPrices([inherited], group, catalog, origin, { supplierGroupId: "16" })[0]?.pricing).toBeUndefined();
+
+  const supplier = { id: "mikoto", siteUrl: origin, apiUrl: origin, kind: "sub2api", state: { sourceId: "current" },
+    catalog: { groups }, scanStatus: "live", scanComplete: false, scannedAt: checkedAt, updatedAt: checkedAt };
+  const saved = await enrichSupplierModelPrices(connection, [inherited], false, false,
+    { savedSupplier: supplier as unknown as SupplierRecord });
+  expect(saved[0]?.pricing).toEqual(fresh.pricing);
+  expect(modelPriceSummary(saved[0], { resolution: "1K" })).toBe("0.02 USD / 张");
+  const ownEvidence = { ...inherited, metadata: { ...inherited.metadata, catalogPriceEvidence: { schemaVersion: 1, entries: [{ modelId: id }] } } };
+  expect(applySupplierCatalogPrices([ownEvidence], group, catalog, origin, { supplierGroupId: "5" })[0]).toBe(ownEvidence);
+});
+
 it("opening cached inventory cannot replace a newer same-group quote with the old supplier directory", async () => {
   const group = "sd2.5特价分组-2";
   const siteUrl = "https://token.secure-skill.com";
@@ -1084,8 +1190,9 @@ it("retains Chuangxiang's structured resolution prices through saved-model enric
     { groups: parsed.groups, kind: "sub2api", status: "live", checkedAt: "2026-10-07" });
   const bound = bindScannedModelProtocols({ provider: "rest", config: { baseUrl: "https://vapi.chuangxiangai.asia", modelGroup: "视频" } }, enriched).models[0]!;
   expect(modelPriceSummary(bound, { resolution: "720p", duration: 15 })).toBe("5.2 CNY / 次（参考）");
-  expect(bound.parameters?.find(p => p.key === "resolution")?.options).toEqual([{ label: "720p", value: "720p" }]);
-  expect(bound.parameters?.find(p => p.key === "duration")?.options?.map(o => o.value)).toEqual([5, 10, 15]);
+  expect(modelEstimatedCost(bound, { resolution: "480p", duration: 15 })).toBeUndefined();
+  expect(bound.parameters?.find(p => p.key === "resolution")?.options?.map(option => option.value)).toEqual(["480p", "720p"]);
+  expect(bound.parameters?.find(p => p.key === "duration")).toMatchObject({ control: "number", min: 4, max: 15, default: 10 });
 });
 it("imports explicit video seconds from the exact group's already multiplied catalog price", () => {
   const parsed = parseSupplierCatalog({ currency: "CNY", group_ratio: { default: .5, vip: 2 }, data: [
@@ -1480,7 +1587,7 @@ describe("universal supplier price lookup", () => {
     const stale = { ...group, details: { ...group.details, stale: true } };
     expect(applySupplierCatalogPrices(models, group.id, { ...catalog, groups: [stale] })[1]?.metadata?.priceStatus).toBe("unpublished");
   });
-  it("records the current source and date for unquoted exact Miaowu aliases and Hang video while keeping their interfaces runnable", () => {
+  it("keeps unquoted Miaowu and Hang video runnable without claiming a retired Hang price lookup", () => {
     for (const [origin, groupId, ids] of [
       ["https://api.miaowuai.store", "default", ["dreamina-seedance-2.0-fast", "dreamina-seedance-2.0-mini", "seedance-2.0-fast-deal", "seedance-2.5-deal", "video-editing"]],
       ["https://api.hangzhale.com", "grok heavy", ["grok-imagine-video", "grok-imagine-video-1.5"]],
@@ -1492,9 +1599,14 @@ describe("universal supplier price lookup", () => {
       const priced = applySupplierCatalogPrices(models, groupId, current, origin);
       for (const model of priced) {
         expect(model.metadata).toMatchObject({ canvasRunnable: true, priceLabel: "价格未公布", priceStatus: "unpublished", priceCheckedAt: current.checkedAt });
-        expect(model.metadata?.priceUnavailableReason).toContain(current.checkedAt);
-        expect(model.metadata?.priceUnavailableReason).toContain(`完整型号 ${model.id}`);
-        expect(model.metadata?.priceUnavailableReason).toContain(String(model.metadata?.priceSourceUrl));
+        if (origin === "https://api.hangzhale.com") {
+          expect(model.metadata?.priceUnavailableReason).toBeUndefined();
+          expect(model.metadata?.priceSourceUrl).toBeUndefined();
+        } else {
+          expect(model.metadata?.priceUnavailableReason).toContain(current.checkedAt);
+          expect(model.metadata?.priceUnavailableReason).toContain(`完整型号 ${model.id}`);
+          expect(model.metadata?.priceUnavailableReason).toContain(String(model.metadata?.priceSourceUrl));
+        }
         expect(model.pricing).toBeUndefined();
         expect(modelEstimatedCost(model, {})).toBeUndefined();
       }
@@ -1877,9 +1989,66 @@ describe("universal supplier price lookup", () => {
       state: { sourceId: "network-source", siteLogin: { authMode: "access-token", siteUrl, encryptedAccessToken: encryptSecret("fixture-network-token", requireServerMasterKey()) } } };
     vi.mocked(getSupplierRecord).mockResolvedValue(supplier as unknown as Awaited<ReturnType<typeof getSupplierRecord>>);
     vi.mocked(loginSupplierSite).mockRejectedValueOnce(new SupplierLoginError("temporary network error", 502, "network"));
+    vi.mocked(discoverSupplierCatalog).mockResolvedValueOnce({ kind: "newapi", status: "unauthorized", groups: [], checkedAt: "2026-10-22T23:40:00Z" });
     const result = await enrichSupplierModelPrices({ config: { supplierId: supplier.id, supplierSourceId: "network-source", baseUrl: apiUrl } }, [model], false, true);
     expect(result[0]?.metadata?.priceLabel).toBe("价格查询失败");
     expect(result[0]?.metadata?.priceStatus).toBe("failed");
+    vi.mocked(getSupplierRecord).mockResolvedValue(null);
+  });
+  it("uses exact public group prices after network login failure and retries incomplete reads on the next operation", async () => {
+    const siteUrl = "https://public-price-network.invalid", apiUrl = `${siteUrl}/v1`;
+    const supplier = { id: "public-network", apiUrl, siteUrl, kind: "newapi", catalog: { groups: [] }, updatedAt: "now", scanStatus: "unscanned",
+      state: { sourceId: "public-network-source", siteLogin: { authMode: "access-token", siteUrl, encryptedAccessToken: encryptSecret("fixture-private-token", requireServerMasterKey()) } } };
+    vi.mocked(getSupplierRecord).mockResolvedValue(supplier as unknown as Awaited<ReturnType<typeof getSupplierRecord>>);
+    const config = { supplierId: supplier.id, supplierSourceId: supplier.state.sourceId, baseUrl: apiUrl, modelGroup: "cheap" };
+    const count = vi.mocked(discoverSupplierCatalog).mock.calls.length;
+    const publicCatalog: SupplierCatalogDiscovery = { ...catalog, complete: true, checkedAt: "2026-10-22T23:40:00Z" };
+    vi.mocked(loginSupplierSite).mockRejectedValueOnce(new SupplierLoginError("private upstream text", 502, "network"));
+    vi.mocked(discoverSupplierCatalog).mockResolvedValueOnce(publicCatalog);
+    const [priced] = await enrichSupplierModelPrices({ config }, [model], true, true, { refreshId: "public-operation" });
+    expect(priced?.metadata).toMatchObject({ priceLabel: "$0.02/张", supplierPriceGroup: "cheap" });
+    expect(discoverSupplierCatalog).toHaveBeenLastCalledWith({ siteUrl, apiUrl, kind: "newapi", signal: expect.any(AbortSignal) }, expect.any(Function));
+    const [otherGroup] = await enrichSupplierModelPrices({ config: { ...config, modelGroup: "expensive" } }, [model], true, true, { refreshId: "public-operation" });
+    expect(otherGroup?.metadata?.priceLabel).toBe("$0.2/张");
+    const [privateGroup] = await enrichSupplierModelPrices({ config: { ...config, modelGroup: "account-only" } }, [model], true, true, { refreshId: "public-operation" });
+    expect(privateGroup?.pricing).toBeUndefined();
+    expect(privateGroup?.metadata?.priceLabel).not.toBe("$0.02/张");
+    expect(discoverSupplierCatalog).toHaveBeenCalledTimes(count + 1);
+    vi.mocked(discoverSupplierCatalog).mockResolvedValueOnce(publicCatalog);
+    await enrichSupplierModelPrices({ config }, [model], false, true);
+    expect(discoverSupplierCatalog).toHaveBeenCalledTimes(count + 2);
+    vi.mocked(getSupplierRecord).mockResolvedValue(null);
+  });
+  it("uses the current public price for the exact Chuangxiang group after password rejection", async () => {
+    const siteUrl = "https://vapi.chuangxiangai.asia", apiUrl = `${siteUrl}/v1`, sourceId = "chuangxiang-public-after-login";
+    const supplier = { id: sourceId, apiUrl, siteUrl, kind: "sub2api", catalog: { groups: [] }, updatedAt: "2026-10-31T10:00:00Z", scanStatus: "unscanned",
+      state: { sourceId, siteLogin: { siteUrl, username: "saved", encryptedPassword: encryptSecret("fixture-private-password", requireServerMasterKey()) } } };
+    vi.mocked(getSupplierRecord).mockResolvedValue(supplier as unknown as Awaited<ReturnType<typeof getSupplierRecord>>);
+    const id = "sd10-seedance-2.0", checkedAt = "2026-11-07T02:00:00Z", group = "视频";
+    const video: ModelDescriptor = { id, name: id, operations: ["video.generate"], outputKinds: ["video"] };
+    const config = { supplierId: supplier.id, supplierSourceId: sourceId, baseUrl: apiUrl, accountKeyGroup: group, accountKeyGroupId: "27" };
+    vi.mocked(loginSupplierSite).mockRejectedValueOnce(new SupplierLoginError("fixture-private-password", 401, "invalid_credentials"));
+    const groupQuote = (supplierGroupId: string, amount: number) => ({ id: group, label: group, supplierGroupId, source: "catalog" as const,
+      models: [{ id, capability: "video" as const, priceLabel: `¥${amount}/请求`, metadata: { chuangxiangCatalogPricing: {
+        kind: "per-request", currency: "CNY", billingUnit: "request", unitAmount: amount, sourceUrl: `${siteUrl}/model-plaza`, checkedAt, confidence: "exact",
+      } } }] });
+    vi.mocked(discoverSupplierCatalog).mockResolvedValueOnce({ kind: "sub2api", status: "live", complete: true, checkedAt,
+      groups: [groupQuote("28", 9), groupQuote("27", 5)] });
+    const [priced] = await enrichSupplierModelPrices({ config }, [video], true, true, { refreshId: sourceId });
+    expect(priced?.pricing).toMatchObject({ unitAmount: 5, currency: "CNY", checkedAt });
+    expect(priced?.metadata).toMatchObject({ priceLabel: "¥5/请求", supplierPriceGroupId: "27", priceCheckedAt: checkedAt });
+    expect(discoverSupplierCatalog).toHaveBeenLastCalledWith({ siteUrl, apiUrl, kind: "sub2api", signal: expect.any(AbortSignal) }, expect.any(Function));
+    vi.mocked(getSupplierRecord).mockResolvedValue(null);
+  });
+  it.each(["rate_limited", "verification_required", "invalid_configuration", "invalid_credentials"] as const)("does not anonymously retry %s login failures", async code => {
+    const siteUrl = `https://${code.replaceAll("_", "-")}-price.invalid`, apiUrl = `${siteUrl}/v1`;
+    const supplier = { id: code, apiUrl, siteUrl, kind: "newapi", catalog: { groups: [] }, updatedAt: "now", scanStatus: "unscanned",
+      state: { sourceId: code, siteLogin: { authMode: "access-token", siteUrl, encryptedAccessToken: encryptSecret("fixture-private-token", requireServerMasterKey()) } } };
+    vi.mocked(getSupplierRecord).mockResolvedValue(supplier as unknown as Awaited<ReturnType<typeof getSupplierRecord>>);
+    vi.mocked(loginSupplierSite).mockRejectedValueOnce(new SupplierLoginError("safe failure", 403, code));
+    const count = vi.mocked(discoverSupplierCatalog).mock.calls.length;
+    await enrichSupplierModelPrices({ config: { supplierId: supplier.id, supplierSourceId: code, baseUrl: apiUrl } }, [model], true, true);
+    expect(discoverSupplierCatalog).toHaveBeenCalledTimes(count);
     vi.mocked(getSupplierRecord).mockResolvedValue(null);
   });
 });

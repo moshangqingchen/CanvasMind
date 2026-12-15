@@ -1,0 +1,64 @@
+.chrome {
+  position:absolute; top:12px; left:12px; right:12px; z-index:45; display:grid; grid-template-columns:minmax(0,1fr) 300px minmax(0,1fr);
+  align-items:start; gap:12px; height:42px; pointer-events:none;
+}
+.island { min-width:0; display:flex; align-items:center; gap:8px; min-height:42px; padding:4px 7px; background:var(--surface-glass); border:1px solid var(--border); border-radius:16px; box-shadow:var(--shadow-floating); backdrop-filter:var(--floating-filter); pointer-events:auto; }
+.project { justify-self:start; max-width:100%; }
+.project :global(.brand) { min-width:0; }
+.project :global(.brand-mark) { display:none; }
+.project :global(.brand-version) { color:var(--text-3); font-size:12px; }
+.project :global(.editor-project-title) { display:block; min-width:0; max-width:240px; height:32px; padding:4px 8px; overflow:hidden; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--text); font-size:14px; font-weight:600; text-align:left; }
+.project :global(.editor-project-title:hover) { border-color:var(--border); background:var(--surface-2); }
+.project :global(.save-state) { display:flex; flex:0 0 auto; align-items:center; gap:4px; height:32px; padding:4px 8px; border:0; border-radius:6px; background:transparent; color:var(--text-2); font-size:12px; white-space:nowrap; }
+.project :global(.save-state-text) { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.project :global(.editor-home) { flex:0 0 32px; width:32px; height:32px; border:0; background:transparent; }
+.command { position:relative; justify-self:center; display:flex; justify-content:center; width:300px; height:42px; }
+.actions { justify-self:end; }
+.actions :global(.top-actions) { gap:4px; }
+.actions :global(.top-actions) > button { min-height:32px; }
+.actions :global(.top-actions) > button:not(:global(.editor-run)) { border-color:transparent; background:transparent; box-shadow:none; color:var(--text-2); }
+.actions :global(.icon-button) { width:28px; min-width:28px; padding:0; }
+.actions :global(.api-settings-button) { padding:0 8px; }
+.actions :global(.editor-run) { white-space:nowrap; font-size:12px; gap:4px; padding:0 10px; background:transparent; border:1px solid var(--control-border); border-radius:11px; color:var(--text); }
+@media (max-width:1250px) { .actions :global(.api-settings-label), .project :global(.brand-version) { display:none; } .project :global(.editor-project-title) { max-width:180px; } }
+@media (max-width:900px) { .chrome { grid-template-columns:minmax(0,1fr) 220px auto; gap:8px; } .command { width:220px; } .project :global(.editor-project-title) { max-width:130px; } }
+.addRoot { position: relative; }
+:global(.canvas-design) .addRoot .add { width:40px; height:40px; min-height:40px; border-radius:13px; background:var(--gradient-action); color:var(--on-accent); box-shadow:none; border:0; }
+:global(.canvas-design) .addRoot .add:hover { background:var(--gradient-action); color:var(--on-accent); transform:translateY(-1px); }
+.nodeMenu {
+  position: absolute; z-index: 90; top: 0; left: 62px; width: 380px; max-width: calc(100vw - 100px);
+  padding: 16px; color: var(--text); border: 1px solid var(--border); border-radius:14px; background: var(--surface-1);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scroll-padding-block: 8px; box-sizing: border-box;
+  box-shadow: var(--shadow-floating); animation: menu-enter 120ms var(--motion-ease); transform-origin: top left;
+}
+.nodeMenu > header { display: flex; justify-content: space-between; gap: 12px; align-items: start; margin-bottom: 16px; }
+.nodeMenu > header > div { display: grid; gap: 4px; }
+.nodeMenu > header strong { font-size: 16px; }
+.nodeMenu > header span { font-size: 12px; color: var(--text-2); }
+.nodeMenu > header > button { min-height: 28px; width: 28px; color: var(--text-2); background: transparent; border: 0; border-radius: 10px; }
+.nodeGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.nodeGrid > button { display: grid; grid-template-columns: 36px 1fr; align-content: start; text-align: left; gap: 4px 8px; width: auto; min-height: 96px; padding: 12px; background: var(--surface-1); border: 1px solid var(--border); border-radius:10px; }
+.nodeGrid > button:hover { border-color: var(--accent); background: var(--surface-3); }
+.nodeGrid strong { align-self: center; font-size: 13px; }
+.nodeGrid small { grid-column: 1 / -1; font-size:12px; line-height: 1.5; color: var(--text-2); }
+.typeIcon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; color:var(--text-2); background:var(--surface-2); }
+.nodeGrid [data-node-color="image"] .typeIcon { color:var(--type-image); }
+.nodeGrid [data-node-color="video"] .typeIcon { color:var(--type-video); }
+.nodeGrid [data-node-color="text"] .typeIcon { color:var(--type-text); }
+.nodeGrid > button:focus-visible, .add:focus-visible, .nodeMenu > header > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@keyframes menu-enter { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
+@media (max-width: 1100px) { .chrome { gap: 8px; } .island { gap: 3px; } }
+@media (max-width:700px) { .chrome { grid-template-columns:minmax(0,1fr) 180px auto; } .command { width:180px; } .actions :global(.editor-run) { font-size:0; gap:0; } }
+@media (max-width: 480px) {
+  .chrome { grid-template-columns:minmax(0,1fr) clamp(88px,24vw,112px) auto; gap:6px; }
+  .command, .command > [data-open="false"] { width:100%; }
+  .project :global(.brand) { flex:1 1 auto; overflow:hidden; }
+  .project :global(.editor-project-title) { width:100%; max-width:100%; }
+  .project :global(.save-state) { width:24px; min-width:0; padding:0; justify-content:center; }
+  .nodeMenu { padding: 12px; }
+  .nodeMenu > header { margin-bottom: 12px; }
+  .nodeGrid { grid-template-columns: minmax(0, 1fr); }
+  .nodeGrid > button { min-height: 72px; grid-template-columns: 32px minmax(0, 1fr); padding: 10px; }
+  .nodeGrid small { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .nodeMenu { animation: none; } }

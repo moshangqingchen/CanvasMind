@@ -69,8 +69,7 @@ async function fixture(page: Page, request: APIRequestContext, selectedUsage: "c
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: path.endsWith("/verification") ? null : [supplier] });
   });
-  await page.route("**/api/agent/models**", route => route.fulfill({ json: [] }));
-  for (const endpoint of ["runs", "agent/turn"]) {
+  for (const endpoint of ["runs"]) {
     await page.route(`**/api/${endpoint}`, async route => {
       if (route.request().method() === "POST") { state.paidCalls++; return route.abort(); }
       return route.continue();
@@ -109,12 +108,12 @@ async function fixture(page: Page, request: APIRequestContext, selectedUsage: "c
     reverseConnections: () => { connections = [...connections].reverse(); } };
 }
 
-for (const selectedUsage of ["canvas", "agent"] as const) {
-  test(`词元同 Key 图片与文本用途副本折叠，已保存的 ${selectedUsage} 连接和商家型号保持不变`, async ({ page, request }, testInfo) => {
+for (const selectedUsage of ["canvas"] as const) {
+  test(`词元同 Key 旧文本用途连接不出现在图片菜单，已保存的 ${selectedUsage} 连接和商家型号保持不变`, async ({ page, request }, testInfo) => {
     const scene = await fixture(page, request, selectedUsage);
     const { panel, picker, selected, readNode } = scene;
     // The unified route list replaces the group/API selects; one real route
-    // proves that canvas/agent copies of this same account key stay folded.
+    // excludes the old text-only connection without changing its saved record.
     await scene.expectRouteSelection(selected.id, 1);
     await expect(picker).toContainText("商家 47 · 渠道 261");
     const quote = panel.getByLabel("当前型号单价", { exact: true });
@@ -148,7 +147,7 @@ for (const selectedUsage of ["canvas", "agent"] as const) {
 }
 
 test("词元不同 Key 保留独立连接选择，显示账号名称并保存准确连接与商家", async ({ page, request }, testInfo) => {
-  const scene = await fixture(page, request, "agent", true);
+  const scene = await fixture(page, request, "canvas", true);
   const { panel, picker, selected, backup, readNode } = scene;
   await scene.expectRouteSelection(selected.id, 2);
   await scene.openRoutes();

@@ -136,7 +136,13 @@ const test = base.extend<{ copyCanvas: CopyCanvas }>({
       }
       return route.fulfill({ json: [] });
     });
-    await page.route(/\/api\/assets(?:\?.*)?$/u, (route) => route.fulfill({ json: referenceAssets }));
+    await page.route(/\/api\/assets(?:\?.*)?$/u, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const ids = params.get("ids")?.split(",");
+      const items = ids ? referenceAssets.filter(asset => ids.includes(asset.id)) : referenceAssets;
+      return route.fulfill({ json: params.get("paged") === "1"
+        ? { items, total: items.length, nextCursor: null } : items });
+    });
     await page.route("**/api/assets/upload**", (route) => {
       submissions.assetUploads++;
       return route.abort();
@@ -152,8 +158,6 @@ const test = base.extend<{ copyCanvas: CopyCanvas }>({
     try {
       await page.goto(`/canvas/${id}`);
       await expect(page.locator('.react-flow__node[data-id="video-source"]')).toBeVisible();
-      const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-      if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
       await yieldCanvas({ id, submissions });
       expect(submissions).toEqual({ runs: 0, assetUploads: 0 });
     } finally {

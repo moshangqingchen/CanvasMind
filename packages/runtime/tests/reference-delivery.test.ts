@@ -9,6 +9,12 @@ const choose = (extra: Partial<ReferenceDeliveryRequest> = {}) => requiresPublic
   operation: "video.image-to-video", config: { connector: urlConnector }, descriptor, ...extra });
 
 describe("original reference delivery selection", () => {
+  it("uses the configured original-file channel for Fri Imagine while native Blend keeps bytes", () => {
+    const config = { baseUrl: "https://api.frimodel.com/v1", accountKeyGroup: "mj_image", modelScanStatus: "live", scannedModelIds: ["mj_imagine", "mj_blend"] };
+    expect(requiresPublicReferenceUrls({ provider: "openai", config, model: "mj_imagine", operation: "image.edit" })).toBe(true);
+    expect(requiresPublicReferenceUrls({ provider: "openai", config, model: "mj_blend", operation: "image.edit" })).toBe(false);
+    expect(requiresPublicReferenceUrls({ provider: "openai", config: { ...config, accountKeyGroup: "other" }, model: "mj_imagine", operation: "image.edit" })).toBe(false);
+  });
   it("requires automatic public-link preparation for URL-only inputs", () => {
     expect(choose()).toBe(true);
     expect(choose({ provider: "openai", config: { baseUrl: "https://newapi.jijiucanvas.com/v1", modelGroup: "视频SD2.5" },
@@ -54,9 +60,10 @@ describe("original reference delivery selection", () => {
     expect(choose()).toBe(true);
     expect(choose({ maskRequiresUrl: true, config: { connector: { ...urlConnector, submit: { ...urlConnector.submit, bodyMode: "multipart" } } } })).toBe(true);
   });
-  it("uses current native WAN files but retains SD URL requirements despite stale multipart templates", () => {
+  it("prepares current WAN JSON URLs while the separate Prime contract retains native files", () => {
     const config = { baseUrl: "https://newapi.jijiucanvas.com/v1", connector: { ...urlConnector, submit: { ...urlConnector.submit, bodyMode: "multipart" } } };
-    expect(choose({ config, model: "wan3.0-video" })).toBe(false);
+    expect(choose({ config, model: "wan3.0-video" })).toBe(true);
+    expect(choose({ config, model: "wan3.0-video-prime" })).toBe(false);
     expect(choose({ config, model: "SD2.5特价30-10线路二" })).toBe(true);
     expect(choose({ config, model: "wan3.0-video", maskRequiresUrl: true })).toBe(true);
   });
@@ -73,6 +80,11 @@ describe("original reference delivery selection", () => {
       submit: { ...urlConnector.submit, path: "/custom-documented-edits", bodyMode: "multipart" },
       output: { path: "$.url", kind: "video" } } };
     expect(choose({ config, model, descriptor: { id: model, metadata: { remoteMediaUrlsOnly: true } } })).toBe(false);
+  });
+  it("uses the supplier library for native Miaowu URL requests while leaving other hosts on the configured channel", () => {
+    const connector = { ...urlConnector, submit: { ...urlConnector.submit, path: "/v1/videos", bodyMode: "json" } };
+    expect(choose({ config: { baseUrl: "https://api.miaowuai.store", connector } })).toBe(false);
+    expect(choose({ config: { baseUrl: "https://example.org", connector } })).toBe(true);
   });
   it("respects a saved native-byte binding ahead of an old OpenAI metadata label", () => {
     const model = "fixture";

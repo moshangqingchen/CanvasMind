@@ -49,6 +49,9 @@ it("shows the complete tariff range and count rather than selecting a starting t
 });
 
 it("keeps token billing short and preserves missing quotes", () => {
+  const token = compactModel({ pricing: { kind: "token", currency: "USD", inputPerMillion: 0,
+    outputPerMillion: 2.5, checkedAt: "2026-10-16T00:00:00Z", confidence: "exact" } });
+  expect(modelPickerPriceCompact(token, { showTokenRates: true })).toBe("输入 0 USD / 1M tokens；输出 2.5 USD / 1M tokens");
   expect(modelPickerPriceCompact(compactModel({ pricing: { kind: "token", currency: "USD", inputPerMillion: 1,
     outputPerMillion: 2, checkedAt: "2026-10-16T00:00:00Z", confidence: "exact" } }))).toBe("Token 计价");
   for (const model of [undefined, null, compactModel({}), compactModel({ metadata: { priceLabel: "未确认" } })])
@@ -98,4 +101,16 @@ it("keeps measured evidence distinct from a retained directory tariff", () => {
   expect(modelPickerPriceCompact(model)).toBe("$0.08/张（账单实测）· 4K");
   expect(modelPickerPriceData({ ...model, metadata: { ...model.metadata, priceStatus: "partial" } }))
     .toBe("上次记录 · 采样时间 2026-10-10T03:04:05.000Z · $0.08/张（账单实测）· 4K · 实测参数：质量=max");
+});
+
+it("summarizes Cangyuan Midjourney's seven wire rules as four named prices", () => {
+  const tiers = ["hd+fast", "hd+prompt", "prompt+fast", "prompt+prompt", "hd-relax", "fast", "relax"].map((id, i) => ({
+    id, label: i < 4 ? "HD Fast" : ["HD Relax", "标准 Fast", "标准 Relax"][i - 4]!, price: i < 4 ? .49 : i < 6 ? .39 : .29,
+    conditions: [{ parameter: "prompt", operator: "contains" as const, value: id }]
+  }));
+  const model = compactModel({ id: "midjourney", pricing: { kind: "tiered", currency: "CNY", billingUnit: "request",
+    sourceUrl: "https://ai.cangyuansuanli.cn/api/pricing", checkedAt: "2026-12-02T10:31:00Z", confidence: "exact", tiers } });
+  expect(modelPickerPriceCompact(model)).toBe("0.29–0.49 CNY / 次 · 4 档");
+  expect(model.pricing?.tiers).toHaveLength(7);
+  expect(modelPickerPriceCompact({ ...model, id: "other-provider-id" })).toContain("7 档");
 });

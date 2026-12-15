@@ -8,6 +8,38 @@ import { WeAIImageAdapter } from "./openai";
 import { GenericRestAdapter, type RestConnectorConfig } from "./rest";
 import { applyChuangxiangCurrentImageCapabilities } from "./chuangxiang-image-contract";
 import { ChuangxiangImageAdapter } from "./chuangxiang-images-contract";
+import { cangyuanCurrentModel, cangyuanCurrentRequestIssues, cangyuanCurrentTransport } from "./cangyuan-current-models";
+
+describe("Cangyuan documented fixed-tier GPT Image canvas ratios", () => {
+  const families = ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"];
+  it.each(families.flatMap(family => ["1k", "2k", "4k"].map(tier => [family + "-" + tier, tier.toUpperCase()] as const)))(
+    "keeps both portrait and landscape dimensions selectable and on the wire for %s", async (id, tier) => {
+      const model = applyUserImageSizePresets(cangyuanCurrentModel({ id, name: id, operations: ["image.generate", "image.edit"] }));
+      const menu = model.parameters?.find(p => p.key === "size")?.options ?? [];
+      const transport = cangyuanCurrentTransport(id)!;
+      const connector: RestConnectorConfig = { models: [model], restrictModels: true, allowedHosts: ["ai.cangyuansuanli.cn"],
+        submit: transport.submit!, output: transport.output!, modelOverrides: { [id]: transport } };
+      const fetcher = vi.fn<typeof fetch>(async () => Response.json({ data: [{ url: "https://media.example/result.png" }] }));
+      const adapter = new GenericRestAdapter(new StaticConnectionResolver([{ id: "c", provider: "rest", apiKey: "fixture",
+        baseUrl: "https://ai.cangyuansuanli.cn", settings: { connector } }]), { fetch: fetcher });
+      for (const ratio of ["1:2", "2:1"]) {
+        const option = menu.find(item => item.label.startsWith(tier + " · " + ratio + " ·"));
+        expect(option).toBeDefined();
+        const size = String(option!.value);
+        const [width, height] = size.split("x").map(Number) as [number, number];
+        expect(ratio === "1:2" ? width * 2 === height : height * 2 === width).toBe(true);
+        expect(resolveUserImageSizeParameters(model, { size: "auto", size_tier: tier, aspect_ratio: ratio }).size).toBe(size);
+        for (const operation of ["image.generate", "image.edit"] as const) {
+          const request: NormalizedRequest = { connectionId: "c", model: id, operation, prompt: "fixture", idempotencyKey: "offline",
+            parameters: { size }, ...(operation === "image.edit" ? { assets: [{ kind: "image", url: "https://media.example/ref.png" }] } : {}) };
+          expect(cangyuanCurrentRequestIssues(request)).toEqual([]);
+          await adapter.submit(request);
+          expect(JSON.parse(String(fetcher.mock.lastCall?.[1]?.body))).toMatchObject({ model: id, size });
+        }
+      }
+    },
+  );
+});
 
 const model: ModelDescriptor = { id: "gpt-image-2.5-flare", name: "Flare", operations: ["image.generate", "image.edit"],
   parameters: [{ key: "size", label: "尺寸", control: "dimensions", valueType: "string", step: 1, default: "auto",

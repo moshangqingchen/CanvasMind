@@ -227,15 +227,6 @@
   font-size:11px;
   line-height:1.7;
 }
-.extractionControls {
-  display:flex;
-  align-items:flex-end;
-  flex-wrap:wrap;
-  gap:8px;
-}
-.extractionControls .field {
-  flex:1 1 210px;
-}
 .inlineLink {
   margin-left:6px;
   border:0;

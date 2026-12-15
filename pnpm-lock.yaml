@@ -53,9 +53,6 @@ importers:
       '@super-canvas/db':
         specifier: workspace:*
         version: link:../../../packages/db
-      '@super-canvas/director':
-        specifier: workspace:*
-        version: link:../../../packages/director
       '@super-canvas/providers':
         specifier: workspace:*
         version: link:../../../packages/providers
@@ -147,28 +144,6 @@ importers:
         version: 4.1.11(@types/node@24.13.5)(vite@7.3.6(@types/node@24.13.5)(jiti@2.7.0)(tsx@4.23.1))
 
   packages/db:
-    devDependencies:
-      '@types/node':
-        specifier: ^22.15.29
-        version: 22.20.1
-      typescript:
-        specifier: ^5.8.3
-        version: 5.9.3
-      vitest:
-        specifier: 4.1.11
-        version: 4.1.11(@types/node@22.20.1)(vite@7.3.6(@types/node@22.20.1)(jiti@2.7.0)(tsx@4.23.1))
-
-  packages/director:
-    dependencies:
-      '@super-canvas/core':
-        specifier: workspace:*
-        version: link:../core
-      '@super-canvas/providers':
-        specifier: workspace:*
-        version: link:../providers
-      zod:
-        specifier: ^3.25.76
-        version: 3.25.76
     devDependencies:
       '@types/node':
         specifier: ^22.15.29

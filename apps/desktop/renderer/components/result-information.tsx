@@ -13,10 +13,13 @@ import { createPortal } from "react-dom";
 import { Copy, FileImage, X } from "lucide-react";
 import type { AssetView, CanvasNodeData, RunSnapshot } from "./types";
 import { localizeRunError } from "../lib/error-localization";
+import { safeErrorRecord } from "../lib/safe-error-display";
 import { ResultFailureFeedback } from "./result-failure-feedback";
 import resultStyles from "./result-feedback.module.css";
 import { taskConnectionLabel, taskOutcomeLabel } from "../lib/task-evidence";
+import { hasArchivedResultSlot, MISSING_OUTPUT_SLOT_CODE, missingOutputSlotError } from "../lib/result-recovery";
 import { pendingGeneratedResultLabel } from "../lib/pending-run-reconciliation";
+import { GenerationProgress, ResponseProgress } from "./response-progress";
 import { generationDetailsFromRun, resultElapsed, resultFileSize, resultPrompt, resultReferenceInputs } from "../lib/result-provenance";
 import { useDialogFocus } from "./use-dialog-focus";
 import { imageOutputDimensionNotice, imageOutputTransparencyLabel } from "../lib/image-output-notice";
@@ -68,7 +71,7 @@ export function ResultToolbar({
       const canvasWrap = canvas.closest(".canvas-wrap");
       if (canvasWrap) mutations.observe(canvasWrap, { childList: true, attributes: true, attributeFilter: ["data-compact-tools"] });
       for (const target of chrome) mutations.observe(target, { attributes: true,
-        attributeFilter: ["class", "style", "hidden", "data-slots", "data-alongside-agent"] });
+        attributeFilter: ["class", "style", "hidden", "data-slots"] });
       const obstacles: CanvasRect[] = [], bottomChrome: CanvasRect[] = [];
       for (const target of chrome.filter(target => target.matches(obstacleSelector))) {
         const bounds = target.getBoundingClientRect();
@@ -131,7 +134,7 @@ export const WaitElapsed = memo(function WaitElapsed({
   );
 });
 
-export function ReadableName({ text }: { text: string }) {
+export function ReadableName({ text, allowNodeDrag = false }: { text: string; allowNodeDrag?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null),
     id = useId();
   const [position, setPosition] = useState<{
@@ -149,7 +152,7 @@ export function ReadableName({ text }: { text: string }) {
   return (
     <span
       ref={ref}
-      className="readable-name nodrag"
+      className={`readable-name${allowNodeDrag ? "" : " nodrag"}`}
       tabIndex={0}
       title={text}
       aria-describedby={position ? id : undefined}
@@ -222,10 +225,16 @@ export function ResultInformation({
   const referenceCount = references === undefined ? "未记录" : unknownCount ? `${imageCount} 张已知，${unknownCount} 个素材类型未记录` : `${imageCount} 张`;
   const prompt = resultPrompt(data, details);
   const parameters = runNode?.request?.parameters ?? data.generatedParameters;
-  const status = runNode?.status ?? data.generatedStatus;
-  const rawError = runNode ? runNode.errorJson : data.generatedError;
+  const resultRecovered = hasArchivedResultSlot({ outputIndex: data.generatedOutputIndex,
+    outputAssetIds: runNode?.outputAssetIds, assetId: data.assetId, asset });
+  const missingSlot = !resultRecovered && (runNode?.status === "succeeded" &&
+    Number.isSafeInteger(data.generatedOutputIndex) && data.generatedOutputIndex! >= 0 &&
+    !runNode.outputAssetIds[data.generatedOutputIndex!] ||
+    typeof data.generatedError === "object" && data.generatedError?.code === MISSING_OUTPUT_SLOT_CODE);
+  const status = missingSlot ? "failed" : runNode?.status ?? data.generatedStatus;
+  const rawError = missingSlot ? missingOutputSlotError() : runNode ? runNode.errorJson : data.generatedError;
   const error = localizeRunError(rawError, { provider: runNode?.request?.provider ?? data.generatedProvider, supplier: runNode?.request?.supplier ?? data.generatedSupplier, status, providerTaskStatus: details.taskEvidence?.status });
-  const statusLabel = taskOutcomeLabel(status, details.taskEvidence, runNode?.recoveryAction ?? data.generatedRecoveryAction) ?? (status ? pendingGeneratedResultLabel(status, details.submissionPhase) : "未记录");
+  const statusLabel = missingSlot ? "供应商未返回该结果" : taskOutcomeLabel(status, details.taskEvidence, runNode?.recoveryAction ?? data.generatedRecoveryAction, resultRecovered) ?? (status ? pendingGeneratedResultLabel(status, details.submissionPhase, details.taskEvidence?.status) : "未记录");
   const operationLabel = ({ "image.generate": "文生图", "image.edit": "参考图生成 / 编辑", "video.generate": "文生视频", "video.image-to-video": "图生视频" } as Record<string, string>)[details.operation ?? ""] ?? details.operation ?? "未记录";
   const unit = data.assetKind === "video" ? "个" : "张";
   const requestedCount = Number(parameters?.n);
@@ -295,7 +304,7 @@ export function ResultInformation({
       {open
         ? createPortal(
             <div
-              className="modal-backdrop result-info-backdrop canvas-surface"
+              className="modal-backdrop result-info-backdrop canvas-surface canvas-design"
               role="presentation"
               onPointerDown={(e) => {
                 e.stopPropagation();
@@ -331,18 +340,19 @@ export function ResultInformation({
                     <h4>{status === "cancelled" ? "取消信息" : "错误详情"}</h4>
                     <ResultFailureFeedback error={error} rawError={rawError} status={status}
                       taskId={details.taskEvidence?.taskId} runId={taskId}
-                      providerTaskStatus={details.taskEvidence?.status} recoveryAction={runNode?.recoveryAction ?? data.generatedRecoveryAction}
+                      providerTaskStatus={details.taskEvidence?.status} recoveryAction={runNode?.recoveryAction ?? data.generatedRecoveryAction} resultRecovered={resultRecovered}
                       context={{ connection: runNode?.request?.connectionName ?? data.generatedConnectionName,
                         supplier: runNode?.request?.supplier ?? data.generatedSupplier, modelGroup: data.generatedGroup,
                         model: runNode?.request?.model ?? data.generatedModel, taskEvidence: details.taskEvidence }} />
                     <details>
                       <summary>完整错误记录</summary>
-                      <pre>{error ? JSON.stringify(error, null, 2) : "该任务未记录原始错误"}</pre>
+                      <pre>{error ? JSON.stringify(safeErrorRecord(error), null, 2) : "该任务未记录原始错误"}</pre>
                     </details>
                   </section> : null}
                   <dl>
                     <dt>任务状态</dt>
-                    <dd>{statusLabel}</dd>
+                    <dd>{statusLabel}{data.runTransfer ? <ResponseProgress transfer={data.runTransfer} />
+                      : <GenerationProgress percent={data.runProgress} />}</dd>
                     <dt>生成方式</dt>
                     <dd>{operationLabel}</dd>
                     <dt>模型</dt>

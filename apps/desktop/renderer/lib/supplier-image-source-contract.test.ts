@@ -4,7 +4,7 @@ import type { ModelDescriptor } from "@super-canvas/providers";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
 import { effectiveImageCapabilities, verificationParameters } from "./supplier-capabilities";
 import { supplierImageMenuContract } from "./supplier-image-menu-contract";
-import { setParameterValueWithSizeExclusivity, resolutionTierShortcuts, undeclaredCOpenImageParameterKeys, sizeOnTierChange } from "../components/node-parameter-fields";
+import { setParameterValueWithSizeExclusivity, resolutionTierShortcuts, undeclaredCOpenImageParameterKeys, sizeOnTierChange } from "../features/canvas/parameters/parameter-fields";
 const supplier: SupplierRecord = { id: "source", name: "供应商", supplierKey: "other", siteUrl: "https://unknown.invalid", apiUrl: "https://unknown.invalid", kind: "newapi", scanStatus: "live", createdAt: "now", updatedAt: "now", catalog: { groups: [{ id: "group", label: "group", models: [], details: { source: "model-plaza", description: "支持1K/2K/4K" } }] } };
 const raw: ModelDescriptor = { id: "documented-image", name: "image", operations: ["image.generate", "image.edit"], parameters: [
   { key: "size", label: "size", control: "dimensions", default: "auto", options: [{ value: "auto", label: "自动" }, { value: "1920x1088", label: "1K · 16:9 · 1920 × 1088" }] },
@@ -22,11 +22,12 @@ describe("supplier source pixel contract", () => {
     expect(verificationParameters(result, "4K").parameters.size).toBeUndefined();
     expect(result.probeTiers).not.toContain("4K");
   });
-  it("repairs old WeAI GPT2 injected matrix using only chapter 6 examples", () => {
+  it("repairs old WeAI GPT2 injected matrix using the current exact Adobe bounds", () => {
     const result = cached("https://asian-acc.we-token.cc/v1", "gpt-image-2", "生图-openai-adobe-token计费", "weai");
     const size = result.parameters?.find(p => p.key === "size");
     expect(size).toMatchObject({ step: 16, min: 16, max: 3840 });
-    expect(size?.options).toHaveLength(8);
+    expect(size?.options?.map(o => o.value)).toEqual(["auto", "1024x1024", "2048x2048", "2880x2880", "3840x2160"]);
+    expect(result.metadata?.imageCustomDimensionRules).toMatchObject({ alignment: 16, maximumEdge: 3840, minimumPixels: 655360, maximumPixels: 8294400, maximumAspectRatio: 3 });
     expect(size?.options?.map(o => o.value)).not.toContain("2160x2160");
     expect(result.metadata?.imageNativeParameterContract).toBe(true);
     for (const id of ["gpt-image-1", "gpt-image-1.5", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {

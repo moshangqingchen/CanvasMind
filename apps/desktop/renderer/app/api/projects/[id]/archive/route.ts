@@ -16,7 +16,8 @@ export async function POST(
   if (!parsedId.success) return parsedId.response;
   const parsed = await parseJsonRequest(request, ArchiveSchema, MAX_SMALL_JSON_BODY_BYTES);
   if (!parsed.success) return parsed.response;
-  if (!(await repository.getCanvas(parsedId.data))) return jsonError("项目不存在", 404);
+  const canvas = await repository.getCanvas(parsedId.data);
+  if (!canvas || canvas.creativeThread) return jsonError("项目不存在", 404);
   try {
     await archiveExternalAssetsForProject(parsedId.data, parsed.data.assetIds);
     return Response.json({ ok: true });

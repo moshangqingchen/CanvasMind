@@ -2,7 +2,9 @@ import type { ModelDescriptor, ModelParameterDescriptor, ModelParameterOption, N
 import type { ImageEditingConnection } from "./image-editing-capabilities.js";
 import { imageSizeOptions, imageSizePresetMatchesRatio, userImageSizeOptions } from "./image-size-presets.js";
 import { userImageQualityValues } from "./user-image-quality-presets.js";
-import { isMikotoGptImage, MIKOTO_GPT_IMAGE_SIZES, MIKOTO_GPT_RATIOS, MIKOTO_IMAGE_DOCS } from "./mikoto-image-contract.js";
+import { applyMikotoImage26Contract, mikotoImage26ParameterIssues, applyMikotoTemporaryImageSizeLimit, applyMikotoMediumImageGroupContract, isMikotoMediumImageGroup, mikotoMediumImageGroupIssues, isMikotoGptImage, mikotoTemporaryImageSizeIssues, MIKOTO_GPT_IMAGE_SIZES, MIKOTO_GPT_RATIOS, MIKOTO_IMAGE_DOCS, MIKOTO_MEDIUM_IMAGE_GROUP_LEGACY } from "./mikoto-image-contract.js";
+import { applyMikotoAutomaticImageCountContract } from "./mikoto-async-image-contract.js";
+import { applyPdogTemporaryAvailability, pdogTemporaryImageAvailabilityIssues } from "./pdog-image-contract.js";
 import { verifiedTransparentImageEvidence } from "./transparent-image-evidence.js";
 
 const image25 = new Set(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]);
@@ -45,6 +47,12 @@ function hostname(connection: ImageEditingConnection): string | undefined {
   } catch { /* A malformed URL is validated by the adapter. */ }
 }
 function group(connection: ImageEditingConnection): string {
+  // Keep the existing transport branches tied to the official stable group,
+  // rather than losing medium quality when its display name changes.
+  if (isMikotoMediumImageGroup(connection)) return MIKOTO_MEDIUM_IMAGE_GROUP_LEGACY;
+  if (isMikotoGptImage(connection, "gpt-image-2") && connection.config.accountKeyGroupId != null &&
+      String(connection.config.accountKeyGroupId) !== "" &&
+      [MIKOTO_MEDIUM_IMAGE_GROUP_LEGACY, "生图（2k中质量）"].includes(String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""))) return "";
   return String(connection.config.accountKeyGroup ?? connection.config.modelGroup ?? "");
 }
 /** The accepted input presets and actual low output pixels are independent facts. */
@@ -107,7 +115,7 @@ export function mikotoImageRatioIssues(parameters: Readonly<Record<string, unkno
 }
 
 /** Apply on both live and cached descriptors so the canvas follows the same contract. */
-export function applySupplierImageConstraints(connection: ImageEditingConnection, model: ModelDescriptor): ModelDescriptor {
+function applySupplierImageConstraintsBase(connection: ImageEditingConnection, model: ModelDescriptor): ModelDescriptor {
   if (afeiStableImage25(connection, model.id)) {
     const parameters = (model.parameters ?? []).filter(p => p.key !== "quality");
     parameters.push({ key: "quality", label: "质量", control: "select", valueType: "string", default: "high",
@@ -275,22 +283,35 @@ export function applySupplierImageConstraints(connection: ImageEditingConnection
   } };
 }
 
+export { mikotoDeclaredImageParameterIssues } from "./mikoto-image-contract.js";
+export { mikotoImage26ModelDescriptor, isMikotoImage26Scope, isMikotoMediumImageGroup } from "./mikoto-image-contract.js";
+
+export function applySupplierImageConstraints(connection: ImageEditingConnection, model: ModelDescriptor): ModelDescriptor {
+  return applyMikotoAutomaticImageCountContract(connection, applyPdogTemporaryAvailability(connection, applyMikotoMediumImageGroupContract(connection, applyMikotoTemporaryImageSizeLimit(connection, applyMikotoImage26Contract(connection, applySupplierImageConstraintsBase(connection, model))))));
+}
+
 export function supplierImageParameterIssues(connection: ImageEditingConnection,
   request: NormalizedRequest & { model: string }): ValidationIssue[] {
   const binding = (connection.config.autoModelInterfaces as Record<string, { source?: string; model?: { metadata?: Record<string, unknown> } }> | undefined)?.[request.model];
-  if (connection.config.manualProtocol === true || connection.config.customGroup === true ||
+  if (connection.config.manualProtocol === true ||
       binding?.source === "manual" || binding?.model?.metadata?.source === "manual") return [];
+  const temporary = [...mikotoImage26ParameterIssues(connection, request.model, request.parameters), ...mikotoTemporaryImageSizeIssues(connection, request.model, request.parameters),
+    ...mikotoMediumImageGroupIssues(connection, request.model, request.parameters),
+    ...pdogTemporaryImageAvailabilityIssues(connection.config, request.model)];
+  // Legacy imported official groups also carry customGroup. Keep their wire
+  // contract, while enforcing independently identified current service limits.
+  if (connection.config.customGroup === true) return temporary;
   if (afeiStableImage25(connection, request.model)) return request.parameters?.quality !== undefined &&
     !["low", "medium", "high"].includes(String(request.parameters.quality))
     ? [{ path: "parameters.quality", code: "invalid_quality", message: "当前同分组 GPT Image 2.5 仅接受 low、medium、high，最高为 high；原质量值保留，请修改。" }] : [];
   if (mikotoAcceptedHighestInput(connection, request.model)) {
-    const issues = mikotoImageRatioIssues(request.parameters);
+    const issues = [...temporary, ...mikotoImageRatioIssues(request.parameters)];
     if (request.parameters?.quality !== undefined && !userImageQualityValues(request.model).includes(String(request.parameters.quality)))
       issues.push({ path: "parameters.quality", code: "invalid_quality", message: "请选择当前完整型号的应用质量；已接受最高值与其他未逐项实测选项分开记录。" });
     return issues;
   }
   const sizes = restrictedSizes(connection, request.model);
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = [...temporary];
   if (isMikotoGptImage(connection, request.model) &&
       ["生图（2k4k 中质量）", "生图（2k4k 高质量）"].includes(group(connection)) && request.parameters?.size === "1024x1024")
     issues.push({ path: "parameters.size", code: "invalid_group_image_size", message: "当前官方分组为 2K / 4K，1K 请使用对应分组" });

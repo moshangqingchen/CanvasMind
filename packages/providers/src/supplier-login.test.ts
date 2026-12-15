@@ -125,7 +125,7 @@ describe("Langframe website authentication", () => {
 describe("supplier website access token", () => {
   const base = "https://site.test/gateway";
   const accessToken = "fake-dashboard-token";
-  it.each(["https://api.eaheng.com", "https://vapi.chuangxiangai.asia", "https://api.hangzhale.com", "https://synoralink.com", "https://ai.whyshy.cn", "https://token.secure-skill.com"])(
+  it.each(["https://api.eaheng.com", "https://vapi.chuangxiangai.asia", "https://api.mikoto.vip", "https://api.hangzhale.com", "https://synoralink.com", "https://ai.whyshy.cn", "https://token.secure-skill.com"])(
     "authenticates %s exact deployed announcement GET without widening credentials", async base => {
       const fetcher = vi.fn<typeof fetch>(async () => Response.json({ code: 0, success: true, data: { id: 42 } }));
       const session = await loginSupplierSite({ siteUrl: base, kind: "sub2api", credentials: { accessToken } }, fetcher);

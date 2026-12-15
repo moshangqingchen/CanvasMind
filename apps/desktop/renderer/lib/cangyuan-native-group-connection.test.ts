@@ -22,6 +22,17 @@ function previous(): ProviderConnectionRecord {
 const scan: ModelDescriptor[] = ids.map(id => ({ id, name: id, operations: ["image.generate", "image.edit"], metadata: { parameterSource: "key-model-scan" } }));
 
 describe("current Cangyuan Azure native group import", () => {
+  it.each(["", "  ", undefined, " user-removed-model "])("transport reconciliation preserves exact existing selection %s", defaultModel => {
+    const before = previous();
+    if (defaultModel === undefined) delete before.config.defaultModel;
+    else before.config.defaultModel = defaultModel;
+    const after = reconcileCangyuanNativeGroupConnection(before);
+    expect(after.provider).toBe("rest");
+    expect(after.config.defaultModel).toBe(defaultModel);
+    expect(Object.hasOwn(after.config, "defaultModel")).toBe(Object.hasOwn(before.config, "defaultModel"));
+    expect(after).toMatchObject({ id: before.id, name: before.name, encryptedSecret: before.encryptedSecret });
+    expect(reconcileCangyuanNativeGroupConnection(after)).toBe(after);
+  });
   it("creates only the three exact Azure models with native asynchronous REST transport", () => {
     const draft = supplierConnectionDraft("cangyuan", group, "canvas", supplier.apiUrl);
     expect(draft.provider).toBe("rest");

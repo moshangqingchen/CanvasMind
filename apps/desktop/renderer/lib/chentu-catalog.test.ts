@@ -20,7 +20,7 @@ it("preserves the keyed video's adjusted CNY per-second price and exact contract
 });
 
 it("displays a priced unknown video alias without inventing duration or resolution controls", () => {
-  const catalog = chentuCatalogFromPricing({ data: [{ model_name: "veo-new-alias", model_price: .75, enable_groups: ["video"], supported_endpoint_types: ["openai-video"] }] });
+  const catalog = chentuCatalogFromPricing({ group_ratio: { video: 1 }, data: [{ model_name: "veo-new-alias", model_price: .75, enable_groups: ["video"], supported_endpoint_types: ["openai-video"] }] });
   const resolved = resolveChentuScannedGroup(catalog, "video", ["veo-new-alias"]);
   expect(resolved.canvasModels).toEqual([]);
   expect(resolved.canvasDisplayModels[0]?.parameters).toBeUndefined();
@@ -274,16 +274,16 @@ describe("chentu catalog", () => {
       officialGroup?.models.find((model) => model.id === "gpt-image-2-4k"),
     ).toMatchObject({ priceLabel: "￥ 0.18 / 请求" });
 
-    // Groups listed in enable_groups without a group_ratio entry price at 1.
+    // Membership without an explicit multiplier does not establish a media quote.
     const missingRatioGroup = catalog.marketplaceGroups.find(
       (group) => group.id === "逆向小小nano生图",
     );
-    expect(missingRatioGroup).toMatchObject({ ratio: 1 });
+    expect(missingRatioGroup?.ratio).toBeUndefined();
     expect(
       missingRatioGroup?.models.find(
         (model) => model.id === "gemini-3-pro-image-4k",
       ),
-    ).toMatchObject({ priceLabel: "￥ 0.09 / 请求", capability: "image" });
+    ).toMatchObject({ priceLabel: "—", capability: "image" });
 
     const ccGroup = catalog.marketplaceGroups.find(
       (group) => group.id === "纯血ccmax",

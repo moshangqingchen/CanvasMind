@@ -6,6 +6,21 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./model-product-scope": {
+      "types": "./src/model-product-scope.ts",
+      "import": "./dist/model-product-scope.js",
+      "default": "./dist/model-product-scope.js"
+    },
+    "./miaowu-input-video-pricing": {
+      "types": "./src/miaowu-input-video-pricing.ts",
+      "import": "./dist/miaowu-input-video-pricing.js",
+      "default": "./dist/miaowu-input-video-pricing.js"
+    },
+    "./weai-current-image-contract": {
+      "types": "./src/weai-current-image-contract.ts",
+      "import": "./dist/weai-current-image-contract.js",
+      "default": "./dist/weai-current-image-contract.js"
+    },
     "./langframe-catalog": {
       "types": "./src/langframe-catalog.ts",
       "import": "./dist/langframe-catalog.js",
@@ -111,6 +126,11 @@
       "import": "./dist/chentu-az.js",
       "default": "./dist/chentu-az.js"
     },
+    "./chentu-seedream": {
+      "types": "./src/chentu-seedream.ts",
+      "import": "./dist/chentu-seedream.js",
+      "default": "./dist/chentu-seedream.js"
+    },
     "./image-size-presets": {
       "types": "./src/image-size-presets.ts",
       "import": "./dist/image-size-presets.js",
@@ -140,6 +160,11 @@
       "types": "./src/image-quality-presets.ts",
       "import": "./dist/image-quality-presets.js",
       "default": "./dist/image-quality-presets.js"
+    },
+    "./user-image-quality-presets": {
+      "types": "./src/user-image-quality-presets.ts",
+      "import": "./dist/user-image-quality-presets.js",
+      "default": "./dist/user-image-quality-presets.js"
     },
     "./pdog-image": {
       "types": "./src/pdog-image.ts",

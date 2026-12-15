@@ -97,7 +97,13 @@ const manualDuration: ModelDescriptor = { ...continuous, id: "manual-free-durati
 const nativeUnknown: ModelDescriptor = { ...remainingVideoModel("chentu", "grok--video1.0")!,
   pricing: { kind: "per-request", currency: "CNY", unitAmount: 1.1, checkedAt, confidence: "exact" },
 };
-const models = [continuous, conditional, discrete, fixedSelect, fixedSeconds, unknownMaximum, legacyValue, suggestedValues, unverifiedMaximum, referenceConditional, jiasuUndocumented, jiasuUserFallback, jiasu20UserFallback, documentedDefaults, manualDuration, nativeUnknown];
+const chentuOverseas: ModelDescriptor = { ...remainingVideoModel("chentu", "rh-minimaxh3-overseas")!,
+  pricing: { kind: "per-request", currency: "CNY", unitAmount: 1.2, checkedAt, confidence: "exact" },
+};
+const customBounded: ModelDescriptor = { ...continuous, id: "duration-custom-bounded", name: "开放数字字段具有明确时长范围",
+  parameters: continuous.parameters!.map(parameter => ({ ...parameter, allowCustomValue: true })),
+};
+const models = [continuous, conditional, discrete, fixedSelect, fixedSeconds, unknownMaximum, legacyValue, suggestedValues, unverifiedMaximum, referenceConditional, jiasuUndocumented, jiasuUserFallback, jiasu20UserFallback, documentedDefaults, manualDuration, nativeUnknown, chentuOverseas, customBounded];
 
 test.beforeAll(() => {
   expect(process.env.PLAYWRIGHT_BASE_URL, "时长验收必须使用 globalSetup 的隔离数据库与 profile").toBeFalsy();
@@ -174,9 +180,6 @@ async function setup(page: Page, request: APIRequestContext, initial: ModelDescr
   const panel = page.getByRole("dialog", { name: `${label} 模型与参数`, exact: true });
   const picker = panel.getByRole("combobox", { name: `${label} 模型`, exact: false });
   const closeSidebar = async () => {
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
-    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
   };
   const open = async () => {
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
@@ -448,32 +451,32 @@ test("失效历史枚举保留并提示，下拉只允许当前供应商档位",
   } finally { f.safe(); }
 });
 
-test("非Seedance开放参数保留旧38秒与720p，明确清空时长解除别名冲突并恢复报价", async ({ page, request }, testInfo) => {
+test("非Seedance时长下拉保留旧38秒与720p，选择默认解除别名冲突并恢复报价", async ({ page, request }, testInfo) => {
   const f = await setup(page, request, jiasuUndocumented, { duration: 38, seconds: 35, resolution: "720p" });
   try {
     const duration = f.panel.getByLabel(jiasuUndocumented.parameters!.find(parameter => parameter.key === "duration")!.label, { exact: true });
     const resolution = f.panel.getByLabel("输出分辨率", { exact: true });
     const price = f.panel.getByLabel("当前参数价格", { exact: true });
-    await expect(duration).toHaveAttribute("type", "number");
+    await expect(duration).toHaveRole("combobox");
     await expect(duration).not.toHaveAttribute("max");
     await expect(resolution).toHaveAttribute("type", "text");
     await expect(resolution).not.toHaveAttribute("aria-invalid", "true");
-    await expect(duration).toHaveValue("38");
+    await expectParameterValue(duration, "38");
     await expect(resolution).toHaveValue("720p");
-    await expect(f.panel.getByRole("spinbutton")).toHaveCount(1);
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
     await expect(f.panel.getByRole("slider")).toHaveCount(0);
     await expect(price).toContainText("本次预计费用 —");
     await expect(f.panel.getByTestId("param-panel-unit-price")).toContainText("1.1 CNY / 次");
     await expect(f.panel.getByTestId("param-panel-total-price")).toHaveText("—");
     await expect.poll(f.savedParameters).toMatchObject({ duration: 38, seconds: 35, resolution: "720p" });
     await page.reload(); await f.open();
-    await expect(duration).toHaveValue("38");
+    await expectParameterValue(duration, "38");
     await expect(resolution).toHaveValue("720p");
     await f.panel.screenshot({ path: testInfo.outputPath("jiasu-unknown-preserved-unconfirmed.png") });
     await resolution.evaluate(element => element.scrollIntoView({ block: "center" }));
     await expect(resolution).toBeInViewport({ ratio: 1 });
     await f.panel.screenshot({ path: testInfo.outputPath("jiasu-unknown-preserved-resolution.png") });
-    await duration.fill(""); await duration.blur();
+    await chooseParameterOption(duration, "");
     await expect.poll(async () => {
       const saved = (await f.savedParameters())!;
       return { duration: saved.duration, seconds: saved.seconds, resolution: saved.resolution };
@@ -486,7 +489,7 @@ test("非Seedance开放参数保留旧38秒与720p，明确清空时长解除别
     }).toEqual([]);
     await expect(price).toContainText("本次预计费用 1.1 CNY");
     await page.reload(); await f.open();
-    await expect(duration).toHaveValue("");
+    await expectParameterValue(duration, "");
     await expect(resolution).toHaveValue("");
     await expect(price).toContainText("本次预计费用 1.1 CNY");
     await f.assertUnmoved();
@@ -559,41 +562,47 @@ test("未公布范围的Seedance2.0采用用户1至15秒兜底，型号切换不
   } finally { f.safe(); }
 });
 
-test("精确声明默认值不充当合法枚举，开放输入保留旧参数并与报价保存一致", async ({ page, request }) => {
+test("时长下拉提供精确声明默认值，保留旧参数并与报价保存一致", async ({ page, request }) => {
   const f = await setup(page, request, documentedDefaults, { duration: 38, resolution: "720p" });
   try {
     const duration = f.panel.getByLabel(documentedDefaults.parameters!.find(parameter => parameter.key === "duration")!.label, { exact: true });
     const resolution = f.panel.getByLabel("输出分辨率", { exact: true });
     const price = f.panel.getByLabel("当前参数价格", { exact: true });
-    await expect(duration).toHaveAttribute("type", "number");
+    await expect(duration).toHaveRole("combobox");
     await expect(duration).not.toHaveAttribute("max");
-    await expect(duration).toHaveValue("38");
+    await expectParameterValue(duration, "38");
+    expect((await readParameterOptions(duration)).filter(option => !option.disabled).map(option => option.value)).toEqual(["", "8"]);
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
     await expect(resolution).toHaveAttribute("type", "text");
     await expect(resolution).toHaveValue("720p");
     await expect.poll(f.savedParameters).toMatchObject({ duration: 38, resolution: "720p" });
     await expect(f.panel.getByRole("slider")).toHaveCount(0);
     await expect(price).toContainText("本次预计费用 1.1 CNY");
-    await duration.fill("8"); await resolution.fill("1080p"); await resolution.blur();
+    await chooseParameterOption(duration, "8"); await resolution.fill("1080p"); await resolution.blur();
     await expect(duration).not.toHaveAttribute("aria-invalid", "true");
     await expect(resolution).not.toHaveAttribute("aria-invalid", "true");
     await expect.poll(f.savedParameters).toMatchObject({ duration: 8, resolution: "1080p" });
     await expect(price).toContainText("本次预计费用 1.1 CNY");
     await page.reload(); await f.open();
-    await expect(duration).toHaveValue("8"); await expect(resolution).toHaveValue("1080p");
+    await expectParameterValue(duration, "8"); await expect(resolution).toHaveValue("1080p");
+    await expect(f.panel.locator(".parameter-duration-unavailable")).toContainText("当前值：8");
     await expect(price).toContainText("本次预计费用 1.1 CNY");
     await f.assertUnmoved();
   } finally { f.safe(); }
 });
 
-test("明确手动配置的自由时长保留原控件和默认语义", async ({ page, request }) => {
+test("手动配置缺少上限时也使用下拉，保留历史秒数而不生成无限数字输入框", async ({ page, request }) => {
   const f = await setup(page, request, manualDuration);
   try {
-    const duration = f.panel.getByRole("spinbutton", { name: "视频时长", exact: true });
-    await expect(duration).toHaveValue("35");
-    await duration.fill("38");
-    await expect.poll(f.savedParameters).toEqual({ duration: 38 });
+    const duration = f.panel.getByRole("combobox", { name: "视频时长", exact: true });
+    await expectParameterValue(duration, "35");
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
+    await expect(f.panel.getByRole("slider")).toHaveCount(0);
+    expect((await readParameterOptions(duration)).filter(option => !option.disabled).map(option => option.value)).toEqual([""]);
+    await expect.poll(f.savedParameters).toEqual({ duration: 35 });
     await page.reload(); await f.open();
-    await expect(duration).toHaveValue("38");
+    await expectParameterValue(duration, "35");
+    await expect.poll(f.savedParameters).toEqual({ duration: 35 });
     await f.assertUnmoved();
   } finally { f.safe(); }
 });
@@ -602,19 +611,62 @@ test("其他供应商原生合同的seconds别名保留到用户明确选择默�
   const f = await setup(page, request, nativeUnknown, { seconds: 38, resolution: "720p" });
   try {
     const duration = f.panel.getByLabel("视频时长", { exact: true });
-    await expect(duration).toHaveAttribute("type", "number");
-    await expect(duration).toHaveValue("38");
+    await expect(duration).toHaveRole("combobox");
+    await expectParameterValue(duration, "38");
     await expect(duration).not.toHaveAttribute("max");
-    await expect(duration).not.toHaveAttribute("aria-invalid", "true");
+    await expect(duration).toHaveAttribute("aria-invalid", "true");
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
     await expect.poll(f.savedParameters).toMatchObject({ seconds: 38, resolution: "720p" });
     await page.reload(); await f.open();
-    await expect(duration).toHaveValue("38");
-    await duration.fill(""); await duration.blur();
+    await expectParameterValue(duration, "38");
+    await chooseParameterOption(duration, "");
     await expect.poll(async () => {
       const saved = (await f.savedParameters())!;
       return ["duration", "seconds"].filter(key => key in saved);
     }).toEqual([]);
     await expect.poll(f.savedParameters).toHaveProperty("resolution", "720p");
+    await f.assertUnmoved();
+  } finally { f.safe(); }
+});
+
+test("辰途rh-minimaxh3-overseas旧35秒显示为下拉，选择供应商默认后保存刷新一致", async ({ page, request }, testInfo) => {
+  const f = await setup(page, request, chentuOverseas, { duration: 35 });
+  try {
+    const duration = f.panel.getByRole("combobox", { name: "视频时长", exact: true });
+    await expectParameterValue(duration, "35");
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
+    await expect(f.panel.getByRole("slider")).toHaveCount(0);
+    expect((await readParameterOptions(duration)).filter(option => !option.disabled).map(option => option.value)).toEqual([""]);
+    await expect.poll(f.savedParameters).toMatchObject({ duration: 35, resolution: "720p" });
+    await page.reload(); await f.open();
+    await expectParameterValue(duration, "35");
+    await f.panel.screenshot({ path: testInfo.outputPath("chentu-rh-minimaxh3-overseas-duration-dropdown.png") });
+    await chooseParameterOption(duration, "");
+    await expect.poll(async () => (await f.savedParameters())?.duration).toBeUndefined();
+    await expect.poll(f.savedParameters).toHaveProperty("resolution", "720p");
+    await page.reload(); await f.open();
+    await expectParameterValue(duration, "");
+    await expect.poll(async () => (await f.savedParameters())?.duration).toBeUndefined();
+    await f.assertUnmoved();
+  } finally { f.safe(); }
+});
+
+test("允许自定义数字但已有明确范围的时长仍使用有界滑块", async ({ page, request }) => {
+  const f = await setup(page, request, customBounded, { duration: 35 });
+  try {
+    const duration = f.panel.getByRole("slider", { name: "视频时长", exact: true });
+    await expect(duration).toHaveAttribute("min", "4");
+    await expect(duration).toHaveAttribute("max", "30");
+    await expect(duration).toHaveAttribute("step", "1");
+    await expect(duration).toHaveAttribute("aria-invalid", "true");
+    await expect(f.panel.getByRole("spinbutton")).toHaveCount(0);
+    await expect.poll(f.savedParameters).toEqual({ duration: 35 });
+    await duration.press("End");
+    await expect(duration).toHaveValue("30");
+    await expect.poll(f.savedParameters).toEqual({ duration: 30 });
+    await page.reload(); await f.open();
+    await expect(duration).toHaveValue("30");
+    await expect(duration).not.toHaveAttribute("aria-invalid", "true");
     await f.assertUnmoved();
   } finally { f.safe(); }
 });

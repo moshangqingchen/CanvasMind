@@ -11,7 +11,7 @@
  */
 export interface CanvasNodeSelectorMigration {
   id: string;
-  source: "app/globals.css" | "app/canvas-workbench.css";
+  source: "app/globals.css" | "app/theme-tokens.css";
   legacySelector: string;
   explicitSelectors: readonly string[];
 }
@@ -49,7 +49,7 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "audio-node-color",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: '.canvas-editor .node-card:is([data-node-type="music-generation"], [data-node-type="audio-generation"])',
     explicitSelectors: [
       '.canvas-editor .node-card[data-node-type="music-generation"]',
@@ -58,7 +58,7 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "node-editor-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor .node-card :is(.node-inline-editor, .prompt-node-editor, .tiptap-prompt)",
     explicitSelectors: [
       ".canvas-editor .node-card .node-inline-editor",
@@ -68,25 +68,25 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "node-toolbar-control",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor .node-inline-toolbar :is(button, select)",
     explicitSelectors: [".canvas-editor .node-inline-toolbar button", ".canvas-editor .node-inline-toolbar select"],
   },
   {
     id: "linked-asset-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-linked-asset, .node-preview)",
     explicitSelectors: [".canvas-editor .node-linked-asset", ".canvas-editor .node-preview"],
   },
   {
     id: "node-copy-emphasis",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-linked-asset-copy strong, .node-config-copy strong)",
     explicitSelectors: [".canvas-editor .node-linked-asset-copy strong", ".canvas-editor .node-config-copy strong"],
   },
   {
     id: "node-resize-visibility",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor .node-card:is(:hover, :focus-within) .node-resize-corner, .canvas-editor .react-flow__node:is(:hover, :focus-within) .node-resize-corner",
     explicitSelectors: [
       ".canvas-editor .node-card:hover .node-resize-corner",
@@ -97,7 +97,7 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   ...(["image", "video", "audio"] as const).map(kind => ({
     id: `${kind}-port-color`,
-    source: "app/canvas-workbench.css" as const,
+    source: "app/theme-tokens.css" as const,
     legacySelector: `.canvas-editor .react-flow__handle:is([data-port-kind="${kind}"], [data-port-kind="${kind}[]"])`,
     explicitSelectors: [
       `.canvas-editor .react-flow__handle[data-port-kind="${kind}"]`,
@@ -106,19 +106,19 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   })),
   {
     id: "node-port-label",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.port-label, .node-port-title)",
     explicitSelectors: [".canvas-editor .port-label", ".canvas-editor .node-port-title"],
   },
   {
     id: "result-media-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.generated-result-media, .generated-result-viewport)",
     explicitSelectors: [".canvas-editor .generated-result-media", ".canvas-editor .generated-result-viewport"],
   },
   {
     id: "result-alpha-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.generated-result-media, .generated-result-viewport).node-image-transparent, .canvas-editor .generated-result-node.node-image-transparent",
     explicitSelectors: [
       ".canvas-editor .generated-result-media.node-image-transparent",
@@ -128,7 +128,7 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "result-action-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.generated-result-actions, .generated-result-provenance-overlay, .result-info-button)",
     explicitSelectors: [
       ".canvas-editor .generated-result-actions",
@@ -138,7 +138,7 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "parameter-quote-text",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-config-supplier-quote, .field-note, .node-config-price-summary)",
     explicitSelectors: [
       ".canvas-editor .node-config-supplier-quote",
@@ -148,13 +148,13 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "parameter-price-emphasis",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-config-price-summary strong, .model-resolution-choice strong)",
     explicitSelectors: [".canvas-editor .node-config-price-summary strong", ".canvas-editor .model-resolution-choice strong"],
   },
   {
     id: "parameter-notice-surface",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-model-availability, .node-linked-warning, .node-config-connection-warning, .parameter-group-note)",
     explicitSelectors: [
       ".canvas-editor .node-model-availability",
@@ -165,13 +165,13 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "parameter-notice-error",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: ".canvas-editor :is(.node-model-availability.is-error, .node-model-availability.is-unavailable)",
     explicitSelectors: [".canvas-editor .node-model-availability.is-error", ".canvas-editor .node-model-availability.is-unavailable"],
   },
   {
     id: "interaction-decoration",
-    source: "app/canvas-workbench.css",
+    source: "app/theme-tokens.css",
     legacySelector: '.canvas-editor .is-interacting :is(.node-card, .generated-result-node, .react-flow__handle):not([data-connection-compatible="true"])',
     explicitSelectors: [
       '.canvas-editor .is-interacting .node-card:not([data-connection-compatible="true"])',
@@ -181,23 +181,11 @@ export const CANVAS_NODE_SELECTOR_MIGRATIONS: readonly CanvasNodeSelectorMigrati
   },
   {
     id: "interaction-status-pause",
-    source: "app/canvas-workbench.css",
-    legacySelector: ".canvas-editor .is-interacting :is(.node-progress-fill, .studio-edge-dash, .node-status)",
+    source: "app/theme-tokens.css",
+    legacySelector: ".canvas-editor .is-interacting :is(.node-progress-fill, .node-status)",
     explicitSelectors: [
       ".canvas-editor .is-interacting .node-progress-fill",
-      ".canvas-editor .is-interacting .studio-edge-dash",
       ".canvas-editor .is-interacting .node-status",
-    ],
-  },
-  {
-    id: "interaction-edge-motion",
-    source: "app/canvas-workbench.css",
-    legacySelector: ".canvas-editor :is(.is-interacting, .is-layout-animating, .effects-paused, .connections-hidden) .studio-edge-motion",
-    explicitSelectors: [
-      ".canvas-editor .is-interacting .studio-edge-motion",
-      ".canvas-editor .is-layout-animating .studio-edge-motion",
-      ".canvas-editor .effects-paused .studio-edge-motion",
-      ".canvas-editor .connections-hidden .studio-edge-motion",
     ],
   },
 ];

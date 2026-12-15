@@ -3,7 +3,16 @@ import type { DesktopExitProgress } from "../../src/exit-policy.mjs";
 export type { DesktopExitProgress } from "../../src/exit-policy.mjs";
 
 export interface ReferenceChannelView { enabled: boolean; baseUrl: string; tokenConfigured: boolean; phase: string; message: string; port: number }
+export interface DesktopAssetDownloadReceipt {
+  id: string;
+  filename: string;
+  state: "unconfirmed" | "progressing" | "completed" | "cancelled" | "interrupted";
+  receivedBytes: number;
+}
 export interface DesktopBridgeApi {
+  registerAssetDownload?(request: { id: string; url: string }): Promise<void>;
+  onAssetDownload?(callback: (receipt: DesktopAssetDownloadReceipt) => void): () => void;
+  revealAssetDownload?(id: string): Promise<void>;
   setThemeSource?(source: "system" | "light" | "dark"): Promise<void>;
   getReferenceChannel(): Promise<ReferenceChannelView>;
   saveReferenceChannel(settings: { enabled: boolean; baseUrl: string; tunnelToken?: string }): Promise<ReferenceChannelView>;

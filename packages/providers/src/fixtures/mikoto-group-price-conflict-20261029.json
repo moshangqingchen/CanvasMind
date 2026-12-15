@@ -1,0 +1,117 @@
+{
+  "siteUrl": "https://api.mikoto.vip",
+  "checkedAt": "2026-10-29T08:01:17.629Z",
+  "sourceReads": [
+    {
+      "url": "https://api.mikoto.vip/api/v1/groups/available",
+      "sampledAt": "2026-10-29T08:01:15.867Z",
+      "sha256": "a026464184236b4944d763028302e7bb618a18855109c6aa97c15a59f8b17f6f"
+    },
+    {
+      "url": "https://api.mikoto.vip/api/v1/channels/available",
+      "sampledAt": "2026-10-29T08:01:16.922Z",
+      "sha256": "bcf6efb36e28cf81c25bd37231e5fad048709a0e28180b4f75e892e2c3de2ecf"
+    }
+  ],
+  "groups": {
+    "code": 0,
+    "data": [
+      {
+        "id": 16,
+        "name": "生图（2k中质量）",
+        "description": "只有2.0的2k 只能中质量 0.07一张",
+        "platform": "openai",
+        "rate_multiplier": 0.18,
+        "is_exclusive": false,
+        "status": "active",
+        "subscription_type": "standard",
+        "daily_limit_usd": null,
+        "weekly_limit_usd": null,
+        "monthly_limit_usd": null,
+        "long_context_pricing_enabled": true,
+        "allow_image_generation": true,
+        "allow_batch_image_generation": false,
+        "image_rate_independent": true,
+        "image_rate_multiplier": 1,
+        "batch_image_discount_multiplier": 0.5,
+        "batch_image_hold_multiplier": 0.6,
+        "video_rate_independent": false,
+        "video_rate_multiplier": 1,
+        "peak_rate_enabled": false,
+        "peak_start": "",
+        "peak_end": "",
+        "peak_rate_multiplier": 1,
+        "image_price_1k": 0.07,
+        "image_price_2k": 0.07,
+        "image_price_4k": 0.07,
+        "video_price_480p": null,
+        "video_price_720p": null,
+        "video_price_1080p": null,
+        "web_search_price_per_call": null,
+        "search_price_per_1k": null,
+        "audio_realtime_price_per_min": null,
+        "audio_tts_price_per_million_chars": null,
+        "audio_stt_price_per_hour": null,
+        "claude_code_only": false,
+        "fallback_group_id": null,
+        "fallback_group_id_on_invalid_request": null,
+        "allow_messages_dispatch": false,
+        "allow_live": false,
+        "require_oauth_only": false,
+        "require_privacy_set": false,
+        "rpm_limit": 0,
+        "max_reasoning_effort": "",
+        "max_reasoning_effort_over_limit": "downgrade",
+        "reasoning_effort_mappings": [],
+        "created_at": "2026-06-21T12:25:41.366714+08:00",
+        "updated_at": "2026-10-29T11:54:48.912772+08:00"
+      }
+    ]
+  },
+  "channels": {
+    "code": 0,
+    "data": [
+      {
+        "name": "生图（2k4k中质量）",
+        "description": "支持原生4k高质量，一次0.07",
+        "platforms": [
+          {
+            "platform": "openai",
+            "groups": [
+              {
+                "id": 16,
+                "name": "生图（2k中质量）",
+                "platform": "openai",
+                "subscription_type": "standard",
+                "rate_multiplier": 0.18,
+                "peak_rate_enabled": false,
+                "peak_start": "",
+                "peak_end": "",
+                "peak_rate_multiplier": 1,
+                "is_exclusive": false
+              }
+            ],
+            "supported_models": [
+              {
+                "name": "gpt-image-2",
+                "platform": "openai",
+                "pricing": {
+                  "billing_mode": "image",
+                  "input_price": 0.000005,
+                  "output_price": 0.00001,
+                  "cache_write_price": 0,
+                  "cache_write_1h_price": null,
+                  "cache_read_price": 0.00000125,
+                  "image_input_price": null,
+                  "image_output_price": 0.00003,
+                  "per_request_price": 0.08,
+                  "intervals": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

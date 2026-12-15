@@ -2,9 +2,9 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor, ModelParameterDescriptor } from "@super-canvas/providers";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { NodeParameterSources } from "../components/node-parameter-sources";
-import { NativeImageResolutionSources } from "../components/native-image-resolution-fields";
+import { NativeImageResolutionSources } from "../features/canvas/parameters/native-image-resolution-fields";
 import { coerceParameterInput } from "./model-parameters";
 import { parameterPresentationGroups } from "./parameter-field-presentation";
 
@@ -17,6 +17,29 @@ beforeAll(() => { vi.stubGlobal("React", React); vi.stubGlobal("fetch", network)
 afterAll(() => { try { expect(network).not.toHaveBeenCalled(); } finally { vi.unstubAllGlobals(); } });
 
 describe("parameter presentation guards", () => {
+  it.each([false, true])("preserves an explicitly open numeric duration without inventing an upper bound (panel: %s)", panelPresentation => {
+    const descriptor = field("duration", { label: "视频时长", control: "number", valueType: "integer", min: 1, allowCustomValue: true });
+    const parameters = { duration: 35 };
+    const onChange = vi.fn();
+    const html = renderToStaticMarkup(createElement(NodeParameterFields, { nodeId: "unknown-duration", nodeType: "video-generation", provider: "rest",
+      model: model([descriptor], { durationRangeUnverified: true }), parameters, panelPresentation, onChange, showAdvanced: false }));
+    expect(html).toMatch(/<input(?=[^>]*type="number")(?=[^>]*value="35")[^>]*>/u);
+    expect(html).not.toContain('type="range"');
+    expect(html).not.toMatch(/\bmax="/u);
+    expect(html).toContain("按输入发送；留空使用供应商默认值");
+    expect(parameters).toEqual({ duration: 35 });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows an explicitly selected documented default as the current duration", () => {
+    const descriptor = field("duration", { label: "视频时长", control: "number", valueType: "integer", min: 1, default: 8, allowCustomValue: true });
+    const html = renderToStaticMarkup(createElement(NodeParameterFields, { nodeId: "documented-duration-default", nodeType: "video-generation", provider: "rest",
+      model: model([descriptor], { durationRangeUnverified: true, videoParameterConfirmedDefaults: { duration: 8 } }),
+      parameters: { duration: 8 }, panelPresentation: true, onChange: () => undefined, showAdvanced: false }));
+    expect(html).toMatch(/<input(?=[^>]*type="number")(?=[^>]*value="8")[^>]*>/u);
+    expect(html).not.toMatch(/\bmax="/u);
+  });
+
   it("keeps every video protocol, billing and unknown field core; only the explicit optional detail list collapses", () => {
     const core = ["mode", "duration", "fps", "generate_audio", "resolution", "quality", "reference_video_seconds", "n", "first_frame", "future_supplier_field"].map(key => field(key));
     const details = ["seed", "negative_prompt", "watermark"].map(key => field(key));
@@ -149,19 +172,19 @@ describe("panel-only enum presentation", () => {
     const parameters = tier ? { size: "auto", size_tier: tier } : { size: "auto" };
     const onChange = vi.fn();
     const html = renderToStaticMarkup(createElement(NodeParameterFields, { nodeId: "automatic-size", nodeType: "image-generation", provider: "rest", model: model([size]), parameters, panelPresentation: true, onChange, showAdvanced: false }));
-    const button = /<button[^>]*aria-label="输出分辨率预设"[^>]*>([\s\S]*?)<\/button>/u.exec(html)?.[0];
+    const button = /<button[^>]*aria-label="画面比例"[^>]*>([\s\S]*?)<\/button>/u.exec(html)?.[0];
     expect(button).toBeDefined();
     expect(onChange).not.toHaveBeenCalled();
     expect(parameters).toEqual(tier ? { size: "auto", size_tier: tier } : { size: "auto" });
     return button!;
   };
 
-  it("keeps the application prompt/reference automatic ratio text when retaining a resolution tier", () => {
+  it("preserves the supplier automatic meaning while retaining an application resolution tier", () => {
     const button = automaticSize("4K");
     expect(button).toContain('data-value="auto"');
-    expect(button).toContain("自动 · 跟随提示词，其次参考图");
+    expect(button).toContain("自动（供应商决定）");
     expect(button).toContain("保持 4K");
-    expect(button).not.toContain("自动（供应商决定）");
+    expect(button).not.toContain("自动 · 跟随提示词，其次参考图");
   });
 
   it("preserves the supplier automatic label when no application resolution tier is selected", () => {
@@ -177,7 +200,8 @@ describe("panel-only enum presentation", () => {
     const current = model([ratio], nodeType === "image-generation" ? { imageNativeParameterContract: true, imageFixedResolution: "2K" } : {});
     const html = renderToStaticMarkup(createElement(NodeParameterFields, { nodeId: `fixed-ratio-${nodeType}`, nodeType, provider: "rest", model: current, parameters: { aspect_ratio: "16:9" }, panelPresentation: true, onChange: () => undefined, showAdvanced: false }));
     expect(html).toMatch(/role="textbox"[^>]*data-value="16:9"/u);
-    expect(html).toContain("自动 · 跟随提示词，其次参考图");
+    expect(html).toContain("自动");
+    expect(html).not.toContain("自动 · 跟随提示词，其次参考图");
     expect(html).toContain("当前型号未声明此自动比例，请选择已列比例或模型默认。");
     expect(html).toContain("选项限制");
   });

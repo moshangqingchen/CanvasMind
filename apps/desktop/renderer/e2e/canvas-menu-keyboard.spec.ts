@@ -14,10 +14,8 @@ async function openCanvas(page: Page, request: APIRequestContext, grouped = fals
   expect(response.ok()).toBeTruthy();
   const canvas = await response.json();
   await page.goto(`/canvas/${canvas.id}`);
-  if (empty) await expect(page.locator(".canvas-welcome-mark")).toBeVisible();
+  if (empty) await expect(page.getByRole("region", { name: "开始创作" })).toBeVisible();
   else await expect(page.locator(".node-card").first()).toBeVisible();
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
   return canvas.id as string;
 }
 
@@ -72,7 +70,7 @@ test("画布工具按钮获焦后可撤销重做，输入框、菜单和输入�
   const errors: string[] = [];
   let submissions = 0;
   page.on("pageerror", error => errors.push(error.message));
-  for (const endpoint of ["**/api/runs", "**/api/agent/turn"]) await page.route(endpoint, route => {
+  for (const endpoint of ["**/api/runs"]) await page.route(endpoint, route => {
     if (route.request().method() === "POST") { submissions++; return route.abort(); }
     return route.continue();
   });
@@ -107,21 +105,9 @@ test("画布工具按钮获焦后可撤销重做，输入框、菜单和输入�
   await removePrompt(node1, "灵感 2");
   await expect(node1).toHaveCount(0);
   await expect(page.locator('[data-canvas-island="actions"]').getByRole("button", { name: "撤销", exact: true })).toBeEnabled();
-  // A native textarea has its own undo stack. A real focus and trusted
-  // keyboard shortcut must edit its draft without replaying canvas history.
-  await page.getByRole("button", { name: "打开智能体", exact: true }).click();
-  const panel = page.getByRole("region", { name: "通用创作智能体" });
-  const draft = panel.getByRole("textbox", { name: "创作任务要求", exact: true });
-  await draft.fill("first draft");
-  await draft.press("Control+a");
-  await draft.pressSequentially("second draft");
-  await expect(draft).toHaveValue("second draft");
-  await draft.press("Control+z");
-  await expect(draft).not.toHaveValue("second draft");
   await expect(page.locator(".react-flow__node")).toHaveCount(1);
   await expect(node0).toBeVisible();
   await expect(node1).toHaveCount(0);
-  await panel.getByRole("button", { name: "关闭智能体", exact: true }).click();
 
   // Keep the same undo step pending across IME events and both menu scopes.
   await pan.focus();

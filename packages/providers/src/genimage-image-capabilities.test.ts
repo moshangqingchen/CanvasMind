@@ -48,6 +48,26 @@ describe("Genimage declared image parameters", () => {
     expect(result.parameters?.find(p => p.key === "background")?.options?.map(o => o.value)).toEqual(["auto", "opaque"]);
   });
 
+  it("validates the 2.6 mask, quality and format restrictions on the native route", async () => {
+    const id = "gpt-image-2.6-flare";
+    const current = applyGenimageImageCapabilities(connection, { ...model, id });
+    expect(current.parameters?.find(p => p.key === "quality")?.default).toBe("high");
+    expect(current.metadata).toMatchObject({ imageBackgroundSupport: "declared-transparent", imageTierSource: "application-user-preference" });
+    const otherGroup = { ...connection, config: { ...connection.config, modelGroup: "geminiResponseUrl" } };
+    expect(applyGenimageImageCapabilities(otherGroup, { ...model, id }).metadata?.imageBackgroundSupport).toBeUndefined();
+    const fetcher = vi.fn(async () => Response.json({ data: [{ b64_json: "aW1hZ2U=" }] }));
+    const adapter = new OpenAIImageAdapter(new StaticConnectionResolver([{ id: "genimage", provider: "openai", apiKey: "offline-key", baseUrl: connection.config.baseUrl, settings: connection.config }]), { fetch: fetcher });
+    const request = { connectionId: "genimage", operation: "image.generate" as const, model: id, prompt: "Test", idempotencyKey: "offline-26",
+      parameters: { size: "4K", quality: "high", background: "transparent", output_format: "png" } };
+    expect((await adapter.validate(request)).issues).toEqual([]);
+    expect((await adapter.validate({ ...request, parameters: { ...request.parameters, quality: "max" } })).issues).toContainEqual(expect.objectContaining({ code: "invalid_quality" }));
+    expect((await adapter.validate({ ...request, parameters: { ...request.parameters, output_format: "gif" } })).issues).toContainEqual(expect.objectContaining({ code: "unsupported_image_format" }));
+    const assets = [{ id: "ref", kind: "image" as const, mimeType: "image/png", url: "https://example.test/input.png" },
+      { id: "mask", kind: "image" as const, role: "mask" as const, mimeType: "image/png", url: "https://example.test/mask.png" }];
+    expect((await adapter.validate({ ...request, operation: "image.edit", assets })).issues).toContainEqual(expect.objectContaining({ code: "unsupported_mask" }));
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("scopes the recovered September max original to its historical exact group/model", () => {
     const historical = applyGenimageImageCapabilities({ ...connection, config: { ...connection.config, modelGroup: "geminiResponseUrl" } }, { ...model, id: "gpt-image-2.5-sunburst" });
     expect(historical.metadata?.imageHistoricalRequestSamples).toEqual([expect.objectContaining({ checkedAt: "2026-09-22", group: "geminiResponseUrl",

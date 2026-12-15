@@ -126,52 +126,6 @@ async function waitForScreenshotImages(page: Page) {
     }).map(image => image.decode().catch(() => undefined)));
   });
 }
-
-async function readyAgentConversation(agent: Locator, firstMessage: string) {
-  const conversation = agent.getByRole("list", { name: "智能体对话", exact: true });
-  await expect(conversation.locator("article").filter({ hasText: /第 \d+ 条(?:创作要求|方案建议)/u }).first()).toBeAttached();
-  // Restoring the session and smooth auto-scroll finish independently of the
-  // composer. Show the same first message in both builds, after real data loads.
-  await conversation.evaluate(element => element.scrollTo({ top: 0, behavior: "instant" }));
-  const message = conversation.getByText(firstMessage, { exact: true });
-  await expect(message).toBeVisible();
-  await message.scrollIntoViewIfNeeded();
-  await expect.poll(() => message.evaluate(element => {
-    const row = element.getBoundingClientRect();
-    const list = element.closest('[role="list"]')!.getBoundingClientRect();
-    return Math.min(row.bottom, list.bottom, innerHeight) - Math.max(row.top, list.top, 0) > 12 &&
-      Math.min(row.right, list.right, innerWidth) - Math.max(row.left, list.left, 0) > 12;
-  }), { message: "The real first conversation message must intersect its scrolling viewport" }).toBe(true);
-  return conversation.evaluate(element => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight,
-    scrollTop: element.scrollTop, mountedArticles: element.querySelectorAll("article").length }));
-}
-
-for (const size of sizes.slice(0, 2)) {
-  test(`第三阶段智能体对话补拍 ${size.width}x${size.height}`, async ({ page }, testInfo) => {
-    test.skip(!output, "Set UI_PHASE3_OUTPUT_DIR for isolated evidence");
-    test.setTimeout(60_000); page.setDefaultTimeout(10_000);
-    await mkdir(output!, { recursive: true }); await page.setViewportSize(size);
-    const fixture = await installPhase3LargeFixture(page);
-    await page.goto(`/canvas/${fixture.canvasId}`);
-    await expect(page.locator('.react-flow__node[data-id="phase3-prompt"]')).toBeVisible();
-    const toggle = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-    const agent = page.getByRole("region", { name: "通用创作智能体", exact: true });
-    await ready(agent.getByRole("textbox").last());
-    const conversation = await readyAgentConversation(agent, fixture.session.messages[0]!.content);
-    await waitForScreenshotImages(page); await page.waitForTimeout(220);
-    const file = `${phase}-agent-${size.width}x${size.height}.png`;
-    await page.screenshot({ path: join(output!, file) });
-    const evidence = join(output!, `${phase}-agent-${size.width}x${size.height}-supplement.json`);
-    await writeFile(evidence, JSON.stringify({ phase, size, screenshots: [file], captureMode: "visual-only",
-      firstMessage: fixture.session.messages[0]!.content, expectedSessionMessages: fixture.session.messages.length, conversation,
-      visualFixture: fixture.visualFixture, errors: fixture.errors, warnings: fixture.warnings,
-      unexpected: fixture.unexpected, prohibited: fixture.prohibited }, null, 2));
-    await testInfo.attach("phase3-agent-supplement", { path: evidence, contentType: "application/json" });
-    expect(fixture.errors).toEqual([]); expect(fixture.warnings).toEqual([]);
-    expect(fixture.unexpected).toEqual([]); expect(fixture.prohibited).toEqual([]);
-  });
-}
 test("供应商菜单 Esc 只关闭最上层并返回焦点", async ({ page }) => {
   const fixture = await installPhase3LargeFixture(page);
   await page.setViewportSize(sizes[0]!);
@@ -328,8 +282,6 @@ for (const size of sizes) {
     await page.goto(`/canvas/${fixture.canvasId}`);
     const node = page.locator('.react-flow__node[data-id="phase3-generator"]');
     await expect(node).toBeVisible();
-    const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
     const geometry: Array<{ screen: string; failures: string[] }> = [];
     const screenshots: string[] = [];
     const shot = async (screen: string, surface: Locator = page.locator("body")) => {
@@ -424,8 +376,6 @@ for (const size of sizes) {
     const openCanvas = async () => {
       await page.goto(`/canvas/${fixture.canvasId}`);
       await expect(page.locator('.react-flow__node[data-id="phase3-prompt"]')).toBeVisible();
-      const toggle = page.getByRole("button", { name: "智能体面板", exact: true });
-      if (await toggle.getAttribute("aria-expanded") === "true") await toggle.click();
       await page.waitForTimeout(250);
     };
     const measure = async (name: string, open: () => Promise<void>, control: Locator, container: Locator, content: Locator, close: () => Promise<void>) => {
@@ -493,12 +443,6 @@ for (const size of sizes) {
       await page.keyboard.press("Escape");
 
       await openCanvas();
-      const agent = page.getByRole("region", { name: "通用创作智能体", exact: true });
-      await measure("agent", () => page.getByRole("button", { name: "打开智能体", exact: true }).click(),
-        agent.getByRole("textbox").last(), agent.locator('[class*="conversation"]'), agent.locator('[class*="conversation"] article').first(), () => page.getByRole("button", { name: "智能体面板", exact: true }).click());
-      await readyAgentConversation(agent, fixture.session.messages[0]!.content);
-      await shot("agent", agent);
-      await page.getByRole("button", { name: "智能体面板", exact: true }).click();
 
       await page.getByRole("button", { name: "打开平面设计", exact: true }).click();
       const graphic = page.getByRole("dialog", { name: "平面设计", exact: true });

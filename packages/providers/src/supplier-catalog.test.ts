@@ -584,7 +584,7 @@ describe("supplier discovery", () => {
       { label: "720p · 不含参考视频 ¥20/1M tokens", channel: "official token" },
     ]);
   });
-  it("preserves model plaza modalities, documented input limits and reasoning without changing group membership", () => {
+  it("preserves model plaza modalities and documented input limits without restoring agent fields", () => {
     const result = parseSupplierCatalog({ data: { groups: [
       { name: "vision", models: [{ id: "image-understanding-pro", input_modalities: ["text", "image", "video"], output_modalities: ["text"],
         limits: { maxInputImages: 16 }, description: "最多上传2个视频", reasoning_efforts: ["high", "xhigh"], protocol: "responses" }] },
@@ -592,10 +592,11 @@ describe("supplier discovery", () => {
     ] } });
     expect(result.groups[0]?.models[0]).toMatchObject({ id: "image-understanding-pro", capability: "chat", protocol: "responses",
       inputKinds: ["text", "image", "video"], outputKinds: ["text"], limits: { maxInputImages: 16, maxInputVideos: 2 },
-      metadata: { modelFactsSource: "supplier-catalog", agentCapabilities: { imageInput: true, videoInput: true, audioInput: false },
-        reasoningOptions: [{ value: "high" }, { value: "xhigh" }] } });
+      metadata: { modelFactsSource: "supplier-catalog" } });
+    for (const key of ["agentCapabilities", "agentProtocol", "reasoningOptions"])
+      expect(result.groups[0]?.models[0]?.metadata).not.toHaveProperty(key);
     expect(result.groups[1]?.models[0]?.limits).toBeUndefined();
-    expect(result.groups[1]?.models[0]?.metadata?.agentCapabilities).toEqual({ imageInput: false });
+    expect(result.groups[1]?.models[0]?.metadata?.agentCapabilities).toBeUndefined();
   });
 
   it("retains overlapping New API group membership and empty published groups", () => {
@@ -701,28 +702,25 @@ it.each(["/dashboard", "/pricing/", "/api/v1/model-plaza", "/model-plaza", "/cha
 });
 
 describe("API-key page group fallback", () => {
-  it("reads Hang's exact official public chat board anonymously while retaining account group identity", async () => {
+  it("keeps Hang account-group image prices without reading the retired chat board", async () => {
     const requests: string[] = [];
     const result = await discoverSupplierCatalog({ siteUrl: "https://api.hangzhale.com", apiUrl: "https://api.hangzhale.com/v1",
       kind: "sub2api", token: "synthetic-account-token" }, async (input, init) => {
       const url = new URL(String(input)); requests.push(url.origin + url.pathname);
-      if (url.origin === "https://price.hangzhale.com") {
-        expect(url.pathname).toBe("/api/provider/pricing");
-        expect(new Headers(init?.headers).has("authorization")).toBe(false);
-        expect(new Headers(init?.headers).has("cookie")).toBe(false);
-        return Response.json({ success: true, data: { currency: "CNY", price_unit: "per_1m_tokens", models: [
-          { model_name: "grok-build-0.1", group_name: "Grok Heavy", enabled: true, input_price: .2, output_price: .4, cache_input_price: 0, group_multiplier: .2 },
-          { model_name: "gpt-image-2", group_name: "Grok Heavy", enabled: true, input_price: 5, output_price: 10 },
-        ] } });
-      }
       expect(url.origin).toBe("https://api.hangzhale.com");
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer synthetic-account-token");
-      if (url.pathname === "/api/v1/groups/available") return Response.json({ code: 0, data: [{ id: 74, name: "Grok Heavy", rate_multiplier: .2 }] });
+      const group = { id: 74, name: "Fixture image group", rate_multiplier: 1 };
+      if (url.pathname === "/api/v1/groups/available") return Response.json({ code: 0, data: [group] });
+      if (url.pathname === "/api/v1/pricing/channels") return Response.json({ code: 0, data: [{ name: "Image channel", platforms: [{
+        platform: "openai", groups: [group], supported_models: [{ name: "gpt-image-2", pricing: { billing_mode: "image", currency: "USD", per_request_price: .08 } }],
+      }] }] });
       return Response.json({}, { status: 404 });
     });
-    expect(requests).toEqual(["https://api.hangzhale.com/api/v1/model-plaza", "https://api.hangzhale.com/api/v1/groups/available", "https://price.hangzhale.com/api/provider/pricing"]);
-    expect(result).toMatchObject({ complete: true, groups: [{ id: "Grok Heavy", supplierGroupId: "74", models: [{ id: "grok-build-0.1", capability: "chat",
-      metadata: { hangCatalogPricing: { kind: "token", currency: "CNY", tiers: [{ price: .2 }, { price: .4 }, { price: 0 }] } } }] }] });
+    expect(requests).toEqual(["https://api.hangzhale.com/api/v1/model-plaza", "https://api.hangzhale.com/api/v1/groups/available", "https://api.hangzhale.com/api/v1/pricing/channels"]);
+    expect(result).toMatchObject({ complete: true, groups: [{ id: "Fixture image group", supplierGroupId: "74", models: [{ id: "gpt-image-2", capability: "image",
+      priceLabel: "$0.08/张", metadata: { priceSource: "supplier-price-page", supplierPriceSourceUrl: "https://api.hangzhale.com/api/v1/pricing/channels" } }] }] });
+    // Generic channels preserve the declared quote; only an exact site mapping may grant a structured tariff.
+    expect(result.groups[0]?.models[0]?.metadata?.officialCatalogPricing).toBeUndefined();
   });
   // Shapes from the four authenticated 2026-10-08 reads: the account group
   // endpoint succeeded while both model/price endpoints returned 404.
@@ -735,9 +733,6 @@ describe("API-key page group fallback", () => {
     const calls: string[] = [];
     const result = await discoverSupplierCatalog({ siteUrl, apiUrl: `${siteUrl}/v1`, kind: "sub2api" }, async url => {
       const request = new URL(String(url));
-      if (siteUrl === "https://api.hangzhale.com" && request.origin === "https://price.hangzhale.com") {
-        expect(request.pathname).toBe("/api/provider/pricing"); calls.push(request.pathname); return Response.json({}, { status: 404 });
-      }
       expect(request.origin).toBe(siteUrl);
       calls.push(request.pathname);
       if (request.pathname === "/api/v1/groups/available") return Response.json({ code: 0, data: [group] });
@@ -747,7 +742,7 @@ describe("API-key page group fallback", () => {
     expect(result).toMatchObject({ kind: "sub2api", status: "live", complete: false,
       groups: [{ id: group.name, supplierGroupId: String(group.id), models: [], details: { rateMultiplier: group.rate_multiplier } }] });
     expect(result.error).toContain("模型价格目录");
-    expect(calls).toEqual(["/api/v1/model-plaza", "/api/v1/groups/available", siteUrl === "https://api.hangzhale.com" ? "/api/provider/pricing" : "/api/v1/pricing/channels",
+    expect(calls).toEqual(["/api/v1/model-plaza", "/api/v1/groups/available", "/api/v1/pricing/channels",
       ...([WEAI_LEGACY_ORIGIN, "https://api.mikoto.vip", "https://api.hangzhale.com", "https://synoralink.com"].includes(siteUrl) ? ["/api/v1/channels/available"] : []),
       ...(siteUrl === WEAI_LEGACY_ORIGIN ? ["/api/v1/model-plaza-legacy/models"] : []),
       ...(siteUrl === "https://synoralink.com" ? ["/api/v1/usage", "/api/v1/announcements"] : [])]);
@@ -836,6 +831,18 @@ describe("API-key page group fallback", () => {
       "https://site.example.com/api/v1/pricing/channels",
       "https://site.example.com/api/v1/groups/available",
     ]);
+  });
+
+  it("reads current per-video offers only from Mikoto group 46's documented model lines", () => {
+    const description = "seedance-2.0-903 ￥3.35/条 参考9图片\nseedance-2.0-fast-903 ￥1.5/条 720P\nother ￥2/条 任意\nseedance-2.5 ￥5.4/秒";
+    const data = [{ id: 46, name: "改名的视频组", description }, { id: 34, name: "seedance", description }];
+    const options = { supplierSiteUrl: "https://api.mikoto.vip", checkedAt: "2026-12-02T09:30:00Z" };
+    const groups = parseSupplierKeyGroups({ data }, "sub2api", options)!;
+    expect(groups[0]?.models.map(model => model.id)).toEqual(["seedance-2.0-903", "seedance-2.0-fast-903"]);
+    expect(groups[0]?.models[0]).toMatchObject({ priceLabel: "¥3.35/条", metadata: { officialCatalogPricing: { unitAmount: 3.35, checkedAt: options.checkedAt } } });
+    expect(groups[0]?.models[0]?.metadata?.canvasRunnable).toBeUndefined();
+    expect(groups[1]?.models).toEqual([]);
+    expect(parseSupplierKeyGroups({ data }, "sub2api", { ...options, supplierSiteUrl: "https://another.example" })?.[0]?.models).toEqual([]);
   });
 
   it.each([401, 503])("marks a model-only result partial when account groups fail with %s", async (status) => {

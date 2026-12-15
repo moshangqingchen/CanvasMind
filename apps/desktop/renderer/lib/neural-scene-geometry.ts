@@ -1,14 +1,11 @@
 import { NEURAL_MODULES, type NeuralModule } from "./neural-tokens";
-import { createNeuralPlates } from "./neural-plates";
 
 export interface NeuralEntity { id: string; module: NeuralModule; match?: boolean; parentId?: string; aggregateCount?: number }
-export interface NeuralGeometry { shell: Float32Array; cage: Float32Array; rims: Float32Array; embers: Float32Array; satellites: Float32Array; avatarLines: Float32Array; tendrils: Float32Array; rays: Float32Array; bundles: Float32Array }
+export interface NeuralGeometry { embers: Float32Array; rays: Float32Array; bundles: Float32Array }
 
-/** Eleven floats: position, group, brightness, phase, point size, growth depth, optional source RGB. */
-export const NEURAL_VERTEX_STRIDE = 11;
+/** Position, group, brightness, phase, point size and growth depth. */
+export const NEURAL_VERTEX_STRIDE = 8;
 type Vector = [number, number, number];
-const unit = (v: Vector): Vector => { const length = Math.hypot(...v); return v.map(n => n / length) as Vector; };
-const noise = (x: number, y: number, z: number) => Math.sin(x * 5.7 + y * 2.4) * Math.cos(z * 4.1 - x * 1.7) * .065 + Math.sin(y * 14.3 + z * 7.9 + x * 2.1) * .027;
 
 export function neuralRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -16,56 +13,20 @@ export function neuralRandom(seed: number): () => number {
 }
 
 function add(output: number[], p: Vector, group: number, light = 1, phase = 0, size = 1, depth = 0) {
-  output.push(...p, group, light, phase, size, depth, -1, -1, -1);
+  output.push(...p, group, light, phase, size, depth);
 }
 
 export function createNeuralGeometry(): NeuralGeometry {
   const random = neuralRandom(734917);
-  const shell: number[] = [], cage: number[] = [], rims: number[] = [], embers: number[] = [], satellites: number[] = [], avatarLines: number[] = [], tendrils: number[] = [], rays: number[] = [], bundles: number[] = [];
-  for (const plate of createNeuralPlates()) {
-    if (plate.open) continue;
-    const center = plate.center.map(n => n * plate.relief) as Vector;
-    const roughBoundary = plate.boundary.flatMap((vertex, edge) => {
-      const next = plate.boundary[(edge + 1) % plate.boundary.length];
-      const perpendicular = unit([vertex[1] * next[2] - vertex[2] * next[1], vertex[2] * next[0] - vertex[0] * next[2], vertex[0] * next[1] - vertex[1] * next[0]]);
-      return [0, 1 / 3, 2 / 3].map(t => {
-        const irregularity = Math.sin(t * Math.PI) * (Math.sin(edge * 7.3 + plate.warmth * 37 + t * 13) * .012 + Math.cos(t * 19 + edge) * .006);
-        return unit(vertex.map((n, axis) => n * (1 - t) + next[axis] * t + perpendicular[axis] * irregularity) as Vector);
-      });
-    });
-    const outline = roughBoundary.map(vertex => {
-      const direction = unit(vertex.map((n, axis) => n * plate.inset + plate.center[axis] * (1 - plate.inset)) as Vector);
-      const relief = plate.relief + noise(...direction) * .45;
-      return direction.map(n => n * relief) as Vector;
-    });
-    for (let index = 0; index < outline.length; index++) {
-      const a = outline[index], b = outline[(index + 1) % outline.length];
-      for (const vertex of [center, a, b]) add(shell, vertex, 0, .8, plate.warmth, 1);
-      // Polygon borders only. Internal triangle fan edges are never stroked.
-      add(cage, a, 0, .27 + plate.warmth * .35, plate.warmth, 1);
-      add(cage, b, 0, .27 + plate.warmth * .35, plate.warmth, 1);
-      const innerA = a.map((n, axis) => n * (1 - plate.rim) + center[axis] * plate.rim) as Vector;
-      const innerB = b.map((n, axis) => n * (1 - plate.rim) + center[axis] * plate.rim) as Vector;
-      const outerLight = .46 + plate.warmth * .58;
-      for (const [vertex, light] of [[a, outerLight], [b, outerLight], [innerA, 0], [b, outerLight], [innerB, 0], [innerA, 0]] as const) add(rims, vertex, 0, light, plate.warmth, 1);
-    }
-  }
-  // A small additive furnace at the center makes the ember field read as light from within.
-  for (const [size, brightness] of [[68, .35], [28, .95], [10, 1.7]]) add(embers, [0, .015, .2], 0, brightness, .9, size, .3);
-  for (let i = 0; i < 3200; i++) {
+  const embers: number[] = [], rays: number[] = [], bundles: number[] = [];
+  // The core shader supplies the light source. Keep sparks away from its white center.
+  for (let i = 0; i < 2100; i++) {
     const azimuth = random() * Math.PI * 2, z = random() * 2 - 1;
-    const radius = Math.pow(random(), 1.4) * .77, ring = Math.sqrt(1 - z * z);
-    const spark = i < 130;
+    const radius = .12 + Math.pow(random(), .91) * .64, ring = Math.sqrt(1 - z * z);
+    const spark = i < 76;
     add(embers, [Math.cos(azimuth) * ring * radius, z * radius, Math.sin(azimuth) * ring * radius], 0, spark ? 1.6 : .25 + random() * .75, random(), spark ? 2.7 + random() * 4 : .7 + Math.pow(random(), 5) * 3, .3);
   }
   for (let group = 1; group <= 4; group++) {
-    // A few evenly spaced light filaments connect the character to its former neural form.
-    for (let hair = 0; hair < 5; hair++) {
-      for (let segment = 0; segment < 12; segment++) for (const step of [segment, segment + 1]) {
-        const t = step / 12, x = (hair - 2) * .16;
-        add(tendrils, [x + Math.sin(t * 2.6 + hair) * t * .045, .35 + t * .42, .04], group, (1 - t) * .22, t, 1, 1.3);
-      }
-    }
     for (let segment = 0; segment < 48; segment++) {
       for (const step of [segment, segment + 1]) {
         const t = step / 48;
@@ -82,7 +43,7 @@ export function createNeuralGeometry(): NeuralGeometry {
       add(rays, [Math.cos(a) * radius, Math.sin(a) * radius, 0], 0, Math.sin(t * Math.PI) * .15, t, 1, .6);
     }
   }
-  return Object.fromEntries(Object.entries({ shell, cage, rims, embers, satellites, avatarLines, tendrils, rays, bundles }).map(([key, values]) => [key, new Float32Array(values)])) as unknown as NeuralGeometry;
+  return { embers: new Float32Array(embers), rays: new Float32Array(rays), bundles: new Float32Array(bundles) };
 }
 
 /** Search keeps all model IDs; decoration contains only their owning item. */
@@ -119,7 +80,7 @@ export function createNeuralEntityGeometry(entities: readonly NeuralEntity[]) {
       add(points, p, group, entity.match ? 2.2 : .62, index / Math.max(1, entries.length), entity.aggregateCount ? 3.5 : entity.match ? 3.5 : 2, depth);
       for (let segment = 0; segment < 8; segment++) for (const step of [segment, segment + 1]) {
         const t = step / 8, angle = orbit.angle + Math.sin(t * Math.PI) * .09, radius = .98 + (orbit.radius - .98) * t;
-        add(lines, [Math.cos(angle) * radius, Math.sin(angle) * radius * .78 - .26, 0], group, (entity.match ? .6 : .14) * Math.sin((t * .8 + .1) * Math.PI), t, 1, depth - .15 + t * .15);
+        add(lines, [Math.cos(angle) * radius, Math.sin(angle) * radius * .78 - .26, 0], group, (entity.match ? .58 : .065) * Math.sin((t * .8 + .1) * Math.PI), t, 1, depth - .15 + t * .15);
       }
     }
   }

@@ -1,4 +1,6 @@
 import type { ModelDescriptor, ProviderOperation, StructuredModelPricing, StructuredPriceTier } from "./contracts.js";
+import { quoteMiaowuInputVideo } from "./miaowu-input-video-pricing.js";
+import { quoteLangframeInputVideo } from "./langframe-input-video-pricing.js";
 
 /** Select the actual matching branch without reordering an ordered tariff. */
 export function selectedModelPriceTier(pricing: StructuredModelPricing, parameters: Readonly<Record<string, unknown>>): StructuredPriceTier | undefined {
@@ -22,6 +24,10 @@ export interface SelectedModelQuote {
   /** Only this shape may enter arithmetic or a fee confirmation. */
   estimatePricing?: StructuredModelPricing;
   amount?: number;
+  /** Display only. A retained tariff cannot authorize a current estimate. */
+  historicalUnitAmount?: number;
+  /** Separate input-media fee per request, in the output tariff's currency. */
+  additionalRequestAmount?: number;
   tier?: StructuredPriceTier;
   historical: boolean;
   measured: readonly Record<string, unknown>[];
@@ -30,6 +36,11 @@ export interface SelectedModelQuote {
 /** Output capacity is a capability limit, never evidence of included billing units. */
 export function catalogRequestBillingCount(model: Pick<ModelDescriptor, "metadata">,
   parameters: Readonly<Record<string, unknown>>, requestedOutputs = 1): number | undefined {
+  if (model.metadata?.tk1688SelfopVideo === true && model.metadata.supplier === "tk1688" &&
+      model.metadata.documentationUrl === "https://tk1688.com/docs#doc-video") {
+    const count = Number(parameters.count ?? 1);
+    return Number.isSafeInteger(count) && count > 0 ? count : undefined;
+  }
   const value = parameters.n ?? model.metadata?.fixedRequestCount;
   if (value === undefined) return requestedOutputs === 1 ? 1 : undefined;
   const count = Number(value);
@@ -39,7 +50,7 @@ export function catalogRequestBillingCount(model: Pick<ModelDescriptor, "metadat
 /** Shared by menus, request previews, batch totals and director preflight.
  * A billed sample is evidence about its original request, not a new fixed quote.
  */
-export function selectModelQuote(model: Pick<ModelDescriptor, "pricing" | "metadata"> & Partial<Pick<ModelDescriptor, "operations">>,
+export function selectModelQuote(model: Pick<ModelDescriptor, "pricing" | "metadata"> & Partial<Pick<ModelDescriptor, "operations" | "id">>,
   parameters: Readonly<Record<string, unknown>> = {}, options: { operation?: ProviderOperation; at?: Date } = {}): SelectedModelQuote {
   const metadata = model.metadata ?? {}, pricing = model.pricing;
   const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -51,15 +62,28 @@ export function selectModelQuote(model: Pick<ModelDescriptor, "pricing" | "metad
   const protectedPrice = metadata.priceSource === "manual" || !managed && metadata.source === "manual" || metadata.customBilling === true;
   const historical = provenance ? provenance.status === "retained" : metadata.priceStatus === "partial" ||
     typeof metadata.priceLabel === "string" && /（上次价格）$/u.test(metadata.priceLabel);
-  const blocked = !pricing || !!provenance?.operations?.length && (!operation || !provenance.operations.includes(operation)) ||
-    !protectedPrice && (historical || metadata.priceSource === "generated-result" ||
+  const inputVideo = quoteLangframeInputVideo(model, parameters) ?? quoteMiaowuInputVideo(model, parameters);
+  const clips = Object.hasOwn(parameters, "reference_video_count") ? parameters.reference_video_count :
+    Array.isArray(parameters.reference_videos) ? parameters.reference_videos.length : parameters.has_reference_video === false ? 0 : undefined;
+  const clipFee = tier?.referenceVideoUnitAmount;
+  const clipAmount = clipFee !== undefined && typeof clips === "number" && Number.isSafeInteger(clips) && clips >= 0 &&
+    (parameters.has_reference_video !== false || clips === 0) && (parameters.has_reference_video !== true || clips > 0)
+    ? clipFee * clips : undefined;
+  const incompatible = !pricing || !inputVideo.complete || clipFee !== undefined && !Number.isFinite(clipAmount) || inputVideo.applies && inputVideo.currency !== pricing.currency ||
+    !!provenance?.operations?.length && (!operation || !provenance.operations.includes(operation)) ||
+    !protectedPrice && (metadata.priceSource === "generated-result" ||
     ["conflict", "unconfirmed", "failed", "unavailable"].includes(String(metadata.priceStatus)) ||
     metadata.supplierPriceConflict === true ||
     !!operation && Array.isArray(metadata.catalogUnavailablePriceOperations) && metadata.catalogUnavailablePriceOperations.includes(operation) ||
     pricing.kind === "token" && !!pricing.tiers?.some(item => item.evidence?.status === "retained"));
-  const amount = !blocked ? modelPriceAmount(pricing!, parameters, options.at) : undefined;
+  const blocked = incompatible || historical && !protectedPrice;
+  const unitAmount = !incompatible && pricing ? modelPriceAmount(pricing, parameters, options.at) : undefined;
+  const amount = blocked ? undefined : unitAmount;
   return { ...(pricing ? { pricing } : {}), ...(!blocked && pricing ? { estimatePricing: pricing } : {}),
-    ...(amount !== undefined ? { amount } : {}), ...(tier ? { tier } : {}), historical, measured };
+    ...(amount !== undefined ? { amount, ...(clipAmount !== undefined || inputVideo.applies ?
+      { additionalRequestAmount: (clipAmount ?? 0) + (inputVideo.additionalAmount ?? 0) } : {}) } : {}),
+    ...(blocked && !incompatible && historical && unitAmount !== undefined ? { historicalUnitAmount: unitAmount } : {}),
+    ...(tier ? { tier } : {}), historical, measured };
 }
 
 /** Rates are already in the supplier's accounting currency per million tokens.
@@ -90,17 +114,28 @@ export function tokenComponentRate(pricing: StructuredModelPricing, tokenKind: s
 }
 
 // Parse the documented media subset as data. Never evaluate supplier code.
-const branch = /^tier\("([^"\\]{1,80})",\s*(n|\(vs\s*==\s*0\s*\?\s*\d+(?:\.\d+)?\s*:\s*vs\))\s*\*\s*(\d+(?:\.\d+)?)\s*\)/u;
+const branch = /^tier\("([^"\\]{1,80})",\s*(n|vs|\(vs\s*==\s*0\s*\?\s*\d+(?:\.\d+)?\s*:\s*vs\))\s*\*\s*(\d+(?:\.\d+)?)\s*\)/u;
 const predicate = /param\("(quality|resolution|speed|prompt)"\)\s*==\s*"([^"\\]{1,80})"|has\(param\("(quality|resolution|speed|prompt)"\),\s*"([^"\\]{1,80})"\)/gu;
 
 export function mediaExpressionPricing(expression: unknown, options: {
   currency: string; multiplier?: number; checkedAt: string; sourceUrl?: string;
   unit: "image" | "request" | "second";
+  allowPlainSeconds?: boolean;
 }): StructuredModelPricing | undefined {
   if (typeof expression !== "string" || expression.length > 4096) return undefined;
   const multiplier = options.multiplier ?? 1;
   if (!Number.isFinite(multiplier) || multiplier < 0) return undefined;
   let remaining = expression.trim();
+  // A complete fixed() expression charges once per request, independent of
+  // output count or duration. Parse only this literal grammar, never code.
+  const fixed = /^tier\("([^"\\]{1,80})",\s*fixed\(\s*(\d+(?:\.\d+)?)\s*\)\s*\)$/u.exec(remaining);
+  if (fixed) {
+    const price = Number((Number(fixed[2]) * multiplier).toPrecision(12));
+    if (!Number.isFinite(price)) return undefined;
+    return { kind: "tiered", currency: options.currency, billingUnit: "request",
+      tiers: [{ id: fixed[1]!, label: fixed[1]!, price, otherwise: true }],
+      checkedAt: options.checkedAt, ...(options.sourceUrl ? { sourceUrl: options.sourceUrl } : {}), confidence: "exact" };
+  }
   const tiers: StructuredPriceTier[] = [];
   let billingUnit = options.unit;
   let quantity: string | undefined;
@@ -125,7 +160,7 @@ export function mediaExpressionPricing(expression: unknown, options: {
       remaining = remaining.slice(question + 1).trim();
     }
     const result = branch.exec(remaining);
-    if (!result) return undefined;
+    if (!result || result[2] === "vs" && !options.allowPlainSeconds) return undefined;
     const branchQuantity = result[2] === "n" ? "count" : "seconds";
     if (quantity && quantity !== branchQuantity) return undefined;
     quantity = branchQuantity;
@@ -187,5 +222,6 @@ export function modelPriceAmount(pricing: StructuredModelPricing, parameters: Re
 export function mediaPricingLabel(pricing: StructuredModelPricing): string {
   const symbol = pricing.currency === "CNY" || pricing.currency === "RMB" ? "¥" : pricing.currency === "USD" ? "$" : `${pricing.currency} `;
   const unit = pricing.billingUnit === "second" ? "秒" : pricing.billingUnit === "request" ? "请求" : "张";
-  return (pricing.tiers ?? []).map(tier => `${tier.label === "std" ? "普通质量" : tier.label === "xhigh" ? "xhigh/max" : tier.label} ${symbol}${tier.price}/${unit}`).join(" · ");
+  return [...new Set((pricing.tiers ?? []).map(tier => `${tier.label === "std" ? "普通质量" : tier.label === "xhigh" ? "xhigh/max" : tier.label} ${symbol}${tier.price}/${unit}` +
+    (tier.referenceVideoUnitAmount !== undefined ? ` + 参考视频 ${symbol}${tier.referenceVideoUnitAmount}/段` : "")))].join(" · ");
 }

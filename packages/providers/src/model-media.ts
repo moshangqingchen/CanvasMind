@@ -43,6 +43,9 @@ export function endpointGenerationMediaKinds(endpointTypes: unknown): Generation
 
 /** Share one output classification across scans, saved catalogs, node pickers and preflight. */
 export function modelGenerationMediaKinds(model: MediaModel): GenerationMediaKind[] {
+  // This exact Cangyuan model returns audio despite being listed under /v1/videos.
+  // https://ai.cangyuansuanli.cn/docs-static/models/mu1-muse-podcast.json (2026-10-31)
+  if (model.id?.trim().toLowerCase() === "mu1-muse-podcast") return [];
   const metadata = model.metadata ?? {};
   const operations = operationKinds(model.operations ?? []);
   const inferredOperations = metadata.operationsSource === "inferred" ||
@@ -67,6 +70,41 @@ export function modelGenerationMediaKinds(model: MediaModel): GenerationMediaKin
 
 export function modelSupportsGenerationMedia(model: MediaModel, kind: GenerationMediaKind): boolean {
   return modelGenerationMediaKinds(model).includes(kind);
+}
+
+/**
+ * Check only the selected connection's Key inventory. Some adapters persist an
+ * ID-only scan before the descriptors are rebuilt. A cached protocol, price or
+ * public listing cannot grant access to an ID missing from that scan.
+ */
+export function savedModelAvailabilityError(
+  config: Readonly<Record<string, unknown>>,
+  requestedModel?: string,
+): string | null {
+  const status = config.modelScanStatus;
+  if (status === "unauthorized") return "当前分组 Key 鉴权失败，请更新密钥并刷新模型后再运行";
+  if (status === "empty") return "当前分组 Key 的最新模型列表为空，请刷新或重新选择可用模型";
+  if (status !== "live" && status !== "failed") return null;
+  const ids = Array.isArray(config.scannedModelIds) ? config.scannedModelIds : undefined;
+  const catalog = Array.isArray(config.modelCatalogModels) ? config.modelCatalogModels as ModelDescriptor[] : undefined;
+  if (!ids && !catalog) return null;
+  const model = requestedModel?.trim() ||
+    (typeof config.defaultModel === "string" ? config.defaultModel.trim() : "");
+  if (!model) return "请先选择当前分组 Key 模型列表中的可用模型";
+  const selected = catalog?.find(item => item?.id === model);
+  const listed = ids?.includes(model);
+  if (listed === false || (catalog && !selected)) {
+    if (listed)
+      return `当前分组 Key 已返回模型 ${model}，本地模型目录尚未同步，请刷新后再运行`;
+    if (config.modelScanComplete === false || (status === "failed" && !ids?.length && !catalog?.length))
+      return `当前分组 Key 的目录读取不完整，无法确认模型 ${model}，请刷新后再运行`;
+    return `模型 ${model} 已不在当前分组 Key 的最新模型列表中，请重新选择，不会自动切换模型或分组`;
+  }
+  if (selected?.metadata?.publicCatalogOnly === true || selected?.metadata?.catalogMembershipVerified === false)
+    return `当前分组 Key 尚未确认模型 ${model} 的访问权限，请刷新模型后再运行`;
+  if (selected && (selected.metadata?.canvasRunnable === false || !selected.operations?.length))
+    return `模型 ${model} 当前不可用于画布，${String(selected.metadata?.canvasUnavailableReason || "调用协议尚未适配")}`;
+  return null;
 }
 
 /** Preserve declared operations; derive defaults only for declared output or precise model families. */

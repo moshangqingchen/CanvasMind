@@ -1,0 +1,5183 @@
+{
+  "checkedAt": "2026-10-28T06:15:11.716Z",
+  "schemas": {
+    "seedance-2.5-deal": {
+      "id": "seedance-2.5-deal",
+      "name": "seedance-2.5-deal",
+      "display_name": "seedance-2.5-deal",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "1:1",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.07857142857142858,
+              "seconds_max": 30,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.55
+              }
+            ]
+          }
+        }
+      }
+    },
+    "kling-omni-4.0": {
+      "id": "kling-omni-4.0",
+      "name": "kling-omni-4.0",
+      "display_name": "kling-omni-4.0",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 3
+              },
+              "size": {
+                "enum": [
+                  "720p",
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array",
+                "x-dream-video-input-pricing": [
+                  {
+                    "price": 0.012857142857142857,
+                    "size": "720p"
+                  },
+                  {
+                    "price": 0.02142857142857143,
+                    "size": "1080p"
+                  },
+                  {
+                    "price": 0.012857142857142857
+                  }
+                ]
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.022857142857142857,
+              "seconds_max": 30,
+              "size": "720p"
+            },
+            {
+              "price": 0.03571428571428571,
+              "seconds_max": 30,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_second",
+          "video_input": [
+            {
+              "price": 0.012857142857142857,
+              "size": "720p"
+            },
+            {
+              "price": 0.02142857142857143,
+              "size": "1080p"
+            },
+            {
+              "price": 0.012857142857142857
+            }
+          ]
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.16
+              },
+              {
+                "size": "1080p",
+                "seconds_max": 30,
+                "price": 0.25
+              }
+            ],
+            "video_input": [
+              {
+                "size": "720p",
+                "price": 0.09
+              },
+              {
+                "size": "1080p",
+                "price": 0.15
+              },
+              {
+                "price": 0.09
+              }
+            ]
+          }
+        }
+      }
+    },
+    "wan3.0-vedio-deal": {
+      "id": "wan3.0-vedio-deal",
+      "name": "wan3.0-vedio-deal",
+      "display_name": "wan3.0-vedio-deal",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 20,
+                "x-dream-integer-string-min": 5
+              },
+              "size": {
+                "enum": [
+                  "480p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.21428571428571427,
+              "seconds_max": 20,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "480p",
+                "seconds_max": 20,
+                "price": 1.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.0-fast-deal": {
+      "id": "seedance-2.0-fast-deal",
+      "name": "seedance-2.0-fast-deal",
+      "display_name": "seedance-2.0-fast-deal",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 15,
+                "x-dream-integer-string-min": 5
+              },
+              "size": {
+                "enum": [
+                  "480p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.21428571428571427,
+              "seconds_max": 15,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 1.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.5-pro": {
+      "id": "seedance-2.5-pro",
+      "name": "seedance-2.5-pro",
+      "display_name": "seedance-2.5-pro",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "maxLength": 5000,
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 10
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 1.2857142857142858,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 9
+              }
+            ]
+          }
+        }
+      }
+    },
+    "vidu-q4": {
+      "id": "vidu-q4",
+      "name": "vidu-q4",
+      "display_name": "vidu-q4",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 15,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 16,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "1080p",
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.17142857142857143,
+              "size": "1080p"
+            },
+            {
+              "price": 0.08571428571428572,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 1.2
+              },
+              {
+                "size": "720p",
+                "price": 0.6
+              }
+            ]
+          }
+        }
+      }
+    },
+    "doubao-seedance-2.0": {
+      "id": "doubao-seedance-2.0",
+      "name": "doubao-seedance-2.0",
+      "display_name": "doubao-seedance-2.0",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "enum": [
+                  "5",
+                  "10",
+                  "15"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.31428571428571433,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 2.2
+              }
+            ]
+          }
+        }
+      }
+    },
+    "doubao-seedance-2.0-fast": {
+      "id": "doubao-seedance-2.0-fast",
+      "name": "doubao-seedance-2.0-fast",
+      "display_name": "doubao-seedance-2.0-fast",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "enum": [
+                  "5",
+                  "10",
+                  "15"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.31428571428571433,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 2.2
+              }
+            ]
+          }
+        }
+      }
+    },
+    "doubao-seedance-2.0-mini": {
+      "id": "doubao-seedance-2.0-mini",
+      "name": "doubao-seedance-2.0-mini",
+      "display_name": "doubao-seedance-2.0-mini",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "9:16",
+                  "16:9"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "enum": [
+                  "5",
+                  "10",
+                  "15"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.14285714285714285,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    "midjourney-mj-v8.2": {
+      "id": "midjourney-mj-v8.2",
+      "name": "midjourney-mj-v8.2",
+      "display_name": "midjourney-mj-v8.2",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.08
+              }
+            ]
+          }
+        }
+      }
+    },
+    "midjourney-niji-v7": {
+      "id": "midjourney-niji-v7",
+      "name": "midjourney-niji-v7",
+      "display_name": "midjourney-niji-v7",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.08
+              }
+            ]
+          }
+        }
+      }
+    },
+    "gpt-image-2.5-flare": {
+      "id": "gpt-image-2.5-flare",
+      "name": "gpt-image-2.5-flare",
+      "display_name": "gpt-image-2.5-flare",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "2K",
+                  "1080p",
+                  "4K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "2K"
+            },
+            {
+              "price": 0.008571428571428572,
+              "size": "1080p"
+            },
+            {
+              "price": 0.017142857142857144,
+              "size": "4K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.08
+              },
+              {
+                "size": "1080p",
+                "price": 0.06
+              },
+              {
+                "size": "4K",
+                "price": 0.12
+              }
+            ]
+          }
+        }
+      }
+    },
+    "gpt-image-2.5-sunburst": {
+      "id": "gpt-image-2.5-sunburst",
+      "name": "gpt-image-2.5-sunburst",
+      "display_name": "gpt-image-2.5-sunburst",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "2K",
+                  "1080p",
+                  "4K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.011428571428571429,
+              "size": "2K"
+            },
+            {
+              "price": 0.008571428571428572,
+              "size": "1080p"
+            },
+            {
+              "price": 0.017142857142857144,
+              "size": "4K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.08
+              },
+              {
+                "size": "1080p",
+                "price": 0.06
+              },
+              {
+                "size": "4K",
+                "price": 0.12
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.5": {
+      "id": "seedance-2.5",
+      "name": "seedance-2.5",
+      "display_name": "seedance-2.5",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "480p",
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.09857142857142856,
+              "size": "480p"
+            },
+            {
+              "price": 0.21571428571428572,
+              "seconds_max": 30,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "480p",
+                "price": 0.69
+              },
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 1.51
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.0-fast": {
+      "id": "seedance-2.0-fast",
+      "name": "seedance-2.0-fast",
+      "display_name": "seedance-2.0-fast",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "4:3",
+                  "3:4",
+                  "9:16"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 15,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "480p",
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.05714285714285715,
+              "size": "720p"
+            },
+            {
+              "price": 0.028571428571428574,
+              "seconds_max": 15,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.4
+              },
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 0.2
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.0": {
+      "id": "seedance-2.0",
+      "name": "seedance-2.0",
+      "display_name": "seedance-2.0",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "9:16",
+                  "16:9",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 15,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "480p",
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.14285714285714285,
+              "size": "720p"
+            },
+            {
+              "price": 0.07142857142857142,
+              "seconds_max": 15,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 1
+              },
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 0.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedance-2.0-mini": {
+      "id": "seedance-2.0-mini",
+      "name": "seedance-2.0-mini",
+      "display_name": "seedance-2.0-mini",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 15,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "480p",
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.012857142857142857,
+              "size": "480p"
+            },
+            {
+              "price": 0.028571428571428574,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "480p",
+                "price": 0.09
+              },
+              {
+                "size": "720p",
+                "price": 0.2
+              }
+            ]
+          }
+        }
+      }
+    },
+    "minimax-h3": {
+      "id": "minimax-h3",
+      "name": "minimax-h3",
+      "display_name": "minimax-h3",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 9,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "9:16",
+                  "16:9",
+                  "4:3",
+                  "3:4",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 15,
+                "x-dream-integer-string-min": 5
+              },
+              "size": {
+                "enum": [
+                  "720p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.008928571428571428,
+              "size": "720p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.0625
+              }
+            ]
+          }
+        }
+      }
+    },
+    "seedream-5-0-pro": {
+      "id": "seedream-5-0-pro",
+      "name": "seedream-5-0-pro",
+      "display_name": "seedream-5-0-pro",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "2K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.028571428571428574,
+              "size": "2K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.2
+              }
+            ]
+          }
+        }
+      }
+    },
+    "jimeng-seedance-2.5": {
+      "id": "jimeng-seedance-2.5",
+      "name": "jimeng-seedance-2.5",
+      "display_name": "jimeng-seedance-2.5",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4",
+                  "21:9",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 4
+              },
+              "size": {
+                "enum": [
+                  "720p",
+                  "480p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.10714285714285714,
+              "seconds_max": 30,
+              "size": "720p"
+            },
+            {
+              "price": 0.08928571428571429,
+              "seconds_max": 30,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.75
+              },
+              {
+                "size": "480p",
+                "seconds_max": 30,
+                "price": 0.625
+              }
+            ]
+          }
+        }
+      }
+    },
+    "wan3.0-video": {
+      "id": "wan3.0-video",
+      "name": "wan3.0-video",
+      "display_name": "wan3.0-video",
+      "type": "video",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "16:9",
+                  "9:16",
+                  "1:1"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "pattern": "^[1-9][0-9]*$",
+                "type": "string",
+                "x-dream-integer-string-max": 30,
+                "x-dream-integer-string-min": 5
+              },
+              "size": {
+                "enum": [
+                  "480p",
+                  "720p",
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.055714285714285716,
+              "size": "720p"
+            },
+            {
+              "price": 0.09285714285714286,
+              "size": "1080p"
+            },
+            {
+              "price": 0.027857142857142858,
+              "size": "480p"
+            }
+          ],
+          "unit": "per_second"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.39
+              },
+              {
+                "size": "1080p",
+                "price": 0.65
+              },
+              {
+                "size": "480p",
+                "price": 0.195
+              }
+            ]
+          }
+        }
+      }
+    },
+    "GPT-image-2": {
+      "id": "GPT-image-2",
+      "name": "GPT-image-2",
+      "display_name": "GPT-image-2",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.0071428571428571435,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.05
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Image-nano-banana-2": {
+      "id": "Image-nano-banana-2",
+      "name": "Image-nano-banana-2",
+      "display_name": "Image-nano-banana-2",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.0071428571428571435,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.05
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Image-nano-banana-pro": {
+      "id": "Image-nano-banana-pro",
+      "name": "Image-nano-banana-pro",
+      "display_name": "Image-nano-banana-pro",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "4:3",
+                  "3:4"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p",
+                  "2K"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.02142857142857143,
+              "size": "1080p"
+            },
+            {
+              "price": 0.02142857142857143,
+              "size": "2K"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.15
+              },
+              {
+                "size": "2K",
+                "price": 0.15
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Image-nano-banana": {
+      "id": "Image-nano-banana",
+      "name": "Image-nano-banana",
+      "display_name": "Image-nano-banana",
+      "type": "image",
+      "request_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "audio_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              },
+              "image_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "minItems": 0,
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "ratio": {
+                "enum": [
+                  "1:1",
+                  "16:9",
+                  "9:16",
+                  "3:4",
+                  "4:3"
+                ],
+                "type": "string"
+              },
+              "size": {
+                "enum": [
+                  "1080p"
+                ],
+                "type": "string"
+              },
+              "video_urls": {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 0,
+                "minItems": 0,
+                "type": "array"
+              }
+            },
+            "required": [
+              "prompt"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "model",
+          "params"
+        ],
+        "type": "object",
+        "x-dream-pricing": {
+          "rules": [
+            {
+              "price": 0.0071428571428571435,
+              "size": "1080p"
+            }
+          ],
+          "unit": "per_call"
+        },
+        "x-dream-schema-version": 1
+      },
+      "group_ratio": {
+        "default": 1
+      },
+      "pricing_display": {
+        "currency": "CNY",
+        "symbol": "¥",
+        "usd_exchange_rate": 7,
+        "groups": {
+          "default": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.05
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "mediaModelIds": [
+    "seedance-2.5-deal",
+    "kling-omni-4.0",
+    "wan3.0-vedio-deal",
+    "seedance-2.0-fast-deal",
+    "seedance-2.5-pro",
+    "vidu-q4",
+    "doubao-seedance-2.0",
+    "doubao-seedance-2.0-fast",
+    "doubao-seedance-2.0-mini",
+    "midjourney-mj-v8.2",
+    "midjourney-niji-v7",
+    "gpt-image-2.5-flare",
+    "gpt-image-2.5-sunburst",
+    "seedance-2.5",
+    "seedance-2.0-fast",
+    "seedance-2.0",
+    "seedance-2.0-mini",
+    "minimax-h3",
+    "seedream-5-0-pro",
+    "jimeng-seedance-2.5",
+    "wan3.0-video",
+    "GPT-image-2",
+    "Image-nano-banana-2",
+    "Image-nano-banana-pro",
+    "Image-nano-banana"
+  ],
+  "pricing": {
+    "auto_groups": [
+      "default"
+    ],
+    "data": [
+      {
+        "model_name": "seedream-5-0-pro",
+        "tags": "图片",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "pricing_version": "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f",
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "2K"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "2K",
+              "ratio": "1:1",
+              "width": 1440,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            },
+            {
+              "size": "2K",
+              "ratio": "21:9",
+              "width": 3360,
+              "height": 1440
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.028571428571428574
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "vidu-q4",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 15,
+          "audios_max": 3,
+          "seconds_min": 4,
+          "seconds_max": 16,
+          "sizes": [
+            "1080p",
+            "720p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "1080p",
+              "ratio": "21:9",
+              "width": 2520,
+              "height": 1080
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.17142857142857143
+              },
+              {
+                "size": "720p",
+                "price": 0.08571428571428572
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "wan3.0-video",
+        "tags": "视频",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02142857142857143,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 10,
+          "videos_max": 5,
+          "audios_max": 5,
+          "seconds_min": 5,
+          "seconds_max": 30,
+          "sizes": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.055714285714285716
+              },
+              {
+                "size": "1080p",
+                "price": 0.09285714285714286
+              },
+              {
+                "size": "480p",
+                "price": 0.027857142857142858
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "wan3.0-vedio-deal",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "特价分组",
+          "deal",
+          "default",
+          "vip",
+          "内部"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 10,
+          "videos_max": 5,
+          "audios_max": 5,
+          "seconds_min": 5,
+          "seconds_max": 20,
+          "sizes": [
+            "480p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "480p",
+                "seconds_max": 20,
+                "price": 0.21428571428571427
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "Image-nano-banana",
+        "tags": "图片",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.0071428571428571435,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "特价分组",
+          "default",
+          "vip",
+          "内部"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.0071428571428571435
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "midjourney-mj-v8.2",
+        "tags": "图片",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "1080p",
+              "ratio": "21:9",
+              "width": 2520,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.011428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "minimax-h3",
+        "tags": "视频",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.017142857142857144,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "audios_max": 3,
+          "seconds_min": 5,
+          "seconds_max": 15,
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "9:16",
+            "16:9",
+            "4:3",
+            "3:4",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.008928571428571428
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "gpt-image-2.5-flare",
+        "tags": "图片",
+        "vendor_id": 3,
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 2,
+        "enable_groups": [
+          "内部",
+          "特价分组",
+          "deal",
+          "default",
+          "dreamina",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "2K",
+            "1080p",
+            "4K"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "2K",
+              "ratio": "1:1",
+              "width": 1440,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "4K",
+              "ratio": "1:1",
+              "width": 2160,
+              "height": 2160
+            },
+            {
+              "size": "4K",
+              "ratio": "16:9",
+              "width": 3840,
+              "height": 2160
+            },
+            {
+              "size": "4K",
+              "ratio": "9:16",
+              "width": 2160,
+              "height": 3840
+            },
+            {
+              "size": "4K",
+              "ratio": "4:3",
+              "width": 2880,
+              "height": 2160
+            },
+            {
+              "size": "4K",
+              "ratio": "3:4",
+              "width": 2160,
+              "height": 2880
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.011428571428571429
+              },
+              {
+                "size": "1080p",
+                "price": 0.008571428571428572
+              },
+              {
+                "size": "4K",
+                "price": 0.017142857142857144
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "doubao-seedance-2.0-fast",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "seconds_options": [
+            "5",
+            "10",
+            "15"
+          ],
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.31428571428571433
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "jimeng-seedance-2.5",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "内部",
+          "特价分组",
+          "default",
+          "dreamina"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 30,
+          "audios_max": 10,
+          "seconds_min": 4,
+          "seconds_max": 30,
+          "sizes": [
+            "720p",
+            "480p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "480p",
+              "ratio": "21:9",
+              "width": 1120,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.10714285714285714
+              },
+              {
+                "size": "480p",
+                "seconds_max": 30,
+                "price": 0.08928571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.5",
+        "tags": "视频",
+        "vendor_id": 5,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.9285714285714286,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "中台调度"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 30,
+          "audios_max": 10,
+          "seconds_min": 4,
+          "seconds_max": 30,
+          "sizes": [
+            "480p",
+            "720p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "480p",
+                "price": 0.09857142857142856
+              },
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.21571428571428572
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "gpt-image-2.5-sunburst",
+        "tags": "图片",
+        "vendor_id": 3,
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 2,
+        "enable_groups": [
+          "内部",
+          "特价分组",
+          "deal",
+          "default",
+          "dreamina",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "2K",
+            "1080p",
+            "4K"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "4K",
+              "ratio": "16:9",
+              "width": 3840,
+              "height": 2160
+            },
+            {
+              "size": "4K",
+              "ratio": "9:16",
+              "width": 2160,
+              "height": 3840
+            },
+            {
+              "size": "4K",
+              "ratio": "4:3",
+              "width": 2880,
+              "height": 2160
+            },
+            {
+              "size": "4K",
+              "ratio": "3:4",
+              "width": 2160,
+              "height": 2880
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "2K",
+                "price": 0.011428571428571429
+              },
+              {
+                "size": "1080p",
+                "price": 0.008571428571428572
+              },
+              {
+                "size": "4K",
+                "price": 0.017142857142857144
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "GPT-image-2",
+        "tags": "图片",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.0071428571428571435,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.0071428571428571435
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "doubao-seedance-2.0",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "deal",
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "seconds_options": [
+            "5",
+            "10",
+            "15"
+          ],
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.31428571428571433
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.5-pro",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "内部",
+          "特价分组",
+          "deal",
+          "default",
+          "dreamina",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 30,
+          "videos_max": 10,
+          "audios_max": 10,
+          "seconds_min": 10,
+          "seconds_max": 30,
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 1.2857142857142858
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "Image-nano-banana-pro",
+        "tags": "图片",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02142857142857143,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p",
+            "2K"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "1:1",
+              "width": 1440,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "16:9",
+              "width": 2560,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "9:16",
+              "width": 1440,
+              "height": 2560
+            },
+            {
+              "size": "2K",
+              "ratio": "4:3",
+              "width": 1920,
+              "height": 1440
+            },
+            {
+              "size": "2K",
+              "ratio": "3:4",
+              "width": 1440,
+              "height": 1920
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.02142857142857143
+              },
+              {
+                "size": "2K",
+                "price": 0.02142857142857143
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "kling-omni-4.0",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 10,
+          "videos_max": 5,
+          "audios_max": 3,
+          "seconds_min": 3,
+          "seconds_max": 30,
+          "sizes": [
+            "720p",
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            },
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "21:9",
+              "width": 2520,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.022857142857142857
+              },
+              {
+                "size": "1080p",
+                "seconds_max": 30,
+                "price": 0.03571428571428571
+              }
+            ],
+            "video_input": [
+              {
+                "size": "720p",
+                "price": 0.012857142857142857
+              },
+              {
+                "size": "1080p",
+                "price": 0.02142857142857143
+              },
+              {
+                "price": 0.012857142857142857
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.0-fast",
+        "tags": "视频",
+        "vendor_id": 5,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.010714285714285714,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "中台调度"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "audios_max": 3,
+          "seconds_min": 4,
+          "seconds_max": 15,
+          "sizes": [
+            "480p",
+            "720p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "4:3",
+            "3:4",
+            "9:16"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.05714285714285715
+              },
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 0.028571428571428574
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.0-mini",
+        "tags": "视频",
+        "vendor_id": 5,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.045714285714285714,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "audios_max": 3,
+          "seconds_min": 4,
+          "seconds_max": 15,
+          "sizes": [
+            "480p",
+            "720p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "480p",
+                "price": 0.012857142857142857
+              },
+              {
+                "size": "720p",
+                "price": 0.028571428571428574
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.0-fast-deal",
+        "tags": "视频",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.42857142857142855,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "dreamina",
+          "vip",
+          "内部",
+          "特价分组",
+          "deal"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "audios_max": 3,
+          "seconds_min": 5,
+          "seconds_max": 15,
+          "sizes": [
+            "480p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "1:1"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 0.21428571428571427
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "Image-nano-banana-2",
+        "tags": "图片",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.0071428571428571435,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip",
+          "内部",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.0071428571428571435
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "midjourney-niji-v7",
+        "tags": "图片",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip",
+          "特价分组"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "image_api": {
+          "images_max": 5,
+          "sizes": [
+            "1080p"
+          ],
+          "ratios": [
+            "1:1",
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "1080p",
+              "ratio": "1:1",
+              "width": 1080,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "16:9",
+              "width": 1920,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "9:16",
+              "width": 1080,
+              "height": 1920
+            },
+            {
+              "size": "1080p",
+              "ratio": "4:3",
+              "width": 1440,
+              "height": 1080
+            },
+            {
+              "size": "1080p",
+              "ratio": "3:4",
+              "width": 1080,
+              "height": 1440
+            },
+            {
+              "size": "1080p",
+              "ratio": "21:9",
+              "width": 2520,
+              "height": 1080
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "1080p",
+                "price": 0.011428571428571429
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "doubao-seedance-2.0-mini",
+        "tags": "视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "特价分组",
+          "deal",
+          "default",
+          "vip",
+          "内部"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "seconds_options": [
+            "5",
+            "10",
+            "15"
+          ],
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "9:16",
+            "16:9"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_call",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.14285714285714285
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.0",
+        "tags": "视频",
+        "vendor_id": 5,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.35714285714285715,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "中台调度"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 9,
+          "audios_max": 3,
+          "seconds_min": 4,
+          "seconds_max": 15,
+          "sizes": [
+            "480p",
+            "720p"
+          ],
+          "ratios": [
+            "1:1",
+            "9:16",
+            "16:9",
+            "4:3",
+            "3:4",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "480p",
+              "ratio": "1:1",
+              "width": 480,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "9:16",
+              "width": 480,
+              "height": 854
+            },
+            {
+              "size": "480p",
+              "ratio": "16:9",
+              "width": 854,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "4:3",
+              "width": 640,
+              "height": 480
+            },
+            {
+              "size": "480p",
+              "ratio": "3:4",
+              "width": 480,
+              "height": 640
+            },
+            {
+              "size": "480p",
+              "ratio": "21:9",
+              "width": 1120,
+              "height": 480
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "price": 0.14285714285714285
+              },
+              {
+                "size": "480p",
+                "seconds_max": 15,
+                "price": 0.07142857142857142
+              }
+            ]
+          }
+        }
+      },
+      {
+        "model_name": "seedance-2.5-deal",
+        "tags": "视频",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai"
+        ],
+        "video_api": {
+          "images_max": 30,
+          "audios_max": 10,
+          "seconds_min": 4,
+          "seconds_max": 30,
+          "sizes": [
+            "720p"
+          ],
+          "ratios": [
+            "16:9",
+            "9:16",
+            "4:3",
+            "3:4",
+            "1:1",
+            "21:9"
+          ],
+          "resolutions": [
+            {
+              "size": "720p",
+              "ratio": "16:9",
+              "width": 1280,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "9:16",
+              "width": 720,
+              "height": 1280
+            },
+            {
+              "size": "720p",
+              "ratio": "4:3",
+              "width": 960,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "3:4",
+              "width": 720,
+              "height": 960
+            },
+            {
+              "size": "720p",
+              "ratio": "1:1",
+              "width": 720,
+              "height": 720
+            },
+            {
+              "size": "720p",
+              "ratio": "21:9",
+              "width": 1680,
+              "height": 720
+            }
+          ],
+          "pricing": {
+            "unit": "per_second",
+            "rules": [
+              {
+                "size": "720p",
+                "seconds_max": 30,
+                "price": 0.07857142857142858
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "group_ratio": {
+      "default": 1
+    },
+    "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+    "success": true,
+    "supported_endpoint": {
+      "openai": {
+        "path": "/v1/chat/completions",
+        "method": "POST"
+      }
+    },
+    "usable_group": {
+      "default": "默认分组"
+    },
+    "vendors": [
+      {
+        "id": 1,
+        "name": "MiniMax",
+        "icon": "Minimax.Color"
+      },
+      {
+        "id": 2,
+        "name": "快手",
+        "icon": "Kling.Color"
+      },
+      {
+        "id": 3,
+        "name": "OpenAI",
+        "icon": "OpenAI"
+      },
+      {
+        "id": 4,
+        "name": "即梦",
+        "icon": "Jimeng.Color"
+      },
+      {
+        "id": 5,
+        "name": "字节跳动",
+        "icon": "Doubao.Color"
+      },
+      {
+        "id": 6,
+        "name": "Vidu",
+        "icon": "Vidu"
+      }
+    ]
+  }
+}

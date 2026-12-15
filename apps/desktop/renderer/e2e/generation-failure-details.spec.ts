@@ -46,6 +46,11 @@ async function failedGeneration(page: Page, request: APIRequestContext, error: (
   });
   await page.route(/\/api\/runs(?:\/[^/?]+)?(?:\?.*)?$/u, async route => {
     if (route.request().method() === "POST") submissions++;
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/runs/history") {
+      const original = await route.fetch({ url: `${url.origin}/api/runs?canvasId=${canvas.id}` });
+      return route.fulfill({ json: taskHistoryFixture((await original.json()).map(present), url.searchParams) });
+    }
     const upstream = await route.fetch();
     const payload = await upstream.json();
     await route.fulfill({ response: upstream, json: Array.isArray(payload) ? payload.map(present) : present(payload) });
@@ -260,3 +265,4 @@ test("来源详情 Escape 只关闭顶层并归还焦点，不改变画布选择
   expect(submissions).toBe(0);
   expect(pageErrors).toEqual([]);
 });
+import { taskHistoryFixture } from "./helpers/task-history-fixture";

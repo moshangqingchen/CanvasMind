@@ -36,7 +36,7 @@ async function openMockCanvas(page: Page, runs: object[] = []) {
       label: "图片回归", instruction: "", requirements: "",
     }] });
     if (path === "/api/runs") return route.fulfill({ json: runs });
-    if (["/api/providers", "/api/suppliers", "/api/agent/models", "/api/agent/sessions"].includes(path))
+    if (["/api/providers", "/api/suppliers"].includes(path))
       return route.fulfill({ json: [] });
     return route.fulfill({ json: { messages: [], sessions: [], groups: [], items: [], runs: [], drops: [] } });
   });

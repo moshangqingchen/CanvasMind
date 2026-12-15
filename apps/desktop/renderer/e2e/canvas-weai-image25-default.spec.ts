@@ -1,3 +1,4 @@
+import { routeSupplierButton } from "./helpers/route-picker";
 import { expect, test } from "./helpers/canvas-offline-test";
 import { imageSizeOptions, type ModelDescriptor } from "@super-canvas/providers";
 import type { ProviderConnectionView } from "../lib/client-api";
@@ -73,6 +74,7 @@ for (const entry of ["toolbar", "context-menu"]) {
         await expect(panel.getByLabel("当前线路", { exact: true })).toContainText(String(connection.config.modelGroup));
         await routeTrigger.click();
         await expect(routes).toBeVisible();
+        await routeSupplierButton(routes, String(connection.config.supplierKey)).click();
         await expect(routeRow(connection)).toHaveAttribute("data-route-group", String(connection.config.modelGroup));
         await expect(routeRow(connection).locator("[data-route-choice]")).toHaveAttribute("aria-pressed", "true");
         await page.keyboard.press("Escape");
@@ -103,6 +105,7 @@ for (const entry of ["toolbar", "context-menu"]) {
       await expectParameterValue(size, "2048x2048");
       await routeTrigger.click();
       await expect(routes).toBeVisible();
+      await routeSupplierButton(routes, String(other.config.supplierKey)).click();
       await routeRow(other).locator("[data-route-choice]").click();
       await expect.poll(async () => (await saved()).find(node => node.id !== "existing")?.data.connectionId).toBe(other.id);
       await page.reload();

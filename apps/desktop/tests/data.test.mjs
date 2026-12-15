@@ -42,6 +42,32 @@ test("migration retains credentials including frozen task credentials, files and
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("migrates compact run connections intact and rejects missing or changed owners", async () => {
+  const root = await mkdtemp(join(tmpdir(), "canvas-compact-runs-"));
+  try {
+    const source = join(root, "old"), target = join(root, "new");
+    await mkdir(join(source, "data"), { recursive: true });
+    const path = join(source, "data/super-canvas.json");
+    const db = new FileRepository(path);
+    const connection = { id: "original", provider: "openai", name: "fixture",
+      encryptedSecret: encryptSecret("offline-fixture", "old-master"), config: { defaultModel: "original-model" } };
+    await db.saveConnection(connection);
+    await db.createRun({ id: "run", canvasId: "project", clientRequestId: "request", status: "needs_attention", scope: "all",
+      revisionGraph: { nodes: ["one", "two"].map(id => ({ id, data: { connectionId: "original", __runtimeConnection: connection } })), edges: [] } });
+    const original = await readFile(path, "utf8");
+    const data = JSON.parse(original);
+    assert.equal(data.version, 3);
+    assert.throws(() => validateSnapshot(data, "wrong"), /无法解密/);
+    data.runs[0].revisionGraph.nodes[0].data.__runtimeConnection.config.defaultModel = "changed";
+    assert.throws(() => validateSnapshot(data, "old-master"), /冻结连接引用/);
+    await writeFile(join(source, ".local-public.env"), "MASTER_KEY=old-master");
+    await initializeProfile(target, { source: await discoverSource(source), encrypt: protect, ensureStopped: async () => {} });
+    assert.equal(await readFile(join(target, "profile/backups/imported-database.json"), "utf8"), original);
+    const imported = new FileRepository(join(target, "profile/data/super-canvas.json"));
+    assert.deepEqual(await imported.getRun("run"), await db.getRun("run"));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("invalid source credentials and active jobs cannot produce a usable profile", () => {
   const data = snapshot(); data.runs.push({ status: "running" });
   assert.throws(() => validateSnapshot(data, "key"), /未完成任务/);

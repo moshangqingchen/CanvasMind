@@ -81,6 +81,21 @@ describe("Tk1688 merchant model parameter policy", () => {
     expect(form.get("image")).toBeInstanceOf(Blob);
   });
 
+  it("preserves every original in the newly documented multi-reference edit protocol", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ data: [{ url: "https://output.test/edit.png" }] }));
+    const originals = [new Uint8Array([137, 80, 78, 71, 1]), new Uint8Array([137, 80, 78, 71, 2])];
+    await adapterFor("https://api.tk1688.com/v1", fetchMock).submit({ ...request, operation: "image.edit", parameters: { size: "1024x1024", quality: "high" },
+      assets: originals.map((data, i) => ({ id: `ref-${i}`, kind: "image" as const, mimeType: "image/png", filename: `original-${i}.png`, data })) });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.tk1688.com/v1/images/edits");
+    const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+    const sent = body.getAll("image[]") as File[];
+    expect(sent.map(file => file.name)).toEqual(["original-0.png", "original-1.png"]);
+    expect(await Promise.all(sent.map(async file => new Uint8Array(await file.arrayBuffer())))).toEqual(originals);
+    expect(body.get("mask")).toBeNull();
+    expect(body.get("model")).toBe(merchantModel);
+  });
+
   it("keeps Image 2.5 merchant identity and does not assign Image 2 pixel policy", async () => {
     const model = "gpt-image-2.5-sunburst@s1c23";
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ data: [{ b64_json: "bW9jaw==" }] }));

@@ -3,7 +3,7 @@ import { ProviderHttpError, assetToBlob, providerFetch } from "./http.js";
 import { imageEditingConnection, imageEditingRequestIssues, imageReferenceAssets } from "./image-editing-capabilities.js";
 import { verifiedTransparentImageEvidence } from "./transparent-image-evidence.js";
 import { GenericRestAdapter, type GenericRestAdapterOptions, type RestConnectorConfig, type RestRequestMapping } from "./rest.js";
-import { applyPdogImageCapabilities, isPdogImageConnection, pdogImageSizeSelection, pdogImageQualityOptions } from "./pdog-image-contract.js";
+import { applyPdogImageCapabilities, isPdogImageConnection, pdogImageSizeSelection, pdogImageQualityOptions, pdogTemporaryImageAvailabilityIssues } from "./pdog-image-contract.js";
 import { userImageQualityValues } from "./user-image-quality-presets.js";
 export * from "./pdog-image-contract.js";
 
@@ -60,6 +60,7 @@ export class PdogImageAdapter extends GenericRestAdapter {
     const base = await super.validate(normalized);
     const issues: ValidationIssue[] = [...base.issues, ...pdogImageSizeSelection(request.parameters).issues];
     const connection = await this.pdogConnections.resolve(request.connectionId).catch(() => undefined);
+    if (connection) issues.push(...pdogTemporaryImageAvailabilityIssues({ ...connection.settings, baseUrl: connection.baseUrl }, request.model));
     if (connection) issues.push(...imageEditingRequestIssues(imageEditingConnection(connection), request));
     const transparent = connection && request.parameters?.background === "transparent"
       ? verifiedTransparentImageEvidence(imageEditingConnection(connection), request.model ?? "", request.parameters,

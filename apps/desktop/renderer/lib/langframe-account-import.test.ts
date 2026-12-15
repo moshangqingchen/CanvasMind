@@ -32,14 +32,14 @@ function withScopes(current: SupplierRecord, plan: { catalog: SupplierRecord["ca
 }
 
 describe("Langframe account import through the supplier pipeline", () => {
-  it("imports one real UUID Key as two local scopes while preserving the 39 independent public categories", () => {
+  it("imports one real UUID Key as one media scope while preserving the independent public categories", () => {
     const current = supplier(), before = JSON.stringify(current);
     const plan = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
-    expect(plan.connections).toHaveLength(2);
-    expect(plan.summary).toMatchObject({ imported: 2, preserved: 0 });
+    expect(plan.connections).toHaveLength(1);
+    expect(plan.summary).toMatchObject({ imported: 1, preserved: 0 });
     expect(plan.catalog.groups.filter(group => !group.id.startsWith("langframe-key:"))).toEqual(current.catalog.groups);
-    const media = connectionFor(plan, "canvas"), agent = connectionFor(plan, "agent");
-    for (const [connection, usage] of [[media, "canvas"], [agent, "agent"]] as const) {
+    const media = connectionFor(plan, "canvas");
+    for (const [connection, usage] of [[media, "canvas"]] as const) {
       expect(connection).toMatchObject({ provider: "langframe", encryptedSecret: encrypt(key().apiKey), config: {
         accountKeyId: keyId, modelGroup: langframeScopeGroupId(keyId, usage), accountKeyGroup: langframeScopeGroupId(keyId, usage),
         langframeAccountGroups: [], langframeModelIds: [], langframeRouting: "ordered-fallback", langframeKeyScope: true,
@@ -51,7 +51,7 @@ describe("Langframe account import through the supplier pipeline", () => {
       expect(scope.details?.description).toContain("不是独立上游路由分组");
     }
     expect(langframeModelsInScope(withScopes(current, plan), media.config)).toHaveLength(39);
-    expect(langframeModelsInScope(withScopes(current, plan), agent.config).map(model => model.id)).toEqual(["gpt-5.6-sol"]);
+    expect(connectionFor(plan, "agent")).toBeUndefined();
     expect(JSON.stringify(current)).toBe(before);
     expect(JSON.stringify(plan.summary)).not.toContain(key().apiKey);
   });
@@ -60,23 +60,23 @@ describe("Langframe account import through the supplier pipeline", () => {
     const current = supplier();
     const keys = inventory([key(), key({ id: "second-uuid-key", apiKey: "offline-other-account-key", name: "other" })]);
     const first = planSupplierAccountImport(current, [], keys, encrypt, [], options);
-    expect(first.connections).toHaveLength(4);
-    expect(new Set(first.connections.map(connection => connection.id)).size).toBe(4);
-    expect(first.connections.filter(connection => connection.config.accountKeyId === "second-uuid-key")).toHaveLength(2);
+    expect(first.connections).toHaveLength(2);
+    expect(new Set(first.connections.map(connection => connection.id)).size).toBe(2);
+    expect(first.connections.filter(connection => connection.config.accountKeyId === "second-uuid-key")).toHaveLength(1);
     const repeat = planSupplierAccountImport(withScopes(current, first), first.connections, keys, encrypt, first.connections, options);
     expect(repeat.connections).toEqual(first.connections);
-    expect(repeat.summary).toMatchObject({ imported: 0, preserved: 4 });
-    expect(repeat.catalog.groups).toHaveLength(43);
+    expect(repeat.summary).toMatchObject({ imported: 0, preserved: 2 });
+    expect(repeat.catalog.groups).toHaveLength(current.catalog.groups.length + 2);
   });
 
   it("intersects allowed public group names with public model names without substituting inner IDs", () => {
     const current = supplier(), groups = ["下游分组2", "gpt-image-2.5-flare-1K-2k-4k"];
     const modelIds = ["gpt-5.6-sol", "image-2.5-flare-1K-2k-4kMAX品质", "nano-banana-2", "gpt-image-2"];
     const plan = planSupplierAccountImport(current, [], inventory([key({ accountGroups: groups, modelIds })]), encrypt, [], options);
-    expect(plan.connections).toHaveLength(2);
+    expect(plan.connections).toHaveLength(1);
     const scoped = withScopes(current, plan);
     expect(langframeModelsInScope(scoped, connectionFor(plan, "canvas").config).map(model => model.id)).toEqual(["image-2.5-flare-1K-2k-4kMAX品质"]);
-    expect(langframeModelsInScope(scoped, connectionFor(plan, "agent").config).map(model => model.id)).toEqual(["gpt-5.6-sol"]);
+    expect(connectionFor(plan, "agent")).toBeUndefined();
     for (const connection of plan.connections) {
       expect(connection.config.langframeAccountGroups).toEqual(groups);
       expect(connection.config.langframeModelIds).toEqual(modelIds);
@@ -85,37 +85,31 @@ describe("Langframe account import through the supplier pipeline", () => {
     expect(disjoint.connections).toEqual([]);
   });
 
-  it("retains chat fallback order and each candidate tariff without borrowing one group's price", () => {
+  it("does not create a connection or synthetic scope for a text-only Key", () => {
     const current = supplier();
     const plan = planSupplierAccountImport(current, [], inventory([key({ accountGroups: ["下游分组2", "下游分组1"], modelIds: ["gpt-5.6-sol"] })]), encrypt, [], options);
-    expect(plan.connections).toHaveLength(1);
-    const model = langframeModelsInScope(withScopes(current, plan), connectionFor(plan, "agent").config)[0]!;
-    expect(model.pricing).toBeUndefined();
-    expect(model.metadata?.langframePricing).toBeUndefined();
-    expect(model.metadata?.langframePricingRequiresGroup).toBe(true);
-    expect(model.metadata?.langframeGroupCatalog).toMatchObject([{ groupName: "下游分组2" }, { groupName: "下游分组1" }]);
-    const stored = plan.catalog.groups.find(group => group.id.startsWith("langframe-key:"))!.models[0]!;
-    expect(stored.metadata?.langframePricing).toBeUndefined();
-    expect(stored.priceLabel).toContain("分组独立计价");
+    expect(plan.connections).toEqual([]);
+    expect(plan.summary.imported).toBe(0);
+    expect(plan.catalog.groups).toEqual(current.catalog.groups);
   });
 
   it("refreshes a proven Key's actual scope while preserving its connection identity and user selections", () => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
-    const media = connectionFor(first, "canvas"), agent = connectionFor(first, "agent");
+    const media = connectionFor(first, "canvas");
     const saved: ProviderConnectionRecord = { ...media, name: "My named canvas connection", config: { ...media.config,
       defaultModel: "image-2.5-sunburst-1K-2k-4k-MAX品质", quality: "max", resolution: "4K", size: "3840x2160",
       manualModels: [{ id: "my-manual", capability: "image" }], promptPrefix: "keep my prefix" } };
-    const before = [saved, agent];
+    const before = [saved];
     const restricted = inventory([key({ accountGroups: ["nano-banana-2", "下游分组1"], modelIds: ["nano-banana-2", "gpt-5.6-sol"] })]);
     const plan = planSupplierAccountImport(withScopes(current, first), before, restricted, encrypt, before, options);
-    expect(plan.connections).toHaveLength(2);
+    expect(plan.connections).toHaveLength(1);
     expect(connectionFor(plan, "canvas")).toMatchObject({ id: saved.id, name: saved.name, encryptedSecret: saved.encryptedSecret,
       config: { defaultModel: saved.config.defaultModel, quality: "max", resolution: "4K", size: "3840x2160",
         manualModels: saved.config.manualModels, promptPrefix: "keep my prefix", langframeAccountGroups: ["nano-banana-2", "下游分组1"] } });
     expect(langframeModelsInScope(withScopes(current, plan), connectionFor(plan, "canvas").config).map(model => model.id)).toEqual(["nano-banana-2"]);
   });
 
-  it("updates both existing scopes when a Key loses every media model without clamping the user's old selection", () => {
+  it("updates the existing media scope when a Key loses every media model without clamping the user's old selection", () => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
     const media = connectionFor(first, "canvas");
     const tightened = inventory([key({ accountGroups: ["下游分组1"], modelIds: ["gpt-5.6-sol"] })]);
@@ -140,37 +134,39 @@ describe("Langframe account import through the supplier pipeline", () => {
 
   it.each([false, true])("preserves disabled connections and a user-cleared Key with preserveOnly=%s", preserveOnly => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
-    const media = connectionFor(first, "canvas"), agent = connectionFor(first, "agent");
+    const media = connectionFor(first, "canvas");
     const disabled = { ...media, config: { ...media.config, usage: "disabled" } };
-    const cleared = { ...agent, encryptedSecret: null };
-    const saved = [disabled, cleared];
-    const plan = planSupplierAccountImport(withScopes(current, first), saved, inventory(), () => { throw Error("Unexpected Key import"); }, saved,
-      { ...options, preserveOnly });
-    expect(plan.connections).toEqual(saved);
-    expect(plan.summary.imported).toBe(0);
+    const cleared = { ...media, encryptedSecret: null };
+    for (const saved of [[disabled], [cleared]]) {
+      const plan = planSupplierAccountImport(withScopes(current, first), saved, inventory(), () => { throw Error("Unexpected Key import"); }, saved,
+        { ...options, preserveOnly });
+      expect(plan.connections).toEqual(saved);
+      expect(plan.summary.imported).toBe(0);
+    }
   });
 
   it("preserves edits and Key clearing made while a scan is in flight", () => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
-    const media = connectionFor(first, "canvas"), agent = connectionFor(first, "agent");
+    const media = connectionFor(first, "canvas");
     const edited = { ...media, name: "User edited this during the scan", config: { ...media.config, defaultModel: "nano-banana-2.1" } };
-    const cleared = { ...agent, encryptedSecret: null };
-    const currentConnections = [edited, cleared];
+    const cleared = { ...media, encryptedSecret: null };
     const changedPermissions = inventory([key({ accountGroups: ["nano-banana-2", "下游分组1"], modelIds: ["nano-banana-2", "gpt-5.6-sol"] })]);
-    const plan = planSupplierAccountImport(withScopes(current, first), currentConnections, changedPermissions, encrypt, first.connections, options);
-    expect(plan.connections).toEqual(currentConnections);
-    expect(plan.summary.imported).toBe(0);
-    for (const original of first.connections) {
-      const actual = plan.catalog.groups.find(group => group.id === original.config.modelGroup)!;
-      const previous = first.catalog.groups.find(group => group.id === original.config.modelGroup)!;
-      expect(actual.models.map(model => model.id)).toEqual(previous.models.map(model => model.id));
-      expect(actual.details?.description).toBe(previous.details?.description);
+    for (const currentConnections of [[edited], [cleared]]) {
+      const plan = planSupplierAccountImport(withScopes(current, first), currentConnections, changedPermissions, encrypt, first.connections, options);
+      expect(plan.connections).toEqual(currentConnections);
+      expect(plan.summary.imported).toBe(0);
+      for (const original of first.connections) {
+        const actual = plan.catalog.groups.find(group => group.id === original.config.modelGroup)!;
+        const previous = first.catalog.groups.find(group => group.id === original.config.modelGroup)!;
+        expect(actual.models.map(model => model.id)).toEqual(previous.models.map(model => model.id));
+        expect(actual.details?.description).toBe(previous.details?.description);
+      }
     }
   });
 
   it("does not recreate a connection deleted while its Key scan was in flight", () => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
-    const remaining = [connectionFor(first, "agent")];
+    const remaining: ProviderConnectionRecord[] = [];
     const plan = planSupplierAccountImport(withScopes(current, first), remaining, inventory(), encrypt, first.connections, options);
     expect(plan.connections).toEqual(remaining);
     expect(plan.summary.imported).toBe(0);
@@ -179,7 +175,7 @@ describe("Langframe account import through the supplier pipeline", () => {
   it("does not publish another Key's refreshed model scope over a manually replaced credential", () => {
     const current = supplier(), first = planSupplierAccountImport(current, [], inventory(), encrypt, [], options);
     const media = connectionFor(first, "canvas"), manual = { ...media, encryptedSecret: encrypt("manual-different-key") };
-    const saved = [manual, connectionFor(first, "agent")];
+    const saved = [manual];
     const restricted = inventory([key({ accountGroups: ["nano-banana-2"], modelIds: ["nano-banana-2"] })]);
     const plan = planSupplierAccountImport(withScopes(current, first), saved, restricted, encrypt, saved, options);
     expect(plan.connections.find(connection => connection.id === manual.id)).toEqual(manual);

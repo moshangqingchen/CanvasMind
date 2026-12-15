@@ -83,11 +83,27 @@ async function doubleClickImage(page: Page) {
   await picture.locator(".previewable-image").dblclick({ delay: 100 });
 }
 
+async function emptyAssetIndex(page: Page, assetId: string) {
+  const reads = { index: 0, details: 0 };
+  page.on("request", request => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === `/api/assets/${assetId}`) reads.details++;
+  });
+  await page.route(url => url.pathname === "/api/assets", route => {
+    reads.index++;
+    const request = route.request();
+    const params = request.method() === "POST"
+      ? new URLSearchParams(request.postDataJSON() as Record<string, string>)
+      : new URL(request.url()).searchParams;
+    return route.fulfill({ json: params.get("paged") === "1" ? { items: [], total: 0, nextCursor: null } : [] });
+  });
+  return reads;
+}
+
 for (const generated of [true, false]) {
   for (const stale of [false, true]) {
     test(`${generated ? "生成图片" : "导入图片"}首次双击预览：${stale ? "素材列表尚未刷新" : "列表已就绪"}`, async ({ page, request }) => {
       const { id, asset } = await fixture(request, generated);
-      if (stale) await page.route("**/api/assets", route => route.fulfill({ json: [] }));
+      const reads = stale ? await emptyAssetIndex(page, asset.id) : undefined;
       try {
         await page.goto(`/canvas/${id}`);
         await doubleClickImage(page);
@@ -95,6 +111,10 @@ for (const generated of [true, false]) {
         await expect(dialog).toBeVisible();
         await expect(dialog.locator("img")).toHaveAttribute("src", new RegExp(`/api/assets/${asset.id}/content`));
         await expect.poll(() => dialog.locator("img").evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+        if (reads) {
+          expect(reads.index).toBeGreaterThan(0);
+          expect(reads.details).toBe(1);
+        }
         await page.keyboard.press("Escape");
         await expect(dialog).toHaveCount(0);
       } finally {
@@ -108,16 +128,19 @@ for (const generated of [true, false]) {
 
 test("素材详情读取失败时显示错误并允许再次双击重试", async ({ page, request }) => {
   const { id, asset } = await fixture(request, true);
-  await page.route("**/api/assets", route => route.fulfill({ json: [] }));
+  const reads = await emptyAssetIndex(page, asset.id);
   const endpoint = `**/api/assets/${asset.id}`;
   await page.route(endpoint, route => route.fulfill({ status: 404, json: { error: "素材不存在" } }));
   try {
     await page.goto(`/canvas/${id}`);
     await doubleClickImage(page);
     await expect(page.getByText("素材不存在，无法打开原图", { exact: true })).toBeVisible();
+    expect(reads.index).toBeGreaterThan(0);
+    expect(reads.details).toBe(1);
     await page.unroute(endpoint);
     await page.locator('.react-flow__node[data-id="picture"] .previewable-image').dblclick();
     await expect(page.getByRole("dialog", { name: "素材预览" })).toBeVisible();
+    expect(reads.details).toBe(2);
   } finally {
     await page.close();
     await request.delete(`/api/projects/${id}`);
@@ -127,7 +150,7 @@ test("素材详情读取失败时显示错误并允许再次双击重试", async
 
 test("等待原图时按 Escape 取消，迟到的响应不会重新打开预览", async ({ page, request }) => {
   const { id, asset } = await fixture(request, true);
-  await page.route("**/api/assets", route => route.fulfill({ json: [] }));
+  const reads = await emptyAssetIndex(page, asset.id);
   const endpoint = `**/api/assets/${asset.id}`;
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -142,7 +165,9 @@ test("等待原图时按 Escape 取消，迟到的响应不会重新打开预览
   try {
     await page.goto(`/canvas/${id}`);
     await doubleClickImage(page);
+    await expect.poll(() => reads.details).toBe(1);
     await ready;
+    expect(reads.index).toBeGreaterThan(0);
     const cancelled = page.waitForEvent("requestfailed", {
       predicate: event => new URL(event.url()).pathname === `/api/assets/${asset.id}`,
     });

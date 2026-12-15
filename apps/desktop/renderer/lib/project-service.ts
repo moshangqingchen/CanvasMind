@@ -9,8 +9,6 @@ import {
   type ProjectMediaKind,
 } from "@super-canvas/storage";
 import { repository, storage } from "./server";
-import { collectReferencedAssetIds } from "./project-transfer";
-import type { CanvasDocument } from "../components/types";
 import { completeMediaPayload, mediaKindForMime, normalizeMimeType, sanitizedAssetExtension, validateMediaMagic } from "../app/api/assets/media-utils";
 import { projectCoordinator } from "./project-coordinator";
 import { projectTitleKey } from "./project-title";
@@ -19,31 +17,19 @@ export type ProjectFileView = Omit<ProjectMediaFile, "relativePath"> & {
   contentUrl: string; previewUrl: string; assetId?: string; canDelete: boolean;
 };
 
-async function uniqueProjectDirectory(canvasId: string): Promise<CanvasRecord> {
-  const canvas = await repository.getCanvas(canvasId);
+async function uniqueProjectDirectory(canvasId: string): Promise<Pick<CanvasRecord, "id" | "title">> {
+  // listCanvasTitles excludes creative threads and does not clone any graphs.
+  const titles = await repository.listCanvasTitles();
+  const canvas = titles.find(item => item.id === canvasId);
   if (!canvas) throw new ProjectFileAccessError("项目不存在", 404);
   const titleKey = projectTitleKey(canvas.title);
-  if ((await repository.listCanvasTitles()).some(other => other.id !== canvasId && projectTitleKey(other.title) === titleKey))
+  if (titles.some(other => other.id !== canvasId && projectTitleKey(other.title) === titleKey))
     throw new ProjectFileAccessError("历史同名项目共用文件夹，无法安全区分当前项目文件，请先处理重名项目");
   return canvas;
 }
 
-async function projectAssets(canvas: CanvasRecord): Promise<AssetRecord[]> {
-  const graph = canvas.graph as unknown as CanvasDocument;
-  const ids = new Set(collectReferencedAssetIds({ ...graph, nodes: Array.isArray(graph.nodes) ? graph.nodes : [] }));
-  const runs = await repository.listRuns(canvas.id);
-  const runIds = new Set(runs.map(run => run.id));
-  return (await repository.listAssets()).filter(asset => !asset.deleted &&
-    (ids.has(asset.id) || asset.metadata.canvasId === canvas.id || runIds.has(String(asset.metadata.runId))));
-}
-
-function associatedAsset(file: ProjectMediaFile, assets: readonly AssetRecord[]): AssetRecord | undefined {
-  const extension = file.name.slice(file.name.lastIndexOf("."));
-  return assets.find(asset => {
-    const source = asset.metadata.projectFile;
-    return (source && typeof source === "object" && !Array.isArray(source) && "fileId" in source && source.fileId === file.fileId) ||
-      (/^[\w-]{1,96}$/u.test(asset.id) && file.name.endsWith(`--${asset.id}${extension}`));
-  });
+async function associatedAsset(canvasId: string, file: ProjectMediaFile): Promise<AssetRecord | undefined> {
+  return (await repository.projectFileAssets(canvasId, [file]))[0] ?? undefined;
 }
 
 function assetMedia(file: ProjectMediaFile, asset: AssetRecord | undefined): ProjectMediaFile {
@@ -59,10 +45,11 @@ export async function listProjectFiles(canvasId: string): Promise<{ files: Proje
   return projectCoordinator(repository).withCanvas(canvasId, async () => {
   const canvas = await uniqueProjectDirectory(canvasId);
   const store = getProjectFileStore();
-  const [{ files, ignoredFiles }, assets] = await Promise.all([store.listFiles(canvas.title), projectAssets(canvas)]);
+  const { files, ignoredFiles } = await store.listFiles(canvas.title);
+  const assets = await repository.projectFileAssets(canvas.id, files);
   const endpoint = `/api/projects/${encodeURIComponent(canvasId)}/files/content`;
-  return { ignoredFiles, files: files.map(file => {
-    const asset = associatedAsset(file, assets);
+  return { ignoredFiles, files: files.map((file, index) => {
+    const asset = assets[index] ?? undefined;
     const { fileId, name, kind, mimeType, size, modifiedAt, section, subfolder } = assetMedia(file, asset);
     const publicFile = { fileId, name, kind, mimeType, size, modifiedAt, section, subfolder };
     const assetId = asset?.id;
@@ -77,7 +64,7 @@ export async function readProjectFile(canvasId: string, fileId: string, options?
   return projectCoordinator(repository).withCanvas(canvasId, async () => {
   const canvas = await uniqueProjectDirectory(canvasId);
   const result = await getProjectFileStore().readFile(canvas.title, fileId, options);
-  const file = assetMedia(result.file, associatedAsset(result.file, await projectAssets(canvas)));
+  const file = assetMedia(result.file, await associatedAsset(canvas.id, result.file));
   return { ...result, file };
   });
 }
@@ -86,7 +73,7 @@ export async function projectFileMetadata(canvasId: string, fileId: string) {
   return projectCoordinator(repository).withCanvas(canvasId, async () => {
   const canvas = await uniqueProjectDirectory(canvasId);
   const file = await getProjectFileStore().fileMetadata(canvas.title, fileId);
-  return assetMedia(file, associatedAsset(file, await projectAssets(canvas)));
+  return assetMedia(file, await associatedAsset(canvas.id, file));
   });
 }
 
@@ -100,13 +87,12 @@ export async function deleteProjectFiles(canvasId: string, fileIds: readonly str
 export async function importProjectFiles(canvasId: string, fileIds: readonly string[]): Promise<{ assets: AssetRecord[]; failed: Array<{ fileId: string; error: string }> }> {
   return projectCoordinator(repository).withCanvas(canvasId, async () => {
   const canvas = await uniqueProjectDirectory(canvasId);
-  const known = await projectAssets(canvas);
   const assets: AssetRecord[] = [], failed: Array<{ fileId: string; error: string }> = [];
   for (const fileId of new Set(fileIds)) {
     try {
       const result = await getProjectFileStore().readFile(canvas.title, fileId, { maxBytes: 500 * 1024 * 1024 });
       const bytes = result.bytes;
-      const prior = associatedAsset(result.file, known);
+      const prior = await associatedAsset(canvas.id, result.file);
       const file = assetMedia(result.file, prior);
       if (prior && prior.kind === file.kind && normalizeMimeType(prior.mimeType ?? "") === normalizeMimeType(file.mimeType)) {
         const original = await storage.get(prior.storageKey);
@@ -127,7 +113,6 @@ export async function importProjectFiles(canvasId: string, fileIds: readonly str
         const asset = await repository.saveAsset({ id, name: file.name, kind, mimeType: file.mimeType, size: bytes.byteLength, storageKey,
           metadata: { canvasId, projectFile: { canvasId, fileId, section: file.section } } });
         assets.push(asset);
-        known.push(asset);
       } catch (error) { await storage.delete?.(storageKey).catch(() => undefined); throw error; }
     } catch (error) { failed.push({ fileId, error: error instanceof Error && !("code" in error) ? error.message : "文件导入失败，请刷新后重试" }); }
   }
@@ -198,7 +183,7 @@ export async function ensureProjectDirectory(
 ): Promise<void> {
   await projectCoordinator(repository).withCanvas(canvas.id, async () => {
     const current = await repository.getCanvas(canvas.id);
-    if (!current) throw new ProjectFileAccessError("项目不存在", 404);
+    if (!current || current.creativeThread) throw new ProjectFileAccessError("项目不存在", 404);
     await getProjectFileStore().ensureProject(current.title);
   });
 }
@@ -235,7 +220,7 @@ export async function archiveExternalAssetsForProject(
 ): Promise<void> {
   return projectCoordinator(repository).withCanvas(canvasId, async () => {
   const canvas = await repository.getCanvas(canvasId);
-  if (!canvas) throw new Error("项目不存在");
+  if (!canvas || canvas.creativeThread) throw new Error("项目不存在");
   await Promise.all(
     [...new Set(assetIds)].map(async (assetId) => {
       const asset = await repository.getAsset(assetId);
@@ -258,7 +243,7 @@ export async function archiveGeneratedAssetForFinished(
   if (!run) return false;
   return projectCoordinator(repository).withCanvas(run.canvasId, async () => {
   const canvas = await repository.getCanvas(run.canvasId);
-  if (!canvas) return false;
+  if (!canvas || canvas.creativeThread) return false;
   const object = await storage.get(asset.storageKey);
   if (!object) throw new Error("素材文件不存在");
   await getProjectFileStore().archiveFinished({
@@ -288,44 +273,12 @@ function isProjectChatSession(session: { metadata: Record<string, unknown> }): b
   );
 }
 
-async function projectChatSession(canvasId: string, title: string) {
-  const sessions = await repository.listDirectorSessions(canvasId);
-  const existing = sessions.find(isProjectChatSession);
-  if (existing) {
-    if (existing.metadata.conversationType !== PROJECT_CHAT_KIND)
-      return (
-        (await repository.updateDirectorSession(existing.id, {
-          metadata: {
-            ...existing.metadata,
-            conversationType: PROJECT_CHAT_KIND,
-          },
-        })) ?? existing
-      );
-    return existing;
-  }
-  const id = `project-chat-${canvasId}`;
-  const byId = await repository.getDirectorSession(id);
-  if (byId) return byId;
-  try {
-    return await repository.createDirectorSession({
-      id,
-      canvasId,
-      profileId: null,
-      title,
-      metadata: { conversationType: PROJECT_CHAT_KIND },
-    });
-  } catch {
-    const raced = await repository.getDirectorSession(id);
-    if (!raced) throw new Error("项目对话初始化失败");
-    return raced;
-  }
-}
 
 export async function listProjectChatMessages(
   canvasId: string,
 ): Promise<ProjectChatMessage[]> {
   const canvas = await repository.getCanvas(canvasId);
-  if (!canvas) throw new Error("项目不存在");
+  if (!canvas || canvas.creativeThread) throw new Error("项目不存在");
   const sessions = await repository.listDirectorSessions(canvasId);
   const projectSessions = sessions.filter(isProjectChatSession);
   if (projectSessions.length === 0) return [];
@@ -352,40 +305,4 @@ export async function listProjectChatMessages(
       content: message.content,
       createdAt: message.createdAt,
     }));
-}
-
-export async function appendProjectChatTurn(
-  canvasId: string,
-  userContent: string,
-  assistantContent: string,
-): Promise<void> {
-  const canvas = await repository.getCanvas(canvasId);
-  if (!canvas) throw new Error("项目不存在");
-  const session = await projectChatSession(canvasId, canvas.title);
-  const turnId = randomUUID();
-  await repository.createDirectorMessage({
-    id: `${turnId}-user`,
-    sessionId: session.id,
-    role: "user",
-    content: userContent.slice(0, 16_000),
-    metadata: {},
-  });
-  await repository.createDirectorMessage({
-    id: `${turnId}-assistant`,
-    sessionId: session.id,
-    role: "assistant",
-    content: assistantContent.slice(0, 16_000),
-    metadata: {},
-  });
-}
-
-export async function clearProjectChat(canvasId: string): Promise<void> {
-  const canvas = await repository.getCanvas(canvasId);
-  if (!canvas) throw new Error("项目不存在");
-  const sessions = await repository.listDirectorSessions(canvasId);
-  await Promise.all(
-    sessions
-      .filter(isProjectChatSession)
-      .map((session) => repository.deleteDirectorSession(session.id)),
-  );
 }

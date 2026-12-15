@@ -1,4 +1,5 @@
 import type { ModelDescriptor, ModelParameterDescriptor } from "./contracts.js";
+import { tk1688SelfopImageTier } from "./tk1688-selfop-contract.js";
 
 const tiers = ["1K", "2K", "4K"] as const;
 type Tier = typeof tiers[number];
@@ -65,11 +66,19 @@ type ImageModel = Pick<ModelDescriptor, "operations" | "parameters" | "metadata"
 export function normalizeTk1688ImageSizeContract<T extends Partial<ImageModel>>(model: T): T {
   if (model.metadata?.tk1688Catalog !== true || !model.operations?.some(operation => operation.startsWith("image.")) ||
       model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test") return model;
+  // This exact public Images contract has its own open size and n=1–128
+  // schema. The older image-station controls are not its API restrictions.
+  if (model.metadata.tk1688GrokImageContract === "2026-11-11") return model;
   const metadata = { ...model.metadata };
   const description = typeof metadata.supplierChannelDescription === "string" ? metadata.supplierChannelDescription : model.description;
   const descriptions = description ? (metadata.tk1688Routing === "smart" ? description.split("\n") : [description]) : [];
   const allFacts = descriptions.map(tk1688DescriptionFacts);
   const facts = metadata.tk1688Routing !== "smart" ? allFacts[0] : undefined;
+  const selfopTier = metadata.tk1688SelfOperated === true ? tk1688SelfopImageTier(String(metadata.tk1688BaseModel ?? "")) : undefined;
+  if (selfopTier && facts) {
+    facts.resolutions = [selfopTier as Tier]; facts.exclusiveResolutions = true;
+    metadata.tk1688SupportedResolutions = [selfopTier];
+  }
   if (facts) {
     if (facts.referenceSize) metadata.tk1688ReferenceSize = facts.referenceSize;
     if (facts.fixedSize) metadata.tk1688FixedSize = facts.fixedSize;

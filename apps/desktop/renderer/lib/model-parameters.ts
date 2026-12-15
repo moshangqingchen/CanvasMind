@@ -10,6 +10,8 @@ import { preserveImageMaskParameters } from "./image-editing";
 import { getModelParameterDescriptor, resolveModelParameters } from "@super-canvas/providers/cli-contracts";
 import { confirmedVideoParameterDefault } from "./video-duration-control";
 import { imageParameterAliases, imageParameterControls } from "@super-canvas/providers/image-parameter-contract";
+import { isSecureOmni12Contract } from "./secure-omni12-price-context";
+import { isExplicitEmptyChatVideoContract } from "@super-canvas/providers/remaining-video-contracts";
 
 const IMAGE_PARAMETERS: readonly ModelParameterDescriptor[] = [
   {
@@ -153,6 +155,7 @@ export function parameterDescriptorsFor(
   model?: Pick<ModelDescriptor, "parameters" | "metadata"> | null,
 ): ModelParameterDescriptor[] {
   if (model?.metadata?.parameterControlsUnavailable === true) return [];
+  if (nodeType === "video-generation" && isExplicitEmptyChatVideoContract(model)) return [];
   const operations = operationsForNodeType(nodeType);
   const declared = (model?.parameters ?? [])
     .filter(isParameterDescriptor)
@@ -224,6 +227,13 @@ export function parameterDescriptorsForValues(
   const referenceMaximum = model?.metadata?.durationMaxWithReferenceVideo;
   const hasReferenceVideo = context?.hasReferenceVideo === true ||
     (Array.isArray(parameters.reference_videos) && parameters.reference_videos.length > 0);
+  if (nodeType === "video-generation" && hasReferenceVideo && isSecureOmni12Contract(model)) {
+    descriptors = descriptors.map(descriptor => descriptor.key === "duration" ? {
+      key: "duration", label: "视频时长", control: "select", valueType: "string", default: "auto",
+      options: [{ value: "auto", label: "跟随源视频" }],
+      description: "编辑按源视频真实时长计费，最长30秒。已保存秒数保留，请主动选择跟随源视频后提交。",
+    } : descriptor);
+  }
   if (hasReferenceVideo && typeof referenceMaximum === "number" && Number.isFinite(referenceMaximum)) {
     descriptors = descriptors.map(descriptor => descriptor.key === "duration"
       ? { ...descriptor, max: Math.min(descriptor.max ?? referenceMaximum, referenceMaximum) }
@@ -269,35 +279,27 @@ export function modelDescriptorsFromConnectionConfig(
   config: Readonly<Record<string, unknown>>,
 ): ModelDescriptor[] {
   if (config.supplierArchived === true || ["empty", "unauthorized"].includes(String(config.modelScanStatus))) return [];
-  const savedCatalog = config.modelCatalogModels;
-  if (Array.isArray(savedCatalog)) {
-    const savedModels = savedCatalog.filter((model): model is ModelDescriptor =>
-      Boolean(
-        model &&
-        typeof model === "object" &&
-        !Array.isArray(model) &&
-        typeof (model as Record<string, unknown>).id === "string" &&
-        typeof (model as Record<string, unknown>).name === "string" &&
-        Array.isArray((model as Record<string, unknown>).operations),
-      ),
-    );
-    if (savedModels.length > 0 || ["live", "failed"].includes(String(config.modelScanStatus))) return savedModels;
-  }
-  const connector = config.connector;
-  if (!connector || typeof connector !== "object" || Array.isArray(connector))
-    return [];
-  const models = (connector as Record<string, unknown>).models;
-  if (!Array.isArray(models)) return [];
-  return models.filter((model): model is ModelDescriptor =>
+  const scanned = ["live", "failed"].includes(String(config.modelScanStatus));
+  const membership = scanned && Array.isArray(config.scannedModelIds) ? new Set(config.scannedModelIds) : null;
+  const current = (models: unknown[]): ModelDescriptor[] => models.filter((model): model is ModelDescriptor =>
     Boolean(
       model &&
       typeof model === "object" &&
       !Array.isArray(model) &&
       typeof (model as Record<string, unknown>).id === "string" &&
+      (!membership || membership.has((model as Record<string, unknown>).id)) &&
       typeof (model as Record<string, unknown>).name === "string" &&
       Array.isArray((model as Record<string, unknown>).operations),
     ),
   );
+  if (Array.isArray(config.modelCatalogModels)) {
+    const saved = current(config.modelCatalogModels);
+    if (saved.length || scanned) return saved;
+  }
+  const connector = config.connector;
+  if (!connector || typeof connector !== "object" || Array.isArray(connector)) return [];
+  const models = (connector as Record<string, unknown>).models;
+  return Array.isArray(models) ? current(models) : [];
 }
 
 /** Resolves obsolete saved model aliases to the documented API model IDs. */
@@ -388,11 +390,13 @@ export function parametersWithDefaults(
     const migrated = { ...current };
     const dimensions = typeof current.size === "string" ? /^(\d+)x(\d+)$/iu.exec(current.size) : null;
     const pixels = dimensions ? Number(dimensions[1]) * Number(dimensions[2]) : 0;
-    const tier = current.image_size ?? current.imageSize ?? current.size_tier ??
+    const openSize = descriptors.find(d => d.key === "image_size")?.allowCustomValue === true;
+    const tier = current.image_size ?? current.imageSize ?? (openSize ? current.resolution : undefined) ?? current.size_tier ??
+      (openSize ? current.size : undefined) ??
       (/^(?:512|[124]k)$/iu.test(String(current.size)) ? current.size : undefined) ??
       (/^[124]k$/iu.test(String(current.quality)) ? current.quality : undefined) ??
       (dimensions ? (pixels > 6_400_000 ? "4K" : pixels > 1_600_000 ? "2K" : "1K") : undefined);
-    if (typeof tier === "string") migrated.image_size = tier.toUpperCase();
+    if (typeof tier === "string") migrated.image_size = openSize ? tier : tier.toUpperCase();
     if (current.aspect_ratio === undefined) {
       if (typeof current.aspectRatio === "string") migrated.aspect_ratio = current.aspectRatio;
       else if (/^\d+:\d+$/u.test(String(current.size))) migrated.aspect_ratio = current.size;
@@ -423,6 +427,11 @@ export function parametersWithDefaults(
     }),
   );
 
+  // Some image contracts bill an explicit "web" tier alongside 1k/2k/4k.
+  // Only those contracts need a bridge between the native field and pixel presets.
+  const webTier = descriptors.find(descriptor => descriptor.key === "tier" && descriptor.control === "select" &&
+    descriptor.options?.some(option => option.value === "web") &&
+    descriptor.options.some(option => /^[124]k$/iu.test(String(option.value))));
   const savedResolutionTier =
     typeof current.size_tier === "string"
       ? current.size_tier.trim().toUpperCase()
@@ -452,6 +461,10 @@ export function parametersWithDefaults(
       )
     ) {
       parameters.size_tier = savedResolutionTier;
+      if (webTier && current.tier === undefined) {
+        const selected = webTier.options?.find(option => String(option.value).toUpperCase() === savedResolutionTier);
+        if (selected) parameters.tier = selected.value;
+      }
     } else {
       const sizeDescriptor = descriptors.find(
         (descriptor) =>
@@ -471,7 +484,9 @@ export function parametersWithDefaults(
         current.size_tier !== null
       ) {
         parameters.size = "auto";
+        // Never overlay a native web choice with the highest K preset.
         const defaultTier = ["4K", "2K", "1K"].find((tier) =>
+          (!webTier || String(parameters.tier).toUpperCase() === tier) &&
           sizeDescriptor?.options?.some((o) =>
             o.label.toUpperCase().startsWith(tier),
           ),
@@ -503,8 +518,8 @@ export function parametersWithDefaults(
   // Never lose a painted selection or transparency during a catalog refresh.
   if (current.background === "transparent") {
     parameters.background = "transparent";
-    parameters.output_format = "png";
-    delete parameters.output_compression;
+    parameters.output_format = current.output_format === "webp" ? "webp" : "png";
+    if (parameters.output_format === "png") delete parameters.output_compression;
   }
   return preserveImageMaskParameters(parameters, current);
 }
@@ -657,6 +672,18 @@ export function setParameterValue(
   const next = { ...parameters };
   if (value === undefined) delete next[key];
   else next[key] = value;
+  if (key === "duration" && value === "auto" && isSecureOmni12Contract(model)) {
+    delete next.seconds;
+    const config = next.generationConfig;
+    if (config && typeof config === "object" && !Array.isArray(config)) {
+      const video = (config as Record<string, unknown>).videoConfig;
+      if (video && typeof video === "object" && !Array.isArray(video)) {
+        const rest = { ...video as Record<string, unknown> };
+        delete rest.duration;
+        next.generationConfig = { ...config, videoConfig: rest };
+      }
+    }
+  }
   // One image size control owns the current choice. Explicitly selecting new
   // pixels supersedes this supplier's higher-priority legacy W/H and ratio.
   if (key === "size" && usesSecureSeedreamSizePrecedence(model)) {

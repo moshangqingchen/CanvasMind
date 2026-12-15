@@ -25,7 +25,7 @@ describe("狼帧 supplier directory presentation", () => {
     expect(groups.reduce((total, group) => total + group.models.length, 0)).toBe(87);
     expect(supplierDirectoryOverview("langframe", groups, groups)).toMatchObject({
       groupCount: 39, modelCount: 40, groupLabel: "官网分组", modelLabel: "不同调用型号", keyUsageCount: 2,
-      listDescription: "39 个官网分组 + 2 个应用 Key 用途。应用 Key 用途分别展示图片与视频、对话的可用范围。",
+      listDescription: "39 个官网分组 + 2 个应用 Key 用途。应用 Key 用途展示图片与视频的可用范围。",
     });
   });
 

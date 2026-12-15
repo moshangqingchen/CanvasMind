@@ -11,7 +11,10 @@ const ready = {
 describe("shared generation node run action", () => {
   it.each([
     { connectionAvailable: false, maskProblem: null, title: "当前 API 连接不可用" },
+    { connectionAvailable: true, maskProblem: null, operationProblem: "接入参考图后，本次需要参考图编辑", title: "接入参考图后，本次需要参考图编辑" },
     { connectionAvailable: true, maskProblem: "请连接蒙版对应的原图", title: "请连接蒙版对应的原图" },
+    { connectionAvailable: true, maskProblem: null, parameterProblem: "请选择模型系列", title: "请选择模型系列" },
+    { connectionAvailable: true, maskProblem: "请连接蒙版对应的原图", parameterProblem: "请选择模型系列", title: "请连接蒙版对应的原图" },
     { connectionAvailable: false, maskProblem: "原图已改变，请重新绘制蒙版", title: "原图已改变，请重新绘制蒙版" },
   ])("blocks both scopes without committing drafts when unavailable: $title", scenario => {
     const beforeRun = vi.fn(), onRun = vi.fn(), onRunDownstream = vi.fn();

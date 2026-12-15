@@ -1,4 +1,5 @@
 import { jsonError, repository } from "../../../../../lib/server";
+import { inventoryReadSummary, inventoryResponseCounts } from "../../../../../lib/model-inventory-counts";
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -28,9 +29,11 @@ export async function POST(
     return jsonError("历史缓存，本次连接测试失败，请检查地址和 Key", 502);
   const models: unknown = await response.json().catch(() => null);
   if (!Array.isArray(models)) return jsonError("模型列表格式无效，已保留保存的配置", 502);
+  const counts = inventoryResponseCounts(response.headers);
   return Response.json({
     ok: true,
-    message: `连接测试成功，当前 Key 返回 ${models.length} 个模型`,
+    message: inventoryReadSummary(status, models.length, counts.rawModelCount),
+    ...counts,
     modelCount: models.length,
     models,
     status,

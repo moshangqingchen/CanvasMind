@@ -92,8 +92,6 @@ test("开放图片尺寸恢复自动、1K/2K/4K 和截图比例，宽高、保�
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     await expect(panel).toBeVisible();
     await openParameterDetails(panel, "自定义宽高");
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
   };
   try {
     await page.goto(`/canvas/${canvas.id}`);

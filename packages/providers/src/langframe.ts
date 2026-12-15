@@ -4,6 +4,7 @@ import { assertValidResult, getProviderTaskId, withCanonicalModelFields } from "
 import { assertSafeProviderEndpoint, assetToBlob, fetchProviderJson, mergeHeaders, parseDataUrl, providerFetch, ProviderHttpError, providerSubmitTransportActive, requireApiKey } from "./http.js";
 import { GenericRestAdapter, type GenericRestAdapterOptions, type RestConnectorConfig } from "./rest.js";
 import { distinctAssetSources } from "./asset-preparation-cache.js";
+import { langframeScopedReferenceLimits } from "./langframe-catalog.js";
 import { MaterialPreparationError } from "./material-preparation.js";
 
 export interface LangframeAdapterOptions extends Omit<GenericRestAdapterOptions, "config"> {
@@ -184,11 +185,18 @@ export class LangframeAdapter implements ProviderAdapter {
         add("assets", "视频参考素材需要安全的公开 HTTPS URL 或可通过狼帧站点会话上传的本地字节", "invalid_public_media_url");
     }
     if ((request.operation === "image.edit" || request.operation === "video.image-to-video" || model?.limits?.requiresInputImage) && !counts.image) add("assets", "此操作需要参考图片");
+    if (raw.referenceMediaRequiresImage === true && (counts.video || counts.audio) && !counts.image)
+      add("assets", "此完整型号使用参考视频或音频时需要至少一张参考图片");
     if (image && counts.image > 1) add("assets", "狼帧目录声明多图参考，但公共 v1 文档与官方插件仅明确 image 为单个 data URL；多图字段映射尚未公布，原素材保留且生成尚未提交", "undeclared_multi_image_transport");
-    for (const [kind, maximum] of [["image", model?.limits?.maxInputImages ?? raw.maxImages], ["video", model?.limits?.maxInputVideos ?? raw.maxVideos], ["audio", model?.limits?.maxInputAudios ?? raw.maxAudios]] as const)
-      if (typeof maximum === "number" && counts[kind] > maximum) add("assets", `当前完整型号最多接收 ${maximum} 个${kind}素材`);
-    const totalMax = model?.limits?.maxInputAssets ?? raw.maxReferences;
-    if (typeof totalMax === "number" && assets.length > totalMax) add("assets", `当前完整型号参考素材合计最多 ${totalMax} 个`);
+    const scoped = langframeScopedReferenceLimits(raw, parameters.resolution, parameters.duration);
+    for (const [kind, field, fallback] of [["image", "maxInputImages", raw.maxImages], ["video", "maxInputVideos", raw.maxVideos], ["audio", "maxInputAudios", raw.maxAudios]] as const) {
+      const base = model?.limits?.[field] ?? fallback;
+      const maximum = Math.min(typeof base === "number" ? base : Infinity, scoped[field] ?? Infinity);
+      if (counts[kind] > maximum) add("assets", `当前完整型号最多接收 ${maximum} 个${kind}素材`);
+    }
+    const baseTotal = model?.limits?.maxInputAssets ?? raw.maxReferences;
+    const totalMax = Math.min(typeof baseTotal === "number" ? baseTotal : Infinity, scoped.maxInputAssets ?? Infinity);
+    if (assets.length > totalMax) add("assets", `当前完整型号参考素材合计最多 ${totalMax} 个`);
     if (!counts.video && !counts.audio && typeof raw.maxImageOnly === "number" && counts.image > raw.maxImageOnly) add("assets", `此型号仅图片参考时最多 ${raw.maxImageOnly} 张`);
     if (model?.limits?.maxOutputImages !== undefined && Number(parameters.n) > model.limits.maxOutputImages) add("parameters.n", `此型号最多输出 ${model.limits.maxOutputImages} 张`);
     if (model?.limits?.requiresInputVideo && !counts.video) add("assets", "此完整型号需要参考视频");

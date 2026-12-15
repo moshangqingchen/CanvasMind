@@ -7,13 +7,12 @@ const mocks = vi.hoisted(() => ({
   unexpectedFetch: vi.fn(),
   prices: vi.fn(),
   interfaces: vi.fn(),
-  capabilities: vi.fn(),
 }));
 vi.mock("../../../lib/server", () => ({ get repository() { return mocks.repository; }, jsonError: (error: string, status: number) => Response.json({ error }, { status }) }));
 vi.mock("../../../lib/master-key", () => ({ requireServerMasterKey: () => "unit-test-key" }));
 vi.mock("@super-canvas/providers", async (importOriginal) => ({ ...await importOriginal<typeof import("@super-canvas/providers")>(), fetchProviderJson: mocks.fetch, providerFetch: mocks.unexpectedFetch, decryptSecret: () => "unit-test-token" }));
 // This suite checks catalog authentication and declared manual contracts.
-// Price, interface-document and agent-capability reads have their own suites;
+// Price and interface-document reads have their own suites;
 // replacing fetchProviderJson alone leaves those independent network paths live.
 vi.mock("../../../lib/supplier-model-pricing", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../lib/supplier-model-pricing")>(),
@@ -23,22 +22,29 @@ vi.mock("../../../lib/supplier-interface-discovery", async (importOriginal) => (
   ...await importOriginal<typeof import("../../../lib/supplier-interface-discovery")>(),
   discoverSupplierModelInterfaces: mocks.interfaces,
 }));
-vi.mock("../../../lib/agent-model-discovery", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../../../lib/agent-model-discovery")>(),
-  discoverAgentModelCapabilities: mocks.capabilities,
-}));
 import { GET } from "./[id]/models/route";
 beforeEach(async () => {
   mocks.repository = new MemoryRepository(); mocks.fetch.mockReset();
   mocks.unexpectedFetch.mockReset().mockRejectedValue(new Error("Unexpected external read in manual model contract test"));
   mocks.prices.mockReset().mockImplementation(async (_connection: unknown, models: readonly ModelDescriptor[]) => [...models]);
   mocks.interfaces.mockReset().mockImplementation(async (_connection: unknown, models: readonly ModelDescriptor[]) => ({ models: [...models], bindings: {} }));
-  mocks.capabilities.mockReset().mockImplementation(async (_connection: unknown, models: readonly ModelDescriptor[]) => [...models]);
   await mocks.repository.saveConnection({ id: "manual", provider: "openai", name: "Manual", encryptedSecret: "test-encrypted", config: { customGroup: true, modelGroup: "Manual", baseUrl: "https://example.com/v1", usage: "canvas", manualModels: [{ id: "custom-model", capability: "image", protocol: "openai-images" }] } });
 });
 afterEach(() => expect(mocks.unexpectedFetch).not.toHaveBeenCalled());
 const read = () => GET(new Request("http://localhost/api/providers/manual/models?refresh=1"), { params: Promise.resolve({ id: "manual" }) });
 describe("manual model scan behavior", () => {
+  it("returns only image/video models from a mixed authenticated inventory while retaining raw members and unknown history", async () => {
+    mocks.fetch.mockResolvedValue({ data: [{ id: "custom-model" }, { id: "claude-sonnet-4-6" }, { id: "suno-v4" }] });
+    const response = await read();
+    expect(response.status).toBe(200);
+    const models = await response.json() as ModelDescriptor[];
+    expect(models.map(model => model.id)).toEqual(["custom-model"]);
+    expect(models[0]?.operations).toEqual(["image.generate", "image.edit"]);
+    const saved = await mocks.repository.getConnection("manual");
+    expect(saved?.config.scannedModelIds).toEqual(["custom-model", "claude-sonnet-4-6", "suno-v4"]);
+    expect((saved?.config.modelCatalogModels as ModelDescriptor[]).map(model => model.id)).toEqual(["custom-model", "claude-sonnet-4-6"]);
+    expect((saved?.config.modelCatalogModels as ModelDescriptor[])[1]).toMatchObject({ operations: [], metadata: { canvasRunnable: false } });
+  });
   it("never falls back to manual models after an explicit 401", async () => {
     mocks.fetch.mockRejectedValue(new ProviderHttpError("unauthorized", { kind: "authentication", phase: "connect", retryable: false, submissionMayHaveOccurred: false, status: 401 }));
     const response = await read();
@@ -73,6 +79,7 @@ describe("manual model scan behavior", () => {
     );
     expect(mocks.prices).toHaveBeenCalledOnce();
     expect(mocks.interfaces).toHaveBeenCalledOnce();
-    expect(mocks.capabilities).toHaveBeenCalledOnce();
+    expect(mocks.prices.mock.calls[0]?.[1]).toMatchObject([{ id: "custom-model", outputKinds: ["image"], metadata: { source: "manual" } }]);
+    expect(mocks.interfaces.mock.calls[0]?.[1]).toMatchObject([{ id: "custom-model", outputKinds: ["image"], metadata: { source: "manual" } }]);
   });
 });

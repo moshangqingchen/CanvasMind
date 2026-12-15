@@ -2,13 +2,12 @@ import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import type { CanvasNodeData } from "../components/types";
-import { CanvasSaveConflictError } from "./client-api";
+import { CanvasSaveConflictError, persistCanvasSaveRequest } from "./client-api-canvas";
 
 let canvasModule: Pick<
   typeof import("../components/canvas-app"),
   | "canvasViewportsEqual"
   | "modelDiscoveryMigrationPatch"
-  | "persistCanvasSaveRequest"
 >;
 
 const request = {
@@ -38,10 +37,10 @@ describe("pagehide canvas persistence", () => {
   });
 
   it("uses a keepalive PUT for a pending pagehide snapshot", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ id: "canvas-1" }));
+    const fetchMock = vi.fn(async () => Response.json({ id: "canvas-1", title: request.title, graph: request.graph, revision: 8 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await canvasModule.persistCanvasSaveRequest(request);
+    await persistCanvasSaveRequest(request);
 
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledWith("/api/canvas/canvas-1", {
@@ -53,6 +52,7 @@ describe("pagehide canvas persistence", () => {
         expectedRevision: request.expectedRevision,
       }),
       keepalive: true,
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -71,7 +71,7 @@ describe("pagehide canvas persistence", () => {
       ),
     );
 
-    const error = await canvasModule.persistCanvasSaveRequest(request).catch(
+    const error = await persistCanvasSaveRequest(request).catch(
       (reason: unknown) => reason,
     );
     expect(error).toBeInstanceOf(CanvasSaveConflictError);
@@ -87,7 +87,7 @@ describe("pagehide canvas persistence", () => {
       vi.fn(async () => Response.json({ error: "disk full" }, { status: 507 })),
     );
 
-    await expect(canvasModule.persistCanvasSaveRequest(request)).rejects.toThrow(
+    await expect(persistCanvasSaveRequest(request)).rejects.toThrow(
       "disk full",
     );
   });

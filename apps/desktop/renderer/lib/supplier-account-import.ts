@@ -152,16 +152,20 @@ export function planSupplierAccountImport(
             modelScanError: null, modelScanErrorCode: null, modelScanHttpStatus: null,
             modelScanCheckedAt: null, modelScanLastSuccessAt: null, modelScanAttemptStatus: "unscanned",
             modelScanRequestId: randomUUID(),
-            modelCatalogModels: [], scannedModelIds: [] }, options.verifyCapabilities),
+            modelCatalogModels: [], ...(Object.hasOwn(connection.config, "modelScopeCurrentModels") ? { modelScopeCurrentModels: [] } : {}),
+            scannedModelIds: [] }, options.verifyCapabilities),
         };
         summary.imported++;
       }
       continue;
     }
-    const usage = group.models.length > 0 && group.models.every(model => model.capability === "chat" || model.capability === "other") ? "agent" : "canvas";
+    if (group.models.length > 0 && !group.models.some(model => model.capability === "image" || model.capability === "video")) {
+      summary.skipped++; continue;
+    }
+    const usage = "canvas";
     const draft = supplierConnectionDraft(supplier.supplierKey, group, usage, supplier.apiUrl);
     next.push({
-      id: randomUUID(), name: `${supplier.name} · ${group.id} · ${usage === "agent" ? "智能体" : "画布"}`,
+      id: randomUUID(), name: `${supplier.name} · ${group.id} · 画布`,
       provider: draft.provider, encryptedSecret: encrypt(key.apiKey),
       config: importedKeyConfig({ ...draft.config, supplierId: supplier.id, supplierName: supplier.name,
         supplierSourceId: supplier.state!.sourceId, accountKeyId: key.id, accountKeyGroup: groupId, accountKeyImportedAt: inventory.checkedAt,
@@ -170,7 +174,6 @@ export function planSupplierAccountImport(
         modelScanError: null, modelScanErrorCode: null, modelScanHttpStatus: null,
         modelScanCheckedAt: null, modelScanLastSuccessAt: null, modelScanAttemptStatus: "unscanned",
         modelScanRequestId: randomUUID(),
-        ...(usage === "agent" ? { protocol: "chat-completions", directorProtocol: "openai-chat-completions" } : {}),
       } as ProviderConnectionRecord["config"], options.verifyCapabilities),
       createdAt: inventory.checkedAt, updatedAt: inventory.checkedAt,
     });

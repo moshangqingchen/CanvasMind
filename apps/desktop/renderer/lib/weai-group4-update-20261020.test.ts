@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { normalizedParametersForModel } from "./model-parameters";
 import { createNodeParameterQuote } from "./node-parameter-quote";
 import { WEAI_CODEX_PER_REQUEST_GROUP as group, WEAI_CODEX_TOKEN_GROUP, applyWeAiLivePricing, weAiCanvasModelDescriptors, weAiCanvasModelDescriptorsFromSavedScan } from "./weai-catalog";
@@ -15,7 +15,7 @@ const render = (id: string, parameters: Record<string, unknown>) => renderToStat
   nodeId: "weai-group4-offline", nodeType: "image-generation", provider: "weai", model: weAiCanvasModelDescriptors(group).find(model => model.id === id)!, parameters, onChange: () => {},
 }));
 
-describe("October 20 We-AI group 4 source panel and quote", () => {
+describe("We-AI group 4 source panel and quote with October 28 automatic contract", () => {
   const network = vi.fn(() => { throw Error("No network is allowed"); });
   beforeAll(() => { vi.stubGlobal("React", React); vi.stubGlobal("fetch", network); });
   afterAll(() => { try { expect(network).not.toHaveBeenCalled(); } finally { vi.unstubAllGlobals(); } });
@@ -29,25 +29,26 @@ describe("October 20 We-AI group 4 source panel and quote", () => {
         sourceUrl: "https://asian-acc.we-token.cc/api/v1/model-plaza-legacy/models?group_id=4" });
     }
   });
-  it.each(ids)("shows tier, ratio, exact W/H and highest quality fields for %s", id => {
+  it.each(ids)("shows the automatic contract and keeps old selections visible for %s", id => {
     const parameters = { size_tier: "4K", aspect_ratio: "16:9", size: "3840x2160", quality: id.includes("2.5") ? "max" : "high", n: 1 };
     const html = render(id, parameters);
-    for (const text of ["1K", "2K", "4K", "3840", "2160", parameters.quality]) expect(html).toContain(text);
+    for (const text of ["自动尺寸", "自动质量", "4K", "3840", "2160", parameters.quality]) expect(html).toContain(text);
+    expect(html).toContain("使用供应商自动尺寸和质量");
     expect(html).toContain("16:9");
     const model = weAiCanvasModelDescriptors(group).find(model => model.id === id)!;
-    expect(model.metadata).toMatchObject({ imageContractGroupId: "4", imageUserSizePresetSource: "user-request", imageGenerationVerified: false });
+    expect(model.metadata).toMatchObject({ imageContractGroupId: "4", imageSizePresetsForbidden: true, imageGenerationVerified: false });
     const saved = JSON.parse(JSON.stringify(parameters));
     expect(normalizedParametersForModel("image-generation", "weai", model, saved)).toEqual(parameters);
     expect(saved).toEqual(parameters);
   });
-  it.each(ids)("quotes every resolution and quality of %s using the same-group per-request source", id => {
+  it.each(ids)("quotes automatic settings and rejects stale explicit size and quality for %s", id => {
     const model = weAiCanvasModelDescriptors(group).find(model => model.id === id)!;
     for (const size_tier of ["1K", "2K", "4K"]) for (const quality of id.includes("2.5") ? ["auto", "max"] : ["auto", "low", "medium", "high"]) {
       const quote = createNodeParameterQuote(model, { size_tier, aspect_ratio: "16:9", quality, n: 1 });
-      expect(quote.displayCost).toContain("0.056");
+      expect(quote.displayCost).toBe("—");
       expect(quote.priceSourceUrl).toBe("https://asian-acc.we-token.cc/api/v1/model-plaza-legacy/models?group_id=4");
-      expect(quote.displayCost).toBe("0.056 USD");
     }
+    expect(createNodeParameterQuote(model, { n: 1 }).displayCost).toBe("0.056 USD");
   });
   it("restores the persisted exact Key scan and removes IDs missing from that Key", () => {
     const config = { modelGroup: group, accountKeyGroupId: "4", modelScanStatus: "live", modelScanCheckedAt: "2026-10-21T04:00:00Z", scannedModelIds: [ids[0], ids[2]], defaultModel: ids[2] };
@@ -57,6 +58,10 @@ describe("October 20 We-AI group 4 source panel and quote", () => {
     expect(models.find(model => model.isDefault)?.id).toBe(ids[2]);
     expect(saved).toEqual(config);
     expect(weAiCanvasModelDescriptorsFromSavedScan({ ...config, modelScanStatus: "empty", scannedModelIds: [] })).toEqual([]);
+  });
+  it("keeps a visible correction action for saved independent width/height aliases", () => {
+    const html = render(ids[0]!, { width: 3840, height: 2160, imageSize: "4K" });
+    for (const text of ["width=3840", "height=2160", "imageSize=4K", "使用供应商自动尺寸和质量"]) expect(html).toContain(text);
   });
   it("does not reuse group 6 Token rates for the same IDs or apply group 4 rates to group 6", () => {
     const group4 = weAiCanvasModelDescriptors(group), group6 = weAiCanvasModelDescriptors(WEAI_CODEX_TOKEN_GROUP);

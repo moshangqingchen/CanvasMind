@@ -1,5 +1,6 @@
+import { cangyuanImageAcceptsInlineReferences } from "./cangyuan-image-contract.js";
 import type { ProviderOperation } from "./contracts.js";
-import { canApplyCangyuanCurrentContract } from "./cangyuan-current-models.js";
+import { canApplyCangyuanCurrentContract, isCangyuanTopazId } from "./cangyuan-current-models.js";
 import { isCangyuanVideoRequest } from "./cangyuan-video-contract.js";
 
 /** Exact first-party origins documented for the same API token. Browser safe. */
@@ -19,10 +20,10 @@ export function cangyuanOwnMediaUploadAvailable(provider: string, settings: Read
   if (provider !== "rest" || !settings || settings.manualProtocol === true || !cangyuanMediaUploadOrigin(settings.baseUrl)) return false;
   if (Array.isArray(settings.manualModels) && settings.manualModels.some(row => row && typeof row === "object" && (row as { id?: unknown }).id === model)) return false;
   const interfaces = settings.autoModelInterfaces;
-  if (interfaces && typeof interfaces === "object" && model && Object.hasOwn(interfaces, model)) return false;
+  if (interfaces && typeof interfaces === "object" && model && Object.hasOwn(interfaces, model) && !isCangyuanTopazId(model)) return false;
   // Grok's documented data-URI transport already sends bytes in the request.
-  if (operation.startsWith("image.") && /^grok-imagine-image(?:-2\.0)?$/u.test(model ?? "")) return false;
-  return operation.startsWith("image.")
+  if (operation.startsWith("image.") && cangyuanImageAcceptsInlineReferences(model, String(settings.baseUrl))) return false;
+  return operation.startsWith("image.") || isCangyuanTopazId(model)
     ? canApplyCangyuanCurrentContract(settings, String(settings.baseUrl), model)
     : operation.startsWith("video.") && isCangyuanVideoRequest(model, String(settings.baseUrl));
 }

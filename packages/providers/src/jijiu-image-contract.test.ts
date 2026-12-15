@@ -11,7 +11,7 @@ const groupFor = (id: string) => id.startsWith("gemini") ? "图片-香蕉Pro1K/2
 const configFor = (id: string) => ({ baseUrl, modelGroup: groupFor(id), accountKeyGroup: groupFor(id), scannedModelIds: [id], usage: "canvas" });
 const request = (model: string): NormalizedRequest => ({ connectionId: "jijiu", operation: "image.generate", model, prompt: "A cup", idempotencyKey: "offline" });
 function fixture(model: string, implementation?: FetchImplementation) {
-  const fetch = vi.fn<FetchImplementation>(implementation ?? (async () => Response.json(model.startsWith("gemini")
+  const fetch = vi.fn<FetchImplementation>(implementation ?? (async () => Response.json(model.startsWith("gemini") && model !== "gemini-nano-banana-2.1"
     ? { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: png } }] } }] }
     : { data: [{ b64_json: png }] })));
   const adapter = new OpenAIImageAdapter(new StaticConnectionResolver([{ id: "jijiu", provider: "openai", apiKey: "fixture-only", baseUrl, settings: configFor(model) }]), { fetch });
@@ -193,7 +193,7 @@ describe("Jijiu exact image contract", () => {
     expect(url).toBe(`${baseUrl}/images/edits`);
     expect(JSON.parse(String(init?.body))).toEqual({ model: id, prompt: "A cup", n: 1, image: ["https://assets.example/original.png"] });
   });
-  it.each(["gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1"])("uses native bearer route for %s with literal supported tier", async id => {
+  it.each(["gemini-3-pro-image", "gemini-3.1-flash-image"])("uses native bearer route for %s with literal supported tier", async id => {
     const f = fixture(id); const task = await f.adapter.submit({ ...request(id), parameters: { image_size: "2K", aspect_ratio: "auto", n: 1 } });
     expect(f.fetch).toHaveBeenCalledOnce();
     const [url, init] = f.fetch.mock.calls[0]!;
@@ -201,6 +201,30 @@ describe("Jijiu exact image contract", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-only");
     expect(JSON.parse(String(init?.body)).generationConfig).toEqual({ responseModalities: ["IMAGE"], imageConfig: { imageSize: "2K" } });
     expect((await f.adapter.extractOutputs(task.result))[0]?.mimeType).toBe("image/png");
+  });
+  it("routes Nano 2.1 to Images with only pixel size and preserves PNG bytes", async () => {
+    const id = "gemini-nano-banana-2.1";
+    for (const [parameters, size] of [[{ image_size: "2K", aspect_ratio: "auto" }, "2048x2048"],
+      [{ size_tier: "4K", aspect_ratio: "16:9" }, "3840x2160"], [{ size: "1200x900", ratio: "4:3" }, "1200x900"]] as const) {
+      const f = fixture(id), task = await f.adapter.submit({ ...request(id), parameters: Object.freeze(parameters) });
+      expect(f.fetch).toHaveBeenCalledOnce();
+      const [url, init] = f.fetch.mock.calls[0]!;
+      expect(url).toBe(`${baseUrl}/images/generations`);
+      expect(JSON.parse(String(init?.body))).toEqual({ model: id, prompt: "A cup", n: 1, size });
+      expect((await f.adapter.extractOutputs(task.result))[0]?.data).toEqual(new Uint8Array(Buffer.from(png, "base64")));
+    }
+  });
+  it("keeps Nano edit evidence separate from generation, rejecting unknown edit transport, conflicting tiers and wrong groups before HTTP", async () => {
+    const id = "gemini-nano-banana-2.1", f = fixture(id);
+    const original = new Uint8Array(Buffer.from(png, "base64"));
+    const edit = { ...request(id), operation: "image.edit" as const, assets: [{ id: "ref", kind: "image" as const, mimeType: "image/png", data: original }] };
+    expect((await f.adapter.validate(edit)).issues).toContainEqual(expect.objectContaining({ code: "unverified_reference_transport" }));
+    await expect(f.adapter.submit(edit)).rejects.toThrow();
+    for (const parameters of [{ image_size: "2K", size_tier: "4K" }, { quality: "high" }, { size: "1200x900", ratio: "16:9" }])
+      await expect(f.adapter.submit({ ...request(id), parameters })).rejects.toThrow();
+    expect(f.fetch).not.toHaveBeenCalled();
+    expect(jijiuGptImageRequestIssues({ provider: "openai", config: { ...configFor(id), modelGroup: "default", accountKeyGroup: "default" } }, request(id)))
+      .toContainEqual(expect.objectContaining({ code: "model_group_mismatch" }));
   });
   it("blocks malformed saved GPT size and native unsupported or conflicting aliases before HTTP", async () => {
     for (const [id, parameters] of [["gpt-image-2", { size: "4096x0" }], ["gpt-image-2", { quality: "max" }],

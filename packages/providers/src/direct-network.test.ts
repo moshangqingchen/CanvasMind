@@ -19,9 +19,13 @@ import {
 vi.mock("node:tls", () => ({ connect: vi.fn() }));
 
 const request = { hostname: "images.provider.example", host: "images.provider.example", protocol: "https:", port: "443" };
+const origin = `https://${request.hostname}`;
+const megabyte = 1024 * 1024;
 const successfulSocket = () => new Socket();
 
-function setup(overrides: AutoNetworkConnectorOptions = {}) {
+type TestOptions = AutoNetworkConnectorOptions & { nativeTls?: boolean };
+
+function setup({ nativeTls, ...overrides }: TestOptions = {}) {
   const normal = successfulSocket();
   const direct = successfulSocket();
   const systemConnector = vi.fn<buildConnector.connector>((_options, callback) => callback(null, normal));
@@ -29,23 +33,111 @@ function setup(overrides: AutoNetworkConnectorOptions = {}) {
   const resolvePublicAddresses = vi.fn(async () => ["104.156.154.225"]);
   const discoverLocalAddresses = vi.fn(async () => ["192.168.1.20"]);
   const connectTls = vi.fn(async () => direct);
-  const connector = createAutoNetworkConnector({ systemConnector, lookup, resolvePublicAddresses, discoverLocalAddresses, connectTls, ...overrides });
+  const connector = createAutoNetworkConnector({ systemConnector, lookup, resolvePublicAddresses, discoverLocalAddresses,
+    ...(nativeTls ? {} : { connectTls }), ...overrides });
   const connect = (options: AutoNetworkConnectOptions = request) => new Promise<Socket>((resolve, reject) => {
     connector(options, (error, socket) => error ? reject(error) : resolve(socket));
   });
   return { connector, connect, normal, direct, systemConnector, lookup, resolvePublicAddresses, discoverLocalAddresses, connectTls };
 }
 
+function recordSlowSystem(test: ReturnType<typeof setup>, key = origin) {
+  test.connector.recordTransfer(key, "system-fake-ip", megabyte, 10_000);
+  test.connector.recordTransfer(key, "system-fake-ip", megabyte, 10_000);
+}
+
+function setupFasterDirect(overrides: TestOptions = {}) {
+  const test = setup(overrides);
+  recordSlowSystem(test);
+  test.connector.recordTransfer(origin, "physical-direct", megabyte, 1_000);
+  return test;
+}
+
+function setupSystemFailure(overrides: AutoNetworkConnectorOptions = {}) {
+  const test = setup(overrides);
+  const error = Object.assign(new Error("system unavailable"), { code: "ECONNRESET" });
+  test.systemConnector.mockImplementation((_options, callback) => callback(error, null));
+  return test;
+}
+
 afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("automatic local provider connection selection", () => {
-  it("uses the successful physical-adapter TLS socket itself for a fake-IP hostname", async () => {
+  it("prefers the system tunnel without contacting public DNS or a physical adapter", async () => {
     const test = setup();
+    Object.defineProperty(test.normal, "remoteAddress", { value: "198.19.1.2" });
+    await expect(test.connect()).resolves.toBe(test.normal);
+    expect(Reflect.get(test.normal, PROVIDER_ROUTE)).toBe("system-fake-ip");
+    expect(Reflect.get(test.normal, PROVIDER_FALLBACK_REASON)).toBeUndefined();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.discoverLocalAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
+    expect(test.normal.bytesWritten).toBe(0);
+  });
+
+  it("uses the successful physical-adapter TLS socket after system connection failure", async () => {
+    const test = setupSystemFailure();
     await expect(test.connect()).resolves.toBe(test.direct);
     expect(test.connectTls).toHaveBeenCalledWith({ address: "104.156.154.225", hostname: request.hostname, port: 443, localAddress: "192.168.1.20" }, expect.any(AbortSignal));
-    expect(test.systemConnector).not.toHaveBeenCalled();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    expect(test.systemConnector).toHaveBeenCalledBefore(test.connectTls);
     expect(test.direct.bytesWritten).toBe(0);
     expect(Reflect.get(test.direct, PROVIDER_ROUTE)).toBe("physical-direct");
+  });
+
+  it.each(["ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "EACCES"])("never changes route after a policy or verification error (%s)", async code => {
+    const test = setup();
+    const failure = Object.assign(new Error("connection rejected"), { code });
+    test.systemConnector.mockImplementation((_options, callback) => callback(failure, null));
+    await expect(test.connect()).rejects.toBe(failure);
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
+  });
+
+  it("does not try either route twice if both connections fail before submission", async () => {
+    const dial = vi.fn(async () => { throw new Error("physical offline"); });
+    const test = setupSystemFailure({ connectTls: dial });
+    await expect(test.connect()).rejects.toMatchObject({ code: "PROVIDER_NETWORK_DISCOVERY_FAILED" });
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    expect(dial).toHaveBeenCalledOnce();
+  });
+
+  it("returns ordinary DNS connection errors without opening a different path", async () => {
+    const test = setupSystemFailure({ lookup: async () => [{ address: "104.156.154.225", family: 4 }] });
+    await expect(test.connect()).rejects.toMatchObject({ code: "ECONNRESET" });
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
+  });
+
+  it("destroys a late system socket after failover without handing it to the client", async () => {
+    const test = setup();
+    let deliver!: buildConnector.Callback;
+    test.systemConnector.mockImplementation((_options, callback) => {
+      deliver = callback;
+      callback(Object.assign(new Error("timeout"), { code: "UND_ERR_CONNECT_TIMEOUT" }), null);
+    });
+    await expect(test.connect()).resolves.toBe(test.direct);
+    deliver(null, test.normal);
+    expect(test.normal.destroyed).toBe(true);
+    expect(test.direct.destroyed).toBe(false);
+    expect(test.connectTls).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the system connection immediately and releases a late socket without starting direct", async () => {
+    const controller = new AbortController();
+    let deliver!: buildConnector.Callback;
+    const test = setup();
+    test.systemConnector.mockImplementation((_options, callback) => { deliver = callback; });
+    const result = test.connect({ ...request, signal: controller.signal }).catch(error => error);
+    await vi.waitFor(() => expect(test.systemConnector).toHaveBeenCalledOnce());
+    controller.abort();
+    expect(await result).toMatchObject({ name: "AbortError" });
+    deliver(null, test.normal);
+    expect(test.normal.destroyed).toBe(true);
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -61,7 +153,7 @@ describe("automatic local provider connection selection", () => {
 
   it("falls back before any request bytes after a direct TLS failure", async () => {
     const failedSocket = successfulSocket();
-    const test = setup({ connectTls: async () => { failedSocket.destroy(); throw new Error("TLS reset"); } });
+    const test = setupFasterDirect({ connectTls: async () => { failedSocket.destroy(); throw new Error("TLS reset"); } });
     await expect(test.connect()).resolves.toBe(test.normal);
     expect(test.systemConnector).toHaveBeenCalledOnce();
     expect(failedSocket.destroyed).toBe(true);
@@ -71,10 +163,10 @@ describe("automatic local provider connection selection", () => {
 
   it("does not select private, metadata, documentation, multicast or fake DNS answers", async () => {
     const unsafe = ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.2", "169.254.169.254", "100.100.100.200", "198.18.1.2", "192.0.2.1", "198.51.100.1", "203.0.113.1", "224.0.0.1", "::1"];
-    const test = setup({ resolvePublicAddresses: async () => unsafe });
+    const test = setupSystemFailure({ resolvePublicAddresses: async () => unsafe });
     await expect(test.connect()).rejects.toMatchObject({ code: "PROVIDER_NETWORK_DISCOVERY_FAILED" });
     expect(test.connectTls).not.toHaveBeenCalled();
-    expect(test.systemConnector).not.toHaveBeenCalled();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
     expect(unsafe.every(address => !isPublicDirectAddress(address))).toBe(true);
   });
 
@@ -82,7 +174,7 @@ describe("automatic local provider connection selection", () => {
     let attempts = 0;
     const socket = successfulSocket();
     const dial = vi.fn(async () => { if (attempts++ === 0) throw new Error("unavailable"); return socket; });
-    const test = setup({ resolvePublicAddresses: async () => ["104.156.154.225", "43.154.120.97"], connectTls: dial });
+    const test = setupFasterDirect({ resolvePublicAddresses: async () => ["104.156.154.225", "43.154.120.97"], connectTls: dial });
     await expect(test.connect()).resolves.toBe(socket);
     expect(dial).toHaveBeenCalledTimes(2);
     expect(test.systemConnector).not.toHaveBeenCalled();
@@ -101,7 +193,7 @@ describe("automatic local provider connection selection", () => {
         reject(signal.reason);
       }, { once: true }));
     });
-    const test = setup({ resolvePublicAddresses: async () => ["104.156.154.225", "43.154.120.97"], connectTls: dial });
+    const test = setupFasterDirect({ resolvePublicAddresses: async () => ["104.156.154.225", "43.154.120.97"], connectTls: dial });
     await expect(test.connect()).resolves.toBe(winner);
     expect(dial).toHaveBeenCalledTimes(2);
     expect(stalledSignal?.aborted).toBe(true);
@@ -115,7 +207,7 @@ describe("automatic local provider connection selection", () => {
   it("hands over only one socket when parallel TLS candidates finish together", async () => {
     const sockets = [successfulSocket(), successfulSocket(), successfulSocket(), successfulSocket()];
     let next = 0;
-    const test = setup({
+    const test = setupFasterDirect({
       resolvePublicAddresses: async () => ["104.156.154.225", "43.154.120.97"],
       discoverLocalAddresses: async () => ["192.168.1.20", "192.168.2.20"],
       connectTls: async () => sockets[next++]!,
@@ -131,7 +223,7 @@ describe("automatic local provider connection selection", () => {
     const controller = new AbortController();
     let deliver!: (socket: Socket) => void;
     const dial = vi.fn(() => new Promise<Socket>(resolve => { deliver = resolve; }));
-    const test = setup({ connectTls: dial });
+    const test = setupFasterDirect({ connectTls: dial });
     const result = test.connect({ ...request, signal: controller.signal }).catch(error => error);
     await vi.waitFor(() => expect(dial).toHaveBeenCalledOnce());
     controller.abort();
@@ -144,7 +236,7 @@ describe("automatic local provider connection selection", () => {
   });
 
   it("shares bounded DNS and physical discovery between connections", async () => {
-    const test = setup();
+    const test = setupFasterDirect();
     await Promise.all([test.connect(), test.connect()]);
     expect(test.resolvePublicAddresses).toHaveBeenCalledTimes(1);
     expect(test.discoverLocalAddresses).toHaveBeenCalledTimes(1);
@@ -154,7 +246,7 @@ describe("automatic local provider connection selection", () => {
   it("retries temporary DNS and interface discovery failures before sending anything", async () => {
     const publicLookup = vi.fn().mockRejectedValueOnce(new Error("temporary DNS error")).mockResolvedValue(["104.156.154.225"]);
     const localLookup = vi.fn().mockRejectedValueOnce(new Error("temporary interface discovery error")).mockResolvedValue(["192.168.1.20"]);
-    const test = setup({ resolvePublicAddresses: publicLookup, discoverLocalAddresses: localLookup });
+    const test = setupFasterDirect({ resolvePublicAddresses: publicLookup, discoverLocalAddresses: localLookup });
     await expect(test.connect()).resolves.toBe(test.direct);
     expect(publicLookup).toHaveBeenCalledTimes(2);
     expect(localLookup).toHaveBeenCalledTimes(2);
@@ -162,20 +254,20 @@ describe("automatic local provider connection selection", () => {
     expect(test.direct.bytesWritten).toBe(0);
   });
 
-  it("fails before submission when discovery remains unavailable instead of routing a paid request into TUN", async () => {
+  it("fails before submission if system and physical discovery remain unavailable", async () => {
     const publicLookup = vi.fn(async () => { throw new Error("DNS unavailable"); });
-    const test = setup({ resolvePublicAddresses: publicLookup });
+    const test = setupSystemFailure({ resolvePublicAddresses: publicLookup });
     await expect(test.connect()).rejects.toMatchObject({ code: "PROVIDER_NETWORK_DISCOVERY_FAILED" });
     expect(publicLookup).toHaveBeenCalledTimes(2);
     expect(test.connectTls).not.toHaveBeenCalled();
-    expect(test.systemConnector).not.toHaveBeenCalled();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
   });
 
   it("retains previously resolved addresses through a brief refresh outage and verifies TLS again", async () => {
     let unavailable = false;
     const publicLookup = vi.fn(async () => { if (unavailable) throw new Error("DNS unavailable"); return ["104.156.154.225"]; });
     const localLookup = vi.fn(async () => { if (unavailable) throw new Error("interface query unavailable"); return ["192.168.1.20"]; });
-    const test = setup({ resolvePublicAddresses: publicLookup, discoverLocalAddresses: localLookup, cacheTtlMs: 0 });
+    const test = setupFasterDirect({ resolvePublicAddresses: publicLookup, discoverLocalAddresses: localLookup, cacheTtlMs: 0 });
     await expect(test.connect()).resolves.toBe(test.direct);
     unavailable = true;
     await expect(test.connect()).resolves.toBe(test.direct);
@@ -188,18 +280,18 @@ describe("automatic local provider connection selection", () => {
   it("does not keep old DNS indefinitely after the stale-cache window", async () => {
     let unavailable = false;
     const publicLookup = vi.fn(async () => { if (unavailable) throw new Error("DNS unavailable"); return ["104.156.154.225"]; });
-    const test = setup({ resolvePublicAddresses: publicLookup, cacheTtlMs: 0, staleCacheTtlMs: 0 });
+    const test = setupSystemFailure({ resolvePublicAddresses: publicLookup, cacheTtlMs: 0, staleCacheTtlMs: 0 });
     await expect(test.connect()).resolves.toBe(test.direct);
     unavailable = true;
     await expect(test.connect()).rejects.toMatchObject({ code: "PROVIDER_NETWORK_DISCOVERY_FAILED" });
     expect(test.connectTls).toHaveBeenCalledTimes(1);
-    expect(test.systemConnector).not.toHaveBeenCalled();
+    expect(test.systemConnector).toHaveBeenCalledTimes(2);
   });
 
   it("marks a system connection that actually uses a fake-IP route", async () => {
     const socket = successfulSocket();
     Object.defineProperty(socket, "remoteAddress", { value: "198.18.1.2" });
-    const test = setup({ connectTls: async () => { throw new Error("direct unreachable"); },
+    const test = setupFasterDirect({ connectTls: async () => { throw new Error("direct unreachable"); },
       systemConnector: (_options, callback) => callback(null, socket) });
     await expect(test.connect()).resolves.toBe(socket);
     expect(Reflect.get(socket, PROVIDER_ROUTE)).toBe("system-fake-ip");
@@ -207,14 +299,14 @@ describe("automatic local provider connection selection", () => {
   });
 
   it("does not confuse a disappeared local adapter with an unreachable supplier", async () => {
-    const test = setup({ connectTls: async () => { throw Object.assign(new Error("adapter changed"), { code: "EADDRNOTAVAIL" }); } });
+    const test = setupSystemFailure({ connectTls: async () => { throw Object.assign(new Error("adapter changed"), { code: "EADDRNOTAVAIL" }); } });
     await expect(test.connect()).rejects.toMatchObject({ code: "PROVIDER_NETWORK_DISCOVERY_FAILED" });
-    expect(test.systemConnector).not.toHaveBeenCalled();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
   });
 
   it("keeps public DNS answers isolated between suppliers while sharing physical discovery", async () => {
     const resolvePublicAddresses = vi.fn(async (hostname: string) => hostname === request.hostname ? ["104.156.154.225"] : ["43.154.120.97"]);
-    const test = setup({ resolvePublicAddresses });
+    const test = setupSystemFailure({ resolvePublicAddresses });
     await Promise.all([test.connect(), test.connect({ ...request, hostname: "second.provider.example" })]);
     expect(test.connectTls).toHaveBeenCalledWith(expect.objectContaining({ hostname: request.hostname, address: "104.156.154.225" }), expect.any(AbortSignal));
     expect(test.connectTls).toHaveBeenCalledWith(expect.objectContaining({ hostname: "second.provider.example", address: "43.154.120.97" }), expect.any(AbortSignal));
@@ -222,7 +314,7 @@ describe("automatic local provider connection selection", () => {
   });
 
   it("does not retry after giving the successful socket to Undici", async () => {
-    const test = setup();
+    const test = setupFasterDirect();
     const callback = vi.fn();
     test.connector(request, callback);
     await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
@@ -255,7 +347,7 @@ describe("automatic local provider connection selection", () => {
     const controller = new AbortController();
     const socket = successfulSocket();
     vi.mocked(tlsConnect).mockReturnValue(socket as never);
-    const test = setup({ connectTls: undefined });
+    const test = setupFasterDirect({ nativeTls: true });
     const result = test.connect({ ...request, signal: controller.signal }).catch(error => error);
     await vi.waitFor(() => expect(tlsConnect).toHaveBeenCalled());
     controller.abort();
@@ -268,7 +360,7 @@ describe("automatic local provider connection selection", () => {
     const socket = successfulSocket();
     const keepAlive = vi.spyOn(socket, "setKeepAlive");
     vi.mocked(tlsConnect).mockReturnValue(socket as never);
-    const test = setup({ connectTls: undefined });
+    const test = setupFasterDirect({ nativeTls: true });
     const result = test.connect();
     await vi.waitFor(() => expect(tlsConnect).toHaveBeenCalled());
     expect(tlsConnect).toHaveBeenCalledWith(expect.objectContaining({ host: "104.156.154.225", servername: request.hostname, rejectUnauthorized: true, localAddress: "192.168.1.20" }));
@@ -282,7 +374,7 @@ describe("automatic local provider connection selection", () => {
   it("falls back after its finite handshake budget and cleans up the failed socket", async () => {
     const socket = successfulSocket();
     vi.mocked(tlsConnect).mockReturnValue(socket as never);
-    const test = setup({ connectTls: undefined, connectTimeoutMs: 20 });
+    const test = setupFasterDirect({ nativeTls: true, connectTimeoutMs: 20 });
     await expect(test.connect()).resolves.toBe(test.normal);
     expect(socket.destroyed).toBe(true);
     expect(test.systemConnector).toHaveBeenCalledOnce();
@@ -292,11 +384,90 @@ describe("automatic local provider connection selection", () => {
     { ...request, protocol: "http:" },
     { ...request, hostname: "104.156.154.225" },
     { ...request, localAddress: "192.168.1.20" },
+    { ...request, servername: "separate.provider.example" },
   ])("preserves explicit transport constraints", async options => {
     const test = setup();
     await expect(test.connect(options)).resolves.toBe(test.normal);
     expect(test.lookup).not.toHaveBeenCalled();
     expect(test.systemConnector).toHaveBeenCalledWith(options, expect.any(Function));
+  });
+});
+
+describe("passive transfer speed selection", () => {
+  it("ignores tiny responses, proxy traffic, malformed samples and isolated slow downloads", async () => {
+    const test = setup();
+    const { recordTransfer } = test.connector;
+    recordTransfer(origin, "system-fake-ip", megabyte, 10_000);
+    recordTransfer(origin, "system-fake-ip", 1024, 60_000);
+    recordTransfer(origin, "system-fake-ip", megabyte, Infinity);
+    recordTransfer(origin, "explicit-proxy", megabyte, 50_000);
+    recordTransfer(origin, undefined, megabyte, 50_000);
+    recordTransfer("invalid", "system-fake-ip", megabyte, 10_000);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    recordTransfer(origin, "system-fake-ip", megabyte, 500);
+    recordTransfer(origin, "system-fake-ip", megabyte, 10_000);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
+  });
+
+  it("compares one upcoming connection after repeated slowness and keeps a clearly faster route", async () => {
+    const test = setup();
+    recordSlowSystem(test);
+    const sockets = await Promise.all([test.connect(), test.connect()]);
+    expect(sockets).toContain(test.direct);
+    expect(sockets).toContain(test.normal);
+    expect(test.connectTls).toHaveBeenCalledOnce();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    test.connector.recordTransfer(origin, "physical-direct", megabyte, 1_000);
+    await expect(test.connect()).resolves.toBe(test.direct);
+    test.connector.recordTransfer(origin, "system-fake-ip", megabyte, 900);
+    await expect(test.connect()).resolves.toBe(test.normal);
+  });
+
+  it.each([9_000, 28_000])("returns to system when a direct download takes %d ms without clear improvement", async bodyMs => {
+    const test = setup();
+    recordSlowSystem(test);
+    await expect(test.connect()).resolves.toBe(test.direct);
+    test.connector.recordTransfer(origin, "physical-direct", megabyte, bodyMs);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    expect(test.connectTls).toHaveBeenCalledOnce();
+  });
+
+  it("keeps speed history separate by host and port, expires it and skips normal DNS", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const test = setupFasterDirect();
+    await expect(test.connect({ ...request, hostname: "another.provider.example" })).resolves.toBe(test.normal);
+    await expect(test.connect({ ...request, port: "8443" })).resolves.toBe(test.normal);
+    test.lookup.mockResolvedValueOnce([{ address: "104.156.154.225", family: 4 }]);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    expect(test.resolvePublicAddresses).not.toHaveBeenCalled();
+    expect(test.connectTls).not.toHaveBeenCalled();
+  });
+
+  it("does not let failed physical discovery block or repeatedly delay a working system route", async () => {
+    const lookup = vi.fn(async () => []);
+    const test = setupFasterDirect({ resolvePublicAddresses: lookup });
+    await expect(test.connect()).resolves.toBe(test.normal);
+    await expect(test.connect()).resolves.toBe(test.normal);
+    expect(test.connectTls).not.toHaveBeenCalled();
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(test.systemConnector).toHaveBeenCalledTimes(2);
+    expect(Reflect.get(test.normal, PROVIDER_FALLBACK_REASON)).toBeUndefined();
+  });
+
+  it("never reconnects if the system socket closes after handover", async () => {
+    const test = setup();
+    const callback = vi.fn();
+    test.connector(request, callback);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+    test.normal.destroy();
+    await new Promise(resolve => setImmediate(resolve));
+    expect(callback).toHaveBeenCalledOnce();
+    expect(test.systemConnector).toHaveBeenCalledOnce();
+    expect(test.connectTls).not.toHaveBeenCalled();
   });
 });
 

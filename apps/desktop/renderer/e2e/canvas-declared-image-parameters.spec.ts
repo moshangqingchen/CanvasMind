@@ -4,10 +4,10 @@ import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
 import { effectiveImageCapabilities } from "../lib/supplier-capabilities";
 import { chooseParameterOption, expectParameterValue, readParameterOptions } from "./helpers/parameter-controls";
 
-for (const [modelGroup, quality] of [["生图（2k4k 高质量）", "high"], ["生图（2k4k 中质量）", "medium"]]) {
+for (const [modelGroup, quality, accountKeyGroupId] of [["生图（2k4k 高质量）", "high", "39"], ["生图（2k中质量）", "medium", "16"], ["生图（2k4k 中质量）", "medium", "16"]]) {
   test(`声明的尺寸与质量显示、保存并恢复：${modelGroup}`, async ({ page, request }, testInfo) => {
     const descriptor = bindScannedModelProtocols({ provider: "openai", config: {
-      supplierKey: "mikoto", modelGroup, baseUrl: "https://api.mikoto.vip", customGroup: true,
+      supplierKey: "mikoto", modelGroup, accountKeyGroupId, baseUrl: "https://api.mikoto.vip", customGroup: true,
     } }, [{ id: "gpt-image-2", name: "参数验收模型", operations: ["image.generate", "image.edit"], metadata: { canvasRunnable: true } }]).models[0]!;
     const connectionResponse = await request.post("/api/providers", { data: {
       name: `隔离参数验收 ${quality}`, provider: "rest", apiKey: "isolated-no-paid-generation",
@@ -39,7 +39,9 @@ for (const [modelGroup, quality] of [["生图（2k4k 高质量）", "high"], ["�
     const qualitySelect = panel.getByLabel("质量", { exact: true });
     await expectParameterValue(qualitySelect, quality!);
     expect((await readParameterOptions(qualitySelect)).map(option => option.value).filter(Boolean)).toEqual([quality]);
-    for (const [tier, pixels] of [["2K", "2560x1440"], ["4K", "2160x3840"]]) {
+    const choices = quality === "medium" ? [["2K", "2560x1440"]] : [["2K", "2560x1440"], ["4K", "2160x3840"]];
+    if (quality === "medium") await expect(tiers.getByRole("button", { name: "4K", exact: true })).toHaveCount(0);
+    for (const [tier, pixels] of choices) {
       await tiers.getByRole("button", { name: tier!, exact: true }).click();
       await chooseParameterOption(size, pixels!);
       await expect.poll(async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data.parameters)
@@ -47,7 +49,7 @@ for (const [modelGroup, quality] of [["生图（2k4k 高质量）", "high"], ["�
     }
     await page.reload();
     await open();
-    await expectParameterValue(size, "2160x3840");
+    await expectParameterValue(size, quality === "medium" ? "2560x1440" : "2160x3840");
     await expectParameterValue(qualitySelect, quality!);
     expect(submitted).toBe(0);
     await page.screenshot({ path: testInfo.outputPath("parameters.png") });

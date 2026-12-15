@@ -25,6 +25,22 @@ test("本机素材通道保存后清空凭据输入，重开设置保留状态",
   const credential = page.getByLabel("Cloudflare 隧道凭据", { exact: true });
   await expect(credential).toHaveAttribute("type", "password");
   await credential.fill("isolated-test-credential");
+  const settings = page.getByRole("dialog", { name: "供应商与模型设置" });
+  for (const leave of [
+    () => settings.getByRole("tab", { name: "外观", exact: true }).click(),
+    () => page.keyboard.press("Escape"),
+  ]) {
+    const confirmation = page.waitForEvent("dialog");
+    const action = leave();
+    const prompt = await confirmation;
+    expect(prompt.type()).toBe("confirm");
+    expect(prompt.message()).toContain("未保存");
+    expect(prompt.message()).not.toContain("isolated-test-credential");
+    await prompt.dismiss();
+    await action;
+    await expect(credential).toHaveValue("isolated-test-credential");
+    await expect(settings.getByRole("tab", { name: "素材通道" })).toHaveAttribute("aria-selected", "true");
+  }
   await page.getByRole("button", { name: "保存并连接" }).click();
   await expect(page.getByRole("dialog", { name: "供应商与模型设置" }).getByRole("status")).toContainText("素材通道已连通");
   await expect(credential).toHaveValue("");

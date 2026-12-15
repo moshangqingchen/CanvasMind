@@ -9,6 +9,7 @@ import { normalizedParametersForModel } from "./model-parameters";
 import { effectiveImageCapabilities } from "./supplier-capabilities";
 
 const fixture = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/chuangxiang-video-contract-20261018.json", import.meta.url), "utf8"));
+const currentFixture = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/chuangxiang-video-contract-20261031.json", import.meta.url), "utf8"));
 const rows: { name: string }[] = fixture.newModels;
 const checkedAt = fixture.sources.plaza.sampledAt;
 const connection = { provider: "openai", config: { baseUrl: "https://vapi.chuangxiangai.asia", usage: "canvas", accountKeyGroupId: "27",
@@ -29,9 +30,13 @@ describe("Creative fresh videos through catalog, saved enrichment and parameter 
       expect(model.metadata?.parameterControlsUnavailable).toBeUndefined();
       expect(guardNativeVideoRunnableContract(connection, model).metadata?.canvasRunnable).toBe(true);
       expect(model.pricing?.kind).toBe("per-request");
-      const native = fixture.models.find((m: { id: string }) => m.id === model.id), resolution = native.supported_resolutions[0];
-      expect(modelPriceSummary(model, { resolution, duration: native.duration_seconds.min })).toBe(modelPriceSummary(model, { resolution, duration: native.duration_seconds.max }));
-      expect(modelPriceSummary(model, { resolution, duration: native.duration_seconds.min })).toContain("CNY / 次");
+      const native = fixture.models.find((m: { id: string }) => m.id === model.id);
+      const current = currentFixture.models.find((m: { id: string }) => m.id === model.id)?.capabilities;
+      const resolution = current?.resolutions[0] ?? native.supported_resolutions[0];
+      const min = current?.min_duration ?? native.duration_seconds.min;
+      const max = current?.max_duration ?? native.duration_seconds.max;
+      expect(modelPriceSummary(model, { resolution, duration: min })).toBe(modelPriceSummary(model, { resolution, duration: max }));
+      expect(modelPriceSummary(model, { resolution, duration: min })).toContain("CNY / 次");
     }
     expect(input.every(m => m.metadata?.canvasRunnable === false)).toBe(true);
     const fixed = bound.find(m => m.id === "sd17-seedance-2.5-3")!;

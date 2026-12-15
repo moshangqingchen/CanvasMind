@@ -96,6 +96,19 @@ afterEach(() => {
 });
 
 describe("scanFriModelKeyModels", () => {
+  it.each(["", "  ", undefined, " user-removed-model "])("preset sync preserves exact existing selection %s including field absence", async defaultModel => {
+    const before = connectionRecord();
+    if (defaultModel === undefined) delete before.config.defaultModel;
+    else before.config.defaultModel = defaultModel;
+    const repository = makeRepository(before);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const after = await syncFriModelConnection(before.id);
+      expect(after?.config.defaultModel).toBe(defaultModel);
+      expect(Object.hasOwn(after!.config, "defaultModel")).toBe(Object.hasOwn(before.config, "defaultModel"));
+      expect(after).toMatchObject({ id: before.id, name: before.name, encryptedSecret: before.encryptedSecret });
+      expect(repository.current()).toEqual(after);
+    }
+  });
   it("hits ${base}/models without doubling the /v1 suffix", async () => {
     const fetchImpl = vi.fn(
       async (url: string | URL | Request, init?: RequestInit) => {
@@ -410,7 +423,7 @@ describe("syncFriModelConnection", () => {
     expect(repository.saveConnection).toHaveBeenCalledTimes(1);
     expect(synced[0]?.config).toMatchObject({
       modelGroup: "codex_image",
-      defaultModel: "gpt-image-2",
     });
+    expect(Object.hasOwn(synced[0]!.config, "defaultModel")).toBe(false);
   });
 });

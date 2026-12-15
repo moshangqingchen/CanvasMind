@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import {
-  HANG_PRICE_URL, parseHangChatPrices, parseJiasuVideoApiExampleTemplate, parseSynoraLedgerPrices, parseWeAiLegacyGroup,
+  parseJiasuVideoApiExampleTemplate, parseSynoraLedgerPrices, parseWeAiLegacyGroup,
   supplierDirectoryPayloadComplete, SYNORA_LEDGER_URL, SYNORA_NOTIFICATIONS_URL, WEAI_LEGACY_MODELS_URL,
   type JiasuVideoApiExampleTemplate, type ModelDescriptor, type SupplierLedgerPrice, type WeAiLegacyGroupEvidence,
   type WeAiLegacyGroupOption,
 } from "@super-canvas/providers";
 import { readCatalogLoaderJson, readCatalogLoaderText, type CatalogLoaderReadOptions } from "./catalog-loader-http";
 import { ModelInventoryReadError } from "./model-inventory-failure";
+import { collectMikotoCatalogDocumentation, type MikotoCatalogEvidence } from "./mikoto-catalog-documentation";
 
 export interface CatalogSupplementEntry {
   entryId: string;
@@ -53,10 +54,10 @@ interface CyberAfeiHealthObservation {
   lastLabel: string;
 }
 export type CatalogSupplementEvidence =
+  | MikotoCatalogEvidence
   | { kind: "ledger-samples"; samples: SupplierLedgerPrice[]; coverage: "first-page"; pageSize: 100 }
   | { kind: "announcement-links"; notices: Array<{ modelId: string; supplierGroupId: "115"; publishedAt: string; sourceUrl: string }>; coverage: "matching-models" }
   | { kind: "weai-legacy"; availableGroups: WeAiLegacyGroupOption[]; selected?: WeAiLegacyGroupEvidence; groupSetSha256: string }
-  | { kind: "published-chat-prices"; rows: ReturnType<typeof parseHangChatPrices>["rows"]; coverage: "declared-chat-prices" }
   | { kind: "jiasu-script-index"; scriptCount: number }
   | { kind: "jiasu-video-template"; template: JiasuVideoApiExampleTemplate }
   | { kind: "monster-health"; categories?: Array<{ id: string; name?: string; count?: number }>; range?: string; observations: MonsterHealthObservation[] }
@@ -90,7 +91,6 @@ function checkedUrl(input: CatalogSupplementReadInput): URL {
     : kind === "synora-announcements" ? exact(SYNORA_NOTIFICATIONS_URL)
     : kind === "weai-legacy-index" ? exact(WEAI_LEGACY_MODELS_URL)
     : kind === "weai-legacy-group" ? Number.isSafeInteger(input.groupId) && (input.groupId ?? -1) >= 0 && exact(`${WEAI_LEGACY_MODELS_URL}?group_id=${input.groupId}`)
-    : kind === "hang-pricing" ? exact(HANG_PRICE_URL)
     : kind === "jiasu-index" ? exact("https://ai.jiasuapi.com/")
     : kind === "jiasu-script" ? url.origin === "https://ai.jiasuapi.com" && /^\/static\/js\/index\.[a-f\d]+\.js$/u.test(url.pathname) && !url.search
     : kind === "monster-categories" ? exact("https://api.eaheng.com/api/v1/plaza/categories")
@@ -110,6 +110,8 @@ function envelopeRows(payload: unknown): unknown[] {
 
 /** Exactly one declared GET. Discovery returns entries; it never performs their HTTP or writes anything. */
 export async function collectCatalogSupplementRead(input: CatalogSupplementReadInput, options: CatalogLoaderReadOptions): Promise<CatalogSupplementReadResult> {
+  if (["mikoto-settings", "mikoto-announcements", "mikoto-guide"].includes(input.entryId.split(":")[0]!))
+    return collectMikotoCatalogDocumentation(input, options);
   const url = checkedUrl(input), sourceUrl = url.href, checkedAt = options.checkedAt ?? new Date().toISOString();
   const kind = input.entryId.split(":")[0];
   const result = (evidence: CatalogSupplementEvidence, complete: boolean, entries: CatalogSupplementEntry[] = [], models: ModelDescriptor[] = []): CatalogSupplementReadResult =>
@@ -128,7 +130,7 @@ export async function collectCatalogSupplementRead(input: CatalogSupplementReadI
     return result({ kind: "jiasu-script-index", scriptCount: entries.length }, true, entries);
   }
 
-  const publicRead = ["hang-pricing", "cyberafei-health"].includes(kind);
+  const publicRead = kind === "cyberafei-health";
   const payload = await readCatalogLoaderJson(sourceUrl, publicRead ? anonymous(options) : options);
   if (kind === "cyberafei-health") {
     const body = record(payload);
@@ -192,10 +194,6 @@ export async function collectCatalogSupplementRead(input: CatalogSupplementReadI
     const models: ModelDescriptor[] = selected?.models.map(model => ({ id: model.id, name: model.id, operations: [],
       metadata: { catalogGroup: selected.group.name, supplierGroupId: String(selected.group.id), publicCatalogOnly: true } })) ?? [];
     return result({ kind: "weai-legacy", availableGroups: parsed.availableGroups, ...(selected ? { selected } : {}), groupSetSha256 }, supplierDirectoryPayloadComplete(payload), entries, models);
-  }
-  if (kind === "hang-pricing") {
-    const parsed = parseHangChatPrices(payload, "https://api.hangzhale.com", checkedAt);
-    return { ...result({ kind: "published-chat-prices", rows: parsed.rows, coverage: "declared-chat-prices" }, parsed.complete && supplierDirectoryPayloadComplete(payload)), status: parsed.rows.length ? "live" : "empty" };
   }
   const root = record(payload), data = record(root?.data);
   if (!root || root.success === false || root.error || root.code !== undefined && ![0, 200].includes(root.code as number) || !data) throw invalid();

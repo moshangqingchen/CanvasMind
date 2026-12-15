@@ -1,10 +1,8 @@
 import { expect, test } from "./helpers/canvas-offline-test";
 import { openWorkspaceProject } from "./helpers/workspace-navigation";
-import { agentPanel } from "./helpers/agent-controls";
 
-test("已保存的三节点画布查看助手与排序菜单再返回，不新增自动保存版本", async ({ page, request }) => {
+test("已保存的三节点画布查看排序菜单再返回，不新增自动保存版本", async ({ page, request }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     localStorage.setItem("super-canvas:gentle-motion", "off");
   });
   const created = await request.post("/api/canvas", { data: { title: "只读查看 · 隔离三节点", graph: {
@@ -20,11 +18,6 @@ test("已保存的三节点画布查看助手与排序菜单再返回，不新�
   page.on("request", event => {
     const url = new URL(event.url());
     if (url.pathname === `/api/canvas/${canvas.id}` && event.method() === "PUT") puts++;
-  });
-  await page.route("**/api/agent/**", route => {
-    if (route.request().method() !== "GET") { forbidden++; return route.abort(); }
-    const path = new URL(route.request().url()).pathname;
-    return path === "/api/agent/models" || path === "/api/agent/sessions" ? route.fulfill({ json: [] }) : route.fallback();
   });
   await page.route("**/api/runs*", route => {
     if (route.request().method() !== "GET") { forbidden++; return route.abort(); }
@@ -44,10 +37,6 @@ test("已保存的三节点画布查看助手与排序菜单再返回，不新�
   const preparedPuts = puts;
   await openWorkspaceProject(page, canvas.id);
   await expect(page.locator(".react-flow__node")).toHaveCount(3);
-  await page.getByRole("button", { name: "打开智能体", exact: true }).click();
-  await agentPanel(page).getByRole("button", { name: "对话模型", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "选择对话模型", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "排列顺序", exact: true }).click();
   await expect(page.getByRole("menu", { name: "排列顺序", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");

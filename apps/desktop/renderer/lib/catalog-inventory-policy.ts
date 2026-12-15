@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ModelDescriptor, ProviderOperation } from "@super-canvas/providers";
 import type { CatalogReadObservation } from "./catalog-read-contracts";
+import type { CatalogScheduledMode } from "./catalog-read-scheduler";
 
 export const CATALOG_MEMBERSHIP_DAY_MS = 24 * 60 * 60 * 1000;
 export const CATALOG_MEMBERSHIP_CONFIRMATION_CYCLES = 3;
@@ -56,7 +57,7 @@ export interface CatalogInventoryReductionInput {
   identityEpoch: string;
   observationCycleId: string;
   observedAt: string;
-  mode: "daily" | "upgrade" | "manual";
+  mode: CatalogScheduledMode;
   requiredSourceKeys: readonly string[];
   observations: readonly CatalogReadObservation[];
   /** Only a terminal connection snapshot can classify a missing read as incomplete. */
@@ -207,7 +208,8 @@ export function reduceCatalogInventory(previous: CatalogInventoryState | undefin
       if (!duplicateConflict && receipt.freshness === "live" && receipt.reason === "incomplete" &&
         catalogInventoryModelsValid(facts.models))
         source.acceptedModels = unionModels(source.acceptedModels, facts.models.filter(model => validated.has(model.id)));
-    } else if (source.baseline && catalogMembershipSuspiciousDrop(source.baseline.modelIds, ids(facts.models))) {
+    } else if (source.baseline ? catalogMembershipSuspiciousDrop(source.baseline.modelIds, ids(facts.models))
+      : oldModels.length > 0 && facts.models.length === 0) {
       const nextFingerprint = fingerprint(facts.models);
       let candidate = source.candidate;
       if (!candidate || candidate.fingerprint !== nextFingerprint) candidate = {
@@ -215,7 +217,7 @@ export function reduceCatalogInventory(previous: CatalogInventoryState | undefin
         version: hash({ identity, identityEpoch: input.identityEpoch, fingerprint: nextFingerprint, dispatchSeq: receipt.context.dispatchSeq }), countedCycles: [],
       };
       candidate.checkedAt = receipt.checkedAt; candidate.observationCycleId = input.observationCycleId;
-      if (input.mode === "daily" && !candidate.countedCycles.includes(input.observationCycleId) &&
+      if ((input.mode === "daily" || input.mode === "live") && !candidate.countedCycles.includes(input.observationCycleId) &&
         (!candidate.lastCountedAt || instant(receipt.checkedAt) - instant(candidate.lastCountedAt) >= CATALOG_MEMBERSHIP_DAY_MS)) {
         candidate.countedCycles.push(input.observationCycleId); candidate.lastCountedAt = receipt.checkedAt;
       }

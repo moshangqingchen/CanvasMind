@@ -1,5 +1,6 @@
 import { parseRouteIdentifier } from "../../../../../lib/api-validation";
 import {
+  inlineRecoveryReady,
   publicRunSnapshot,
   publicRuntimeEvent,
   runService,
@@ -84,10 +85,14 @@ function sharedStream(id: string, initial: Snapshot) {
           () => broadcast({ type: "heartbeat", runId: id }),
           12_000,
         );
-        // Events are authoritative locally; this timer only repairs missed events.
+        // Body counters live in memory. Only poll frequently while receiving;
+        // all other phases keep the existing 10-second missed-event fallback.
+        let ticks = 0;
         fallback = setInterval(() => {
+          if (++ticks < 5 && !hub.snapshot.nodes.some(node => node.request?.submissionPhase === "receiving")) return;
+          ticks = 0;
           if (!inFlight) void refresh();
-        }, 10_000);
+        }, 2_000);
       }
       return () => {
         listeners.delete(listener);
@@ -106,6 +111,7 @@ export async function GET(
   const parsedId = parseRouteIdentifier((await context.params).id, "运行 ID");
   if (!parsedId.success) return parsedId.response;
   const id = parsedId.data;
+  await inlineRecoveryReady;
   const initial =
     streams.get(id)?.snapshot ?? publicRunSnapshot(await runService.getRun(id));
   if (!initial) return Response.json({ error: "运行不存在" }, { status: 404 });

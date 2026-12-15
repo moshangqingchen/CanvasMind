@@ -1,0 +1,1520 @@
+{
+  "source": ".codex-temp/supplier-update-20261111/installed-sync-139-2026-11-11T10-32-54-130Z/0022-scan.json",
+  "id": "supplier-ef4ee8e6733ed946e0194d29",
+  "name": "喵呜 API",
+  "supplierKey": "miaowu",
+  "kind": "auto",
+  "siteUrl": "https://api.miaowuai.store",
+  "apiUrl": "https://api.miaowuai.store",
+  "scanStatus": "live",
+  "scanComplete": false,
+  "scannedAt": "2026-11-11T10:33:29.766Z",
+  "createdAt": "2026-09-17T09:09:05.597Z",
+  "updatedAt": "2026-11-11T10:33:38.923Z",
+  "catalog": {
+    "groups": [
+      {
+        "id": "default",
+        "label": "默认分组",
+        "source": "catalog",
+        "models": [
+          {
+            "id": "vidu-q4-nopeak",
+            "name": "vidu-q4-nopeak",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.5
+                  },
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.5
+                  },
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "priceLabel": "1080p ¥0.5/次 · 720p ¥0.5/次 · 480p ¥0.5/次",
+            "outputKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "jimeng-seedance-2.5",
+            "name": "jimeng-seedance-2.5",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.75
+                  },
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.625
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "priceLabel": "720p ¥0.75/秒 · 480p ¥0.625/秒",
+            "outputKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "seedream-5-0-pro",
+            "name": "seedream-5-0-pro",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.1
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.1/次"
+          },
+          {
+            "id": "seedance-2.0-deal",
+            "name": "seedance-2.0-deal",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 3.5
+                  },
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 2
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥3.5/次 · 480p ¥2/次"
+          },
+          {
+            "id": "midjourney-niji-v7",
+            "name": "midjourney-niji-v7",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.08/次"
+          },
+          {
+            "id": "wan3.0-video-prime-deal",
+            "name": "wan3.0-video-prime-deal",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.25
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥0.25/秒"
+          },
+          {
+            "id": "Midjourney",
+            "name": "Midjourney",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.55
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.55/次"
+          },
+          {
+            "id": "seedance-2.0",
+            "name": "seedance-2.0",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1
+                  },
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥1/秒 · 480p ¥0.5/秒"
+          },
+          {
+            "id": "doubao-seedance-2.0",
+            "name": "doubao-seedance-2.0",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 2.2
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥2.2/次"
+          },
+          {
+            "id": "shot-enhanced-2",
+            "name": "shot-enhanced-2",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "priceLabel": "720p ¥1.5/次",
+            "outputKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "seedance-2.5-cheap",
+            "name": "seedance-2.5-cheap",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥5/次"
+          },
+          {
+            "id": "doubao-seedance-2.0-fast",
+            "name": "doubao-seedance-2.0-fast",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 2.2
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥2.2/次"
+          },
+          {
+            "id": "doubao-seedance-2.5",
+            "name": "doubao-seedance-2.5",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 6.25
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥6.25/次"
+          },
+          {
+            "id": "Image-nano-banana-2",
+            "name": "Image-nano-banana-2",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.05
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.05/次"
+          },
+          {
+            "id": "minimax-h3",
+            "name": "minimax-h3",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.0625
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥0.0625/秒"
+          },
+          {
+            "id": "vidu-q4",
+            "name": "vidu-q4",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.8
+                  },
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.45
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "priceLabel": "1080p ¥0.8/次 · 720p ¥0.45/次",
+            "outputKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "Image-nano-banana",
+            "name": "Image-nano-banana",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.05
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.05/次"
+          },
+          {
+            "id": "seedance-2.0-fast",
+            "name": "seedance-2.0-fast",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.36
+                  },
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.17
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥0.36/秒 · 480p ¥0.17/秒"
+          },
+          {
+            "id": "seedance-2.0-mini",
+            "name": "seedance-2.0-mini",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.08
+                  },
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.18
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "480p ¥0.08/秒 · 720p ¥0.18/秒"
+          },
+          {
+            "id": "minimax-h3-max",
+            "name": "minimax-h3-max",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "unitAmount": 0.8
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "¥0.8/次"
+          },
+          {
+            "id": "gpt-image-2.5-sunburst",
+            "name": "gpt-image-2.5-sunburst",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "2K ¥0.08/次"
+          },
+          {
+            "id": "GPT-image-2",
+            "name": "GPT-image-2",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.05
+                  },
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.1
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.05/次 · 2K ¥0.1/次"
+          },
+          {
+            "id": "gpt-image-2.5-flare",
+            "name": "gpt-image-2.5-flare",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "2K ¥0.08/次"
+          },
+          {
+            "id": "GPT Image 2.6 Sunburst",
+            "name": "GPT Image 2.6 Sunburst",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "2K ¥0.08/次"
+          },
+          {
+            "id": "Image-nano-banana-pro",
+            "name": "Image-nano-banana-pro",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.15
+                  },
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.15
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.15/次 · 2K ¥0.15/次"
+          },
+          {
+            "id": "doubao-seedance-2.0-mini",
+            "name": "doubao-seedance-2.0-mini",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥1/次"
+          },
+          {
+            "id": "seedance-2.5-pro",
+            "name": "seedance-2.5-pro",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 4
+                  },
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 5.5
+                  },
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 7.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "480p ¥4/次 · 720p ¥5.5/次 · 1080p ¥7.5/次"
+          },
+          {
+            "id": "flux-3-max",
+            "name": "flux-3-max",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "image-generation",
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥0.5/次"
+          },
+          {
+            "id": "GPT Image 2.6 Flare",
+            "name": "GPT Image 2.6 Flare",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "2K",
+                    "label": "2K",
+                    "dimension": "resolution",
+                    "value": "2K",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "2K ¥0.08/次"
+          },
+          {
+            "id": "midjourney-mj-v8.2",
+            "name": "midjourney-mj-v8.2",
+            "capability": "image",
+            "protocol": "openai-images",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "image",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "1080p",
+                    "label": "1080p",
+                    "dimension": "resolution",
+                    "value": "1080p",
+                    "price": 0.08
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "image"
+            ],
+            "priceLabel": "1080p ¥0.08/次"
+          },
+          {
+            "id": "wan3.0-vedio-deal",
+            "name": "wan3.0-vedio-deal",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 1.8
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "480p ¥1.8/次"
+          },
+          {
+            "id": "multi-cut-2.0",
+            "name": "multi-cut-2.0",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "priceLabel": "720p ¥1.5/次",
+            "outputKinds": [
+              "video"
+            ]
+          },
+          {
+            "id": "seedance-2.0-916",
+            "name": "seedance-2.0-916",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 2
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥2/次"
+          },
+          {
+            "id": "seedance-2.5",
+            "name": "seedance-2.5",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "480p",
+                    "label": "480p",
+                    "dimension": "resolution",
+                    "value": "480p",
+                    "price": 0.69
+                  },
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1.51
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "480p ¥0.69/秒 · 720p ¥1.51/秒"
+          },
+          {
+            "id": "doubao-seedance-2.0-noface",
+            "name": "doubao-seedance-2.0-noface",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-request",
+                "billingUnit": "request",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 1.5
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥1.5/次"
+          },
+          {
+            "id": "seedance-2.5-deal",
+            "name": "seedance-2.5-deal",
+            "capability": "video",
+            "protocol": "openai-videos",
+            "metadata": {
+              "modelFactsSource": "supplier-catalog",
+              "endpointTypes": [
+                "openai"
+              ],
+              "inputKindsSource": "inferred",
+              "outputKindsSource": "declared",
+              "catalogCapability": "video",
+              "marketplaceGroup": "default",
+              "miaowuCatalogPricing": {
+                "kind": "per-second",
+                "billingUnit": "second",
+                "currency": "CNY",
+                "checkedAt": "2026-11-07T02:02:26.358Z",
+                "confidence": "exact",
+                "sourceUrl": "https://api.miaowuai.store/api/pricing",
+                "tiers": [
+                  {
+                    "id": "720p",
+                    "label": "720p",
+                    "dimension": "resolution",
+                    "value": "720p",
+                    "price": 0.53
+                  }
+                ]
+              },
+              "supplierCatalogModelStale": true,
+              "priceStatus": "partial"
+            },
+            "outputKinds": [
+              "video"
+            ],
+            "priceLabel": "720p ¥0.53/秒"
+          }
+        ],
+        "details": {
+          "source": "key-groups",
+          "description": "默认分组",
+          "rateMultiplier": 1,
+          "stale": true
+        },
+        "status": "available"
+      }
+    ]
+  }
+}

@@ -74,7 +74,7 @@ option, optgroup { color:var(--text); background:var(--panel); }
 .react-flow__edge-path { stroke:var(--text-secondary); }
 .react-flow__edge.selected .react-flow__edge-path { stroke:var(--status-running); }
 
-/* Assistant conversations, history and legacy advanced settings. */
+/* History and advanced settings. */
 .history-modal-window, .history-detail, .history-sidebar, .history-head,
 .generation-history-window, .history-card, .history-toolbar { background:var(--panel); color:var(--text-secondary); border-color:var(--line); }
 .history-card:hover { border-color:var(--line); }
@@ -89,23 +89,13 @@ option, optgroup { color:var(--text); background:var(--panel); }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; } }
 
 /* Shared motion policy applies to every workspace surface. */
-/* Panel occlusion affects the outer tools, not nodes inside the viewport. */
-.canvas-editor .react-flow__viewport { will-change:transform; --canvas-occluded-right:0px; }
+.canvas-editor .react-flow__viewport { will-change:transform; }
 html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after { animation:none!important; scroll-behavior:auto!important; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; scroll-behavior:auto!important; } }
 .modal-backdrop,.sm-settings-backdrop { background:var(--modal-scrim); }
 .modal-window,.sm-settings-dialog { border-color:var(--line); background:var(--surface-floating); color:var(--text); border-radius:var(--radius-panel); box-shadow:var(--shadow-e3); }
 .modal-head h2 { font-size:20px; }.modal-head .eyebrow { font-size:12px; color:var(--muted); }
 .button { min-height:36px; }.button.small { min-height:32px; }.icon-button { min-width:32px; min-height:32px; }
-.node-config-popover-portal { width:100%; max-width:none; font-size:13px; }
-.node-config-popover-portal>header { position:relative; padding:14px; }
-.node-config-popover-portal>header>button { position:absolute; right:10px; top:12px; }
-.node-config-popover-portal>header>div { flex:1; }.node-config-popover-portal>header strong { font-size:18px; }
-.node-config-provider-selectors { margin-top:8px; gap:10px; }.node-config-provider-selectors select { min-height:36px; font-size:13px; }
-.node-config-popover-body { padding:18px 20px; }.node-config-model-field>span,.parameter-field label { font-size:12px; }
-.node-config-manage-api { position:absolute; z-index:3; right:44px; top:12px; width:30px; height:30px; min-height:30px; padding:0; display:grid; place-items:center; border:0; font-size:0; }
-.node-config-price-summary { border-top:1px solid var(--line); padding-top:14px; margin-top:14px; display:grid; gap:8px; font-size:12px; }
-.node-config-price-summary strong { font-weight:500; }.node-config-price-summary summary { cursor:pointer; }
 .sm-detail-tabs { display:flex; gap:8px; padding:0 0 16px; border-bottom:1px solid var(--line); margin-bottom:20px; }.sm-detail-tabs button { background:transparent; border:0; color:var(--muted); padding:10px 16px; border-radius:8px; }.sm-detail-tabs button[aria-selected="true"] { background:var(--panel-3); color:var(--text); }
 
 [hidden] { display:none!important; }

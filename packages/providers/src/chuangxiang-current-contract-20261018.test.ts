@@ -12,7 +12,20 @@ import { OpenAIImageAdapter } from "./openai.js";
 // than expectations generated from the implementation's capability table.
 const captured = JSON.parse(fs.readFileSync(new URL("./fixtures/chuangxiang-video-contract-20261018.json", import.meta.url), "utf8"));
 type Native = { id: string; duration_seconds: { min: number; max: number }; supported_resolutions: string[]; max_images_per_prompt: number; max_videos_per_prompt?: number; max_audios_per_prompt?: number };
-const native: Native[] = captured.models;
+const current = JSON.parse(fs.readFileSync(new URL("./fixtures/chuangxiang-video-contract-20261031.json", import.meta.url), "utf8")) as {
+  models: { id: string; capabilities: { min_duration: number; max_duration: number; resolutions: string[];
+    max_reference_images: number; max_reference_videos?: number; max_reference_audios?: number } }[];
+};
+// Historical records remain evidence; exact IDs still listed use the current supplier schema.
+const native: Native[] = (captured.models as Native[]).map(m => {
+  // The relisted exact SD10 2.5 contract changed on 2026-11-07. Keep the
+  // captured historical record untouched and test today's independent bounds.
+  if (m.id === "sd10-seedance-2.5") return { ...m, duration_seconds: { min: 4, max: 28 }, supported_resolutions: ["480p", "720p"],
+    max_images_per_prompt: 9, max_videos_per_prompt: 3, max_audios_per_prompt: 3 };
+  const c = current.models.find(row => row.id === m.id)?.capabilities;
+  return c ? { ...m, duration_seconds: { min: c.min_duration, max: c.max_duration }, supported_resolutions: c.resolutions,
+    max_images_per_prompt: c.max_reference_images, max_videos_per_prompt: c.max_reference_videos, max_audios_per_prompt: c.max_reference_audios } : m;
+});
 const newIds: string[] = captured.newModels.map((m: { name: string }) => m.name);
 const config = { baseUrl: "https://vapi.chuangxiangai.asia", accountKeyGroup: "视频", accountKeyGroupId: "27", usage: "canvas", modelScanStatus: "live" };
 const asset = (kind: "image" | "video" | "audio", role?: "reference" | "firstFrame" | "lastFrame"): ProviderAssetInput => ({

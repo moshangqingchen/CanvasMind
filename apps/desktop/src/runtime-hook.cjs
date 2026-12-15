@@ -5,6 +5,14 @@ const { timingSafeEqual } = require('node:crypto');
 const { isPromise } = require('node:util').types;
 if (process.env.SUPERCANVAS_DESKTOP === 'true') {
   const state = globalThis.__superCanvasDesktopLifecycle = { draining: false, writes: 0 };
+  const httpWrites = new Map();
+  let writeSequence = 0;
+  // Inspector-only snapshots retain no request/response, body, headers or query.
+  // Keep this non-enumerable so existing lifecycle responses remain unchanged.
+  Object.defineProperty(state, 'writeDiagnostics', { value: () => ({
+    httpWrites: [...httpWrites.values()].map(write => ({ ...write })),
+    unattributedWrites: Math.max(0, state.writes - httpWrites.size),
+  }) });
   const requestState = Symbol('desktop write request');
   const trackedListeners = new WeakSet();
   const createServer = http.createServer;
@@ -36,6 +44,12 @@ if (process.env.SUPERCANVAS_DESKTOP === 'true') {
     }
     return Reflect.apply(createServer, this, args);
   };
+  function catalogResponseAcknowledged(response) {
+    const marker = response.getHeader('x-supercanvas-route-work-complete');
+    // Next can append a single response header as a one-element Node header array.
+    if (Array.isArray(marker)) return marker.length === 1 && marker[0] === 'catalog-upgrade-v1';
+    return marker === 'catalog-upgrade-v1';
+  }
   const original = http.Server.prototype.emit;
   http.Server.prototype.emit = function (event, ...args) {
     if (event !== 'request' && event !== 'upgrade') return original.call(this, event, ...args);
@@ -63,25 +77,44 @@ if (process.env.SUPERCANVAS_DESKTOP === 'true') {
       state.writes++;
       let done = false;
       let responseFinished = false;
-      const finish = () => { if (!done) { done = true; state.writes--; } };
+      let responseClosed = false;
+      const diagnostic = { id: ++writeSequence, startedAt: Date.now(), method: req.method,
+        path: String(req.url || '').split(/[?#]/, 1)[0].slice(0, 256), pending: 0,
+        observable: false, dispatched: false, responseFinished: false, responseClosed: false };
+      httpWrites.set(diagnostic.id, diagnostic);
+      const finish = () => { if (!done) { done = true; state.writes--; httpWrites.delete(diagnostic.id); } };
       const listeners = this.rawListeners('request');
       const work = req[requestState] = {
         observable: listeners.length > 0 && listeners.every(listener => trackedListeners.has(listener)),
         pending: 0,
         dispatched: false,
         check() {
+          Object.assign(diagnostic, { pending: this.pending, observable: this.observable,
+            dispatched: this.dispatched, responseFinished, responseClosed });
           // Sending the response does not finish an async handler's writes.
           // Wait for its Promise too, including cleanup after a streaming reply.
           // Unknown/callback listeners must explicitly end their response.
           // Additional request listeners make disconnect-only completion
           // unobservable, but must not bypass async handlers we do track.
-          if (!this.dispatched || this.pending !== 0) return;
-          if (responseFinished || (this.observable && res.destroyed)) finish();
+          // This one route explicitly acknowledges that its application writes
+          // have finished. Its independently tracked background producers still
+          // retain their own leases. Next may keep its response-tail Promise
+          // pending after the JSON response has closed; that is not another
+          // application write. Never trust a request header or another route.
+          const catalogWorkComplete = this.observable && listeners.length === 1 &&
+            ['POST', 'PATCH'].includes(req.method) &&
+            String(req.url || '').split('?', 1)[0] === '/api/suppliers/catalog-upgrade' &&
+            catalogResponseAcknowledged(res);
+          if (!this.dispatched || (this.pending !== 0 && !catalogWorkComplete)) return;
+          // Remember the actual event: a mutable destroyed flag can lag behind
+          // close or be replaced by response adapters. Neither releases a live
+          // async handler or an unobservable callback producer.
+          if (responseFinished || (this.observable && (responseClosed || res.destroyed))) finish();
         },
       };
       const responseEnd = () => { responseFinished = true; work.check(); };
       res.once('finish', responseEnd);
-      res.once('close', () => work.check());
+      res.once('close', () => { responseClosed = true; work.check(); });
       const end = res.end;
       res.end = function (...endArgs) { try { return end.apply(this, endArgs); } finally { responseEnd(); } };
       try {

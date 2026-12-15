@@ -1,6 +1,9 @@
 "use client";
+import { requestParameterEditCancellation } from "../features/canvas/document/parameter-session";
 
 import { cliOperationForNode } from "../lib/cli-input-ports";
+import { miaowuPriceContext } from "../lib/miaowu-price-context";
+import { secureOmni12PriceContext } from "../lib/secure-omni12-price-context";
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -27,12 +30,9 @@ import {
   Brush,
   Film,
   Image as ImageIcon,
-  LoaderCircle,
   Music,
   Play,
-  RotateCcw,
   Send,
-  SlidersHorizontal,
   Sparkles,
   Type,
   Upload,
@@ -40,61 +40,54 @@ import {
 } from "lucide-react";
 import { renderPromptParts } from "@super-canvas/core";
 import { localizeRunError } from "../lib/error-localization";
-import { taskOutcomeLabel, taskOutcomeNote } from "../lib/task-evidence";
-import { TaskEvidence } from "./task-evidence";
 import { ResultActions } from "./result-actions";
-import { ResultFailureFeedback } from "./result-failure-feedback";
-import { ReadableName, ResultInformation, ResultToolbar, WaitElapsed } from "./result-information";
-import { pendingGeneratedResultLabel } from "../lib/pending-run-reconciliation";
-import { cleanModelDisplayName, currentSupplierUnitPrice } from "../lib/model-display";
-import { modelPickerPriceCompact, modelPickerPriceData } from "../lib/model-picker-data";
+import { SourceFailureSummary } from "../features/canvas/nodes/source-failure-summary";
+import { ReadableName, ResultToolbar } from "./result-information";
+import { cleanModelDisplayName, currentSupplierUnitPrice, modelPriceSummary } from "../lib/model-display";
+import { modelPickerPriceCompact, modelPickerPriceLabelData } from "../lib/model-picker-data";
 import { SupplierBillingSummary } from "./supplier-billing-summary";
 import { useSupplierBillingOverview } from "../lib/client-supplier-billing";
-import { ModelPicker } from "./model-picker";
+import { ModelPicker } from "../features/models/model-picker";
 import { ModelPriceDetails } from "./model-price-details";
-import {
-  fetchCangyuanAvailability,
-} from "../lib/client-api";
-import { cangyuanAvailabilityForModel, receiveModelAvailabilitySnapshot, CANGYUAN_AVAILABILITY_REFRESH_MS,
-  type ModelAvailabilitySnapshot } from "../lib/cangyuan-availability-ui";
+import { useModelAvailability } from "../features/models/use-model-availability";
+import { modelInventoryIdentity } from "../features/models/inventory-identity";
+import { cangyuanAvailabilityForModel } from "../lib/cangyuan-availability-ui";
 import { CangyuanAvailabilityBadge, CangyuanModelAvailability } from "./cangyuan-model-availability";
-import { NodeParameterFields } from "./node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
+import { GenerationPanel } from "../features/canvas/parameters/generation-panel";
+import { generationFeedback } from "../features/canvas/parameters/generation-feedback";
+import { ImageGenerationCard } from "../features/canvas/nodes/image-generation";
+import { ResultNode } from "../features/canvas/nodes/result/result-node";
+import { resultNodeState } from "../features/canvas/nodes/result/result-state";
+import { AssetInputCard } from "../features/canvas/nodes/asset-input";
+import { handleAssetDragStart } from "../features/canvas/nodes/asset-drag";
+import { Banner } from "../ui/Banner";
+import "../features/canvas/parameters/parameters.css";
+import "../features/canvas/nodes/nodes.css";
 import { parameterDescriptorsForValues } from "../lib/model-parameters";
-import { ModelResolutionShortcuts } from "./model-resolution-shortcuts";
 import { shouldReselectNodeFromConfigPointer } from "../lib/node-config-pointer";
 import { placeNodeConfigPanel } from "../lib/node-config-placement";
 import { PromptEditor } from "./prompt-editor";
+
 import { AssetPreviewImage } from "./asset-preview-image";
 import { useResultPreviewSize } from "../lib/use-result-preview-size";
 import { hasImageMask, IMAGE_REFERENCE_NODE_MIN_HEIGHT, MASK_EDIT_NODE_MIN_HEIGHT } from "../lib/generation-node-layout";
-import type { CanvasNode, CanvasNodeData, RunErrorDetails } from "./types";
+import type { CanvasNode, CanvasNodeData } from "./types";
 import { NodeStateLabel } from "./node-state-label";
-import { assetHasKnownAlpha, nodeVisualStatus } from "../lib/node-state-presentation";
-import { canvasMotionEnabled } from "./canvas-motion";
+import { nodeVisualStatus } from "../lib/node-state-presentation";
+import { useLiuguangNodeFeedback } from "../features/canvas/effects/liuguang-node-feedback";
 import { DeferredPanelContent } from "./deferred-panel-content";
 import { nodePortTop } from "../lib/node-port-layout";
 import { acquireNodeConfigSurfaceMarkers } from "../lib/node-config-surface-markers";
 import { createGenerationNodeRunAction } from "../lib/generation-node-actions";
-import { isNodeConfigRunChord, nodeConfigChildLayerOpen, nodeConfigRunShortcutScope, promptEditorRunShortcutScope } from "../lib/node-config-interaction";
-import { createNodeParameterQuote } from "../lib/node-parameter-quote";
+import { isNodeConfigRunChord, nodeConfigChildLayerOpen, nodeConfigRunShortcutScope } from "../lib/node-config-interaction";
+import { createNodeParameterQuote, missingParameterHint, missingRequiredParameters } from "../lib/node-parameter-quote";
 import { nodeParameterSummary } from "../lib/parameter-display";
 import { NodeParameterFooter } from "./node-parameter-footer";
-import { NodeParameterRoutePicker } from "./node-parameter-route-picker";
+import { NodeParameterRoutePicker } from "../features/models/node-parameter-route-picker";
+import { NodeGenerationSchemes } from "./node-generation-schemes";
 import { NodeParameterRate } from "./node-parameter-rate";
 import { Disclosure } from "./ui/Disclosure";
-
-const ASSET_DRAG_TYPE = "application/x-super-canvas-asset";
-
-function handleAssetDragStart(
-  event: React.DragEvent<HTMLElement>,
-  assetId: string | undefined,
-) {
-  if (!assetId) return;
-  event.stopPropagation();
-  event.dataTransfer.effectAllowed = "copy";
-  event.dataTransfer.setData(ASSET_DRAG_TYPE, assetId);
-  event.dataTransfer.setData("text/plain", assetId);
-}
 
 const icons: Record<string, React.ReactNode> = {
   "asset-input": <Upload size={14} />,
@@ -119,47 +112,6 @@ function formatMediaDuration(seconds: number | undefined): string | null {
   return `${seconds >= 10 ? seconds.toFixed(0) : seconds.toFixed(1)}s`;
 }
 
-function generatedResultProvenance(data: CanvasNodeData): string | null {
-  const parameters = data.generatedParameters ?? {};
-  const connection =
-    data.generatedGroup ??
-    data.generatedConnectionName?.replace(/^.+?\s*·\s*/u, "");
-  const sizeValue = parameters.size ?? parameters.image_size;
-  const size =
-    typeof sizeValue === "string" ? sizeValue.replace(/x/giu, "×") : null;
-  const ratioValue = parameters.aspect_ratio ?? parameters.aspectRatio;
-  const ratio = typeof ratioValue === "string" ? ratioValue : null;
-  const qualityValue =
-    parameters.quality ??
-    (typeof data.generatedModel === "string"
-      ? /^gpt-image-2-(low|medium|high)$/u.exec(data.generatedModel)?.[1]
-      : undefined);
-  const quality =
-    typeof qualityValue === "string" ? qualityValue.toUpperCase() : null;
-  let time: string | null = null;
-  if (data.generatedCreatedAt) {
-    const date = new Date(data.generatedCreatedAt);
-    if (!Number.isNaN(date.getTime())) {
-      const twoDigits = (value: number) => String(value).padStart(2, "0");
-      time = `${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}:${twoDigits(date.getSeconds())}`;
-    }
-  }
-  const runTag = data.generatedFromRunId
-    ? `#${data.generatedFromRunId.slice(0, 8)}`
-    : data.generatedPendingRequestId
-      ? `#${data.generatedPendingRequestId.slice(0, 8)}`
-      : null;
-  const parts = [
-    runTag,
-    time,
-    connection,
-    data.generatedModel,
-    size,
-    ratio && ratio !== size ? ratio : null,
-    quality,
-  ].filter((part): part is string => Boolean(part));
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
 
 function LinkedAssetStrip({ data }: { data: CanvasNodeData }) {
   const linked = data.linkedAssets ?? [];
@@ -573,6 +525,10 @@ export function GenerationNodeBody({
       if (event.target instanceof HTMLSelectElement &&
           (presentation !== "parameters" || event.target.matches(":open"))) return;
       if (nodeConfigChildLayerOpen(event.target instanceof Element ? event.target : null, settingsPopoverRef.current)) return;
+      if (requestParameterEditCancellation(event.target instanceof Element ? event.target : null)) {
+        event.preventDefault();
+        return;
+      }
       event.stopImmediatePropagation();
       closeSettings();
       if (presentation !== "parameters") settingsTrigger.current?.focus();
@@ -581,15 +537,6 @@ export function GenerationNodeBody({
     return () => window.removeEventListener("keydown", escape, true);
   }, [uiActive, closeSettings, presentation]);
   const modelSelectRef = useRef<HTMLDivElement | null>(null);
-  const [availabilitySnapshot, setAvailabilitySnapshot] = useState<ModelAvailabilitySnapshot>(
-    { connectionId: "", items: [], state: "idle" });
-  const [, setAvailabilityClock] = useState(0);
-  useEffect(() => {
-    if (!uiActive) return;
-    // Even a stalled refresh must eventually lose its healthy badge.
-    const timer = setInterval(() => setAvailabilityClock(value => value + 1), CANGYUAN_AVAILABILITY_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [uiActive]);
   const nodeType =
     data.nodeType === "video-generation"
       ? "video-generation"
@@ -655,37 +602,59 @@ export function GenerationNodeBody({
   const modelOptions = useMemo<NonNullable<CanvasNodeData["modelOptions"]>>(() => {
     const options = data.modelOptions ?? [];
     if (data.model && options.length === 0 && !data.modelOptionsAuthoritative && !data.modelOptionsLoading) {
-      return [{ id: data.model, name: data.model, operations: [] }];
+      return [{ id: data.model, name: data.model, operations: [], metadata: { selectionPlaceholder: true } }];
     }
     return options;
   }, [data.modelOptions, data.model, data.modelOptionsAuthoritative, data.modelOptionsLoading]);
   const billingAccounts = useSupplierBillingOverview(uiActive);
   const selectedModel = modelOptions.find((model) => model.id === data.model);
-  const modelPriceLabelBase = useMemo(() => selectedModel?.metadata?.langframeCatalog === true ? "—" : modelPickerPriceData(selectedModel), [selectedModel]);
   const modelPriceCompactBase = useMemo(() => selectedModel?.metadata?.langframeCatalog === true ? "—" : modelPickerPriceCompact(selectedModel), [selectedModel]);
+  const hasOperationImageInput = data.modelPickerContext?.hasImageInput ?? data.linkedAssets?.some(asset => asset.kind === "image") === true;
+  const operation = cliOperationForNode(nodeType, hasOperationImageInput);
+  const connectionIdentity = data.modelPickerContext ? modelInventoryIdentity(data.modelPickerContext.connection) : currentConnection;
   const hasReferenceVideo = data.linkedAssets?.some(asset => asset.kind === "video") === true;
+  const cangyuanReferenceTariff = selectedModel?.pricing?.sourceUrl === "https://ai.cangyuansuanli.cn/api/pricing" &&
+    (selectedModel.id === "sd21-seedance-2.5-2" || selectedModel.id === "sd23-seedance-2.5-slow");
+  const linkedVideoCount = data.linkedAssets?.filter(asset => asset.kind === "video").length;
+  const inlineVideos = Array.isArray(parameters.reference_videos) ? parameters.reference_videos.length : 0;
   const priceParameters = useMemo(() => ({ ...parameters,
     has_reference_video: selectedModel?.metadata?.langframeCatalog === true && data.linkedAssets === undefined
       ? parameters.has_reference_video : hasReferenceVideo,
     has_reference_image: data.linkedAssets?.some(asset => asset.kind === "image") === true,
     has_reference_audio: data.linkedAssets?.some(asset => asset.kind === "audio") === true,
-  }), [parameters, selectedModel, data.linkedAssets, hasReferenceVideo]);
+    ...miaowuPriceContext(selectedModel, parameters, data.linkedAssets, data.linkedAssetDurations),
+    ...secureOmni12PriceContext(selectedModel, data.linkedAssets, data.linkedAssetDurations),
+    ...(cangyuanReferenceTariff ? {
+      has_reference_video: inlineVideos > 0 || hasReferenceVideo ? true : linkedVideoCount === undefined ? undefined : false,
+      // Inline and linked inputs can identify the same file. Only quote a per-clip fee when the count is known.
+      reference_video_count: inlineVideos && linkedVideoCount ? undefined : inlineVideos || linkedVideoCount,
+    } : {}),
+  }), [parameters, selectedModel, data.linkedAssets, data.linkedAssetDurations, hasReferenceVideo, cangyuanReferenceTariff, inlineVideos, linkedVideoCount]);
   const priceModel = useMemo(() => selectedModel && nodeType === "video-generation" ? {
     ...selectedModel,
-    parameters: parameterDescriptorsForValues(nodeType, data.provider ?? "fake", selectedModel, parameters, undefined, { hasReferenceVideo }),
-  } : selectedModel, [selectedModel, nodeType, data.provider, parameters, hasReferenceVideo]);
+    parameters: parameterDescriptorsForValues(nodeType, data.provider ?? "fake", selectedModel, parameters, operation, { hasReferenceVideo }),
+  } : selectedModel, [selectedModel, nodeType, data.provider, parameters, operation, hasReferenceVideo]);
   // Closed canvas nodes do not need a request estimate. The retained panel owns it.
   const parameterQuote = useMemo(() => settingsOpen ? createNodeParameterQuote(priceModel, {
     ...priceParameters, prompt: renderPromptParts(data.parts ?? []),
-  }) : undefined, [settingsOpen, priceModel, priceParameters, data.parts]);
-  const currentUnitPrice = selectedModel?.metadata?.langframeCatalog === true ? currentSupplierUnitPrice(priceModel, priceParameters) : modelPriceCompactBase;
-  const modelPriceLabel = selectedModel?.metadata?.langframeCatalog === true ? currentUnitPrice : modelPriceLabelBase;
+  }, operation) : undefined, [settingsOpen, priceModel, priceParameters, data.parts, operation]);
+  const parameterProblem = useMemo(() => nodeType === "music-generation" ? "" : missingParameterHint(parameterQuote
+    ? parameterQuote.missingParameters ?? []
+    : missingRequiredParameters(priceModel, priceParameters, operation)), [nodeType, parameterQuote, priceModel, priceParameters, operation]);
+  const currentUnitPrice = parameterQuote?.unitPriceRange ?? parameterQuote?.referencePrice ?? (nodeType === "image-generation" && settingsOpen
+    ? parameterQuote?.estimate && parameterQuote.model
+      ? modelPickerPriceLabelData(modelPriceSummary(parameterQuote.model, parameterQuote.estimate.parameters, operation))
+      : parameterQuote?.historicalUnitPrice ?? "—"
+    : selectedModel?.metadata?.langframeCatalog === true || settingsOpen && selectedModel?.metadata?.jijiuVideoContract === true
+      ? currentSupplierUnitPrice(priceModel, priceParameters, operation) : modelPriceCompactBase);
   const modelPriceCompact = selectedModel?.metadata?.langframeCatalog === true ? currentUnitPrice : modelPriceCompactBase;
   const modelName = selectedModel ? cleanModelDisplayName(selectedModel.name, selectedModel.metadata?.priceLabel) : data.model ?? "自动模型";
   const cangyuanAvailabilityEnabled =
     currentSupplier === "cangyuan" && nodeType !== "music-generation" &&
     Boolean(currentConnection) &&
     connectionAvailable;
+  const availabilitySnapshot = useModelAvailability(currentConnection, uiActive && cangyuanAvailabilityEnabled,
+    data.modelPickerContext ? modelInventoryIdentity(data.modelPickerContext.connection) : currentConnection);
   const availabilityItems =
     availabilitySnapshot.connectionId === currentConnection
       ? availabilitySnapshot.items
@@ -698,7 +667,8 @@ export function GenerationNodeBody({
         : "idle";
   const availabilityOptions = { category: nodeType === "video-generation" ? "video" : "image", group: currentGroup };
   const selectedAvailability = selectedModel ? cangyuanAvailabilityForModel(selectedModel, availabilityItems, availabilityOptions) : undefined;
-  const running = ["queued", "submitting", "running", "archiving"].includes(data.status ?? "");
+  const running = ["queued", "running"].includes(nodeVisualStatus(data.status));
+  const hasGeneratedResult = Boolean(data.lastOutputAssetIds?.some(id => data.assets?.some(asset => asset.id === id)));
   const requestSummary = nodeParameterSummary(nodeType, selectedModel, parameters);
 
   const selectNode = (event?: { ctrlKey: boolean; metaKey: boolean }) =>
@@ -712,7 +682,8 @@ export function GenerationNodeBody({
     }
   }, []);
   const runAction = createGenerationNodeRunAction({
-    connectionAvailable, maskProblem, running, nodeType,
+    connectionAvailable, maskProblem, parameterProblem, running, nodeType,
+    operationProblem: data.operationProblem,
     onRun: data.onRun, onRunDownstream: data.onRunDownstream,
   });
 
@@ -726,7 +697,11 @@ export function GenerationNodeBody({
         setModelMenuOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setModelMenuOpen(false);
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      // React's child handler may share document's native event target with
+      // this fallback. Respect its consumed event and any still-open filter.
+      if (event.target instanceof Element && event.target.closest('[data-node-config-layer-open="true"]')) return;
+      setModelMenuOpen(false);
     };
     // Panel controls stop bubbling to the canvas. Observe outside presses in
     // capture so another field also dismisses the list before it handles input.
@@ -738,57 +713,11 @@ export function GenerationNodeBody({
     };
   }, [uiActive, modelMenuOpen]);
 
-  useEffect(() => {
-    if (!uiActive || !cangyuanAvailabilityEnabled) return;
-
-    let cancelled = false;
-    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = async () => {
-      setAvailabilitySnapshot((current) => ({
-        connectionId: currentConnection,
-        items: current.connectionId === currentConnection ? current.items : [],
-        checkedAt:
-          current.connectionId === currentConnection
-            ? current.checkedAt
-            : undefined,
-        state:
-          current.connectionId === currentConnection && current.items.length > 0
-            ? current.state
-            : "loading",
-      }));
-      try {
-        const snapshot = await fetchCangyuanAvailability(currentConnection);
-        if (cancelled) return;
-        setAvailabilitySnapshot(current => receiveModelAvailabilitySnapshot(current, currentConnection, snapshot));
-      } catch {
-        if (cancelled) return;
-        setAvailabilitySnapshot((current) => ({
-          connectionId: currentConnection,
-          items:
-            current.connectionId === currentConnection ? current.items : [],
-          checkedAt:
-            current.connectionId === currentConnection
-              ? current.checkedAt
-              : undefined,
-          state: "error",
-        }));
-      } finally {
-        if (!cancelled)
-          refreshTimer = setTimeout(refresh, CANGYUAN_AVAILABILITY_REFRESH_MS);
-      }
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      if (refreshTimer) clearTimeout(refreshTimer);
-    };
-  }, [cangyuanAvailabilityEnabled, currentConnection, uiActive]);
-
   const settingsPopover = settingsOpen ? (
     <section
       // Portals still participate in React Flow's capture handlers. `nokey`
       // keeps its Ctrl-selection handler from swallowing these form events.
-      className={`node-config-popover node-config-popover-portal nodrag nowheel nopan nokey${presentation === "parameters" ? " node-config-docked" : ""}`}
+      className={`canvas-design node-config-popover node-config-popover-portal nodrag nowheel nopan nokey${presentation === "parameters" ? " node-config-docked" : ""}`}
       ref={attachSettingsPopover}
       id={`${presentation === "parameters" ? "canvas-parameters" : "node-parameters"}-${nodeId}`}
       data-config-node-id={nodeId}
@@ -830,27 +759,19 @@ export function GenerationNodeBody({
         selectNode(event);
       }}
     >
-      <header className="node-config-header">
-        <div className="node-config-header-content">
-          <div className="node-config-title-block">
-            <strong>模型与参数</strong>
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label="关闭模型与参数面板"
-          title="关闭模型与参数面板（Esc）"
-          onClick={closeSettings}
-        >
-          <X size={14} />
-        </button>
-      </header>
-      <div className="node-config-popover-body" ref={settingsBody}>
+      <GenerationPanel bodyRef={settingsBody} onClose={closeSettings} docked={presentation === "parameters"}
+        feedback={uiActive ? generationFeedback(data.status, runAction.disabled && !runAction.blockedByParameters, {
+          errorCode: localizeRunError(data.runError)?.code,
+          hasArchivedResult: Boolean(data.lastOutputAssetIds?.length && data.runStartedAt && data.lastOutputCreatedAt === data.runStartedAt),
+        }) : undefined}
+        identity={
         <div className="node-config-model-field node-config-model-header">
           <div className="node-config-model-control" ref={modelSelectRef}>
             <ModelPicker key={currentConnection} id={`node-inline-model-${nodeId}`} label={`${data.label} 模型`}
-              preferSidePlacement inlineChevron
+              preferSidePlacement inlineChevron avatarLabel={currentConnectionOption?.supplierLabel ?? "模型"}
+              selectedPrice={<NodeParameterRate label={currentUnitPrice} />}
               connectionId={currentConnection} models={modelOptions} value={data.model ?? ""}
+              context={data.modelPickerContext} nodeType={nodeType}
               capabilities={connectionAvailable ? data.modelImageCapabilities : undefined}
               onChange={id => data.onModelChange?.(id)} open={uiActive && modelMenuOpen} onOpenChange={setModelMenuOpen}
               loading={data.modelOptionsLoading} failed={data.modelOptionsError}
@@ -860,24 +781,41 @@ export function GenerationNodeBody({
                 availability={cangyuanAvailabilityForModel(model, availabilityItems, availabilityOptions)}
                 loadState={availabilityState} checkedAt={availabilitySnapshot.checkedAt} /> : undefined} />
           </div>
-          <div className="node-config-model-quote" aria-label="当前型号单价">
-            <span>单价</span><NodeParameterRate label={currentUnitPrice} />
-          </div>
         </div>
-        <NodeParameterRoutePicker label={data.label} active={uiActive} connections={connectionOptions}
+        }
+        routes={<NodeParameterRoutePicker label={data.label} active={uiActive} connections={connectionOptions}
           currentConnection={currentConnection} currentModel={data.model} billingAccounts={billingAccounts}
-          onChange={id => data.onConnectionChange?.(id)} onManage={() => { closeSettings(); data.onOpenApiSettings?.(); }} />
-        {cangyuanAvailabilityEnabled && <CangyuanModelAvailability availability={selectedAvailability}
+          onChange={id => data.onConnectionChange?.(id)} onManage={() => { closeSettings(); data.onOpenApiSettings?.(); }} />}
+        notice={data.operationProblem && <div id={`node-operation-notice-${presentation}-${nodeId}`}><Banner tone="warning" role="alert" ariaLabel="当前素材与操作">
+          <span>{data.operationProblem}</span>
+          {(data.operationAlternatives ?? []).map(alternative => <button type="button"
+            key={`${alternative.connectionId}:${alternative.modelId}`}
+            onClick={() => data.onOperationAlternative?.(alternative.connectionId, alternative.modelId)}>
+            切换到 {alternative.label}
+          </button>)}
+        </Banner></div>}
+        availability={cangyuanAvailabilityEnabled && <CangyuanModelAvailability availability={selectedAvailability}
           loadState={availabilityState} checkedAt={availabilitySnapshot.connectionId === currentConnection ? availabilitySnapshot.checkedAt : undefined} />}
+        footer={<NodeParameterFooter label={data.label} quote={parameterQuote} summary={requestSummary} imageLayout={nodeType === "image-generation"} running={running} hasResult={hasGeneratedResult}
+          runAction={runAction} beforeRun={commitBeforeRun} noticeId={data.operationProblem ? `node-operation-notice-${presentation}-${nodeId}` : undefined} reasonId={`node-run-reason-${presentation}-${nodeId}`} />}
+      >
+        {nodeType !== "image-generation" && <NodeGenerationSchemes active={uiActive} nodeType={nodeType as "image-generation" | "video-generation" | "music-generation"}
+          operation={operation}
+          connectionId={currentConnection} model={data.model} parameters={parameters} qualityMode={data.qualityMode} onApply={data.onApplyGenerationScheme} />}
         <DeferredPanelContent immediate={presentation === "parameters"}>
         <section className="node-config-parameter-section" aria-label="输出参数" key={`${currentConnection}:${data.model}`}>
-          <ModelResolutionShortcuts panelPresentation models={modelOptions} selected={selectedModel} onChange={id => data.onModelChange?.(id)} />
           <NodeParameterFields
             panelPresentation
+            normalizeAutomatically={nodeType !== "image-generation"}
             nodeId={nodeId}
             nodeType={nodeType}
             provider={data.provider ?? "fake"}
-            operation={cliOperationForNode(nodeType, data.linkedAssets?.some(asset => asset.kind === "image") === true)}
+            operation={operation}
+            models={modelOptions}
+            connectionIdentity={connectionIdentity}
+            onResolutionModelChange={data.onResolutionModelChange}
+            advancedChildren={<NodeGenerationSchemes active={uiActive} nodeType={nodeType} operation={operation}
+              connectionId={currentConnection} model={data.model} parameters={parameters} qualityMode={data.qualityMode} onApply={data.onApplyGenerationScheme} />}
             model={selectedModel ?? null}
             parameters={parameters}
             hasReferenceVideo={hasReferenceVideo}
@@ -892,15 +830,14 @@ export function GenerationNodeBody({
         <Disclosure className="node-config-detail-section" label="价格明细">
           <ModelPriceDetails quote={parameterQuote} />
         </Disclosure>
+        
         </DeferredPanelContent>
         {currentConnectionOption?.supplierId && <DeferredPanelContent>
           <Disclosure className="node-config-detail-section" label="账号余额与消耗">
             <SupplierBillingSummary key={currentConnectionOption?.supplierId} compact supplierId={currentConnectionOption?.supplierId} />
           </Disclosure>
         </DeferredPanelContent>}
-      </div>
-      <NodeParameterFooter label={data.label} quote={parameterQuote} summary={requestSummary}
-        runAction={runAction} beforeRun={commitBeforeRun} reasonId={`node-run-reason-${presentation}-${nodeId}`} />
+      </GenerationPanel>
     </section>
   ) : null;
 
@@ -915,15 +852,13 @@ export function GenerationNodeBody({
       return !open;
     });
   };
-  return (
-    <div
-      className={`node-generation-body ${(data.linkedAssets?.length ?? 0) > 0 ? "has-linked-assets" : ""}`}
-    >
-      {settingsHost && settingsPopover
-        ? createPortal(settingsPopover, settingsHost)
-        : null}
-      <LinkedAssetStrip data={data} />
-      {nodeType === "image-generation" && Boolean(maskSource || maskEnabled) && (
+  return <ImageGenerationCard data={data}
+    legacyPanel={settingsHost && settingsPopover ? createPortal(settingsPopover, settingsHost) : null}
+    linkedAssets={<LinkedAssetStrip data={data} />}
+    materialAction={nodeType === "image-generation" && maskSource && !maskEnabled && <button type="button"
+      className="node-material-action nodrag nopan nowheel" onPointerDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); data.onEditMask?.(maskSource.id, nodeId); }}><Brush size={13} />绘制蒙版</button>}
+    mask={nodeType === "image-generation" && maskEnabled && (
         <div className="node-mask-summary nodrag nopan nowheel" data-state={maskProblem ? "needs-attention" : "ready"} onPointerDown={event => event.stopPropagation()}>
           {maskEnabled && <div className="node-mask-status" role="status">
             {maskProblem ? <CircleAlert size={13} /> : <Brush size={13} />}
@@ -943,111 +878,19 @@ export function GenerationNodeBody({
           </div>
         </div>
       )}
-      <div
-        className="node-inline-editor nodrag nowheel nopan"
-        onPointerDownCapture={selectNode}
-        onPointerDown={(event) => {
-          event.stopPropagation();
-        }}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if (isNodeConfigRunChord(event.nativeEvent)) {
-            const scope = promptEditorRunShortcutScope(event.nativeEvent);
-            event.preventDefault();
-            if (scope) runAction.run(scope, commitBeforeRun);
-          }
-        }}
-      >
-        <CanvasPromptEditor data={data} active={active} />
-      </div>
+    prompt={<CanvasPromptEditor data={data} active={active} />}
+    runAction={runAction} beforeRun={commitBeforeRun} selectNode={selectNode}
+    openConfiguration={requestConfiguration} triggerRef={attachSettingsTrigger}
+    connectionName={connectionName} modelName={modelName} unitPrice={modelPriceCompact} summary={requestSummary} />;
 
-      <div
-        className="node-inline-toolbar nodrag nowheel nopan"
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          selectNode(event);
-        }}
-      >
-        <button
-          className="node-config-summary"
-          ref={attachSettingsTrigger}
-          type="button"
-          aria-label={`打开 ${data.label} 模型与参数`}
-          aria-haspopup="dialog"
-          title={`${connectionName} · ${modelName}${modelPriceLabel !== "—" ? ` · ${modelPriceLabel}` : ""} · ${requestSummary || "使用 API 默认参数"}`}
-          // Defer source selection until the native click has been delivered.
-          // Selecting on pointerdown can reconcile this node before pointerup
-          // and swallow the first click that was meant to open its parameters.
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            selectNode(event);
-            requestConfiguration(event.currentTarget);
-          }}
-        >
-          <SlidersHorizontal size={13} />
-          <span className="node-config-copy">
-            <strong>
-              {currentConnectionOption?.supplierLabel ?? connectionName} · {modelName}
-            </strong>
-            {modelPriceCompact !== "—" ? <small className="node-model-price">{modelPriceCompact}</small> : null}
-          </span>
-        </button>
-        <button
-          className="node-delete-button"
-          type="button"
-          aria-label={`删除 ${data.label} 节点`}
-          title="删除节点（Delete）"
-          onClick={(event) => {
-            event.stopPropagation();
-            data.onDelete?.();
-          }}
-        >
-          <X size={12} />
-        </button>
-        <span className="node-toolbar-divider" aria-hidden="true" />
-        <button
-          className="node-run-button"
-          type="button"
-          aria-label={`运行 ${data.label} 节点`}
-          title={runAction.title}
-          disabled={runAction.disabled}
-          onClick={(event) => {
-            event.stopPropagation();
-            runAction.run("node", commitBeforeRun);
-          }}
-          onPointerDown={commitBeforeRun}
-        >
-          <Play size={12} />
-          <span>{runAction.label}</span>
-        </button>
-      </div>
-    </div>
-  );
 }
 
 function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
+  const resizeCheckpointTaken = useRef(false);
   const selectNode = (event?: { ctrlKey: boolean; metaKey: boolean }) =>
     data.onSelect?.(Boolean(event?.ctrlKey || event?.metaKey));
   const [mediaZoom, setMediaZoom] = useState(1);
-  const [recoveringResult, setRecoveringResult] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const completionFlash = useRef<HTMLSpanElement>(null);
-  const visualStatus = nodeVisualStatus(data.generatedResult ? data.generatedStatus ?? (data.assetId ? "succeeded" : "queued") : data.status);
-  const previousStatus = useRef(visualStatus);
-  useEffect(() => {
-    if (visualStatus === "succeeded" && ["running", "queued"].includes(previousStatus.current) && canvasMotionEnabled()) {
-      if (completionFlash.current?.closest<HTMLElement>(".react-flow")?.dataset.ambientDetail !== "off") {
-        completionFlash.current?.setAttribute("data-feedback", "success");
-        completionFlash.current?.animate([{ opacity: .85 }, { opacity: 0 }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
-      }
-    } else if (visualStatus === "failed" && previousStatus.current !== "failed" && canvasMotionEnabled() && completionFlash.current?.closest<HTMLElement>(".react-flow")?.dataset.ambientDetail !== "off") {
-      completionFlash.current?.setAttribute("data-feedback", "failure");
-      completionFlash.current?.animate([{ opacity: 0 }, { opacity: .55, offset: .35 }, { opacity: 0 }], { duration: 300, easing: "ease-out" });
-    }
-    previousStatus.current = visualStatus;
-  }, [visualStatus]);
   const node = { id, type: data.nodeType ?? "custom", data } as CanvasNode;
   const inputAsset = data.assets?.find((asset) => asset.id === data.assetId);
   const outputIds = data.lastOutputAssetIds ?? [];
@@ -1069,59 +912,21 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
       : null);
   const generationNode =
     data.nodeType === "image-generation" ||
-    data.nodeType === "video-generation" || data.nodeType === "music-generation";
+    data.nodeType === "video-generation";
   const maskEdit = data.nodeType === "image-generation" && hasImageMask(data.parameters);
   const hasImageReference = data.nodeType === "image-generation" && Boolean(data.linkedAssets?.some(asset => asset.kind === "image"));
   const generatedResult =
     data.nodeType === "asset-input" && data.generatedResult === true;
-  const generatedPrompt = generatedResult
-    ? data.generatedPromptText ||
-      renderPromptParts(data.generatedPromptParts ?? [], {
-        resolveAsset: (assetId) => {
-          const asset = data.assets?.find((item) => item.id === assetId);
-          return asset ? `@${asset.name}` : `@${assetId}`;
-        },
-      }).trim() ||
-      "未记录提示词"
-    : "";
-  const fakeResult = inputAsset?.metadata.fake === true;
-  const generatedStatus =
-    typeof data.generatedStatus === "string"
-      ? data.generatedStatus
-      : data.assetId
-        ? "succeeded"
-        : "queued";
-  const generatedPending = [
-    "blocked",
-    "queued",
-    "submitting",
-    "running",
-    "archiving",
-    "cancel_requested",
-  ].includes(generatedStatus);
-  const generatedCancelled = generatedStatus === "cancelled";
-  const generatedNeedsAttention = generatedStatus === "needs_attention";
-  const generatedRecoveryAvailable =
-    generatedNeedsAttention &&
-    (data.generatedRecoveryAction === "resume_poll" ||
-      data.generatedRecoveryAction === "resume_archive");
-  const generatedFailed = generatedStatus === "failed";
-  const generatedProblem = generatedFailed || generatedNeedsAttention;
-  const hasArchivedGeneratedMedia = Boolean(
-    data.assetId && inputPreviewUrl && !fakeResult && !generatedPending &&
-    (data.assetKind === "image" || data.assetKind === "video" || data.assetKind === "audio"),
-  );
-  const recoveredGeneratedMedia = hasArchivedGeneratedMedia && (generatedProblem || generatedCancelled);
-  const generatedErrorDetails = localizeRunError(data.generatedError, {
-    provider: data.generatedProvider,
-    supplier: data.generatedSupplier,
-    status: generatedStatus,
-    providerTaskStatus: data.generatedDetails?.taskEvidence?.status,
-  }) as RunErrorDetails | null;
-  const generatedError = generatedErrorDetails?.message ?? null;
-  const generatedProvenance = generatedResult
-    ? generatedResultProvenance(data)
-    : null;
+  const resultState = resultNodeState(data, inputAsset, inputPreviewUrl);
+  const { generatedPrompt, generatedStatus, generatedRecoveryEvidence, generatedPending, generatedCancelled,
+    generatedProblem, hasArchivedGeneratedMedia } = resultState;
+  const sourceErrorDetails = localizeRunError(data.runError);
+  const sourceResultRecovered = Boolean(outputIds.length && data.runStartedAt && data.lastOutputCreatedAt === data.runStartedAt);
+  const visualStatus = nodeVisualStatus(generatedResult ? generatedStatus : data.status, generatedResult
+    ? { ...generatedRecoveryEvidence, hasArchivedResult: hasArchivedGeneratedMedia }
+    : { errorCode: sourceErrorDetails?.code, hasArchivedResult: sourceResultRecovered });
+  useLiuguangNodeFeedback({ nodeId: id, status: visualStatus,
+    resultKey: generatedResult && hasArchivedGeneratedMedia ? data.assetId : undefined, anchorRef: completionFlash });
   const updateMediaZoom = (next: number) =>
     setMediaZoom(Math.min(3, Math.max(0.5, Number(next.toFixed(2)))));
 
@@ -1238,22 +1043,29 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
         keepAspectRatio={
           generatedResult && !generatedProblem && !generatedCancelled
         }
-        onResizeStart={() => data.onResizeStart?.()}
+        onResizeStart={() => { resizeCheckpointTaken.current = false; }}
+        onResize={() => {
+          // Flow calls onResize only for a changed size, before applying it.
+          // Pressing/releasing the handle must preserve the redo branch.
+          if (resizeCheckpointTaken.current) return;
+          resizeCheckpointTaken.current = true;
+          data.onResizeStart?.();
+        }}
       ><span aria-hidden="true" /></NodeResizeControl>}
       <div
-        className={`node-card ${selected ? "selected" : ""} ${generatedResult ? "generated-result-node" : ""} ${generatedProblem ? resultStyles.failureCard : ""}`}
+        className={`node-card ${selected ? "selected" : ""} ${generatedResult ? "generated-result-node" : ""} ${generatedProblem && !hasArchivedGeneratedMedia ? resultStyles.failureCard : ""}`}
         data-node-type={data.nodeType}
         data-node-status={visualStatus}
         data-mask-edit={maskEdit || undefined}
         data-has-image-reference={hasImageReference || undefined}
         data-pending-import={data.pendingImport || undefined}
-        data-director-draft={data.directorDraft || undefined}
+        
         data-connection-highlight={data.connectionHighlight}
         data-connection-active={data.connectionPreviewActive || undefined}
         data-generated-result={generatedResult || undefined}
         data-result-kind={generatedResult ? data.assetKind : undefined}
         data-generated-status={generatedResult ? generatedStatus : undefined}
-        data-result-problem={generatedResult && generatedProblem || undefined}
+        data-result-problem={generatedResult && generatedProblem && !hasArchivedGeneratedMedia || undefined}
         data-media-zoom={generatedResult ? mediaZoom : undefined}
         onClick={(event) => {
           event.stopPropagation();
@@ -1262,7 +1074,10 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
       >
         <span ref={completionFlash} className="node-complete-flash" aria-hidden="true" />
         {visualStatus === "running" && <span className="node-running-light" aria-hidden="true" />}
-        {visualStatus === "running" && <span className="node-progress-track" aria-hidden="true"><span className="node-progress-fill" /></span>}
+        {visualStatus === "running" && <span className="node-progress-track" aria-hidden="true">
+          <span className="node-progress-fill" style={data.runProgress === undefined ? undefined
+            : { animation: "none", width: `${data.runProgress}%`, background: "var(--status-running)" }} />
+        </span>}
         <PortHandles node={node} direction="input" />
         <PortHandles node={node} direction="output" />
         {!generatedResult ? (
@@ -1278,20 +1093,18 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
               <span className="node-icon">
                 {icons[data.nodeType ?? ""] ?? <Sparkles size={14} />}
               </span>
-              <ReadableName text={data.label} />
+              <ReadableName text={data.label} allowNodeDrag />
             </div>
-            {visualStatus !== "idle" && <NodeStateLabel key={`${visualStatus}:${data.runStartedAt}`} status={visualStatus} since={data.runStartedAt} />}
+            {visualStatus !== "idle" && <NodeStateLabel key={`${visualStatus}:${data.runStartedAt}`} status={visualStatus} since={data.runStartedAt} progress={data.runProgress} />}
           </div>
         ) : <div className="node-head node-result-head">
           <div className="node-title node-result-title">
             <span className="node-icon">{icons[data.assetKind === "image" ? "image-generation" : data.assetKind === "video" ? "video-generation" : data.assetKind === "audio" ? "music-generation" : "preview"] ?? <Sparkles size={14} />}</span>
             <span title={data.label}>{data.label}</span>
           </div>
-          <NodeStateLabel key={`${visualStatus}:${data.generatedCreatedAt}`} status={visualStatus} since={data.generatedCreatedAt} result />
+          <NodeStateLabel key={`${visualStatus}:${data.generatedCreatedAt}`} status={visualStatus} since={data.generatedCreatedAt} progress={data.runProgress} result />
         </div>}
-        {visualStatus === "failed" && !generatedResult && <div className={`${resultStyles.nodeFailureSummary} nodrag nopan nowheel`}>
-          <ResultFailureFeedback error={localizeRunError(data.runError)} rawError={data.runError} status={data.status} />
-        </div>}
+        {["failed", "awaiting_result", "needs_attention"].includes(visualStatus) && !generatedResult && <SourceFailureSummary data={data} />}
         <div className="node-body">
           {data.nodeType === "prompt" ? (
             <div
@@ -1315,270 +1128,9 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
 
           {data.nodeType === "asset-input" ? (
             generatedResult ? (
-              <div
-                className="generated-result-media"
-                draggable={Boolean(data.assetId)}
-                onDragStart={(event) =>
-                  handleAssetDragStart(event, data.assetId)
-                }
-              >
-                <div
-                  className={`generated-result-viewport ${assetHasKnownAlpha(inputAsset) ? "node-image-transparent" : ""} ${data.assetKind === "image" && inputPreviewUrl && !fakeResult ? "previewable-image" : ""}`}
-                  onDoubleClick={(event) => {
-                    if (
-                      data.assetKind !== "image" ||
-                      !data.assetId ||
-                      !inputPreviewUrl ||
-                      fakeResult
-                    )
-                      return;
-                    event.stopPropagation();
-                    data.onOpenPreview?.(data.assetId);
-                  }}
-                >
-                  {generatedPending ||
-                  (!inputPreviewUrl &&
-                    !generatedProblem &&
-                    !generatedCancelled) ? (
-                    <div
-                      className="generated-result-state pending"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      <LoaderCircle
-                        className="generated-result-spinner"
-                        size={24}
-                      />
-                      <strong>
-                        {pendingGeneratedResultLabel(generatedStatus, data.generatedDetails?.submissionPhase)}
-                      </strong>
-                      <WaitElapsed since={data.generatedCreatedAt} />
-                      {generatedStatus === "archiving" ? (
-                        <small>生成已完成，正在取回原图，无需重新生成</small>
-                      ) : null}
-                      <div className="generated-result-footer">
-                        {data.onCancelTask && generatedStatus !== "cancel_requested" ? <button className="result-info-button nodrag nopan" type="button" disabled={cancelling}
-                          title={data.cancelTaskLabel === "停止跟踪" ? "停止本地跟踪；网站任务可能仍在执行" : "请求取消当前任务；已被供应商处理的请求可能无法撤回"} onClick={async (event) => {event.stopPropagation();setCancelling(true);try {await data.onCancelTask?.();} finally {setCancelling(false);}}}>{cancelling ? "正在处理" : data.cancelTaskLabel ?? "取消任务"}</button> : null}
-                        <ResultInformation nodeId={id} data={data} asset={inputAsset} />
-                      </div>
-                    </div>
-                  ) : (generatedProblem || generatedCancelled) && !hasArchivedGeneratedMedia ? (
-                    <div
-                      className={`generated-result-state ${resultStyles.failureState} nopan nowheel ${
-                        generatedCancelled
-                          ? "cancelled"
-                          : generatedNeedsAttention
-                            ? "needs-attention"
-                            : "failed"
-                      }`}
-                      role="status"
-                    >
-                      {generatedProblem ? <div className={resultStyles.failureHeading}>
-                        <CircleAlert size={16} aria-hidden="true" />
-                        <strong>{generatedFailed ? "生成失败" : taskOutcomeLabel(generatedStatus, data.generatedDetails?.taskEvidence, data.generatedRecoveryAction)}</strong>
-                      </div> : <>
-                        <CircleAlert size={23} />
-                        <strong>{data.generatedProvider === "cli" && data.generatedCliCancelSupported !== true ? "已停止跟踪" : "生成已取消"}</strong>
-                      </>}
-                      {!generatedProblem ? <>
-                        <ResultInformation nodeId={id} data={data} asset={inputAsset} />
-                        <TaskEvidence request={{ supplier: data.generatedSupplier, connectionName: data.generatedConnectionName, modelGroup: data.generatedGroup }} evidence={data.generatedDetails?.taskEvidence} />
-                      </> : null}
-                      {generatedProblem || generatedError ? <ResultFailureFeedback error={generatedErrorDetails} rawError={data.generatedError}
-                        taskId={data.generatedDetails?.taskEvidence?.taskId} runId={data.generatedFromRunId}
-                        status={generatedStatus} providerTaskStatus={data.generatedDetails?.taskEvidence?.status}
-                        recoveryAction={data.generatedRecoveryAction}
-                        context={{ connection: data.generatedConnectionName, supplier: data.generatedSupplier, modelGroup: data.generatedGroup, model: data.generatedModel, taskEvidence: data.generatedDetails?.taskEvidence }} /> : null}
-                      {!generatedProblem && taskOutcomeNote(generatedStatus, data.generatedDetails?.taskEvidence, data.generatedRecoveryAction) ? (
-                        <small className="generated-result-attention-note">
-                          {taskOutcomeNote(generatedStatus, data.generatedDetails?.taskEvidence, data.generatedRecoveryAction)}
-                        </small>
-                      ) : null}
-                      {generatedNeedsAttention && data.generatedPendingRequestId ? <button type="button" className="generated-result-retry nodrag nopan" onClick={(event) => {event.stopPropagation();data.onReconcileTask?.();}}>核对任务</button> : null}
-                      {generatedNeedsAttention && data.generatedProvider === "cli" && data.onCancelTask ? <button type="button" className="generated-result-retry nodrag nopan" disabled={cancelling} title="停止本地跟踪后，请到网站核对任务是否完成" onClick={async event => { event.stopPropagation(); setCancelling(true); try { await data.onCancelTask?.(); } finally { setCancelling(false); } }}>{cancelling ? "正在处理" : "停止跟踪"}</button> : null}
-                      {generatedFailed && data.onRegenerate ? (
-                        <button
-                          className={`generated-result-retry ${resultStyles.primaryRetry} nodrag nopan`}
-                          type="button"
-                          aria-label={`再次运行 ${data.label}，原地替换失败结果`}
-                          title="重新生成会发起新的请求，并可能产生新的费用"
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            data.onRegenerate?.();
-                          }}
-                        >
-                          <RotateCcw size={11} /> 重新生成
-                        </button>
-                      ) : null}
-                      {generatedProblem ? <details className={`${resultStyles.sourceDetails} nodrag nopan nowheel`} onClick={event => event.stopPropagation()}>
-                        <summary>来源与任务</summary>
-                        <ResultInformation nodeId={id} data={data} asset={inputAsset} />
-                        <TaskEvidence request={{ supplier: data.generatedSupplier, connectionName: data.generatedConnectionName, modelGroup: data.generatedGroup }} evidence={data.generatedDetails?.taskEvidence} />
-                      </details> : null}
-                      {generatedRecoveryAvailable && data.onRecoverResult ? (
-                        <button
-                          className="generated-result-retry nodrag nopan"
-                          type="button"
-                          disabled={recoveringResult}
-                          aria-label={`${data.generatedRecoveryAction === "resume_poll" ? "恢复查询" : "取回"} ${data.label} 的现有任务`}
-                          title={
-                            data.generatedRecoveryAction === "resume_poll"
-                              ? "继续查询现有供应商任务，不会重新提交或再次扣费"
-                              : "从现有供应商任务取回结果，不会再次扣费"
-                          }
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={async (event) => {
-                            event.stopPropagation();
-                            setRecoveringResult(true);
-                            try {
-                              await data.onRecoverResult?.();
-                            } finally {
-                              setRecoveringResult(false);
-                            }
-                          }}
-                        >
-                          <RotateCcw
-                            className={recoveringResult ? "spin" : ""}
-                            size={11}
-                          />{" "}
-                          {recoveringResult
-                            ? data.generatedRecoveryAction === "resume_poll"
-                              ? "查询中"
-                              : "取回中"
-                            : data.generatedRecoveryAction === "resume_poll"
-                              ? "恢复查询"
-                              : "取回已有结果"}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : data.assetKind === "video" &&
-                    inputPreviewUrl &&
-                    !fakeResult ? (
-                    <video
-                      src={inputPreviewUrl}
-                      controls={selected}
-                      muted={!selected}
-                      playsInline
-                      preload="metadata"
-                      onLoadedMetadata={(event) => {
-                        const { videoWidth, videoHeight } = event.currentTarget;
-                        if (videoWidth > 0 && videoHeight > 0)
-                          data.onMediaAspectRatio?.(videoWidth / videoHeight);
-                      }}
-                    />
-                  ) : data.assetKind === "audio" && inputPreviewUrl ? (
-                    <div className={`${musicStyles.result} nodrag nopan nowheel`}><Music size={28} /><audio src={inputPreviewUrl} controls preload="metadata" aria-label={inputAsset?.name ?? "生成音乐"} onLoadedMetadata={event => { if (data.assetId && Number.isFinite(event.currentTarget.duration)) data.onLinkedAssetDuration?.(data.assetId, event.currentTarget.duration); }} /></div>
-                  ) : data.assetKind === "image" &&
-                    inputPreviewUrl &&
-                    !fakeResult ? (
-                    <AssetPreviewImage
-                      assetId={data.assetId}
-                      src={inputPreviewUrl}
-                      alt={inputAsset?.name ?? data.label}
-                      failureHint="图片为空、损坏或无法读取，请查看任务详情"
-                      title="双击查看原图"
-                      draggable={false}
-                      decoding="async"
-                      style={{ transform: `scale(${mediaZoom})` }}
-                      onLoad={(event) => {
-                        const { naturalWidth, naturalHeight } =
-                          event.currentTarget;
-                        if (naturalWidth > 0 && naturalHeight > 0)
-                          data.onMediaAspectRatio?.(
-                            naturalWidth / naturalHeight,
-                          );
-                      }}
-                    />
-                  ) : (
-                    <span>
-                      {data.assetKind === "video" ? "视频结果" : data.assetKind === "audio" ? "音乐结果" : "图片结果"}
-                    </span>
-                  )}
-                  {recoveredGeneratedMedia ? (
-                    <span
-                      className={`status-label ${generatedStatus}`}
-                      style={{ position: "absolute", top: 8, left: 8 }}
-                      title="已保存结果可查看，原运行状态仍保留在历史中"
-                    >
-                      已取回 · {generatedCancelled ? "原任务已取消" : generatedFailed ? "原任务失败" : "原任务待处理"}
-                    </span>
-                  ) : null}
-                  {generatedProvenance &&
-                  hasArchivedGeneratedMedia &&
-                  inputPreviewUrl ? (
-                    <ResultInformation nodeId={id} data={data} asset={inputAsset} overlay />
-                  ) : null}
-                </div>
-                <button
-                    className="generated-result-delete nodrag nopan"
-                    type="button"
-                    aria-label={`删除 ${data.label} 节点`}
-                    title={generatedPending ? "移出画布，任务继续，完成后可在历史中查看" : "移出画布，保留历史结果"}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      data.onDelete?.();
-                    }}
-                  >
-                    <X size={13} />
-                  </button>
-              </div>
-            ) : inputPreviewUrl &&
-              (inputAsset?.kind ?? data.assetKind) === "image" ? (
-              <div
-                className={`node-preview asset-node-preview previewable-image ${assetHasKnownAlpha(inputAsset) ? "node-image-transparent" : ""}`}
-                draggable={Boolean(data.assetId)}
-                onDragStart={(event) =>
-                  handleAssetDragStart(event, data.assetId)
-                }
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                  if (data.assetId) data.onOpenPreview?.(data.assetId);
-                }}
-              >
-                <AssetPreviewImage
-                  key={data.assetId ?? inputPreviewUrl}
-                  assetId={data.assetId}
-                  src={inputPreviewUrl}
-                  alt={inputAsset?.name ?? data.label}
-                  title={data.pendingImport ? "正在导入原图" : "双击查看原图"}
-                  loading="lazy"
-                  decoding="async"
-                  onLoad={(event) => {
-                    const { naturalWidth, naturalHeight } = event.currentTarget;
-                    if (naturalWidth > 0 && naturalHeight > 0)
-                      data.onMediaAspectRatio?.(naturalWidth / naturalHeight);
-                  }}
-                />
-              </div>
-            ) : inputPreviewUrl &&
-              (inputAsset?.kind === "video" ||
-                (data.pendingImport && data.assetKind === "video")) ? (
-              <div
-                className={`node-preview asset-node-preview video-cover ${selected ? "active" : ""}`}
-                draggable={Boolean(data.assetId)}
-                onDragStart={(event) =>
-                  handleAssetDragStart(event, data.assetId)
-                }
-              >
-                <video
-                  src={inputPreviewUrl}
-                  controls={selected}
-                  muted
-                  playsInline
-                  preload="metadata"
-                  onLoadedMetadata={(event) => {
-                    const { videoWidth, videoHeight } = event.currentTarget;
-                    if (videoWidth > 0 && videoHeight > 0)
-                      data.onMediaAspectRatio?.(videoWidth / videoHeight);
-                  }}
-                />
-              </div>
-            ) : inputPreviewUrl && inputAsset?.kind === "audio" ? (
-              <div className={`node-preview ${musicStyles.result} nodrag nopan nowheel`}><Music size={28} /><audio src={inputPreviewUrl} controls preload="metadata" aria-label={inputAsset.name} /></div>
-            ) : (
-              <div>{data.assetId ? "素材已就绪" : "拖入图片、视频或音频"}</div>
-            )
+              <ResultNode id={id} data={data} inputAsset={inputAsset} inputPreviewUrl={inputPreviewUrl}
+                mediaZoom={mediaZoom} selected={selected} state={resultState} />
+            ) : <AssetInputCard data={data} asset={inputAsset} previewUrl={inputPreviewUrl} selected={selected} />
           ) : null}
 
           {generationNode ? (
@@ -1639,7 +1191,7 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
                 <button type="button" aria-label="绘制蒙版" onClick={event => {
                   event.stopPropagation(); data.onEditMask?.(data.assetId!);
                 }} title="绘制蒙版"><Brush size={14} /></button>}
-              <button
+              {data.nodeType !== "music-generation" ? <button
                 type="button"
                 aria-label={`运行 ${data.label} 节点`}
                 title="运行节点（Ctrl+Enter）"
@@ -1657,7 +1209,7 @@ function WorkflowNodeComponent({ id, data, selected }: NodeProps<CanvasNode>) {
                 }}
               >
                 <Play size={14} />
-              </button>
+              </button> : null}
               <button
                 type="button"
                 aria-label={`删除 ${data.label} 节点`}

@@ -48,3 +48,11 @@
 .switch > label > input[type="checkbox"][role="switch"]:disabled { opacity:.5; cursor:not-allowed; }
 .ratioIcon { display:block; flex:0 0 auto; color:inherit; }
 .dropdownTrigger:focus-visible, .segmented > button:focus-visible, .disclosureTrigger:focus-visible, .switch > label > input:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+
+/* Opt-in canvas roles do not restyle the shared home/settings consumers. */
+:global(.canvas-design) .dropdown .dropdownTrigger { min-height:46px; padding:10px 12px; border-color:var(--control-border); border-radius:var(--radius-control); }
+:global(.canvas-design).dropdownSurface, :global(.canvas-design) .dropdownSurface { border-color:var(--border-strong); border-radius:16px; }
+:global(.canvas-design) .segmented { position:relative; border-color:var(--control-border); border-radius:var(--radius-control); background:var(--surface-2); }
+:global(.canvas-design) .segmented > button { min-height:44px; border-radius:11px; font-size:13px; }
+:global(.canvas-design) .segmented > button > small { font-size:11px; }
+:global(.canvas-design) .switch > label > input[type="checkbox"][role="switch"] { border-color:var(--control-border); }

@@ -1,9 +1,22 @@
+import { createOrreryGeometry, ORRERY_VERTEX_STRIDE } from "./neural-orrery";
 import { describe, expect, it } from "vitest";
 import { createNeuralEntityGeometry, createNeuralGeometry, neuralEntityOrbit, NEURAL_VERTEX_STRIDE, selectNeuralEntities, type NeuralEntity } from "./neural-scene-geometry";
 import { neuralLayout } from "./neural-motion";
 import { NEURAL_MODULES } from "./neural-tokens";
 
 describe("bounded, ordered neural decoration", () => {
+  it("keeps six complete, deterministic orbits when the dust budget drops", () => {
+    const { lines, points } = createOrreryGeometry();
+    expect(lines.length).toBe(6 * 240 * 2 * ORRERY_VERTEX_STRIDE);
+    expect(points.length / ORRERY_VERTEX_STRIDE).toBeLessThan(5200);
+    expect(lines.every(Number.isFinite) && points.every(Number.isFinite)).toBe(true);
+    expect(createOrreryGeometry().points.slice(0, 44)).toEqual(points.slice(0, 44));
+    const seen = new Set<number>();
+    for (let i = 0; i < Math.floor(points.length / ORRERY_VERTEX_STRIDE * .42); i++)
+      seen.add(points[i * ORRERY_VERTEX_STRIDE + 9]);
+    expect([...seen]).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   it("does not create points or lines for 2,646 models, but preserves owner search highlights", () => {
     const suppliers: NeuralEntity[] = Array.from({ length: 18 }, (_, i) => ({ id: `supplier:${i}`, module: "suppliers" }));
     const models: NeuralEntity[] = Array.from({ length: 2646 }, (_, i) => ({ id: `model:${i}`, module: "suppliers", parentId: `supplier:${i % 18}`, match: i === 7 }));

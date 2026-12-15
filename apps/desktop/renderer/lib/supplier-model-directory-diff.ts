@@ -6,6 +6,7 @@ import { supplierOwnsConnection, type SupplierCatalogModel, type SupplierRecord 
 import { providerConnectionGroup } from "./provider-connection-options";
 import type { GenerationNodeType } from "./graph-ui";
 import { displayPriceLabel } from "./model-display";
+import { catalogModelVisible, connectionModelScopeIdentity } from "./model-product-scope";
 
 export const CATALOG_ONLY_MODEL_REASON = "官网已列出 · 当前 Key 未返回";
 export const CATALOG_UNCONFIRMED_MODEL_REASON = "官网已列出 · Key 目录待确认";
@@ -43,7 +44,8 @@ function displayDescriptor(model: SupplierCatalogModel, keyConfirmed: boolean, g
   const previousPrice = metadata.supplierCatalogModelStale === true;
   const pricing = metadata.supplierPriceConflict === true || metadata.sub2apiPlazaPricingIncomplete === true || metadata.weaiLegacyPricingIncomplete === true || metadata.miaowuCatalogPricingIncomplete === true || metadata.chuangxiangCatalogPricingIncomplete === true || metadata.jiasuCatalogPricingIncomplete === true || metadata.jijiuCatalogPricingIncomplete === true ? undefined : (metadata.secureSkillCatalogPricing ?? metadata.chuangxiangCatalogPricing ?? metadata.tk1688Pricing ??
     metadata.weaiLegacyPricing ?? metadata.sub2apiPlazaPricing ?? metadata.miaowuCatalogPricing ?? metadata.hangCatalogPricing ?? metadata.officialCatalogPricing) as ModelDescriptor["pricing"];
-  const descriptor: ModelDescriptor = { id: model.id, name: model.name || model.id, operations: [], parameters: [],
+  const descriptor: ModelDescriptor = { id: model.id, name: model.name || model.id, operations: [],
+    parameters: Array.isArray(model.parameters) ? model.parameters : [],
     inputKinds: model.inputKinds, outputKinds: model.outputKinds, limits: model.limits,
     pricing,
     metadata: { ...metadata, catalogCapability: model.capability,
@@ -80,8 +82,11 @@ export function catalogPickerDirectory(connection: ProviderConnectionView | unde
   const group = currentGroups.length === 1 ? currentGroups[0] : groups.length === 1 ? groups[0] : undefined;
   if (!group || group.source === "manual" || group.status === "missing") return undefined;
   const kind = nodeType === "image-generation" ? "image" : nodeType === "video-generation" ? "video" : "music";
-  const catalog = group.models.map(model => displayDescriptor(model, keyConfirmed, group.id)).filter(model => modelSupportsGenerationMedia(model, kind));
-  const key = keyModels.filter(model => modelSupportsGenerationMedia(model, kind));
+  const catalog = group.models.filter(model => catalogModelVisible(model, { modelId: model.id, supplierId: supplier.id,
+    sourceId: supplier.state?.sourceId, sourceUrl: supplier.apiUrl, groupId: group.supplierGroupId ?? group.id }, { audioVisible: true }))
+    .map(model => displayDescriptor(model, keyConfirmed, group.id)).filter(model => modelSupportsGenerationMedia(model, kind));
+  const key = keyModels.filter(model => catalogModelVisible(model, connectionModelScopeIdentity(connection, model.id), { audioVisible: true }) &&
+    modelSupportsGenerationMedia(model, kind));
   const diff = supplierModelDirectoryDiff(key, catalog);
   const missing = new Set(diff.catalogOnlyIds);
   return { ...diff, models: catalog.filter(model => missing.has(model.id)), keyConfirmed,

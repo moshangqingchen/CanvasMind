@@ -825,9 +825,14 @@ test("项目成果隔离、版本查看与评审意见带入修改节点", async
   const note = "日期调整为10月1日，保持其他内容";
   const reviewed = await request.patch(`/api/assets/${asset.id}/design-review`, {data: {status: "approved", note, expectedRevision: 0}});
   expect(reviewed.ok()).toBeTruthy();
-  await page.route("**/api/assets", async route => {
-    const response = await route.fetch(); const assets = await response.json();
-    await route.fulfill({json: [...assets, {...asset, id: "foreign-project-image", name: "其他项目图片", metadata: {runId: "other-run", nodeId: "other-node"}}]});
+  await page.route(url => url.pathname === "/api/assets", async route => {
+    const response = await route.fetch(); const body = await response.json();
+    const foreign = {...asset, id: "foreign-project-image", name: "其他项目图片", metadata: {runId: "other-run", nodeId: "other-node"}};
+    const params = route.request().method() === "POST"
+      ? new URLSearchParams(route.request().postDataJSON()) : new URL(route.request().url()).searchParams;
+    if (params.get("paged") !== "1") return route.fulfill({ json: [...body, foreign] });
+    const includeForeign = !params.has("canvasId") && (!params.has("ids") || params.get("ids")!.split(",").includes(foreign.id));
+    await route.fulfill({ json: includeForeign ? { ...body, items: [...body.items, foreign], total: body.total + 1 } : body });
   });
   const history = await openHistory(page, designFixture);
   await expect(history.getByLabel("作品范围")).toHaveValue("project");
@@ -858,12 +863,39 @@ test("新版图片库保留浏览、侧边评审草稿并限制大图库的 DOM 
   const icons = await readFile(new URL("../../assets/icon.png", import.meta.url));
   const base = designFixture.images[0];
   const gallery = Array.from({ length: 1000 }, (_, index) => ({ ...base, id: `virtual-image-${index}`, metadata: { runId: `virtual-history-${index}` }, name: `城市建筑与自然光影的探索作品 ${String(index).padStart(4, "0")}`, createdAt: new Date(2026, 8, 21, 12, 0, index).toISOString() }));
-  await page.route("**/api/assets", route => route.fulfill({ json: gallery }));
+  const pageSizes: number[] = [];
+  await page.route(url => url.pathname === "/api/assets", route => {
+    const params = route.request().method() === "POST"
+      ? new URLSearchParams(route.request().postDataJSON()) : new URL(route.request().url()).searchParams;
+    if (params.get("paged") !== "1") return route.fulfill({ json: gallery });
+    if (params.has("ids")) {
+      const ids = new Set(params.get("ids")!.split(","));
+      const items = gallery.filter(asset => ids.has(asset.id));
+      // The real canvas still resolves its own reference and generated assets.
+      if (!items.length) return route.fallback();
+      return route.fulfill({ json: { items, total: items.length, nextCursor: null } });
+    }
+    const limit = Number(params.get("limit") ?? 80), offset = Number(params.get("cursor") ?? 0);
+    const selected = gallery.filter(asset => !params.get("query") || asset.name.includes(params.get("query")!));
+    const items = selected.slice(offset, offset + limit);
+    pageSizes.push(items.length);
+    return route.fulfill({ json: { items, total: selected.length, nextCursor: offset + limit < selected.length ? String(offset + limit) : null } });
+  });
   await page.route("**/api/assets/virtual-image-*/preview?*", route => route.fulfill({ contentType: "image/png", body: icons }));
   const history = await openHistory(page, designFixture);
   await expect(page.locator("aside.sidebar")).toHaveCount(0);
   await history.getByLabel("作品范围").selectOption("all");
-  await expect(history.getByText("1000 张作品", { exact: true })).toBeVisible();
+  await expect(history.getByText("1000 项作品", { exact: true })).toBeVisible();
+  // Keep the original thousand-item virtualized-scroll gate by loading every
+  // bounded page first, rather than replacing the API with one unbounded list.
+  for (let loaded = 80; loaded < gallery.length; loaded += 80) {
+    const more = history.getByRole("button", { name: `加载更多素材（已加载 ${loaded} / 1000）`, exact: true });
+    await expect(more).toBeEnabled();
+    await more.click();
+  }
+  await expect(history.getByRole("button", { name: /加载更多素材/ })).toHaveCount(0);
+  expect(pageSizes.length).toBeGreaterThanOrEqual(13);
+  expect(pageSizes.every(size => size <= 80)).toBe(true);
   expect(await history.locator(".library-card").count()).toBeLessThan(40);
   const scroller = history.locator(".library-scroll");
   await expect(scroller).toHaveCSS("overflow-anchor", "none");

@@ -15,7 +15,10 @@ vi.mock("node:https", async (importOriginal) => ({
   request: requests.https,
 }));
 
-import { downloadRemoteArtifact } from "../src/remote-download.js";
+import {
+  consumeRemoteArtifact,
+  downloadRemoteArtifact,
+} from "../src/remote-download.js";
 
 const outputUrl = "https://cdn.provider.example/output.png?signature=existing";
 const publicAddress = { address: "93.184.216.34", family: 4 };
@@ -410,7 +413,119 @@ describe("artifact download automatic proxy fallback", () => {
     expect(requests.https).not.toHaveBeenCalled();
   });
 
-  it("does not retry a transport failure after response body consumption has started", async () => {
+  it("discards a partial image and retries the exact URL through the system route after a proxy body reset", async () => {
+    let chunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        chunks += 1;
+        if (chunks === 1) controller.enqueue(Uint8Array.of(99, 98));
+        else {
+          // Let the first chunk reach the download buffer before the reset.
+          await new Promise((resolve) => setImmediate(resolve));
+          controller.error(fetchError("ECONNRESET"));
+        }
+      },
+    });
+    proxyFetch.mockResolvedValue(
+      new Response(body, {
+        headers: { "content-type": "image/png" },
+      }),
+    );
+    systemResponses.push({
+      bytes: Uint8Array.of(1, 2, 3),
+      headers: { "content-type": "image/webp" },
+    });
+
+    await expect(
+      downloadRemoteArtifact(outputUrl, { resolve: publicResolver }),
+    ).resolves.toEqual({
+      bytes: Uint8Array.of(1, 2, 3),
+      contentType: "image/webp",
+    });
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+    expect(requests.https).toHaveBeenCalledTimes(1);
+    expect(requests.https).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hostname: publicAddress.address,
+        servername: "cdn.provider.example",
+        path: "/output.png?signature=existing",
+        method: "GET",
+        signal: proxyFetch.mock.calls[0]![1].signal,
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it("keeps the system route and validates a redirect after a proxy body reset", async () => {
+    proxyFetch.mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(fetchError("UND_ERR_SOCKET"));
+          },
+        }),
+      ),
+    );
+    systemResponses.push({
+      status: 302,
+      headers: { location: "https://private.example/output.png" },
+    });
+    const resolve = vi.fn(async (hostname: string) =>
+      hostname === "private.example"
+        ? [{ address: "127.0.0.1", family: 4 }]
+        : [publicAddress],
+    );
+
+    await expect(
+      downloadRemoteArtifact(outputUrl, { resolve }),
+    ).rejects.toThrow("private address");
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+    expect(requests.https).toHaveBeenCalledTimes(1);
+  });
+
+  it("surfaces a failed system retry after a proxy body reset without looping", async () => {
+    proxyFetch.mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(fetchError("ECONNRESET"));
+          },
+        }),
+      ),
+    );
+    const error = errorWithCode("ECONNRESET");
+    systemResponses.push({ error });
+
+    await expect(
+      downloadRemoteArtifact(outputUrl, { resolve: publicResolver }),
+    ).rejects.toBe(error);
+    expect(proxyFetch).toHaveBeenCalledTimes(1);
+    expect(requests.https).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["CERT_HAS_EXPIRED", "ABORT_ERR", "UNKNOWN_TRANSPORT_ERROR"])(
+    "does not bypass proxy body error %s",
+    async (code) => {
+      const error = fetchError(code);
+      proxyFetch.mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(error);
+            },
+          }),
+        ),
+      );
+
+      await expect(
+        downloadRemoteArtifact(outputUrl, { resolve: publicResolver }),
+      ).rejects.toBe(error);
+      expect(proxyFetch).toHaveBeenCalledTimes(1);
+      expect(requests.https).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not replay a streaming consumer after a proxy body reset", async () => {
     let chunks = 0;
     const body = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -421,9 +536,15 @@ describe("artifact download automatic proxy fallback", () => {
     });
     proxyFetch.mockResolvedValue(new Response(body));
 
+    const consume = vi.fn(async (source: AsyncIterable<Uint8Array>) => {
+      for await (const _chunk of source) {
+        /* Simulate writing a chunk to storage. */
+      }
+    });
     await expect(
-      downloadRemoteArtifact(outputUrl, { resolve: publicResolver }),
+      consumeRemoteArtifact(outputUrl, consume, { resolve: publicResolver }),
     ).rejects.toThrow("fetch failed");
+    expect(consume).toHaveBeenCalledTimes(1);
     expect(proxyFetch).toHaveBeenCalledTimes(1);
     expect(requests.http).not.toHaveBeenCalled();
     expect(requests.https).not.toHaveBeenCalled();

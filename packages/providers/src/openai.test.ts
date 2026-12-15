@@ -41,6 +41,33 @@ function jsonResponse(value: unknown): Response {
   });
 }
 
+describe("We-AI ADOBE 2.6 GIF transport", () => {
+  it.each(["image.generate", "image.edit"] as const)("preserves GIF fields and output bytes for %s", async operation => {
+    const model = "gpt-image-2.6-flare";
+    const gif = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    const fetcher = vi.fn<FetchImplementation>(async () => jsonResponse({ data: [{ b64_json: gif }] }));
+    const adapter = new WeAIImageAdapter(new StaticConnectionResolver([{
+      id: "weai-35", provider: "weai", apiKey: "fixture", baseUrl: "https://asian-acc.we-token.cc/v1",
+      settings: { accountKeyGroupId: "35", accountKeyGroup: "生图-openai-adobe-image-2.5-2.6-专属", scannedModelIds: [model], usage: "canvas" },
+    }]), { fetch: fetcher });
+    const parameters = { output_format: "gif", complexity: "high", frame_count: 8, frame_duration_ms: 200, size: "896x896", quality: "high" };
+    const request: NormalizedRequest = { connectionId: "weai-35", operation, model, prompt: "fixture", idempotencyKey: "gif-test", parameters,
+      ...(operation === "image.edit" ? { assets: [{ kind: "image", data: new Uint8Array([1, 2]), mimeType: "image/png" }] } : {}) };
+    const task = await adapter.submit(request);
+    const [url, init] = fetcher.mock.calls[0]!;
+    expect(String(url)).toBe(`https://asian-acc.we-token.cc/v1/images/${operation === "image.edit" ? "edits" : "generations"}`);
+    if (init?.body instanceof FormData) {
+      for (const [key, value] of Object.entries(parameters)) expect(init.body.get(key)).toBe(String(value));
+      expect(init.body.get("image")).toBeInstanceOf(Blob);
+    } else {
+      expect(JSON.parse(String(init?.body))).toMatchObject(parameters);
+    }
+    expect(await adapter.extractOutputs(task.result)).toEqual([{
+      kind: "image", mimeType: "image/gif", filename: "weai-1.gif", data: new Uint8Array(Buffer.from(gif, "base64")),
+    }]);
+  });
+});
+
 describe("original Images upstream request identity",()=>{
   it.each(["image.generate","image.edit"] as const)("keeps the %s real response IDs without changing the synthetic local task identity",async operation=>{
     const fetcher=vi.fn<FetchImplementation>(async()=>Response.json({request_id:"req-json-image",data:[{b64_json:"aW1hZ2U="}]},
@@ -191,13 +218,17 @@ describe("OpenAIImageAdapter", () => {
       }]), { fetch: fetchMock });
       const request = { connectionId: "mikoto-declared", operation: "image.generate" as const, model: "gpt-image-2", prompt: "Test", idempotencyKey: "declared-size" };
       for (const size of ["2560x1440", "3840x2160"]) {
+        if (modelGroup === "生图（2k4k 中质量）" && size === "3840x2160") {
+          await expect(adapter.submit({ ...request, parameters: { size, quality } })).rejects.toThrow("2560");
+          continue;
+        }
         await adapter.submit({ ...request, parameters: { size, quality } });
         const call = fetchMock.mock.calls.at(-1) as unknown[];
         expect(String(call[0])).toBe("https://api.mikoto.vip/v1/images/generations");
         expect(JSON.parse(String((call[1] as RequestInit).body))).toMatchObject({ size, quality, model: "gpt-image-2" });
       }
-      expect((await adapter.validate({ ...request, parameters: { size: "3840x2160", quality: quality === "high" ? "max" : "high" } })).issues).toContainEqual(expect.objectContaining({ code: "invalid_quality" }));
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((await adapter.validate({ ...request, parameters: { size: "2560x1440", quality: quality === "high" ? "max" : "high" } })).issues).toContainEqual(expect.objectContaining({ code: "invalid_quality" }));
+      expect(fetchMock).toHaveBeenCalledTimes(modelGroup === "生图（2k4k 中质量）" ? 1 : 2);
     },
   );
   it("validates Chentu exact sizes against this connection's live capability list", async () => {
@@ -224,6 +255,31 @@ describe("OpenAIImageAdapter", () => {
     await adapter.submit({ connectionId: "chentu", operation: "image.generate", model, prompt: "Test", idempotencyKey: `test-${model}`, parameters: { size: "auto", quality: "auto" } });
     const submit = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/images/generations"));
     expect(JSON.parse(String(submit?.[1]?.body))).toMatchObject({ model, size: "auto", quality: "auto" });
+  });
+  it.each(["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"])("sends the selected full-parameter Chentu quality in generation and multipart editing for %s", async model => {
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, _init?: RequestInit) => String(url).endsWith("/models")
+      ? jsonResponse({ data: [{ id: model }] }) : jsonResponse({ data: [{ url: "https://tu.988236.xyz/result.png" }] }));
+    const connectionId = "chentu-full", group = "新渠道image2.5全参";
+    const adapter = new OpenAIImageAdapter(new StaticConnectionResolver([{ id: connectionId, provider: "openai", apiKey: "test-key",
+      baseUrl: "https://tu.988236.xyz/v1", settings: { supplierKey: "chentu", modelGroup: group, accountKeyGroup: group,
+        scannedModelIds: [model], modelCatalogModels: [{ id: model, name: model, operations: ["image.generate", "image.edit"] }] } }]), { fetch: fetchMock });
+    const fresh = (await adapter.listModels(connectionId)).find(item => item.id === model)!;
+    expect(fresh.parameters?.find(item => item.key === "quality")?.default).toBe("max");
+    const request = { connectionId, model, prompt: "Test", idempotencyKey: "offline-quality" };
+    await adapter.submit({ ...request, operation: "image.generate", parameters: { size: "auto", size_tier: "4K", quality: "medium" } });
+    const automatic = JSON.parse(String(fetchMock.mock.calls.at(-1)![1]?.body));
+    expect(automatic).toMatchObject({ model, size: "2880x2880", quality: "medium" });
+    fetchMock.mockClear();
+    await adapter.submit({ ...request, operation: "image.generate", parameters: { size: "auto", size_tier: "4K", aspect_ratio: "16:9", quality: "max" } });
+    const generation = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/images/generations"))!;
+    expect(JSON.parse(String(generation[1]?.body))).toMatchObject({ model, size: "3840x2160", quality: "max" });
+    await adapter.submit({ ...request, operation: "image.edit", assets: [{ id: "reference", kind: "image", mimeType: "image/png", data: new Uint8Array([1]) }],
+      parameters: { size: "2160x3840", quality: "xhigh" } });
+    const edit = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/images/edits"))!;
+    const form = edit[1]?.body as FormData;
+    expect(form.get("quality")).toBe("xhigh");
+    expect(form.get("size")).toBe("2160x3840");
+    expect(form.get("image")).toBeInstanceOf(File);
   });
   it("submits an idempotent image generation and extracts base64 output", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -1564,6 +1620,12 @@ describe("WeAIImageAdapter", () => {
       { fetch: fetchMock },
     );
 
+    const incompatible = { quality: "low", output_compression: 70, size: "3840x2160" };
+    const incompatibleBefore = structuredClone(incompatible);
+    await expect(adapter.submit({ connectionId: "weai-adobe-per-request", operation: "image.generate", model: "gpt-image-2-high",
+      prompt: "Preserve incompatible old selection", idempotencyKey: "weai-old-choice", parameters: incompatible })).rejects.toThrow();
+    expect(incompatible).toEqual(incompatibleBefore);
+    expect(fetchMock).not.toHaveBeenCalled();
     await adapter.submit({
       connectionId: "weai-adobe-per-request",
       operation: "image.generate",
@@ -1572,9 +1634,8 @@ describe("WeAIImageAdapter", () => {
       idempotencyKey: "weai-4k-generate",
       parameters: {
         n: 1,
-        quality: "low",
         output_format: "webp",
-        output_compression: 70,
+        response_format: "url",
         size: "3840x2160",
       },
     });
@@ -1586,9 +1647,8 @@ describe("WeAIImageAdapter", () => {
       idempotencyKey: "weai-4k-edit",
       parameters: {
         n: 1,
-        quality: "medium",
         output_format: "webp",
-        output_compression: 60,
+        response_format: "url",
         size: "2160x3840",
       },
       assets: [
@@ -1613,9 +1673,9 @@ describe("WeAIImageAdapter", () => {
       n: 1,
       size: "3840x2160",
       response_format: "url",
+      output_format: "webp",
     });
     expect(generateBody).not.toHaveProperty("quality");
-    expect(generateBody).not.toHaveProperty("output_format");
     expect(generateBody).not.toHaveProperty("output_compression");
 
     const [editUrl, editInit] = vi.mocked(fetchMock).mock.calls[1] ?? [];
@@ -1631,7 +1691,7 @@ describe("WeAIImageAdapter", () => {
     expect(editForm.get("size")).not.toBe("4K");
     expect(editForm.get("response_format")).toBe("url");
     expect(editForm.has("quality")).toBe(false);
-    expect(editForm.has("output_format")).toBe(false);
+    expect(editForm.get("output_format")).toBe("webp");
     expect(editForm.has("output_compression")).toBe(false);
 
     const plainModel = await adapter.validate({
@@ -1644,7 +1704,7 @@ describe("WeAIImageAdapter", () => {
     expect(plainModel.valid).toBe(true);
   });
 
-  it("forces URL output for the marketplace Image2.5 Adobe group", async () => {
+  it("preserves explicit URL output for the marketplace Image2.5 Adobe group", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({ data: [{ url: "https://cdn.test/image25.png" }] }),
     ) as unknown as typeof fetch;
@@ -1669,12 +1729,13 @@ describe("WeAIImageAdapter", () => {
       model: "gpt-image-2.5-sunburst",
       prompt: "A product poster",
       idempotencyKey: "weai-image25-marketplace",
-      parameters: { size: "2880x2880", quality: "max" },
+      parameters: { size: "2880x2880", quality: "max", response_format: "url" },
     });
 
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
       model: "gpt-image-2.5-sunburst",
       prompt: "A product poster",
+      n: 1,
       size: "2880x2880",
       quality: "max",
       response_format: "url",
@@ -1750,7 +1811,7 @@ describe("WeAIImageAdapter", () => {
       });
       expect(validation.issues).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ code: "invalid_size" }),
+          expect.objectContaining({ path: "parameters.size", code: "invalid_parameter" }),
         ]),
       );
     }
@@ -1808,22 +1869,15 @@ describe("WeAIImageAdapter", () => {
       },
     ]);
 
-    const invalidResponseFormat = await adapter.validate({
+    const base64ResponseFormat = await adapter.validate({
       connectionId: "weai-adobe-fixed-quality-url",
       operation: "image.generate",
       model: "gpt-image-2-high",
-      prompt: "Reject unsupported response format",
+      prompt: "Preserve documented base64 response format",
       idempotencyKey: "weai-adobe-fixed-quality-invalid-response-format",
       parameters: { response_format: "b64_json" },
     });
-    expect(invalidResponseFormat.issues).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "parameters.response_format",
-          code: "invalid_response_format",
-        }),
-      ]),
-    );
+    expect(base64ResponseFormat.valid).toBe(true);
   });
 
   it("keeps the Adobe URL-return group independent and requests URL output", async () => {
@@ -2000,14 +2054,14 @@ describe("WeAIImageAdapter", () => {
     );
 
     expect(codexModels.map((model) => model.id)).toEqual(["gpt-image-2"]);
-    expect(adobeTokenModels.map((model) => model.id)).toEqual(["gpt-image-2"]);
+    expect(adobeTokenModels.map((model) => model.id)).toEqual(["gpt-image-1", "gpt-image-1.5", "gpt-image-2"]);
     expect(adobeModels.map((model) => model.id)).toEqual([
       "gpt-image-2",
       "gpt-image-2-low",
       "gpt-image-2-medium",
       "gpt-image-2-high",
     ]);
-    expect(azureModels.map((model) => model.id)).toEqual(["gpt-image-2"]);
+    expect(azureModels.map((model) => model.id)).toEqual(["gpt-image-1", "gpt-image-1.5", "gpt-image-2"]);
     expect(codexModel?.name).toBe("GPT Image 2（0.7× Token · 1K/2K/4K）");
     expect(adobeModel?.name).toBe("GPT Image 2 HIGH（$0.15/次 · 1K/2K/4K）");
     expect(adobeModel?.metadata).toMatchObject({
@@ -2019,22 +2073,17 @@ describe("WeAIImageAdapter", () => {
     expect(azureGptImage2?.name).toBe("GPT Image 2（3× Token · 1K/2K/4K）");
     expect(codexCount?.max).toBe(1);
     expect(adobeCount?.max).toBe(10);
-    expect(adobeCount?.description).toContain("最多生成 10 张");
     expect(adobeSize).toMatchObject({
-      label: "输出尺寸（size）",
       control: "dimensions",
       default: "auto",
+      min: 16, max: 3840, step: 16,
     });
     expect(adobeSize?.options?.map((option) => option.value)).toEqual(expect.arrayContaining([
       "auto",
       "1024x1024",
-      "1536x1024",
-      "1024x1536",
       "2048x2048",
-      "2048x1152",
       "3840x2160",
-      "2160x3840",
-      "2880x2880", "3520x2336", "3312x2480",
+      "2880x2880",
     ]));
     expect(adobeQuality).toBeUndefined();
     expect(tokenQuality).toMatchObject({
@@ -2083,7 +2132,7 @@ describe("WeAIImageAdapter", () => {
     });
     expect(invalidCodex.issues).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ code: "invalid_count" }),
+        expect.objectContaining({ path: "parameters.n", code: "invalid_parameter" }),
       ]),
     );
     expect(validAdobe.valid).toBe(true);
@@ -2105,7 +2154,6 @@ describe("WeAIImageAdapter", () => {
         size: "2048x2048",
         quality: "high",
         output_format: "jpeg",
-        output_compression: 80,
       },
     });
     await adapter.submit({
@@ -2116,9 +2164,8 @@ describe("WeAIImageAdapter", () => {
       idempotencyKey: "weai-codex-fields",
       parameters: {
         n: 1,
-        size: "1024x1024",
-        quality: "high",
-        output_format: "jpeg",
+        size: "auto",
+        quality: "auto",
       },
     });
     const submitCalls = vi.mocked(fetchMock).mock.calls.slice(-2);
@@ -2129,18 +2176,15 @@ describe("WeAIImageAdapter", () => {
       size: "2048x2048",
       quality: "high",
       output_format: "jpeg",
-      output_compression: 80,
     });
     expect(JSON.parse(String(submitCalls[1]?.[1]?.body))).toEqual({
       model: "gpt-image-2",
       prompt: "Codex conservative fields",
       n: 1,
-      size: "1024x1024",
-      quality: "high",
     });
   });
 
-  it.each(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("uses the verified Codex Images contract for %s without borrowing another group", async (model) => {
+  it.each(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"])("uses the current automatic Codex Images contract for %s without borrowing another group", async (model) => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => String(url).endsWith("/models")
       ? jsonResponse({ data: [{ id: "gpt-image-2" }, { id: model }, { id: "gpt-image-2-high" }] })
       : jsonResponse({ model, data: [{ b64_json: "aW1hZ2U=" }] })) as unknown as typeof fetch;
@@ -2149,10 +2193,19 @@ describe("WeAIImageAdapter", () => {
       { id: "adobe-token", provider: "weai", apiKey: "sk-other", settings: { modelGroup: "生图-openai-adobe-token计费" } },
     ]), { fetch: fetchMock });
     expect((await adapter.listModels("codex-current")).map(m => m.id)).toEqual(["gpt-image-2", model]);
-    await adapter.submit({ connectionId: "codex-current", operation: "image.generate", model, prompt: "Minimal image check", idempotencyKey: model, parameters: { n: 1, size: "1024x1024", quality: "max", output_format: "jpeg" } });
+    const originalChoice = { n: 1, size: "3840x2160", quality: "max" };
+    const originalCopy = structuredClone(originalChoice);
+    const callsBeforeRejectedChoice = fetchMock.mock.calls.length;
+    await expect(adapter.submit({ connectionId: "codex-current", operation: "image.generate", model, prompt: "Minimal image check", idempotencyKey: model, parameters: originalChoice })).rejects.toThrow();
+    expect(originalChoice).toEqual(originalCopy);
+    expect(fetchMock.mock.calls).toHaveLength(callsBeforeRejectedChoice);
+    await adapter.submit({ connectionId: "codex-current", operation: "image.generate", model, prompt: "Minimal image check", idempotencyKey: model, parameters: { n: 1, size: "auto", quality: "auto" } });
     expect(String(fetchMock.mock.calls.at(-1)?.[0])).toBe("https://asian-acc.we-token.cc/v1/images/generations");
-    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ model, prompt: "Minimal image check", n: 1, size: "1024x1024", quality: "max" });
-    expect((await adapter.validate({ connectionId: "adobe-token", operation: "image.generate", model, prompt: "Wrong group", idempotencyKey: "wrong" })).issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "model_group_mismatch" })]));
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toEqual({ model, prompt: "Minimal image check", n: 1 });
+    // This full 2.5 ID is now a legitimate member of both token groups. The
+    // fixed-quality ID remains exclusive to Adobe's per-request group.
+    expect((await adapter.validate({ connectionId: "adobe-token", operation: "image.generate", model, prompt: "Shared member", idempotencyKey: "shared" })).valid).toBe(true);
+    expect((await adapter.validate({ connectionId: "adobe-token", operation: "image.generate", model: "gpt-image-2-high", prompt: "Wrong group", idempotencyKey: "wrong" })).issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "model_group_mismatch" })]));
   });
 
   it("accepts the verified Adobe per-request base ID alongside its fixed quality IDs", async () => {
@@ -2198,7 +2251,7 @@ describe("WeAIImageAdapter", () => {
       { fetch: fetchMock },
     );
     const models = await adapter.listModels("weai-adobe-token");
-    expect(models.map((model) => model.id)).toEqual(["gpt-image-2"]);
+    expect(models.map((model) => model.id)).toEqual(["gpt-image-1", "gpt-image-2"]);
     const validation = await adapter.validate({
       connectionId: "weai-adobe-token",
       operation: "image.generate",

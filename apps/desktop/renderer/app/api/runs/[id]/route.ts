@@ -1,5 +1,6 @@
 import { parseRouteIdentifier } from "../../../../lib/api-validation";
 import {
+  inlineRecoveryReady,
   jsonError,
   publicRunSnapshot,
   runService,
@@ -13,6 +14,7 @@ export async function GET(
   const parsedId = parseRouteIdentifier(params.id, "运行 ID");
   if (!parsedId.success) return parsedId.response;
   const id = parsedId.data;
+  await inlineRecoveryReady;
   const snapshot = await runService.getRun(id);
   return snapshot
     ? Response.json(publicRunSnapshot(snapshot, new URL(request.url).searchParams.get("details") === "1"))

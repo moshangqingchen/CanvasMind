@@ -28,7 +28,7 @@ export function createThemeStore(environment: ThemeEnvironment) {
   };
   return {
     getSnapshot: () => preference,
-    getServerSnapshot: (): ThemePreference => "system",
+    getServerSnapshot: (): ThemePreference => "dark",
     setPreference(value: ThemePreference) {
       const next = normalizeThemePreference(value);
       // A blocked/quota-full storage still allows switching for this session.
@@ -57,7 +57,7 @@ export function createThemeStore(environment: ThemeEnvironment) {
 
 type ThemeStore = ReturnType<typeof createThemeStore>;
 let browserStore: ThemeStore | undefined;
-const serverStore = { getSnapshot: (): ThemePreference => "system", getServerSnapshot: (): ThemePreference => "system", subscribe: () => () => {}, setPreference: () => {} };
+const serverStore = { getSnapshot: (): ThemePreference => "dark", getServerSnapshot: (): ThemePreference => "dark", subscribe: () => () => {}, setPreference: () => {} };
 
 export function getThemeStore(): ThemeStore {
   if (typeof window === "undefined") return serverStore;

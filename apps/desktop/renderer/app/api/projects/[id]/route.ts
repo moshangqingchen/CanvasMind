@@ -38,7 +38,7 @@ export async function PATCH(
 
   return projectCoordinator(repository).run(async () => {
   const canvas = await repository.getCanvas(parsedId.data);
-  if (!canvas) return jsonError("项目不存在", 404);
+  if (!canvas || canvas.creativeThread) return jsonError("项目不存在", 404);
   const title = parsed.data.title.trim();
   if (title === canvas.title)
     return Response.json({
@@ -111,7 +111,7 @@ export async function DELETE(
 
   return projectCoordinator(repository).run(async () => {
   const canvas = await repository.getCanvas(parsedId.data);
-  if (!canvas) return jsonError("项目不存在", 404);
+  if (!canvas || canvas.creativeThread) return jsonError("项目不存在", 404);
   const canvases = await repository.listCanvases();
   const runs = await repository.listRuns(canvas.id);
   if (runs.some((run) => activeRunStatuses.has(run.status)))

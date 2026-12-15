@@ -3,9 +3,11 @@ import { genimageImageRatioIssues } from "./genimage-image-capabilities.js";
 import { verifiedTransparentImageEvidence } from "./transparent-image-evidence.js";
 
 type Connection = { provider: string; config: Readonly<Record<string, unknown>> };
-export type COpenImageRoute = { supplier: "zhiyuan" | "synora" | "hang" | "monster"; group: string; tiers: string[]; quality?: "medium" | "high" | "max"; docs: string; userSizePresets?: true };
+export type COpenImageRoute = { supplier: "zhiyuan" | "synora" | "hang" | "monster"; group: string; tiers: string[]; quality?: "medium" | "high" | "max"; docs: string; userSizePresets?: true;
+  qualityOptions?: readonly string[]; extraFields?: readonly string[]; checkedAt?: string };
 const GPT_IDS = ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst"];
 const COMPATIBLE_EXTRA_FIELDS = ["output_format", "output_compression", "background", "moderation", "user"];
+const monsterGpt26 = ["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"];
 function measuredExtraFields(config: Readonly<Record<string, unknown>>, model: string, parameters: Readonly<Record<string, unknown>>, operation: ProviderOperation) {
   const route = cOpenImageRoute(config, model);
   if (route?.supplier !== "hang" || (config.accountKeyGroupId !== undefined
@@ -27,6 +29,12 @@ export function cOpenImageRoute(config: Readonly<Record<string, unknown>>, model
   const group = String(config.accountKeyGroup ?? config.modelGroup ?? "");
   const stable = config.accountKeyGroupId != null ? String(config.accountKeyGroupId) : undefined;
   if (origin === "https://api.eaheng.com") {
+    if (stable && ["2", "13", "14", "17", "18"].includes(stable) && monsterGpt26.includes(model) &&
+        (stable !== "18" || model !== "gpt-image-2.6") && Array.isArray(config.scannedModelIds) && config.scannedModelIds.includes(model) &&
+        !["empty", "unauthorized", "failed"].includes(String(config.modelScanStatus))) {
+      return { supplier: "monster", group, tiers: [], docs: "https://api.eaheng.com/api/v1/groups/available", checkedAt: "2026-11-07T01:55:07Z",
+        ...(stable === "18" ? { qualityOptions: ["medium", "high", "xhigh", "max"], extraFields: ["background", "output_format"] } : { extraFields: [] }) };
+    }
     const groups: Record<string, string> = { "2": "A1-GPT-Pro-0.18倍率", "6": "A2-GPT-Pro正价-0.28倍率", "24": "GPT生图原生渠道V5", "18": "B4-GPT生图原生渠道V3（高质量）" };
     const stableMatches = (id: string) => stable ? stable === id : group === groups[id];
     // The account's stable group 2 publishes image prices and its own current
@@ -75,7 +83,10 @@ export function cOpenImageParameterIssues(config: Readonly<Record<string, unknow
     issues.push({ path: "parameters.size", code: "resolution_requires_explicit_size", message: "已保存的档位偏好保留；此完整型号没有逐比例像素映射，请输入明确 W/H，size 将按原值发送。" });
   if (route.quality && parameters.quality !== undefined && parameters.quality !== "auto" && parameters.quality !== route.quality)
     issues.push({ path: "parameters.quality", code: "invalid_quality", message: `当前官方分组/完整型号固定质量 ${route.quality}；原值保留，请修改质量后提交。` });
-  if (restrictAdditionalFields(config, route)) for (const key of COMPATIBLE_EXTRA_FIELDS) {
+  if (route.qualityOptions && parameters.quality !== undefined && parameters.quality !== "auto" && !route.qualityOptions.includes(String(parameters.quality)))
+    issues.push({ path: "parameters.quality", code: "invalid_quality", message: `当前分组的质量选项为 ${route.qualityOptions.join(" / ")}。` });
+  const rejectedExtras = route.extraFields ? COMPATIBLE_EXTRA_FIELDS.filter(key => !route.extraFields!.includes(key)) : restrictAdditionalFields(config, route) ? COMPATIBLE_EXTRA_FIELDS : [];
+  for (const key of rejectedExtras) {
     const measured = measuredExtraFields(config, model, parameters, operation);
     if (["background", "output_format"].includes(key) && measured?.request[key] === parameters[key]) continue;
     if (parameters[key] !== undefined && parameters[key] !== null && parameters[key] !== "auto" && parameters[key] !== "")
@@ -88,8 +99,9 @@ export function cOpenImageParameters(config: Readonly<Record<string, unknown>>, 
   parameters: Readonly<Record<string, unknown>> = {}, operation: ProviderOperation = "image.generate"): Record<string, unknown> {
   const route = cOpenImageRoute(config, model);
   const measured = measuredExtraFields(config, model, parameters, operation);
-  const fields = ["size", "quality", "n", "response_format", ...(route && !restrictAdditionalFields(config, route) ? COMPATIBLE_EXTRA_FIELDS :
-    ["background", "output_format"].filter(key => measured?.request[key] === parameters[key]))];
+  const extraFields = route?.extraFields ?? (route && !restrictAdditionalFields(config, route) ? COMPATIBLE_EXTRA_FIELDS :
+    ["background", "output_format"].filter(key => measured?.request[key] === parameters[key]));
+  const fields = ["size", "quality", "n", "response_format", ...extraFields];
   const result = Object.fromEntries(fields.flatMap(key => parameters[key] === undefined ||
     ["size", "quality", "response_format"].includes(key) && parameters[key] === "auto" ? [] : [[key, parameters[key]]]));
   if (route?.quality) result.quality = route.quality;
@@ -105,7 +117,7 @@ export function applyCOpenImageCapabilities(connection: Connection, model: Model
   const metadata = { ...model.metadata };
   for (const key of ["imageOutputDimensions", "imageOutputReferenceDimensions", "imageResolutionProfiles", "imageCustomDimensionRules", "imageFixedResolution", "imageSupportedSizes"])
     delete metadata[key];
-  const quality = route.quality ?? (model.id.includes("2.5") ? "max" : "high");
+  const quality = route.quality ?? route.qualityOptions?.at(-1) ?? (route.checkedAt ? "auto" : model.id.includes("2.5") ? "max" : "high");
   const restrictedExtras = restrictAdditionalFields(connection.config, route);
   const parameters: NonNullable<ModelDescriptor["parameters"]> = [
     ...(route.tiers.length ? [{ key: "size_tier", label: "分辨率档位偏好", control: "select" as const, valueType: "string" as const,
@@ -115,12 +127,14 @@ export function applyCOpenImageCapabilities(connection: Connection, model: Model
       options: [{ value: "auto", label: "自动（省略 size）" }], description: "本完整型号没有逐比例像素表、自定义范围或步长。明确 W/H 按 size 原值发送；旧选择保留，不猜档位像素。" },
     { key: "aspect_ratio", label: "画面比例偏好", control: "select", valueType: "string", default: "auto", allowCustomValue: true,
       options: [{ value: "auto", label: "自动" }], description: "通过明确 W/H 的 size 表达；比例和档位偏好保留，缺少像素映射时提交前提示输入 W/H。" },
-    { key: "quality", label: "请求质量", control: route.quality ? "select" : "text", valueType: "string", default: quality,
-      allowCustomValue: !route.quality, options: (route.quality ? [quality] : ["auto", quality]).map(value => ({ value, label: value })),
+    { key: "quality", label: "请求质量", control: route.quality || route.qualityOptions ? "select" : "text", valueType: "string", default: quality,
+      allowCustomValue: !route.quality && !route.qualityOptions, options: (route.quality ? [quality] : route.qualityOptions ?? [...new Set(["auto", quality])]).map(value => ({ value, label: value })),
       description: route.quality ? `当前官方分组/完整型号固定 ${quality} 质量。` : "high / max 是应用最高质量偏好；当前完整型号未列精确质量枚举或默认，按开放字符串原值发送。" },
     { key: "n", label: "数量", control: "number", valueType: "integer", default: 1, min: 1, step: 1,
       operations: ["image.generate", "image.edit"],
       description: "应用既有 Images 协议数量字段；1 为应用单图初选。当前精确分组未公布默认值或完整数量范围，按用户整数输入保留并发送。" },
+    ...(route.extraFields?.includes("background") ? [{ key: "background", label: "背景", control: "select" as const, valueType: "string" as const,
+      default: "opaque", options: [{ value: "opaque", label: "普通" }, { value: "transparent", label: "透明" }] }] : []),
     ...(measured && !["synora", "monster"].includes(route.supplier) ? [
       { key: "background", label: "背景", control: "select" as const, valueType: "string" as const, default: "auto", operations: ["image.generate" as const],
         options: [{ value: "auto", label: "自动" }, { value: "transparent", label: "透明（历史原PNG实测）" }], description: `同来源、官方组、完整型号的历史请求字段，${measured.checkedAt}；编辑操作独立核对。` },
@@ -129,7 +143,7 @@ export function applyCOpenImageCapabilities(connection: Connection, model: Model
     ] : []),
   ];
   return { ...model, parameters: [...parameters, ...(model.parameters ?? []).filter(parameter =>
-    !["size", "size_tier", "resolution", "aspect_ratio", "aspectRatio", "ratio", "quality", "n", ...(restrictedExtras ? COMPATIBLE_EXTRA_FIELDS : [])].includes(parameter.key))],
+    !["size", "size_tier", "resolution", "aspect_ratio", "aspectRatio", "ratio", "quality", "n", ...(route.extraFields || restrictedExtras ? COMPATIBLE_EXTRA_FIELDS : [])].includes(parameter.key))],
     metadata: { ...metadata, imageNativeParameterContract: true, imageNativeResolutionOptions: true,
       imageNativeResolutionParameter: route.tiers.length ? "size_tier" : "size", imageResolutionTierParameter: "size_tier",
       cOpenImageContract: 1, imageOpenSizePreferences: true, imageNativeQualityOptions: true, imageSupportedResolutions: route.tiers,
@@ -143,7 +157,7 @@ export function applyCOpenImageCapabilities(connection: Connection, model: Model
       ...(measured ? { imageMeasuredAdditionalFields: { origin: "https://api.hangzhale.com", officialGroupId: "75", fullModelId: model.id,
         checkedAt: measured.checkedAt, operation: "image.generate", background: measured.request.background, output_format: measured.request.output_format,
         source: "same-exact-identity-original-transparent-png-evidence" } } : {}),
-      documentationUrl: route.docs, contractCheckedAt: route.userSizePresets ? "2026-10-16T03:14:17.378624Z" : "2026-10-12",
+      documentationUrl: route.docs, contractCheckedAt: route.checkedAt ?? (route.userSizePresets ? "2026-10-16T03:14:17.378624Z" : "2026-10-12"),
       ...(route.userSizePresets ? {
         imageContractDocumentUrl: "https://synoralink.com/assets/DocsView-52TR8_SV.js",
         imageContractDocumentSha256: "7b7f1bd22df5a7d896d9385d0b5416a3b0f2531072b47c085c2925f8e740fb9f",

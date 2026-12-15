@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
-import { choosePickerConnection, displayPickerModels, filterPickerModels, pickerConnectionGroups, pickerConnectionLabel, readRecentModels, rememberModel } from "./model-picker";
+import { choosePickerConnection, filterPickerModels, pickerConnectionGroups, pickerConnectionLabel, readRecentModels, rememberModel, verifiedPickerModels } from "./model-picker";
 
 const connections = [
   { id: "a", name: "主连接", supplier: "supplier", supplierLabel: "供应商", group: "标准", available: true },
@@ -8,7 +8,7 @@ const connections = [
   { id: "c", name: "另一供应商", supplier: "other", supplierLabel: "其他", group: "标准", available: true },
 ];
 const models: ModelDescriptor[] = [
-  { id: "gpt-2", name: "图像模型（¥0.1/张）", operations: ["image.generate"], metadata: { priceLabel: "¥0.1/张", imageCapabilitiesVerifiedAt: "2026-09-22" } },
+  { id: "gpt-2", name: "图像模型（¥0.1/张）", operations: ["image.generate"], metadata: { priceLabel: "¥0.1/张" } },
   { id: "gpt-3", name: "图像模型", operations: ["image.generate"], metadata: { canvasRunnable: false, canvasUnavailableReason: "未适配" } },
   { id: "video-1", name: "视频", operations: ["video.generate"], metadata: { canvasRunnable: true } },
 ];
@@ -61,18 +61,16 @@ describe("connection identity in the canvas picker", () => {
 });
 
 describe("model search and history", () => {
-  it("keeps Key descriptors and order when a large public directory overlaps, without altering either source", () => {
-    const catalog = [
-      { ...models[0], name: "官网同名项", metadata: { publicCatalogOnly: true } },
-      { id: "catalog-extra", name: "官网额外项", operations: [] } satisfies ModelDescriptor,
-    ];
-    const merged = displayPickerModels(models, catalog);
-    expect(merged.map(model => model.id)).toEqual([...models.map(model => model.id), "catalog-extra"]);
-    expect(merged[0]).toBe(models[0]);
-    expect(merged.at(-1)).toBe(catalog[1]);
-    expect(models).toHaveLength(3);
-    expect(catalog).toHaveLength(2);
-    expect(displayPickerModels(models)).toBe(models);
+  it("applies recorded-test filtering only in All without changing descriptors, permissions or Available", () => {
+    const checked = { ...models[1], metadata: { ...models[1].metadata, imageCapabilitiesVerifiedAt: "2026-11-17T00:00:00Z" } };
+    const inventory = [models[0], checked, models[2]];
+    const before = structuredClone(inventory);
+    expect(verifiedPickerModels(inventory, "available", true)).toBe(inventory);
+    expect(verifiedPickerModels(inventory, "all", false)).toBe(inventory);
+    expect(verifiedPickerModels(inventory, "all", true)).toEqual([checked]);
+    expect(verifiedPickerModels(inventory, "all", true)[0]?.metadata?.canvasRunnable).toBe(false);
+    expect(filterPickerModels(verifiedPickerModels(inventory, "all", true), "gpt-3", "image", "recent", ["gpt-3"])).toEqual([checked]);
+    expect(inventory).toEqual(before);
   });
   it("uses output facts for node type filters including music, irrespective of stale operations", () => {
     const mixed: ModelDescriptor[] = [
@@ -89,10 +87,6 @@ describe("model search and history", () => {
     expect(filterPickerModels(models, "ＧＰＴ 图像 2", "all", "all", []).map(model => model.id)).toEqual(["gpt-2"]);
     expect(filterPickerModels(models, "图像", "all", "all", [])).toHaveLength(2);
     expect(filterPickerModels(models, "", "video", "all", []).map(model => model.id)).toEqual(["video-1"]);
-  });
-  it("does not mistake an adapted protocol or declared capability for a paid verification", () => {
-    expect(filterPickerModels(models, "", "all", "runnable", []).map(model => model.id)).toEqual(["gpt-2", "video-1"]);
-    expect(filterPickerModels(models, "", "all", "verified", []).map(model => model.id)).toEqual(["gpt-2"]);
   });
   it("isolates recent IDs by real connection and excludes models removed from that catalog", () => {
     const saved = rememberModel(rememberModel([], "connection-a", "gpt-2"), "connection-b", "video-1");

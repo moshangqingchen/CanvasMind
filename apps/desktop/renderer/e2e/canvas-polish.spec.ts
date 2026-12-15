@@ -98,7 +98,7 @@ test("旧连线省略端口时保留图片颜色与首端口连接数，保存�
   // Multi-port legacy display fallback is covered by the presentation unit test.
   value.edges = [{ id: "legacy-image-link", source: "source", target: "target", type: "smoothstep", data: { retained: "legacy" } }];
   let submissions = 0;
-  await page.route(/\/api\/(?:runs|agent\/turn)(?:\?|\/|$)/u, async route => {
+  await page.route(/\/api\/(?:runs)(?:\?|\/|$)/u, async route => {
     if (route.request().method() === "GET") await route.continue();
     else { submissions++; await route.abort(); }
   });
@@ -543,7 +543,7 @@ test("任务运行期间保存失败始终可见，点击入口可重试保存",
   await expect(island).toHaveAttribute("data-status", "running");
 });
 
-test("画布轻量空白拖尾不重绘节点，编辑时关闭，动效偏好跨项目保存并遵循系统reduce", async ({
+test("空白指针移动不重绘节点，保留编辑焦点，动效偏好跨项目保存并遵循系统reduce", async ({
   page,
   request,
 }) => {
@@ -583,7 +583,7 @@ test("画布轻量空白拖尾不重绘节点，编辑时关闭，动效偏好�
     toggle = page.getByRole("button", { name: "画布动效", exact: true }),
     ambient = page.getByTestId("canvas-ambient-effects");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await expect(ambient).toHaveAttribute("data-detail", "full");
+  await expect(ambient).toHaveCount(0);
   const blank = async () => {
     const point = await page.locator(".react-flow__pane").evaluate(pane => {
       const bounds = pane.getBoundingClientRect();
@@ -594,7 +594,7 @@ test("画布轻量空白拖尾不重绘节点，编辑时关闭，动效偏好�
       }
       return null;
     });
-    expect(point, "拖尾只在真实空白 pane 上验收").not.toBeNull();
+    expect(point, "指针移动在真实空白 pane 上验收").not.toBeNull();
     return point!;
   };
   const { x, y } = await blank();
@@ -605,11 +605,10 @@ test("画布轻量空白拖尾不重绘节点，编辑时关闭，动效偏好�
   expect(before.nodes).toBeGreaterThan(0);
   await page.mouse.move(x, y);
   await page.mouse.move(x + 60, y + 8, { steps: 10 });
-  await expect(ambient).toHaveAttribute("data-pointer", "true");
-  // The old heavy decoration remains removed; the new bounded layer sleeps
-  // after its short trail instead of maintaining an idle requestAnimationFrame.
+  await expect(ambient).toHaveCount(0);
+  // Pointer movement is not a document edit and must not redraw graph nodes.
   await expect(trail).toHaveCount(0);
-  await expect(ambient).toHaveAttribute("data-frame-active", "false");
+  await expect(ambient).toHaveCount(0);
   expect(
     (await page.evaluate(() => (window as MeasuredWindow).__canvasRenderMetrics)).nodes,
   ).toBe(before.nodes);
@@ -621,26 +620,23 @@ test("画布轻量空白拖尾不重绘节点，编辑时关闭，动效偏好�
   const editingBlank = await blank();
   await page.mouse.move(editingBlank.x, editingBlank.y);
   await page.mouse.move(editingBlank.x + 60, editingBlank.y + 8, { steps: 10 });
-  await expect(ambient).toHaveAttribute("data-pointer", "false");
-  await expect(ambient).toHaveAttribute("data-frame-active", "false");
+  await expect(ambient).toHaveCount(0);
   await expect(trail).toHaveCount(0);
   await toggle.click();
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect(ambient).toHaveAttribute("data-detail", "off");
+  await expect(ambient).toHaveCount(0);
   const other = await create(request);
   await open(page, other.id);
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await expect(ambient).toHaveAttribute("data-detail", "off");
+  await expect(ambient).toHaveCount(0);
   await toggle.click();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   const reducedBlank = await blank();
   await page.mouse.move(reducedBlank.x, reducedBlank.y);
   await page.mouse.move(reducedBlank.x + 60, reducedBlank.y + 8, { steps: 10 });
-  await expect(ambient).toHaveAttribute("data-detail", "off");
-  await expect(ambient).toHaveAttribute("data-pointer", "false");
-  await expect(ambient).toHaveAttribute("data-frame-active", "false");
+  await expect(ambient).toHaveCount(0);
   await expect(trail).toHaveCount(0);
 });
 

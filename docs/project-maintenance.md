@@ -46,7 +46,7 @@ pnpm dev
 
 ## 质量检查与测试隔离
 
-`pnpm typecheck` 会先构建运行服务与导演引擎的共享依赖，支持干净检出。`pnpm test` 只收集各包源码中的单元测试，不扫描 `dist` 或 Next.js standalone 产物。`pnpm test:maintenance` 同时运行清理边界、素材 GC 和供应商目录检查器的回归测试；维护测试使用项目 `.codex-temp` 内的独立目录，结束时仅清理自身创建的测试资料。
+`pnpm typecheck` 会先构建运行服务的共享依赖，支持干净检出。`pnpm test` 只收集各包源码中的单元测试，不扫描 `dist` 或 Next.js standalone 产物。`pnpm test:maintenance` 同时运行清理边界、素材 GC 和供应商目录检查器的回归测试；维护测试使用项目 `.codex-temp` 内的独立目录，结束时仅清理自身创建的测试资料。
 
 构建后运行 `pnpm --filter @super-canvas/desktop-ui e2e`。自动启动的测试服务使用项目 `.codex-temp` 内每次独立的目录，隔离数据库、素材、项目归档、恢复文件和素材通道配置；结束时先停止服务，再清理该临时目录。维护和 E2E 测试均拒绝将这个目录重定向到项目外的符号链接或 Windows junction。显式设置 `PLAYWRIGHT_BASE_URL` 则使用调用方指定的服务，由调用方负责其数据隔离。不要指向正在使用的个人资料库。
 

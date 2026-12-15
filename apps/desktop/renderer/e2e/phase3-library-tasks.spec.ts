@@ -1,14 +1,39 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { queryAssetPage, type AssetQuery } from "../../../../packages/db/src/asset-query";
+import type { AssetRecord } from "../../../../packages/db/src/types";
 
 const project = { id: "phase3-library-tasks", title: "界面回归", nodeCount: 0, createdAt: "2026-10-14T00:00:00Z", updatedAt: "2026-10-14T00:00:00Z" };
-const assets = Array.from({ length: 1002 }, (_, index) => ({
+const assets: AssetRecord[] = Array.from({ length: 1002 }, (_, index) => ({
   id: `media-${String(index).padStart(4, "0")}`, name: `素材 ${String(index).padStart(4, "0")}`,
   kind: index === 1000 ? "video" : index === 1001 ? "audio" : "image",
   mimeType: index === 1000 ? "video/mp4" : index === 1001 ? "audio/wav" : "image/png",
-  storageKey: "isolated-test", size: 1024, createdAt: project.createdAt,
+  storageKey: "isolated-test", size: 1024, deleted: false, createdAt: new Date(Date.parse(project.createdAt) - index * 1000).toISOString(),
   metadata: index < 1000 ? { runId: "isolated-run", width: 512, height: 512 } : { fake: true },
 }));
+
+function fixtureAssetPage(params: URLSearchParams) {
+  const query: AssetQuery = {
+    limit: 200, cursor: params.get("cursor") ?? undefined,
+    ids: params.has("ids") ? params.get("ids")!.split(",").filter(Boolean) : undefined,
+    canvasId: params.get("canvasId") ?? undefined, query: params.get("query") ?? undefined,
+    kind: params.get("kind") as AssetQuery["kind"] ?? undefined,
+    review: params.get("review") as AssetQuery["review"] ?? undefined,
+    historicalOnly: params.get("historicalOnly") === "1", mediaOnly: params.get("mediaOnly") === "1", oldest: params.get("oldest") === "1",
+  };
+  const projectIds = new Set(params.get("canvasId") === project.id ? assets.slice(0, 1000).map(asset => asset.id) : []);
+  // This suite measures windowing/selection over an already loaded batch, not
+  // transport pagination (covered by asset-pagination.spec.ts). Reuse the real
+  // filtering/search/order contract, then deliberately return the complete batch.
+  const items: AssetRecord[] = [];
+  let page;
+  do {
+    page = queryAssetPage(assets, query, projectIds);
+    items.push(...page.items);
+    query.cursor = page.nextCursor ?? undefined;
+  } while (page.nextCursor);
+  return { items, total: page.total, nextCursor: null };
+}
 const runs = Array.from({ length: 600 }, (_, index) => {
   const status = ["running", "failed", "succeeded"][index % 3]!;
   return {
@@ -30,12 +55,18 @@ async function openFixture(page: Page) {
       if (route.request().method() === "PUT") { canvas.graph = route.request().postDataJSON().graph; canvas.revision++; }
       return route.fulfill({ json: canvas });
     }
-    if (path === "/api/assets") return route.fulfill({ json: assets });
+    if (path === "/api/assets") {
+      const request = route.request();
+      const params = request.method() === "POST" ? new URLSearchParams(request.postDataJSON() as Record<string, string>) : new URL(request.url()).searchParams;
+      return route.fulfill({ json: params.get("paged") === "1" ? fixtureAssetPage(params) : assets });
+    }
     if (/\/api\/assets\/[^/]+\/(preview|content)$/.test(path)) return route.fulfill({ contentType: "image/png", body: png });
     if (/\/api\/assets\/[^/]+$/.test(path)) return route.fulfill({ json: { ...assets.find(asset => path.endsWith(asset.id)), actualDimensions: { width: 512, height: 512 } } });
     if (path.endsWith("/results")) return route.fulfill({ json: assets.slice(0, 1000).map(asset => ({ assetId: asset.id, canvasId: project.id, runId: "isolated-run", nodeId: "source", label: asset.name })) });
     if (path === "/api/runs") return route.fulfill({ json: runs });
-    if (["/api/providers", "/api/suppliers", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
+    if (path === "/api/runs/history") return route.fulfill({ json: taskHistoryFixture(runs, new URL(route.request().url()).searchParams) });
+    if (path.startsWith("/api/runs/")) return route.fulfill({ json: runs.find(run => run.run.id === path.slice("/api/runs/".length)) });
+    if (["/api/providers", "/api/suppliers", "/api/integrations/material-drops"].includes(path)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], sessions: [], groups: [], messages: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${project.id}`);
@@ -97,7 +128,7 @@ test("四图比稿在窄窗重新排成两列，数字选图不抢评审输入�
   await expect(preview.getByRole("heading")).toHaveText("素材 0001");
   await page.keyboard.press("ArrowLeft");
   await expect(preview.getByRole("heading")).toHaveText("素材 0000");
-  await preview.locator(".image-zoom-stage").hover();
+  await preview.locator('[data-image-zoom-stage="true"]').hover();
   await page.mouse.wheel(0, -100);
   await expect(preview.locator(".asset-zoom-level").last()).toHaveText("115%");
   await page.keyboard.press("ArrowRight");
@@ -310,3 +341,4 @@ test("项目文件搜索快捷键只作用于当前模态，输入斜杠不被�
     await testInfo.attach("project-files-shortcut-events", { body: JSON.stringify(observations), contentType: "application/json" });
   }
 });
+import { taskHistoryFixture } from "./helpers/task-history-fixture";

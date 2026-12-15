@@ -40,4 +40,34 @@ describe("presentation snapshot cache", () => {
     expect(resolve(record)).toBe("ready");
     expect(derive).toHaveBeenCalledTimes(2);
   });
+
+  it("updates only the explicitly observed ledger scope and retains it while other scopes are active", () => {
+    let revision = 1;
+    const derive = vi.fn((record: { supplier: string }) => ({ supplier: record.supplier, revision }));
+    const resolve = createPresentationModelCache(derive);
+    const a = { supplier: "a" }, b = { supplier: "b" };
+    const initialA = resolve(a, "a:1"), initialB = resolve(b, "b:1");
+    revision = 2;
+    const updatedA = resolve(a, "a:2");
+    expect(updatedA).toEqual({ supplier: "a", revision: 2 });
+    expect(updatedA).not.toBe(initialA);
+    expect(resolve(b)).toBe(initialB);
+    expect(resolve(b, "b:1")).toBe(initialB);
+    expect(resolve(a)).toBe(updatedA);
+    expect(resolve(a, "a:2")).toBe(updatedA);
+    expect(derive).toHaveBeenCalledTimes(3);
+  });
+
+  it("never shares projected facts with a replacement credential or another connection object", () => {
+    const derive = vi.fn((record: { id: string; credentialEpoch: string }) => ({ ...record }));
+    const resolve = createPresentationModelCache(derive);
+    const previous = { id: "same", credentialEpoch: "key-1" };
+    const first = resolve(previous, "supplier:1");
+    const replacement = resolve({ id: "same", credentialEpoch: "key-2" }, "supplier:1");
+    const another = resolve({ id: "other", credentialEpoch: "key-1" }, "supplier:1");
+    expect(replacement).toEqual({ id: "same", credentialEpoch: "key-2" });
+    expect(replacement).not.toBe(first);
+    expect(another).not.toBe(first);
+    expect(derive).toHaveBeenCalledTimes(3);
+  });
 });

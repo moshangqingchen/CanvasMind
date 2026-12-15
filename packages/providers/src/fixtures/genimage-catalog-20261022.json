@@ -1,0 +1,116 @@
+{
+  "checkedAt": "2026-10-22T23:22:05.045Z",
+  "sourceUrl": "https://genimage.pro/api/pricing",
+  "payload": {
+    "auto_groups": [
+      "default"
+    ],
+    "data": [
+      {
+        "model_name": "gemini-nano-banana-2.1",
+        "icon": "Gemini",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.08,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "default",
+          "量大",
+          "svip",
+          "banana逆向",
+          "香蕉逆向-fal"
+        ],
+        "supported_endpoint_types": [
+          "gemini",
+          "openai"
+        ],
+        "pricing_version": "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f"
+      },
+      {
+        "model_name": "gemini-3.1-flash-lite-image",
+        "description": "gemini-3.1-flash-lite-image",
+        "icon": "Gemini",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.03,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "svip",
+          "量大",
+          "banana逆向",
+          "default",
+          "香蕉逆向-fal"
+        ],
+        "supported_endpoint_types": [
+          "gemini",
+          "openai"
+        ]
+      },
+      {
+        "model_name": "gemini-2.5-flash-image",
+        "description": "不支持选择分辨率，支持尺寸选择",
+        "icon": "Gemini",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.03,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "geminiResponseUrl",
+          "量大",
+          "svip",
+          "banana逆向",
+          "default",
+          "香蕉逆向-fal"
+        ],
+        "supported_endpoint_types": [
+          "gemini",
+          "openai"
+        ]
+      }
+    ],
+    "group_ratio": {
+      "default": 1,
+      "geminiResponseUrl": 1,
+      "gptResponseBase64": 1,
+      "香蕉逆向-fal": 1
+    },
+    "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+    "success": true,
+    "supported_endpoint": {
+      "gemini": {
+        "path": "/v1beta/models/{model}:generateContent",
+        "method": "POST"
+      },
+      "openai": {
+        "path": "/v1/chat/completions",
+        "method": "POST"
+      }
+    },
+    "usable_group": {
+      "default": "默认分组",
+      "geminiResponseUrl": "",
+      "gptResponseBase64": "",
+      "香蕉逆向-fal": ""
+    },
+    "vendors": [
+      {
+        "id": 1,
+        "name": "Google",
+        "icon": "Gemini.Color"
+      },
+      {
+        "id": 2,
+        "name": "OpenAI",
+        "icon": "OpenAI"
+      }
+    ]
+  },
+  "sha256": "f36cb42baceb50c7135c00f78e2ab5c9fe1ed307aba6b432629397252ccd6b8c"
+}

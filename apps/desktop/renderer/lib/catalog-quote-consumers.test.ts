@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
-import { quoteCandidate } from "@super-canvas/director";
 import { modelEstimatedCost } from "./model-display";
 import { modelPickerPriceData } from "./model-picker-data";
 import { designBatchPrice } from "./design-batch-price";
@@ -16,18 +15,14 @@ const model: ModelDescriptor = { id: "image-full-id", name: "Image", operations:
     tiers: [{ id: "old", label: "old", dimension: "quality", value: "old", price: 1, evidence: { sourceKey: "source", checkedAt: oldAt, status: "retained" } },
       { id: "new", label: "new", dimension: "quality", value: "new", price: 2, evidence: { sourceKey: "source", checkedAt: freshAt, status: "published" } }] },
   metadata: { priceStatus: "partial", priceSource: "supplier-catalog", catalogPriceEvidence: { schemaVersion: 1, status: "published", entries: [] } } };
-const candidate = { connectionId: "key", connectionName: "Key", provider: "rest", supplier: "Fixture", model,
-  authoritative: true, catalogCheckedAt: freshAt };
 describe("catalog quote consumers", () => {
-  it("uses the same fresh condition in the menu, parameter preview, batch and final fee confirmation", () => {
+  it("uses the same fresh condition in the menu, parameter preview and batch", () => {
     expect(modelPickerPriceData(model)).toContain(`上次价格 · 采样时间 ${oldAt}`);
     for (const quality of ["old", "new"]) {
       const expected = quality === "new" ? 2 : undefined;
       expect(modelEstimatedCost(model, { quality })).toBe(expected === undefined ? undefined : "2 CNY");
       const node: CanvasNode = { id: "n", position: { x: 0, y: 0 }, data: { nodeType: "image-generation", label: "N", parameters: { quality } } };
       expect(designBatchPrice(model, [node])).toMatchObject({ unknown: expected === undefined ? 1 : 0, total: expected ?? 0 });
-      const quote = quoteCandidate(candidate, { operation: "image.generate", count: 1, quality }, undefined, { now: new Date(freshAt) });
-      expect(quote.originalMaximum).toBe(expected); expect(quote.pricingStatus).toBe(expected === undefined ? "unknown" : "known");
     }
   });
   it("does not revive an explicitly withdrawn pipeline price through old enrichment metadata", () => {
@@ -44,8 +39,6 @@ describe("catalog quote consumers", () => {
     const hydrated = catalogPriceDescriptor(stored);
     expect(hydrated.pricing).toBeUndefined(); expect(modelPickerPriceData(hydrated)).toBe("—");
     expect(modelEstimatedCost(hydrated, { quality: "new" })).toBeUndefined();
-    expect(quoteCandidate({ ...candidate, model: hydrated }, { operation: "image.generate", count: 1, quality: "new" },
-      undefined, { now: new Date(freshAt) }).pricingStatus).toBe("unknown");
     for (const protection of [{ priceSource: "manual" }, { customBilling: true }])
       expect(catalogPriceDescriptor({ ...stored, metadata: { ...stored.metadata, ...protection } }).pricing).toEqual(model.pricing);
     // A manually declared model/protocol is not a manually authored quote.
@@ -61,11 +54,6 @@ describe("catalog quote consumers", () => {
     const node: CanvasNode = { id: "request", position: { x: 0, y: 0 }, data: {
       nodeType: "image-generation", label: "N", parameters: { n: 2 } } };
     expect(designBatchPrice(requestModel, [node])).toMatchObject({ unknown: 0, total: 12 });
-    const chosen = { ...candidate, model: requestModel };
-    expect(quoteCandidate(chosen, { operation: "image.generate", count: 2, pricingParameters: { n: 2 } },
-      undefined, { now: new Date(freshAt) }).originalMaximum).toBe(12);
-    expect(quoteCandidate(chosen, { operation: "image.generate", count: 2 },
-      undefined, { now: new Date(freshAt) }).pricingStatus).toBe("unknown");
     const retained = { ...requestModel, metadata: { ...requestModel.metadata, source: "manual", priceStatus: "partial" },
       pricing: { ...requestModel.pricing!, evidence: { sourceKey: "source", checkedAt: oldAt, status: "retained" as const } } };
     expect(modelEstimatedCost(retained, { n: 2 })).toBeUndefined();

@@ -13,7 +13,7 @@ export async function POST(
   if (!parsedId.success) return parsedId.response;
   return projectCoordinator(repository).withCanvas(parsedId.data, async () => {
   const canvas = await repository.getCanvas(parsedId.data);
-  if (!canvas) return jsonError("项目不存在", 404);
+  if (!canvas || canvas.creativeThread) return jsonError("项目不存在", 404);
   try {
     const result = await getProjectFileStore().clearDraft(canvas.title);
     await ensureProjectDirectory(canvas);

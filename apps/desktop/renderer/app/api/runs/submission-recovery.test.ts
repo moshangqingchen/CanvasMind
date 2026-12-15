@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createRun: vi.fn(), getRun: vi.fn(),
 }));
 vi.mock("../../../lib/server", () => ({
+  inlineRecoveryReady: undefined,
   repository: mocks.repository,
   runService: { repository: mocks.repository, createRun: mocks.createRun, getRun: mocks.getRun },
   publicRunSnapshot: (value: unknown) => value,

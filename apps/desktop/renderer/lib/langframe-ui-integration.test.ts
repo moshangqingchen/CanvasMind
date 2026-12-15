@@ -48,18 +48,16 @@ describe("狼帧 public catalog → saved descriptors → real UI binding and no
       expect(normalizedParametersForModel("video-generation", "langframe", selected, { resolution: "720P", duration: 4 })).toMatchObject({ duration: 4 });
     }
   });
-  it("keeps complete call names, declared media kinds, raw stats and 8 independent chat tariffs after save/reload", () => {
+  it("keeps complete media call names, declared output kinds and raw stats after save/reload", () => {
     const bound = bind();
     expect(savedGroups).toHaveLength(39);
-    expect(bound).toHaveLength(40);
+    expect(bound).toHaveLength(39);
     expect(bound.filter(model => model.outputKinds?.includes("image"))).toHaveLength(12);
     expect(bound.filter(model => model.outputKinds?.includes("video"))).toHaveLength(27);
     expect(bind(json(bound)).map(model => model.id)).toEqual(bound.map(model => model.id));
     expect(bound.find(model => model.id === "gpt-image-2")).toBeUndefined();
     expect(bound.find(model => model.id === "11111")).toMatchObject({ operations: ["video.generate", "video.image-to-video"] });
-    const chat = bound.find(model => model.id === "gpt-5.6-sol")!;
-    expect(chat.pricing).toBeUndefined();
-    expect(chat.metadata?.langframeGroupCatalog).toHaveLength(8);
+    expect(bound.find(model => model.id === "gpt-5.6-sol")).toBeUndefined();
     expect(bound.find(model => model.id === "11111")?.metadata?.langframeRuntimeStats)
       .toEqual(catalog.models.find(model => model.id === "11111")?.metadata?.langframeRuntimeStats);
   });
@@ -123,6 +121,17 @@ describe("狼帧 public catalog → saved descriptors → real UI binding and no
     expect(normalizedParametersForModel("video-generation", "langframe", video, { duration: 6, resolution: "720P", ratio: "9:16" }))
       .toMatchObject({ duration: 6, resolution: "720P", ratio: "9:16" });
     expect(video.parameters?.find(parameter => parameter.key === "duration")?.options?.map(option => option.value)).toEqual([8]);
+  });
+
+  it("shows 103token's exact resolution and reference rate without estimating a fixed price", () => {
+    const data = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/market-video-20261206.json", import.meta.url), "utf8"));
+    const source = parseLangframeCatalog(data.langframe, { checkedAt: data.checkedAt });
+    const selected = source.models.find(row => row.id === "seedance-2-5-260628-海外版官转")!;
+    const input = { duration: 4, resolution: "1080P", ratio: "16:9" };
+    expect(currentSupplierUnitPrice(selected, { ...input, has_reference_video: true })).toContain("¥37.52/1M tokens");
+    expect(currentSupplierUnitPrice(selected, { ...input, has_reference_video: false })).toContain("¥62.712/1M tokens");
+    expect(modelPriceSummary(selected, input)).toContain("¥37.52–62.712/1M tokens");
+    expect(modelEstimatedQuote(selected, { ...input, has_reference_video: false })).toBeUndefined();
   });
 
   it("quotes the exact ordinary/reference-video branch and refuses to estimate an unknown reference condition", () => {

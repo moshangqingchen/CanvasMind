@@ -1,3 +1,4 @@
+import { routeSupplierButton } from "./helpers/route-picker";
 import { expect, test, type Locator, type Page } from "./helpers/canvas-offline-test";
 import type { CanvasNode } from "../components/types";
 import { chooseParameterOption, expectParameterValue, openParameterDetails } from "./helpers/parameter-controls";
@@ -49,10 +50,6 @@ async function dragSelectedNodesFromGap(page: Page, source: Locator, result: Loc
 for (const failure of ["submission", "provider", "multi-selection", "marquee-selection"] as const) {
   test(`${failure}: 生成失败且结果被选中后仍能点击模型参数并保存`, async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 1080 });
-    // This scenario tests node/result selection, not the Agent. Set its
-    // isolated preference before hydration rather than sampling the initial
-    // false placeholder before the saved preference restores an open panel.
-    await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
     const connections: { id: string; supplierKey: string }[] = [];
     for (const name of ["失败参数供应商甲", "失败参数供应商乙"]) {
       const response = await request.post("/api/suppliers", {
@@ -115,9 +112,6 @@ for (const failure of ["submission", "provider", "multi-selection", "marquee-sel
     });
 
     await page.goto(`/canvas/${canvas.id}`);
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if ((await sidebar.getAttribute("aria-expanded")) === "true") await sidebar.click();
-    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
     const source = page.locator('.react-flow__node[data-id="source"]');
     await page.getByRole("button", { name: "打开 失败参数测试 模型与参数", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "失败参数测试 模型与参数", exact: true });
@@ -212,6 +206,7 @@ for (const failure of ["submission", "provider", "multi-selection", "marquee-sel
     for (const connection of [connections[2]!, connections[3]!]) {
       await route.click();
       await expect(candidates).toBeVisible();
+      await routeSupplierButton(candidates, connection.supplierKey).click();
       await candidates.locator(`[data-route-id="${connection.id}"]`).getByRole("button", { name: /^选择线路 /u }).click();
       await expect(route).toHaveAttribute("aria-expanded", "false");
     }
@@ -247,6 +242,7 @@ for (const failure of ["submission", "provider", "multi-selection", "marquee-sel
     await page.getByRole("button", { name: "打开 失败参数测试 模型与参数", exact: true }).click();
     await expect(panel.getByLabel("当前线路", { exact: true })).toContainText("失败参数供应商乙 › 标准");
     await route.click();
+    await routeSupplierButton(candidates, connections[3]!.supplierKey).click();
     await expect(candidates.locator(`[data-route-id="${connections[3]!.id}"]`).getByRole("button", { name: /^选择线路 /u })).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
     await openParameterDetails(panel, "高级设置");

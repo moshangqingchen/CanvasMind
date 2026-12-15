@@ -1,11 +1,14 @@
+import { inventoryCount } from "./model-inventory-counts";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { tk1688ConnectionWriteConfig } from "./tk1688-connection-write";
 import { createSharedRequest } from "./shared-request";
+import type { ModelInventoryStatus } from "../features/models/model-projection";
+import { MODEL_INVENTORY_IDENTITY_HEADER, modelInventoryIdentity } from "../features/models/inventory-identity";
+export type { ModelInventoryStatus } from "../features/models/model-projection";
 import type { CangyuanAvailabilitySnapshot, CangyuanAvailabilityStatus } from "./cangyuan-availability-types";
 export type { CangyuanAvailabilityStatus } from "./cangyuan-availability-types";
 import type {
   AssetView,
-  CanvasDocument,
   RunSnapshot,
 } from "../components/types";
 import {
@@ -13,14 +16,8 @@ import {
 } from "./asset-download";
 
 const MODEL_LIST_CACHE_TTL_MS = 60_000;
-const CANVAS_REQUEST_ATTEMPTS = 3;
-const CANVAS_REQUEST_TIMEOUT_MS = 12_000;
 const RUN_READ_TIMEOUT_MS = 15_000;
 
-interface ModelInventoryStatus {
-  scanStatus?: string;
-  complete?: boolean;
-}
 interface ModelListCacheEntry extends ModelInventoryStatus {
   items: ModelDescriptor[];
   expiresAt: number;
@@ -42,8 +39,13 @@ class ProviderModelsRequestError extends Error {
 
 const modelEpochs = new Map<string, number>();
 const modelListCache = new Map<string, ModelListCacheEntry>();
+const modelInventoryStatuses = new Map<string, ModelInventoryStatus>();
 const pendingModelRequests = new Map<string, Promise<ModelDescriptor[]>>();
+const pendingReadonlyModels = new Map<string, { request: Promise<ModelDescriptor[]>; epoch: number; identity?: string }>();
+const pendingRunPreparations = new Map<string, { request: Promise<ModelDescriptor[]>; epoch: number; identity?: string }>();
+const runPreparationSuccessors = new WeakMap<Promise<ModelDescriptor[]>, { request: Promise<ModelDescriptor[]>; epoch: number; identity: string }>();
 const connectionModelVersions = new Map<string, string>();
+const connectionInventoryIdentities = new Map<string, string>();
 const availabilityEpochs = new Map<string, number>();
 const connectionAvailabilityScopes = new Map<string, string>();
 
@@ -76,71 +78,27 @@ export function getCachedModels(id: string): ModelDescriptor[] | undefined {
 
 /** Response provenance for display only; the public model-array API is unchanged. */
 export function getCachedModelInventoryStatus(id: string): ModelInventoryStatus | undefined {
-  const cached = modelListCache.get(id);
-  return cached ? { scanStatus: cached.scanStatus, complete: cached.complete } : undefined;
+  const status = modelInventoryStatuses.get(id);
+  return status ? { ...status } : undefined;
 }
 
 export function invalidateModelCache(id: string): void {
   modelEpochs.set(id, (modelEpochs.get(id) ?? 0) + 1);
   modelListCache.delete(id);
+  modelInventoryStatuses.delete(id);
   pendingModelRequests.delete(id);
+  pendingReadonlyModels.delete(id);
+  pendingRunPreparations.delete(id);
 }
 
-export interface CanvasResponse {
-  id: string;
-  title: string;
-  graph: CanvasDocument;
-  revision: number;
-}
-
-export class CanvasSaveConflictError extends Error {
-  readonly code = "CANVAS_REVISION_CONFLICT";
-  definitelyRejected = false;
-
-  constructor(
-    readonly currentRevision: number,
-    message = "画布已在其他位置更新，请先处理版本冲突",
-  ) {
-    super(message);
-    this.name = "CanvasSaveConflictError";
-  }
-}
-
-export class CanvasSaveRejectedError extends Error {
-  readonly definitelyRejected = true;
-  constructor(message: string, readonly code?: string) { super(message); this.name = "CanvasSaveRejectedError"; }
-}
-
-interface CanvasIssuePayload {
-  error?: unknown;
-  issues?: unknown;
-}
-
-export function canvasErrorMessage(
-  payload: CanvasIssuePayload | null,
-  fallback: string,
-): string {
-  const base =
-    typeof payload?.error === "string" && payload.error.trim()
-      ? payload.error.trim()
-      : fallback;
-  if (!Array.isArray(payload?.issues)) return base;
-
-  const messages = payload.issues
-    .map((issue) => {
-      if (!issue || typeof issue !== "object" || Array.isArray(issue))
-        return null;
-      const message = (issue as { message?: unknown }).message;
-      return typeof message === "string" && message.trim()
-        ? message.trim().slice(0, 240)
-        : null;
-    })
-    .filter((message): message is string => Boolean(message))
-    .slice(0, 3);
-  if (messages.length === 0) return base;
-  const suffix = messages.join("；");
-  return `${base}：${suffix}${payload.issues.length > messages.length ? "；…" : ""}`;
-}
+export {
+  CanvasSaveConflictError,
+  CanvasSaveRejectedError,
+  canvasErrorMessage,
+  fetchCanvas,
+  saveCanvas,
+  type CanvasResponse,
+} from "./client-api-canvas";
 
 export interface MaterialDropEventView {
   id: string;
@@ -230,15 +188,6 @@ export interface AppUpdateView {
   error?: string;
   deferredVersion?: string;
   updatedAt: string;
-}
-
-export async function fetchAppUpdate(): Promise<AppUpdateView> {
-  if (typeof window === "undefined" || !window.superCanvasDesktop) throw new Error("请在桌面 App 中检查更新");
-  return window.superCanvasDesktop.getUpdate();
-}
-export async function requestAppUpdate(action: "check" | "download" | "apply" | "defer"): Promise<void> {
-  if (typeof window === "undefined" || !window.superCanvasDesktop) throw new Error("请在桌面 App 中更新");
-  return window.superCanvasDesktop.update(action);
 }
 
 export interface CangyuanMarketplaceModelView {
@@ -435,161 +384,6 @@ export async function deleteProject(projectId: string): Promise<{
   };
 }
 
-function retryableCanvasStatus(status: number): boolean {
-  return status === 408 || status === 425 || status === 429 || status >= 500;
-}
-
-interface CanvasJsonResult<T> {
-  response: Response;
-  payload: T | null;
-  hadUncertainAttempt: boolean;
-}
-
-async function readCanvasJson<T>(
-  response: Response,
-  timeoutMs: number,
-  onTimeout: () => void,
-): Promise<T | null> {
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timeout = setTimeout(
-      () => {
-        onTimeout();
-        reject(new Error("画布响应读取超时"));
-      },
-      Math.max(0, timeoutMs),
-    );
-  });
-  try {
-    // AbortSignal is the first line of defence for native fetch. The explicit
-    // race is the final guard for custom transports whose body reader ignores
-    // an aborted signal and would otherwise keep initialization pending.
-    const body = await Promise.race([
-      Promise.resolve().then(() => response.text()),
-      deadline,
-    ]);
-    if (!body) return null;
-    try {
-      return JSON.parse(body) as T;
-    } catch {
-      return null;
-    }
-  } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
-  }
-}
-
-async function fetchCanvasJsonWithRetry<T>(
-  input: RequestInfo | URL,
-  init: RequestInit,
-): Promise<CanvasJsonResult<T>> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < CANVAS_REQUEST_ATTEMPTS; attempt += 1) {
-    const controller = new AbortController();
-    const deadlineAt = Date.now() + CANVAS_REQUEST_TIMEOUT_MS;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const requestDeadline = new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => {
-        controller.abort();
-        reject(new Error("画布请求超时"));
-      }, CANVAS_REQUEST_TIMEOUT_MS);
-    });
-    try {
-      const response = await Promise.race([
-        fetch(input, {
-          ...init,
-          signal: controller.signal,
-        }),
-        requestDeadline,
-      ]);
-      const finalAttempt = attempt === CANVAS_REQUEST_ATTEMPTS - 1;
-      if (
-        response.ok ||
-        !retryableCanvasStatus(response.status) ||
-        finalAttempt
-      ) {
-        // Keep the same deadline active while consuming the body. Returning a
-        // Response here and clearing the timer first can leave response.json()
-        // pending forever behind the canvas loading screen.
-        return {
-          response,
-          hadUncertainAttempt: attempt > 0,
-          payload: await readCanvasJson(
-            response,
-            Math.max(0, deadlineAt - Date.now()),
-            () => controller.abort(),
-          ),
-        };
-      }
-      // Release a retryable response before opening another connection.
-      void response.body?.cancel().catch(() => undefined);
-    } catch (error) {
-      lastError = error;
-    } finally {
-      if (timeout !== undefined) clearTimeout(timeout);
-    }
-    if (attempt < CANVAS_REQUEST_ATTEMPTS - 1)
-      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
-  }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("画布服务暂时不可用");
-}
-
-export async function fetchCanvas(canvasId?: string): Promise<CanvasResponse> {
-  const { response, payload } = await fetchCanvasJsonWithRetry<CanvasResponse>(
-    canvasId ? `/api/canvas/${encodeURIComponent(canvasId)}` : "/api/canvas",
-    { cache: "no-store" },
-  );
-  if (!response.ok) throw new Error("无法读取画布");
-  if (!payload) throw new Error("画布响应无效，请重新加载页面");
-  return payload;
-}
-
-export async function saveCanvas(
-  canvasId: string,
-  graph: CanvasDocument,
-  title?: string,
-  expectedRevision?: number,
-): Promise<CanvasResponse> {
-  const { response, payload, hadUncertainAttempt } = await fetchCanvasJsonWithRetry<
-    Partial<CanvasResponse> & {
-      error?: unknown;
-      code?: unknown;
-      currentRevision?: unknown;
-      issues?: unknown;
-    }
-  >(`/api/canvas/${encodeURIComponent(canvasId)}`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ graph, title, expectedRevision }),
-  });
-  if (!response.ok) {
-    if (
-      response.status === 409 &&
-      payload?.code === "CANVAS_REVISION_CONFLICT" &&
-      typeof payload.currentRevision === "number" &&
-      Number.isSafeInteger(payload.currentRevision) &&
-      payload.currentRevision >= 0
-    ) {
-      const conflict = new CanvasSaveConflictError(
-        payload.currentRevision,
-        typeof payload.error === "string" ? payload.error : undefined,
-      );
-      conflict.definitelyRejected = !hadUncertainAttempt;
-      throw conflict;
-    }
-    const message = canvasErrorMessage(payload, "画布保存失败");
-    if (!hadUncertainAttempt && ([400, 401, 403, 404, 413, 415, 422].includes(response.status) ||
-      response.status === 409 && ["PROJECT_NAME_CONFLICT", "CANVAS_ASSET_ROLLBACK_CLEANED"].includes(String(payload?.code))))
-      throw new CanvasSaveRejectedError(message, typeof payload?.code === "string" ? payload.code : undefined);
-    throw new Error(message);
-  }
-  if (!payload?.id || !payload.graph || typeof payload.revision !== "number")
-    throw new Error("画布保存响应无效");
-  return payload as CanvasResponse;
-}
-
 export async function fetchAssets(): Promise<AssetView[]> {
   const response = await fetch("/api/assets", { cache: "no-store" });
   if (!response.ok) throw new Error("无法读取素材库");
@@ -771,6 +565,10 @@ export async function importDroppedMediaSources(
   };
 }
 
+export function notifyTaskHistoryChanged(): void {
+  try { if (typeof window !== "undefined") window.dispatchEvent(new Event("super-canvas:task-history-changed")); } catch { /* Notifications never alter an accepted request. */ }
+}
+
 export async function createRun(input: {
   canvasId: string;
   clientRequestId: string;
@@ -792,7 +590,7 @@ export async function createRun(input: {
     if (response.status >= 500 || response.status === 408) throw new TypeError(message);
     throw new Error(message);
   }
-  try { return await response.json() as RunSnapshot; }
+  try { const snapshot = await response.json() as RunSnapshot; notifyTaskHistoryChanged(); return snapshot; }
   catch { throw new TypeError("任务提交响应不完整，请核对原任务"); }
 }
 
@@ -853,7 +651,9 @@ export async function resumeRun(runId: string): Promise<RunSnapshot> {
     throw new Error(
       (await response.json().catch(() => null))?.error ?? "运行恢复失败",
     );
-  return response.json() as Promise<RunSnapshot>;
+  const snapshot = await response.json() as RunSnapshot;
+  notifyTaskHistoryChanged();
+  return snapshot;
 }
 
 export async function recoverRunOutputs(runId: string): Promise<RunSnapshot> {
@@ -864,7 +664,9 @@ export async function recoverRunOutputs(runId: string): Promise<RunSnapshot> {
     throw new Error(
       (await response.json().catch(() => null))?.error ?? "取回已有图片失败",
     );
-  return response.json() as Promise<RunSnapshot>;
+  const snapshot = await response.json() as RunSnapshot;
+  notifyTaskHistoryChanged();
+  return snapshot;
 }
 
 export async function fetchRuns(canvasId: string): Promise<RunSnapshot[]> {
@@ -935,11 +737,12 @@ export function fetchConnections(): Promise<ProviderConnectionView[]> {
     const present = new Set<string>();
     for (const connection of connections) {
       present.add(connection.id);
+      connectionInventoryIdentities.set(connection.id, modelInventoryIdentity(connection));
       reconcileAvailabilityScope(connection);
       const config = connection.config ?? {};
       const version = JSON.stringify([availabilityScope(connection),
         ...["modelScanRequestId", "modelScanCheckedAt", "modelScanLastSuccessAt", "modelScanStatus",
-          "modelScanAttemptStatus", "modelScanComplete", "scannedModelIds", "modelCatalogModels"].map(field => config[field])]);
+          "modelScanAttemptStatus", "modelScanComplete", "scannedModelIds", "modelCatalogModels", "modelScopeCurrentModels"].map(field => config[field])]);
       if (connectionModelVersions.get(connection.id) !== version &&
           (connectionModelVersions.has(connection.id) || modelListCache.has(connection.id) || pendingModelRequests.has(connection.id)))
         invalidateModelCache(connection.id);
@@ -949,6 +752,7 @@ export function fetchConnections(): Promise<ProviderConnectionView[]> {
       if (present.has(id)) continue;
       invalidateModelCache(id);
       connectionModelVersions.delete(id);
+      connectionInventoryIdentities.delete(id);
     }
     for (const id of connectionAvailabilityScopes.keys()) {
       if (present.has(id)) continue;
@@ -977,6 +781,7 @@ export async function saveConnection(input: {
       (await response.json().catch(() => null))?.error ?? "供应商连接保存失败",
     );
   const saved = (await response.json()) as ProviderConnectionView;
+  connectionInventoryIdentities.set(saved.id, modelInventoryIdentity(saved));
   invalidateConnections();
   invalidateModelCache(saved.id);
   reconcileAvailabilityScope(saved, Boolean(input.apiKey));
@@ -1002,6 +807,8 @@ export interface ProviderConnectionTestResult {
   checkedAt?: string;
   lastSuccessAt?: string;
   source?: string;
+  rawModelCount?: number;
+  visibleModelCount?: number;
 }
 
 /** Preserve authentication and retry status while remaining compatible with Error callers. */
@@ -1038,6 +845,8 @@ export async function testConnectionDetails(id: string): Promise<ProviderConnect
   return {
     message: typeof result.message === "string" ? result.message : "连接测试成功",
     models: result.models as ModelDescriptor[],
+    rawModelCount: inventoryCount(result.rawModelCount),
+    visibleModelCount: inventoryCount(result.visibleModelCount),
     ...Object.fromEntries(["status", "checkedAt", "lastSuccessAt", "source"]
       .filter(key => typeof result[key] === "string").map(key => [key, result[key]])),
   };
@@ -1052,13 +861,17 @@ async function fetchModelsUncached(
   id: string,
   refresh = false,
   clearUnavailable = false,
+  purpose?: "run",
 ): Promise<ModelInventoryResponse> {
+  const identity = connectionInventoryIdentities.get(id);
   const query = new URLSearchParams({ fresh: String(Date.now()) });
   if (refresh) query.set("refresh", "1");
+  else if (purpose === "run") query.set("purpose", "run");
+  else query.set("readonly", "1");
   if (clearUnavailable) query.set("clearUnavailable", "1");
   const response = await fetch(
     `/api/providers/${encodeURIComponent(id)}/models?${query.toString()}`,
-    { cache: "no-store" },
+    { cache: "no-store", ...(identity ? { headers: { [MODEL_INVENTORY_IDENTITY_HEADER]: encodeURIComponent(identity) } } : {}) },
   );
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {
@@ -1073,18 +886,35 @@ async function fetchModelsUncached(
   const status = response.headers.get("X-Model-Scan-Status") ?? "";
   const complete = response.headers.get("X-Model-Scan-Complete");
   return { items: await response.json() as ModelDescriptor[],
+    identity,
+    source: response.headers.get("X-Model-Scan-Source") ?? undefined,
+    checkedAt: response.headers.get("X-Model-Scan-Checked-At") ?? undefined,
+    lastSuccessAt: response.headers.get("X-Model-Scan-Last-Success-At") ?? undefined,
     ...(["live", "empty", "stale", "failed", "unauthorized", "unscanned", "partial"].includes(status) ? { scanStatus: status } : {}),
     ...(complete === "true" || complete === "false" ? { complete: complete === "true" } : {}) };
 }
 
 function cacheModels(id: string, items: readonly ModelDescriptor[], status: ModelInventoryStatus = {}) {
+  const metadata: ModelInventoryStatus = Object.fromEntries(Object.entries({ scanStatus: status.scanStatus,
+    complete: status.complete, identity: status.identity, source: status.source,
+    checkedAt: status.checkedAt, lastSuccessAt: status.lastSuccessAt }).filter(([, value]) => value !== undefined));
+  modelInventoryStatuses.set(id, metadata);
   modelListCache.set(id, {
     items: [...items],
     expiresAt: Date.now() + MODEL_LIST_CACHE_TTL_MS,
-    scanStatus: status.scanStatus,
-    complete: status.complete,
+    ...metadata,
   });
   return [...items];
+}
+
+function rememberModelReadFailure(id: string, error: unknown, previous?: ModelInventoryStatus): void {
+  const denied = error instanceof ProviderModelsRequestError && [401, 403].includes(error.status);
+  const identityChanged = error instanceof ProviderModelsRequestError && error.status === 409;
+  if (denied || identityChanged) modelListCache.delete(id);
+  const scanStatus = identityChanged ? "identity_changed" : denied ? "unauthorized" : ["unauthorized", "empty", "identity_changed"].includes(previous?.scanStatus ?? "")
+    ? previous!.scanStatus : "failed";
+  modelInventoryStatuses.set(id, { ...previous, identity: connectionInventoryIdentities.get(id),
+    scanStatus, complete: false, source: "saved", checkedAt: new Date().toISOString() });
 }
 
 export async function fetchModels(id: string): Promise<ModelDescriptor[]> {
@@ -1095,16 +925,74 @@ export async function fetchModels(id: string): Promise<ModelDescriptor[]> {
   if (pending) return pending;
 
   const epoch = modelEpochs.get(id) ?? 0;
-  const request = fetchModelsUncached(id).then((result) => {
-    if ((modelEpochs.get(id) ?? 0) !== epoch) throw new ProviderModelsRequestError("连接已改变，请重新读取模型", 409);
+  const identity = connectionInventoryIdentities.get(id);
+  // Only an explicitly registered, same-identity run preparation may replace
+  // this readonly read. Generic invalidation and Key changes still reject it.
+  const successor = (): Promise<ModelDescriptor[]> | undefined => {
+    const next = runPreparationSuccessors.get(request);
+    if (!next || next.epoch !== modelEpochs.get(id) || next.identity !== connectionInventoryIdentities.get(id)) return undefined;
+    return next.request.then(items => {
+      if (next.epoch !== modelEpochs.get(id) || next.identity !== connectionInventoryIdentities.get(id))
+        throw new ProviderModelsRequestError("连接已改变，请重新读取模型", 409);
+      return items;
+    });
+  };
+  const request: Promise<ModelDescriptor[]> = fetchModelsUncached(id).then((result) => {
+    if ((modelEpochs.get(id) ?? 0) !== epoch) {
+      const replacement = successor();
+      if (replacement) return replacement;
+      throw new ProviderModelsRequestError("连接已改变，请重新读取模型", 409);
+    }
     return cacheModels(id, result.items, result);
+  }).catch((error: unknown) => {
+    const replacement = successor();
+    if (replacement) return replacement;
+    if ((modelEpochs.get(id) ?? 0) === epoch) rememberModelReadFailure(id, error, getCachedModelInventoryStatus(id));
+    throw error;
   });
   pendingModelRequests.set(id, request);
+  pendingReadonlyModels.set(id, { request, epoch, identity });
   try {
     return await request;
   } finally {
     if (pendingModelRequests.get(id) === request)
       pendingModelRequests.delete(id);
+    if (pendingReadonlyModels.get(id)?.request === request)
+      pendingReadonlyModels.delete(id);
+  }
+}
+
+/** Explicit pre-run preparation. Preserve the original automatic scan / saved
+ * protocol rebind-and-persist path; menu reads must never call this entrypoint.
+ * It cannot reuse a readonly menu response or hide a failed request with cache. */
+export async function prepareModelsForRun(id: string): Promise<ModelDescriptor[]> {
+  const previousEpoch = modelEpochs.get(id) ?? 0;
+  const identity = connectionInventoryIdentities.get(id);
+  const active = pendingRunPreparations.get(id);
+  // Different nodes may explicitly run through one connection concurrently.
+  // Share only that in-flight preparation, never a menu response or old result.
+  if (identity && active?.identity === identity && active.epoch === previousEpoch) return active.request;
+  const previous = pendingReadonlyModels.get(id);
+  invalidateModelCache(id);
+  const epoch = modelEpochs.get(id)!;
+  const request = fetchModelsUncached(id, false, false, "run").then(result => {
+    if (modelEpochs.get(id) !== epoch)
+      throw new ProviderModelsRequestError("连接已改变，请重新读取模型", 409);
+    return cacheModels(id, result.items, result);
+  }).catch((error: unknown) => {
+    if (modelEpochs.get(id) === epoch)
+      rememberModelReadFailure(id, error, getCachedModelInventoryStatus(id));
+    throw error;
+  });
+  if (previous && identity && previous.identity === identity && previous.epoch === previousEpoch)
+    runPreparationSuccessors.set(previous.request, { request, epoch, identity });
+  pendingModelRequests.set(id, request);
+  pendingRunPreparations.set(id, { request, epoch, identity });
+  try {
+    return await request;
+  } finally {
+    if (pendingModelRequests.get(id) === request) pendingModelRequests.delete(id);
+    if (pendingRunPreparations.get(id)?.request === request) pendingRunPreparations.delete(id);
   }
 }
 
@@ -1114,6 +1002,7 @@ export async function refreshModels(
   options?: { clearUnavailable?: boolean },
 ): Promise<ModelDescriptor[]> {
   const previous = getCachedModels(id);
+  const previousStatus = getCachedModelInventoryStatus(id);
   invalidateModelCache(id);
   const epoch = modelEpochs.get(id);
   const request = fetchModelsUncached(
@@ -1123,6 +1012,7 @@ export async function refreshModels(
   )
     .then((result) => { if (modelEpochs.get(id) !== epoch) throw new ProviderModelsRequestError("连接已改变，请重新读取模型", 409); return cacheModels(id, result.items, result); })
     .catch((error: unknown) => {
+      if (modelEpochs.get(id) === epoch) rememberModelReadFailure(id, error, previousStatus);
       // A refresh is advisory. Keep the last successful inventory during
       // transient network/5xx failures so an otherwise usable canvas does not
       // lose its model selector. Authentication failures must remain hard
@@ -1134,6 +1024,7 @@ export async function refreshModels(
           ? error.scanStatus
           : undefined;
       const retryable =
+        status !== 409 &&
         status !== 401 &&
         status !== 403 &&
         (status === undefined ||
@@ -1142,8 +1033,10 @@ export async function refreshModels(
           status === 429 ||
           status >= 500 ||
           scanStatus === "failed");
-      if (modelEpochs.get(id) === epoch && retryable && previous && previous.length > 0)
-        return cacheModels(id, previous, { scanStatus: "stale", complete: false });
+      if (modelEpochs.get(id) === epoch && retryable && previous && previous.length > 0 &&
+          !["unauthorized", "empty", "identity_changed"].includes(previousStatus?.scanStatus ?? ""))
+        return cacheModels(id, previous, { ...previousStatus, scanStatus: "stale", complete: false,
+          source: "saved", checkedAt: new Date().toISOString() });
       throw error;
     });
   pendingModelRequests.set(id, request);
@@ -1164,7 +1057,15 @@ const pendingAvailability = new Map<
   Promise<CangyuanAvailabilitySnapshotView>
 >();
 
-/** Share polling between nodes and menus; the server also applies account-wide throttling. */
+/** Opening a canvas card/menu can inspect memory but never starts a probe. */
+export function getCachedCangyuanAvailability(connectionId: string): CangyuanAvailabilitySnapshotView | undefined {
+  const epoch = availabilityEpochs.get(connectionId) ?? 0;
+  const cached = availabilityCache.get(`${connectionId}:${epoch}:`);
+  return cached ? { ...structuredClone(cached.snapshot),
+    source: cached.expiresAt > Date.now() ? "cache" : "stale" } : undefined;
+}
+
+/** Explicit status readers share one request; canvas menus only use the memory getter. */
 export async function fetchCangyuanAvailability(
   connectionId: string,
   options?: {
@@ -1233,4 +1134,5 @@ export async function deleteConnection(id: string): Promise<void> {
   invalidateModelCache(id);
   invalidateAvailability(id);
   connectionAvailabilityScopes.delete(id);
+  connectionInventoryIdentities.delete(id);
 }

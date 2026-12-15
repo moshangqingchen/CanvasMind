@@ -37,6 +37,8 @@
 .task-progress-track { stroke:color-mix(in srgb, var(--text) 7.84%, transparent); }
 .task-progress-value { stroke:currentColor; stroke-linecap:round; }
 .task-model { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; color:var(--text-secondary); font-size:12px; }
+.task-history-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 24px 16px; flex:none; color:var(--text-secondary); font-size:12px; }
+.task-detail-state { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; color:var(--text-secondary); font-size:12px; }
 .task-failure { margin-top:4px; padding:8px 10px; background:color-mix(in srgb, var(--danger-wash) 25.00%, transparent); border-radius:10px; }
 .task-failure > summary { display:flex; gap:12px; align-items:center; width:100%; font-size:12px; color:var(--status-fail); }
 .task-error-summary { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }

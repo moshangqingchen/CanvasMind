@@ -6,14 +6,13 @@
   "scripts": {
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run app/api lib proxy.test.ts",
+    "test": "vitest run",
     "lint": "eslint .",
     "e2e": "playwright test"
   },
   "dependencies": {
     "@super-canvas/core": "workspace:*",
     "@super-canvas/db": "workspace:*",
-    "@super-canvas/director": "workspace:*",
     "@super-canvas/providers": "workspace:*",
     "@super-canvas/runtime": "workspace:*",
     "@super-canvas/storage": "workspace:*",

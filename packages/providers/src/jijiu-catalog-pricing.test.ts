@@ -16,6 +16,37 @@ const quote = (id: string, multiplier = 1) => jijiuCatalogMediaPricing(row(id), 
 const day = new Date("2026-10-10T04:00:00Z");
 
 describe("Jijiu official billing grammar and exact group identity", () => {
+  it("accepts final published WAN prices only for a versioned, explicitly listed group without a ratio table", () => {
+    const group = "视频WAN3";
+    const offer = { model_name: "wan4.0-videos", tags: "视频模型", quota_type: 1, enable_groups: [group],
+      billing_mode: "tiered_expr", billing_expr: 'u("resolution") == "480p" ? tier("480p", u("video_count") * 3) : u("resolution") == "720p" ? tier("720p", u("video_count") * 5) : tier("1080p", u("video_count") * 10.5)',
+      billing_usage_schema: { resolution: { enum: ["480p", "720p", "1080p"] } } };
+    const parse = (override: Record<string, unknown> = {}) => parseSupplierCatalog({
+      pricing_version: "0123456789abcdef0123456789abcdef", usable_group: { [group]: group }, data: [offer], ...override,
+    }, { supplierSiteUrl: source, currency: "CNY", checkedAt: "2026-12-14T23:28:15Z" }).groups.find(g => g.id === group)!.models[0]!;
+    const current = parse();
+    expect(current.metadata).toMatchObject({ officialCatalogPriceGroupVerified: true, jijiuPriceBasis: "published-group-price" });
+    const cost = current.metadata!.officialCatalogPricing as StructuredModelPricing;
+    expect(cost).toMatchObject({ billingUnit: "request", currency: "CNY", sourceUrl: JIJIU_PRICING_URL });
+    expect(["480p", "720p", "1080p"].map(resolution => modelPriceAmount(cost, { resolution }))).toEqual([3, 5, 10.5]);
+    for (const override of [{ group_ratio: { other: 1 } }, { group_ratio: {} }, { group_ratio: null },
+      { pricing_version: "unknown" }, { usable_group: { [group]: "other" } }]) {
+      expect(parse(override).metadata?.officialCatalogPricing).toBeUndefined();
+    }
+    expect(modelPriceAmount(parse({ group_ratio: { [group]: 0.5 } }).metadata!.officialCatalogPricing as StructuredModelPricing, { resolution: "720p" })).toBe(2.5);
+    expect(parse({ data: [{ ...offer, display_status: "paused" }] }).metadata).toMatchObject({ canvasRunnable: false, supplierDisplayStatus: "paused" });
+  });
+
+  it("keeps the sole priced resolution distinct from the other resolutions in the 301010 guide", () => {
+    const value = jijiuCatalogMediaPricing({
+      model_name: "SD2.5特价301010线路一", tags: "视频模型", enable_groups: ["视频SD2.5"],
+      billing_mode: "tiered_expr", billing_expr: 'tier("720p", u("video_count") * 6)',
+      billing_usage_schema: { resolution: { enum: ["720p"] } },
+    }, { supplierSiteUrl: source, group: "视频SD2.5", groupMultiplier: 1 });
+    expect(modelPriceAmount(value!.pricing, { resolution: "720p" })).toBe(6);
+    expect(modelPriceAmount(value!.pricing, { resolution: "480p" })).toBeUndefined();
+    expect(modelPriceAmount(value!.pricing, { resolution: "1080p" })).toBeUndefined();
+  });
   it("keeps the October 17 directory rates independent from conflicting prose and other similarly named lines", () => {
     const current = JSON.parse(readFileSync(new URL("./fixtures/jijiu-contract-update-20261017.json", import.meta.url), "utf8")) as typeof frozen;
     const expected = [
@@ -57,7 +88,7 @@ describe("Jijiu official billing grammar and exact group identity", () => {
     for (const id of ["满血seedance-2.5全参C", "SD2.5特价30-10-10-线路一", "SD2.5特价30-10-10-线路二", "SD2.5特价30-10线路一", "SD2.0fast稳定903A", "SD2.0mini稳定903C"])
       expect(current.data.some(value => value.model_name === id), id).toBe(false);
   });
-  it("keeps the independent current rate of all 25 complete media IDs", () => {
+  it("keeps the October 10 historical rates of all 25 complete media IDs", () => {
     const expected: Record<string, { unit: "request" | "second"; prices: number | Record<string, number> }> = {
       "gemini-3.1-flash-image": { unit: "request", prices: .1 }, "gemini-nano-banana-2.1": { unit: "request", prices: .07 },
       "gemini-3-pro-image": { unit: "request", prices: .1 }, "gpt-image-2": { unit: "request", prices: .06 },
@@ -116,7 +147,7 @@ describe("Jijiu official billing grammar and exact group identity", () => {
     expect(quote("稳定seedance-2.5参图参音F")?.pricing).toMatchObject({ billingUnit: "second", tiers: [{ price: .4 }] });
   });
 
-  it("requires a declared resolution and never assigns the final else rate to an invalid value", () => {
+  it("requires the historical resolution tariff to match and never assigns its final else to an invalid value", () => {
     const pricing = quote("wan3.0-video")!.pricing;
     expect(modelPriceAmount(pricing, { resolution: "480p" }, day)).toBe(.2);
     expect(modelPriceAmount(pricing, { resolution: "720p" }, day)).toBe(.25);

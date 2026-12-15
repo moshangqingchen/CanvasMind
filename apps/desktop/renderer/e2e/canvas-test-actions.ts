@@ -2,9 +2,13 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Wait for the real transform to stop changing, including rAF FitView. */
 export async function waitForCanvasViewportStable(page: Page) {
+  // Page mounting has its own budget; it must not consume the interval used
+  // to verify that the mounted viewport has actually stopped moving.
+  const viewport = page.locator(".react-flow__viewport");
+  await viewport.waitFor({ state: "attached" });
   let previous = "", stableSince = Date.now();
   await expect.poll(async () => {
-    const transform = await page.locator(".react-flow__viewport").evaluate(element => getComputedStyle(element).transform);
+    const transform = await viewport.evaluate(element => getComputedStyle(element).transform);
     if (transform !== previous) { previous = transform; stableSince = Date.now(); }
     return Date.now() - stableSince;
   }, { timeout: 2_000, intervals: [50], message: "画布实际transform须连续200ms稳定" }).toBeGreaterThanOrEqual(200);

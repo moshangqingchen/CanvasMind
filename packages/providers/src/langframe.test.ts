@@ -18,6 +18,14 @@ const connection = (): ResolvedProviderConnection => ({ id: "wolf", provider: "l
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 describe("LangframeAdapter", () => {
+  it.each(["nano-banana-2", "nano-banana-PRO", "nano-banana-2.1", "qwen-image-3.0", "qwen-image-3-pro"])("keeps %s quality optional and forwards user input", model => {
+    for (const operation of ["image.generate", "image.edit"] as const) {
+      expect(langframeParameters(request({ model, operation, parameters: {} }))).not.toHaveProperty("quality");
+      for (const quality of ["high", "saved-custom-value"]) {
+        expect(langframeParameters(request({ model, operation, parameters: { quality } }))).toMatchObject({ quality });
+      }
+    }
+  });
   it("registers the dedicated runtime and uses Key model IDs without inferring media from names", async () => {
     const resolver = new StaticConnectionResolver([connection()]);
     const fetcher = vi.fn(async () => json({ data: [{ id: picture }, { id: "unknown" }] }));

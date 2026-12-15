@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Info } from "lucide-react";
 import type { ModelDescriptor, ModelParameterDescriptor } from "@super-canvas/providers";
 import type { GenerationNodeType } from "../lib/graph-ui";
 import { videoDurationControl, videoDurationControlContext } from "../lib/video-duration-control";
@@ -32,7 +33,7 @@ export function NodeParameterSources({ model, descriptors, nodeType, nativeSourc
     return control?.kind === "range" ? [`用户兜底范围：${control.min}–${control.max} 秒。供应商未公布完整范围；已公布的限制仍优先适用。`] : [];
   });
   if (!contractNote && !capabilityNote && !groupLabel && !groupDescription && !fieldSources.length && !nativeSources && !durationSources.length && !transparencyNote) return null;
-  return <Disclosure label="参数与来源" className="parameter-sources">
+  return <Disclosure label={<><Info size={16} aria-hidden="true"/>参数与来源</>} className="parameter-sources">
     {contractNote && <p>{contractNote}</p>}
     {capabilityNote && <p>实测说明：{capabilityNote}</p>}
     {groupLabel && <p title={groupDescription || undefined}>分组说明：{groupLabel}{metadata?.supplierGroupInfoStale ? "（上次记录）" : ""}</p>}

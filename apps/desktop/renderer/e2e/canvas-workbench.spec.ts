@@ -46,14 +46,14 @@ async function openWorkbench(page: Page, request: APIRequestContext) {
   const { id } = await created.json() as { id: string };
   await page.goto(`/canvas/${id}`);
   await expect(page.locator('.react-flow__node[data-id="near"] .node-card')).toBeVisible();
-  const search = page.getByRole("button", { name: "搜索操作与节点", exact: true });
+  const search = page.getByRole("button", { name: "搜索模型、节点与操作", exact: true });
   await expect(page.getByRole("button", { name: "打开项目菜单", exact: true })).toBeEnabled();
   if (await search.isVisible()) await expect(search).toBeEnabled();
   return { id, assertNoRuns: () => expect(submissions).toBe(0) };
 }
 
 async function openCommands(page: Page, keyboard = false) {
-  const search = page.getByRole("button", { name: "搜索操作与节点", exact: true });
+  const search = page.getByRole("button", { name: "搜索模型、节点与操作", exact: true });
   const searchVisible = await search.isVisible();
   // Compact chrome keeps Ctrl+K available while the center search island is hidden.
   // Start from a real visible control so Escape must restore useful keyboard focus.
@@ -121,7 +121,7 @@ test("快捷操作支持方向键选择，空结果不执行操作，Escape 恢�
   const empty = await openCommands(page, true);
   await empty.input.fill("不存在的工作台命令 q9z8x7");
   await expect(empty.panel.getByRole("option")).toHaveCount(0);
-  await expect(empty.panel.getByText("没有找到匹配操作", { exact: true })).toBeVisible();
+  await expect(empty.panel.getByText("没有找到匹配结果", { exact: true })).toBeVisible();
   await empty.input.press("ArrowDown");
   await empty.input.press("Enter");
   await expect(empty.panel).toBeVisible();
@@ -203,7 +203,7 @@ for (const width of [390, 980, 1280, 1600]) {
       await expect.poll(() => label.evaluate(element => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1);
       await expect(label).toBeInViewport({ ratio: 1 });
     }
-    const search = page.getByRole("button", { name: "搜索操作与节点", exact: true });
+    const search = page.getByRole("button", { name: "搜索模型、节点与操作", exact: true });
     if (width < 700) {
       await expect(search).toBeHidden();
       const more = page.getByRole("button", { name: "打开项目菜单", exact: true });
@@ -215,6 +215,12 @@ for (const width of [390, 980, 1280, 1600]) {
       await more.press("Escape");
       await expect(menu).toBeHidden();
       await expect(more).toBeFocused();
+      await more.click();
+      await menu.getByRole("menuitem", { name: /搜索模型、节点与操作/u }).click();
+      const searchDialog = page.getByRole("dialog", { name: "快捷操作", exact: true });
+      await expect(searchDialog.getByRole("combobox")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(searchDialog).toBeHidden();
     } else {
       await expect(search).toBeInViewport({ ratio: 1 });
       await expect(search).toHaveAttribute("title", /Ctrl\+K/);
@@ -237,7 +243,7 @@ for (const width of [390, 980, 1280, 1600]) {
   });
 }
 
-test("工作台展示：创作流程、可读工具与智能体保持在同一画面", async ({ page, request }, testInfo) => {
+test("工作台展示：创作流程与可读工具保持在同一画面", async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   let submissions = 0;
   await page.route("**/api/runs", async route => {
@@ -283,8 +289,6 @@ test("工作台展示：创作流程、可读工具与智能体保持在同一�
   const { id } = await created.json() as { id: string };
   await page.goto(`/canvas/${id}`);
   await expect(page.locator(".node-card")).toHaveCount(3);
-  await expect(page.locator("aside.inspector .agent-panel")).toBeVisible();
-  await expect(page.getByRole("button", { name: "智能体面板", exact: true })).toHaveAttribute("aria-expanded", "true");
   await page.locator('.react-flow__node[data-id="direction"] .node-title').click();
   await expect(page.locator('.react-flow__node[data-id="visual"] .node-card')).toBeInViewport({ ratio: 1 });
   await expect(page.locator('.react-flow__node[data-id="story"] .node-card')).toBeInViewport({ ratio: 1 });

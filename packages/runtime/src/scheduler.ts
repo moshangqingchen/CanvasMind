@@ -5,6 +5,11 @@ export interface RuntimeConcurrency {
   connection: number;
 }
 
+interface SchedulerLimits extends RuntimeConcurrency {
+  legacyGlobal?: number;
+  perRunBySupplier?: boolean;
+}
+
 function positiveLimit(value: unknown, fallback: number): number {
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 64
@@ -14,16 +19,22 @@ function positiveLimit(value: unknown, fallback: number): number {
 
 export function runtimeConcurrency(
   options: Partial<RuntimeConcurrency> = {},
-): RuntimeConcurrency {
+): SchedulerLimits {
+  const perRun = positiveLimit(
+    options.perRun ?? process.env.RUNTIME_RUN_CONCURRENCY,
+    0,
+  );
+  const global = positiveLimit(
+    options.global ?? process.env.RUNTIME_GLOBAL_CONCURRENCY,
+    0,
+  );
   return {
-    perRun: positiveLimit(
-      options.perRun ?? process.env.RUNTIME_RUN_CONCURRENCY,
-      2,
-    ),
-    global: positiveLimit(
-      options.global ?? process.env.RUNTIME_GLOBAL_CONCURRENCY,
-      4,
-    ),
+    // A batch may use several independent suppliers. Explicit limits still
+    // apply to the entire run/repository, including all supplier groups.
+    perRun: perRun || 2,
+    perRunBySupplier: !perRun,
+    global: global || 16,
+    legacyGlobal: global || 4,
     provider: positiveLimit(
       options.provider ?? process.env.RUNTIME_PROVIDER_CONCURRENCY,
       2,
@@ -36,6 +47,7 @@ export function runtimeConcurrency(
 }
 
 interface ResourceKeys {
+  supplierId?: string;
   provider?: string;
   connection?: string;
   connectionLimit?: number;
@@ -44,6 +56,7 @@ interface ResourceKeys {
 /** One admission queue reserves all resource dimensions together, avoiding nested-lock deadlocks. */
 export class RuntimeScheduler {
   private active = 0;
+  private legacyActive = 0;
   private readonly providers = new Map<string, number>();
   private readonly connections = new Map<string, number>();
   private readonly pending: Array<{
@@ -52,7 +65,7 @@ export class RuntimeScheduler {
   }> = [];
   private readonly runs = new Map<string, AbortController>();
 
-  constructor(readonly limits: RuntimeConcurrency) {}
+  constructor(readonly limits: SchedulerLimits) {}
 
   /** Only one executor may own a run, including when two services share a repository. */
   beginRun(runId: string): { signal: AbortSignal; dispose: () => void } | null {
@@ -80,20 +93,26 @@ export class RuntimeScheduler {
       index < this.pending.length && this.active < this.limits.global;
     ) {
       const next = this.pending[index]!;
-      const { provider, connection } = next.keys;
+      const { supplierId, provider, connection } = next.keys;
+      const pool = supplierId
+        ? `supplier:${supplierId}`
+        : provider && `provider:${provider}`;
       if (
-        (provider &&
-          (this.providers.get(provider) ?? 0) >= this.limits.provider) ||
+        (!supplierId &&
+          this.legacyActive >=
+            (this.limits.legacyGlobal ?? this.limits.global)) ||
+        (pool && (this.providers.get(pool) ?? 0) >= this.limits.provider) ||
         (connection &&
-          (this.connections.get(connection) ?? 0) >= (next.keys.connectionLimit ?? this.limits.connection))
+          (this.connections.get(connection) ?? 0) >=
+            (next.keys.connectionLimit ?? this.limits.connection))
       ) {
         index += 1;
         continue;
       }
       this.pending.splice(index, 1);
       this.active += 1;
-      if (provider)
-        this.providers.set(provider, (this.providers.get(provider) ?? 0) + 1);
+      if (!supplierId) this.legacyActive += 1;
+      if (pool) this.providers.set(pool, (this.providers.get(pool) ?? 0) + 1);
       if (connection)
         this.connections.set(
           connection,
@@ -104,8 +123,9 @@ export class RuntimeScheduler {
         if (released) return;
         released = true;
         this.active -= 1;
+        if (!supplierId) this.legacyActive -= 1;
         for (const [map, key] of [
-          [this.providers, provider],
+          [this.providers, pool],
           [this.connections, connection],
         ] as const) {
           if (!key) continue;
@@ -157,7 +177,7 @@ const schedulers = new WeakMap<object, RuntimeScheduler>();
 /** Services sharing the desktop repository must also share their admission limits. */
 export function repositoryScheduler(
   repository: object,
-  limits: RuntimeConcurrency,
+  limits: SchedulerLimits,
 ): RuntimeScheduler {
   let scheduler = schedulers.get(repository);
   if (!scheduler) {
@@ -173,25 +193,42 @@ export async function scheduleReadyNodes(
   dependencies: ReadonlyMap<string, readonly string[]>,
   concurrency: number,
   execute: (nodeId: string) => Promise<boolean>,
+  supplierFor?: (nodeId: string) => string | undefined,
 ): Promise<boolean> {
-  const pending = new Set(nodeIds);
+  // Count waiters against their own supplier only. A full supplier queue
+  // must not keep another supplier's ready nodes out of the admission queue.
+  const groups = new Map<
+    string | undefined,
+    { pending: Set<string>; active: number }
+  >();
+  for (const nodeId of nodeIds) {
+    const supplier = supplierFor?.(nodeId);
+    const group = groups.get(supplier) ?? {
+      pending: new Set<string>(),
+      active: 0,
+    };
+    group.pending.add(nodeId);
+    groups.set(supplier, group);
+  }
   const active = new Set<Promise<void>>();
   const completed = new Set<string>();
   const selected = new Set(nodeIds);
   let stopped = false;
   let failure: unknown;
   let failed = false;
-  while ((!stopped && pending.size > 0) || active.size > 0) {
-    if (!stopped) {
-      for (const nodeId of pending) {
-        if (active.size >= concurrency) break;
+  while ((!stopped && groups.size > 0) || active.size > 0) {
+    for (const [supplier, group] of groups) {
+      if (stopped) break;
+      for (const nodeId of group.pending) {
+        if (group.active >= concurrency) break;
         if (
           (dependencies.get(nodeId) ?? []).some(
             (id) => selected.has(id) && !completed.has(id),
           )
         )
           continue;
-        pending.delete(nodeId);
+        group.pending.delete(nodeId);
+        group.active += 1;
         const operation = Promise.resolve()
           .then(() => (stopped ? false : execute(nodeId)))
           .then(
@@ -206,13 +243,15 @@ export async function scheduleReadyNodes(
             },
           )
           .finally(() => {
+            group.active -= 1;
             active.delete(operation);
           });
         active.add(operation);
       }
+      if (!group.pending.size) groups.delete(supplier);
     }
     if (active.size === 0) {
-      if (!stopped && pending.size > 0)
+      if (!stopped && groups.size > 0)
         throw new Error("Workflow dependencies could not be scheduled");
       break;
     }

@@ -1,8 +1,9 @@
-import { parseSupplierCatalog, parseSupplierKeyGroups, parseSupplierPricingChannels, supplierDirectoryPayloadComplete,
+import { newApiPriceDisplay, parseSupplierCatalog, parseSupplierKeyGroups, parseSupplierPricingChannels, supplierDirectoryPayloadComplete,
   type DiscoveredSupplierGroup, type ModelDescriptor } from "@super-canvas/providers";
 import { readCatalogLoaderJson, type CatalogLoaderReadOptions } from "./catalog-loader-http";
 import { ModelInventoryReadError } from "./model-inventory-failure";
 import type { CatalogNormalizedFacts } from "./catalog-read-contracts";
+import { mikotoGroupPriceFragment, type MikotoGroupPriceFragment } from "./catalog-mikoto-group-price";
 
 export type GenericSupplierSourceEntry = "pricing" | "plaza" | "newapi-groups" | "sub2api-groups" |
   "pricing-channels" | "available-channels" | "status";
@@ -13,6 +14,7 @@ export interface GenericSupplierSourceRead {
   checkedAt: string;
   dependencies?: Record<string, number | string>;
   priceStates?: CatalogNormalizedFacts["priceStates"];
+  mikotoGroupPrice?: MikotoGroupPriceFragment;
 }
 
 /** Absence, labels, zero and partial token prices do not prove withdrawal.
@@ -133,7 +135,7 @@ function descriptors(groups: readonly DiscoveredSupplierGroup[]): ModelDescripto
       ...(model.priceLabel ? { priceLabel: model.priceLabel } : {}) } })));
 }
 
-/** Read exactly one logical endpoint through the caller's transport. The
+/** Read a logical source through the caller's transport. The
  * account/public source role remains in the outer read plan, never Key access. */
 export async function collectGenericSupplierSource(input: { url: string; siteUrl: string; entry: GenericSupplierSourceEntry },
   options: CatalogLoaderReadOptions): Promise<GenericSupplierSourceRead> {
@@ -153,17 +155,29 @@ export async function collectGenericSupplierSource(input: { url: string; siteUrl
   let groups: DiscoveredSupplierGroup[], shape: boolean, parserComplete = true;
   if (input.entry === "newapi-groups" || input.entry === "sub2api-groups") {
     const kind = input.entry === "newapi-groups" ? "newapi" : "sub2api";
-    const parsed = parseSupplierKeyGroups(payload, kind, { supplierSiteUrl: input.siteUrl });
+    const parsed = parseSupplierKeyGroups(payload, kind, { supplierSiteUrl: input.siteUrl, checkedAt });
     groups = parsed ?? []; shape = groupShape(payload, kind); parserComplete = parsed !== null;
   } else if (input.entry === "pricing-channels" || input.entry === "available-channels") {
     const currency = new URL(input.siteUrl).hostname === "token.secure-skill.com" ? "CNY" : undefined;
     groups = parseSupplierPricingChannels(payload, currency, { supplierSiteUrl: input.siteUrl, checkedAt, sourceUrl: url });
     shape = channelShape(payload);
   } else {
-    const parsed = parseSupplierCatalog(payload, { supplierSiteUrl: input.siteUrl, checkedAt });
+    // Jiasu's numeric tariff omits currency. Both receipts belong to this
+    // price read, so either arrival order of the independent health read is safe.
+    let display: { currency: string; multiplier?: number } | undefined;
+    if (input.entry === "pricing" && url === "https://ai.jiasuapi.com/api/pricing" && envelopeComplete) {
+      const status = await readCatalogLoaderJson("https://ai.jiasuapi.com/api/status", options).catch(() => {
+        options.signal?.throwIfAborted();
+        return undefined;
+      });
+      display = newApiPriceDisplay(status) ?? { currency: "unknown" };
+    }
+    const parsed = parseSupplierCatalog(payload, { ...display, supplierSiteUrl: input.siteUrl, checkedAt });
     groups = parsed.groups; shape = catalogShape(payload); parserComplete = parsed.recognized && parsed.complete !== false;
   }
   const complete = envelopeComplete && shape && parserComplete;
   const priceStates = complete ? declaredCatalogPriceStates(payload) : [];
-  return { models: descriptors(groups), groups, complete, checkedAt, ...(priceStates.length ? { priceStates } : {}) };
+  const mikotoGroupPrice = complete && input.siteUrl === "https://api.mikoto.vip" ? mikotoGroupPriceFragment(payload, url) : undefined;
+  return { models: descriptors(groups), groups, complete, checkedAt, ...(priceStates.length ? { priceStates } : {}),
+    ...(mikotoGroupPrice ? { mikotoGroupPrice } : {}) };
 }

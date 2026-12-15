@@ -246,21 +246,26 @@ describe("model refresh source boundary", () => {
       lookup.mockRestore();
     }
   });
-  it.each(["canvas", "agent"])("keeps supported object-map/alternate model-list payloads for %s connections", async usage => {
+  it.each(["canvas", "agent"])("reads declared media payloads only for active canvas connections: %s", async usage => {
     const { connection } = await fixture();
-    await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, usage, manualModels: [] } });
+    const before = await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, usage, manualModels: [] } });
     mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models")
-      ? Response.json({ items: { "map-image": { display_name: "Map image" } }, result: [{ model_name: "other-model" }] })
+      ? Response.json({ items: { "map-image": { display_name: "Map image", output_modalities: ["image"] } }, result: [
+        { model_name: "other-model", output_modalities: ["video"] }, { model_name: "retired-text", output_modalities: ["text"] },
+      ] })
       : Response.json({}, { status: 404 }));
     const response = await refresh(connection.id);
     expect(response.status).toBe(200);
-    expect((await response.json()).map((model: { id: string }) => model.id)).toEqual(["map-image", "other-model"]);
-    expect((await mocks.repository.getConnection(connection.id))?.config.scannedModelIds).toEqual(["map-image", "other-model"]);
+    expect((await response.json()).map((model: { id: string }) => model.id)).toEqual(usage === "canvas" ? ["map-image", "other-model"] : []);
+    if (usage === "agent") {
+      expect(await mocks.repository.getConnection(connection.id)).toEqual(before);
+      expect(mocks.fetch).not.toHaveBeenCalled();
+    } else expect((await mocks.repository.getConnection(connection.id))?.config.scannedModelIds).toEqual(["map-image", "other-model", "retired-text"]);
   });
   it.each([
     { payload: {}, code: "invalid_response" },
     { payload: { success: "false", data: [], message: "private-token-must-not-echo" }, code: "invalid_response" },
-    { payload: { data: [{ id: "partial-new" }], has_more: "true", total: "100" }, code: "incomplete_directory" },
+    { payload: { data: [{ id: "partial-new", output_modalities: ["image"] }], has_more: "true", total: "100" }, code: "incomplete_directory" },
   ])("preserves confirmed inventory and manual configuration on $code HTTP 200 responses", async ({ payload, code }) => {
     const { connection } = await fixture();
     const confirmed = "2026-09-20T00:00:00.000Z";
@@ -282,7 +287,7 @@ describe("model refresh source boundary", () => {
     expect(saved.encryptedSecret).toBe(connection.encryptedSecret);
     expect(JSON.stringify(saved.config)).not.toContain("private-token");
     mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models")
-      ? Response.json({ data: [{ id: "new-image" }] }) : Response.json({}, { status: 404 }));
+      ? Response.json({ data: [{ id: "new-image", output_modalities: ["image"] }] }) : Response.json({}, { status: 404 }));
     expect((await refresh(connection.id)).headers.get("X-Model-Scan-Complete")).toBe("true");
     expect((await mocks.repository.getConnection(connection.id))?.config).toMatchObject({ modelScanComplete: true,
       modelScanError: null, modelScanErrorCode: null, modelScanHttpStatus: null, scannedModelIds: ["new-image"] });
@@ -380,31 +385,26 @@ describe("model refresh source boundary", () => {
     const saved = (await mocks.repository.getConnection(connection.id))!;
     if (mode === "site-login") {
       expect(saved.config.autoModelInterfaces).toBeUndefined();
-      expect(JSON.stringify(saved.config.modelCatalogModels)).not.toContain("¥0.08");
+      expect(saved.config.modelCatalogModels).toBeUndefined();
       expect(JSON.stringify(await response.json())).not.toContain("fixture-new-site-token");
     } else expect(saved.config.modelScanStatus).toBe("live");
   });
-  it.each([false, true])("persists automatic agent discovery only for the current Key: changed=%s", async changed => {
+  it.each([false, true])("never scans or rewrites retired agent connections, explicit refresh=%s", async enabled => {
     const { connection } = await fixture();
     const alias = "gpt-pro-[稳定优先]";
-    await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, usage: "agent", manualModels: [] } });
+    const before = await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, usage: "agent", manualModels: [],
+      modelCatalogModels: [{ id: alias, operations: [], outputKinds: ["text"] }], scannedModelIds: [alias], modelScanRequestId: "historical-scan" } });
     mocks.fetch.mockImplementation(async (url: string) => Response.json(String(url).includes("/models")
       ? { data: [{ id: alias, upstream_model: "gpt-5.4" }] } : { data: [] }));
-    mocks.document.mockImplementation(async () => {
-      if (changed) {
-        const latest = (await mocks.repository.getConnection(connection.id))!;
-        await mocks.repository.saveConnection({ ...latest, encryptedSecret: "replaced-key", config: { ...latest.config,
-          modelScanRequestId: "new-scope", modelCatalogModels: [], scannedModelIds: [] } });
-      }
-      return `${alias}: 官方型号：gpt-5.4`;
-    });
-    const response = await refresh(connection.id);
-    expect(response.status).toBe(changed ? 409 : 200);
+    mocks.document.mockResolvedValue(`${alias}: 官方型号：gpt-5.4`);
+    const response = await refresh(connection.id, enabled);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([]);
     const saved = (await mocks.repository.getConnection(connection.id))!;
-    if (changed) expect(saved.config.modelCatalogModels).toEqual([]);
-    else expect(saved.config.modelCatalogModels).toEqual([expect.objectContaining({ id: alias,
-      metadata: expect.objectContaining({ agentDiscovery: expect.objectContaining({ officialModelId: "gpt-5.4", status: "complete" }) }) })]);
-    expect(mocks.fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+    expect(saved).toEqual(before);
+    expect(saved.encryptedSecret).toBe(connection.encryptedSecret);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.document).not.toHaveBeenCalled();
     expect(await mocks.repository.getSupplierVerification(String(connection.config.supplierId))).toBeNull();
   });
   it("repairs group price and preserves compact tier declarations without inventing pixels during cache-only hydration", async () => {
@@ -477,9 +477,9 @@ describe("model refresh source boundary", () => {
     expect((await cached.json())[0].metadata.autoInterfaceStatus).toBe("connected");
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
-  it("preserves mixed Key models and image binding across a legacy agent refresh and cached reread", async () => {
+  it("keeps a legacy agent connection unchanged and returns no models on refresh or cached reread", async () => {
     const { connection } = await fixture();
-    await mocks.repository.saveConnection({ ...connection, provider: "rest", config: { ...connection.config,
+    const before = await mocks.repository.saveConnection({ ...connection, provider: "rest", config: { ...connection.config,
       usage: "agent", customGroup: false, manualModels: [], allowedModels: ["gpt-6-astra"], protocol: "responses",
       connector: { submit: { path: "/images", mappings: [{ target: "/model", source: { kind: "request", path: "$.model" } }] },
         models: [{ id: "gpt-image-2", name: "Image", operations: ["image.generate"] }] },
@@ -490,16 +490,14 @@ describe("model refresh source boundary", () => {
     const result = await refresh(connection.id);
     expect(result.status).toBe(200);
     const models = await result.json();
-    expect(models.map((model: { id: string }) => model.id)).toEqual(["gpt-6-astra", "gpt-image-2"]);
-    expect(models[0]).toMatchObject({ operations: [], inputKinds: ["text", "image"] });
-    expect(models[1]).toMatchObject({ operations: ["image.generate"], metadata: { canvasRunnable: true } });
+    expect(models).toEqual([]);
     const saved = (await mocks.repository.getConnection(connection.id))!;
-    expect(saved.encryptedSecret).toBe(connection.encryptedSecret);
-    expect(saved.config.protocol).toBe("responses");
-    expect(saved.config.scannedModelIds).toEqual(["gpt-6-astra", "gpt-image-2"]);
-    mocks.fetch.mockClear();
+    expect(saved).toEqual(before);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.document).not.toHaveBeenCalled();
     const cached = await GET(new Request(`http://localhost/api/providers/${connection.id}/models?cached=1`), { params: Promise.resolve({ id: connection.id }) });
-    expect((await cached.json()).map((model: { id: string }) => model.id)).toEqual(["gpt-6-astra", "gpt-image-2"]);
+    expect(await cached.json()).toEqual([]);
+    expect(await mocks.repository.getConnection(connection.id)).toEqual(before);
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
   it("does not mutate attempt state when cache-only hydration encounters a malformed saved snapshot", async () => {
@@ -507,11 +505,33 @@ describe("model refresh source boundary", () => {
     const saved = await mocks.repository.saveConnection({ ...connection, config: {
       ...connection.config, modelScanStatus: "live", modelScanCheckedAt: "old-time", modelCatalogModels: [null],
     } });
-    const response = await GET(new Request(`http://localhost/api/providers/${connection.id}/models?cached=1`),
-      { params: Promise.resolve({ id: connection.id }) });
-    expect(response.status).toBe(500);
-    expect(await mocks.repository.getConnection(connection.id)).toEqual(saved);
+    for (const query of ["cached=1", "readonly=1"]) {
+      const response = await GET(new Request(`http://localhost/api/providers/${connection.id}/models?${query}`),
+        { params: Promise.resolve({ id: connection.id }) });
+      expect(response.status).toBe(500);
+      expect(await mocks.repository.getConnection(connection.id)).toEqual(saved);
+    }
     expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.document).not.toHaveBeenCalled();
+    expect(mocks.syncCangyuan).not.toHaveBeenCalled();
+  });
+  it("accepts legitimate ID-only saved rows without displaying them, adding operations or rewriting history", async () => {
+    const { connection } = await fixture();
+    const saved = await mocks.repository.saveConnection({ ...connection, config: {
+      ...connection.config, manualModels: [], modelScanStatus: "live", modelScanCheckedAt: "old-time",
+      scannedModelIds: ["legacy-opaque-model"], modelCatalogModels: [{ id: "legacy-opaque-model" }],
+    } });
+    for (const query of ["cached=1", "readonly=1"]) {
+      const response = await GET(new Request(`http://localhost/api/providers/${connection.id}/models?${query}`),
+        { params: Promise.resolve({ id: connection.id }) });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual([]);
+      expect(response.headers.get("X-Model-Inventory-Raw-Count")).toBe("1");
+      expect(response.headers.get("X-Model-Inventory-Visible-Count")).toBe("0");
+      expect(await mocks.repository.getConnection(connection.id)).toEqual(saved);
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.document).not.toHaveBeenCalled();
   });
   it("only reads a CLI catalog even when GET asks for refresh", async () => {
     const models = [{ id: "personal-video", name: "Personal", operations: ["video.generate"], parameters: [] }];
@@ -569,7 +589,7 @@ describe("model refresh source boundary", () => {
   it("persists removed models and additions, preserves them on outage, and clears restored IDs", async () => {
     const { connection } = await fixture();
     await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, manualModels: [], modelCatalogModels: [{ id: "old-image", name: "Old", operations: ["image.generate"] }], scannedModelIds: ["old-image"], modelScanStatus: "live" } });
-    mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models") ? Response.json({ data: [{ id: "new-image" }] }) : Response.json({}, { status: 404 }));
+    mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models") ? Response.json({ data: [{ id: "new-image", output_modalities: ["image"] }] }) : Response.json({}, { status: 404 }));
     expect((await refresh(connection.id)).status).toBe(200);
     let saved = (await mocks.repository.getConnection(connection.id))!;
     expect(saved.config.modelScanLastSuccessAt).toBe(saved.config.modelScanCheckedAt);
@@ -583,10 +603,39 @@ describe("model refresh source boundary", () => {
     expect(saved.config.modelScanStatus).toBe("failed");
     expect(saved.config.modelRemovedModels).toEqual([{ id: "old-image", name: "Old" }]);
     expect(saved.config.scannedModelIds).toEqual(["new-image"]);
-    mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models") ? Response.json({ data: [{ id: "old-image" }, { id: "new-image" }] }) : Response.json({}, { status: 404 }));
+    mocks.fetch.mockImplementation(async (url: string | URL | Request) => String(url).includes("/models") ? Response.json({ data: [{ id: "old-image", output_modalities: ["image"] }, { id: "new-image", output_modalities: ["image"] }] }) : Response.json({}, { status: 404 }));
     await refresh(connection.id);
     expect((await mocks.repository.getConnection(connection.id))!.config.modelRemovedModels).toEqual([]);
   });
+  it("publishes no intermediate directory when model enrichment fails after a successful list", async () => {
+    const { connection } = await fixture();
+    const old = [{ id: "old-image", name: "Old", operations: ["image.generate"] }];
+    await mocks.repository.saveConnection({ ...connection, config: { ...connection.config, manualModels: [],
+      modelCatalogModels: old, scannedModelIds: ["old-image"], modelScanStatus: "live", modelScanComplete: true } });
+    mocks.fetch.mockResolvedValueOnce(Response.json({ data: [{ id: "gpt-image-2" }] }));
+    const enrich = vi.spyOn(supplierModelPricing, "enrichSupplierModelPrices").mockRejectedValueOnce(new Error("offline"));
+    try {
+      const result = await refresh(connection.id);
+      expect(result.headers.get("X-Model-Scan-Complete")).toBe("false");
+      expect((await result.json()).map((model: { id: string }) => model.id)).toEqual(["old-image"]);
+      expect((await mocks.repository.getConnection(connection.id))?.config).toMatchObject({
+        modelScanStatus: "failed", modelScanComplete: false, modelCatalogModels: old, scannedModelIds: ["old-image"] });
+    } finally { enrich.mockRestore(); }
+  });
+  it.each([{ truncated: true }, { pagination: { page: 2 } }, { meta: { next: 2 } }])(
+    "does not treat a truncated Key directory as a withdrawal: %j", async fields => {
+      const { connection } = await fixture();
+      mocks.fetch.mockResolvedValueOnce(Response.json({ data: [{ id: "gpt-image-2" }] }));
+      await refresh(connection.id);
+      mocks.fetch.mockResolvedValueOnce(Response.json({ data: [], ...fields }));
+      const result = await refresh(connection.id);
+      expect(result.headers.get("X-Model-Scan-Error-Code")).toBe("incomplete_directory");
+      expect(result.headers.get("X-Model-Scan-Complete")).toBe("false");
+      expect((await mocks.repository.getConnection(connection.id))?.config.scannedModelIds).toEqual(["gpt-image-2"]);
+      const cached = await refresh(connection.id, false);
+      expect(cached.headers.get("X-Model-Scan-Complete")).toBe("false");
+      expect((await cached.json()).map((model: { id: string }) => model.id)).toEqual(["gpt-image-2"]);
+    });
   it("removes absent Mikoto models before reapplying verified 4K controls", async () => {
     (globalThis as Record<string, unknown>).__superCanvasRepository = mocks.repository;
     try {
@@ -598,8 +647,12 @@ describe("model refresh source boundary", () => {
       mocks.fetch.mockResolvedValue(Response.json({ data: [{ id: "gpt-image-2" }, { id: "gpt-6-astra" }] }));
       const result = await refresh("mikoto-current");
       expect(result.status).toBe(200);
-      expect((await result.json()).map((model: { id: string }) => model.id)).toEqual(["gpt-image-2", "gpt-6-astra"]);
+      const models = await result.json();
+      expect(models.map((model: { id: string }) => model.id)).toEqual(["gpt-image-2"]);
       const saved = await mocks.repository.getConnection("mikoto-current");
+      expect(saved?.config.scannedModelIds).toEqual(["gpt-image-2", "gpt-6-astra"]);
+      expect(saved?.config.modelCatalogModels).toContainEqual(expect.objectContaining({ id: "gpt-6-astra", operations: [],
+        metadata: expect.objectContaining({ canvasRunnable: false }) }));
       expect((saved?.config.connector as typeof connector).models?.map(model => model.id)).toEqual(["gpt-image-2"]);
     } finally {
       delete (globalThis as Record<string, unknown>).__superCanvasRepository;
@@ -622,7 +675,9 @@ describe("model refresh source boundary", () => {
     expect(result.status).toBe(200);
     const models = await result.json();
     expect(models).toHaveLength(1);
-    expect(models[0].operations).toEqual(["video.generate"]);
+    // The exact current HappyHorse contract includes reference-image video;
+    // a stale simplified connector must not erase that documented operation.
+    expect(models[0].operations).toEqual(["video.generate", "video.image-to-video"]);
     expect(models[0].metadata.canvasRunnable).not.toBe(false);
     expect(models[0].metadata.canvasUnavailableReason).toBeUndefined();
   });
@@ -632,12 +687,12 @@ describe("model refresh source boundary", () => {
       if (String(url).endsWith("/api/pricing")) {
         expect(new Headers(init?.headers).get("authorization")).toBeNull();
         return Response.json({ group_ratio: { "same-name": 0.5 }, data: [
-          { model_name: "future-image-v99", quota_type: 1, model_price: 0.08, request_unit: "image", enable_groups: ["same-name"] },
-          { model_name: "not-in-key", quota_type: 1, model_price: 0.01, enable_groups: ["same-name"] },
+          { model_name: "future-image-v99", supported_endpoint_types: ["openai-image"], quota_type: 1, model_price: 0.08, request_unit: "image", enable_groups: ["same-name"] },
+          { model_name: "not-in-key", supported_endpoint_types: ["openai-image"], quota_type: 1, model_price: 0.01, enable_groups: ["same-name"] },
         ] });
       }
       if (String(url).endsWith("/api/status")) return Response.json({ data: { quota_display_type: "CNY", usd_exchange_rate: 1 } });
-      return Response.json({ data: [{ id: "future-image-v99" }] });
+      return Response.json({ data: [{ id: "future-image-v99", output_modalities: ["image"] }] });
     });
     const response = await refresh("group");
     expect(response.status).toBe(200);
@@ -727,7 +782,7 @@ describe("model refresh source boundary", () => {
     expect(result.status).toBe(200);
     expect((await result.json())[0].metadata.canvasRunnable).toBe(true);
     const saved = await mocks.repository.getConnection(connection.id);
-    expect(saved?.config.defaultModel).toBe("gpt-image-2.5-flare");
+    expect(saved?.config.defaultModel).toBeUndefined();
     expect(saved?.config.connector).toMatchObject({
       models: [{ id: "gpt-image-2.5-flare" }],
     });
@@ -750,7 +805,7 @@ describe("model refresh source boundary", () => {
   it("replaces disappeared models and returns an authoritative empty list despite manual entries", async () => {
     const { connection } = await fixture();
     mocks.fetch.mockResolvedValueOnce(
-      Response.json({ data: [{ id: "gpt-image-2" }, { id: "gone" }] }),
+      Response.json({ data: [{ id: "gpt-image-2" }, { id: "gone", output_modalities: ["image"] }] }),
     );
     expect((await refresh(connection.id)).status).toBe(200);
     mocks.fetch.mockResolvedValueOnce(
@@ -767,6 +822,25 @@ describe("model refresh source boundary", () => {
       (await mocks.repository.getConnection(connection.id))?.config
         .manualModels,
     ).toHaveLength(1);
+  });
+  it("blocks an empty Key right away, retains the comparison baseline and records only confirmed departures", async () => {
+    const { connection } = await fixture();
+    const scan = async (ids: string[]) => {
+      mocks.fetch.mockResolvedValueOnce(Response.json({ data: ids.map(id => ({ id, output_modalities: ["image"] })) }));
+      const response = await refresh(connection.id);
+      expect(response.ok).toBe(true);
+      return (await mocks.repository.getConnection(connection.id))!.config;
+    };
+    const prior = await scan(["first-image", "second-image"]);
+    expect(prior.modelAddedIds).toEqual([]);
+    expect(await scan([])).toMatchObject({ modelScanStatus: "empty", modelScanComplete: false,
+      modelScanLastSuccessAt: prior.modelScanLastSuccessAt, scannedModelIds: [], modelRemovedModels: [] });
+    expect(await (await refresh(connection.id, false)).json()).toEqual([]);
+    expect(await scan(["second-image"])).toMatchObject({ modelScanStatus: "live", modelScanComplete: true,
+      modelRemovedModels: [{ id: "first-image" }], modelAddedIds: [] });
+    await scan([]);
+    expect(await scan([])).toMatchObject({ modelScanStatus: "empty", modelScanComplete: true,
+      modelRemovedModels: [{ id: "first-image" }, { id: "second-image" }] });
   });
   it("keeps a same-source cache after network failure but never after explicit authorization denial", async () => {
     const { connection } = await fixture();
@@ -840,9 +914,9 @@ describe("model refresh source boundary", () => {
     );
     const old = refresh(connection.id);
     await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
-    mocks.fetch.mockResolvedValueOnce(Response.json({ data: [{ id: "new" }] }));
+    mocks.fetch.mockResolvedValueOnce(Response.json({ data: [{ id: "new", output_modalities: ["image"] }] }));
     await refresh(connection.id);
-    finish(Response.json({ data: [{ id: "old" }] }));
+    finish(Response.json({ data: [{ id: "old", output_modalities: ["image"] }] }));
     expect((await old).status).toBe(409);
     expect(
       (await mocks.repository.getConnection(connection.id))?.config
@@ -863,7 +937,7 @@ describe("model refresh source boundary", () => {
     await patchSupplierRecord(supplier.id, {
       apiUrl: "https://new.example.com/v1",
     });
-    finish(Response.json({ data: [{ id: "old" }] }));
+    finish(Response.json({ data: [{ id: "old", output_modalities: ["image"] }] }));
     expect((await old).status).toBe(409);
     expect(
       (await mocks.repository.getConnection(connection.id))?.config
@@ -896,7 +970,7 @@ describe("model refresh source boundary", () => {
         },
       });
       mocks.fetch.mockResolvedValue(
-        Response.json({ data: [{ id: "instance-only" }] }),
+        Response.json({ data: [{ id: "instance-only", output_modalities: ["image"] }] }),
       );
       const result = await refresh(connection.id);
       expect(result.status).toBe(200);

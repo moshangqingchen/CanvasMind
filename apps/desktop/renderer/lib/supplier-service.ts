@@ -1,4 +1,7 @@
+import { documentedCatalogOffer } from "./catalog-documented-offer";
 import { matchesSupplierTemplate } from "./supplier-template-source";
+import { catalogModelInScope, catalogModelVisible, preserveExcludedModelRows } from "./model-product-scope";
+import { preserveLegacyAudioRows } from "./model-legacy-audio-history";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -23,7 +26,6 @@ import {
   isTk1688CatalogSource,
   isJiasuApiUrl,
   normalizeTk1688CnyModel,
-  normalizeCangyuanAudioCatalogModel,
   type SupplierAccountKeys,
 } from "@super-canvas/providers";
 import { z } from "zod";
@@ -31,11 +33,10 @@ import { repository } from "./server";
 import { supplierKeyForConnection } from "./supplier-identity";
 import { requireServerMasterKey } from "./master-key";
 import { planSupplierAccountImport } from "./supplier-account-import";
-import { planSupplierAgentMediaImport, type SupplierMediaScanReceipt } from "./supplier-media-import";
 import { isScannedSupplierGroup } from "./supplier-group-source";
-import { openSupplierSiteSession } from "./supplier-site-session";
+import { canReadPublicCatalogAfterLoginFailure, openSupplierSiteSession } from "./supplier-site-session";
 import { supplierBillingForDisplay } from "./supplier-billing-display";
-import { reconcileSupplierGroupNames } from "./supplier-group-reconciliation";
+import { isPublicSupplierGroupPlaceholder, preserveKnownAccountGroupNames, reconcileSupplierGroupNames } from "./supplier-group-reconciliation";
 import { resetConnectionInventory } from "./connection-inventory-state";
 import { legacySupplierId, oldBrandedSupplierId, supplierOwnsStoredConnection } from "./supplier-stored-identity";
 export { legacySupplierId, supplierOwnsStoredConnection } from "./supplier-stored-identity";
@@ -59,7 +60,7 @@ export const SupplierModelSchema = z
   .object({
     id: z.string().trim().min(1).max(256),
     name: z.string().trim().max(256).optional(),
-    capability: z.enum(["image", "video", "music", "chat", "other"]),
+    capability: z.enum(["image", "video"]),
     protocol: z
       .enum([
         "openai-images",
@@ -92,23 +93,21 @@ export const SupplierModelSchema = z
       modelFactsSource: z.enum(["model-api", "supplier-catalog"]).optional(),
       inputKindsSource: z.enum(["declared", "inferred"]).optional(),
       outputKindsSource: z.enum(["declared", "inferred"]).optional(),
+      modelOutputEvidence: z.object({ version: z.literal(1), field: z.string().max(512),
+        basis: z.enum(["raw-field", "normalized-field", "local-inference"]),
+        values: z.array(z.string().max(128)).max(64), complete: z.boolean() }).strict().optional(),
+      modelOutputNormalizedDeclared: z.boolean().optional(),
+      modelScopeOperations: z.array(z.string().min(1).max(128)).max(32).optional(),
+      operationsSource: z.enum(["declared", "inferred"]).optional(),
       inputLimitSources: z.object({
         maxInputImages: z.enum(["declared", "documentation"]).optional(),
         maxInputVideos: z.enum(["declared", "documentation"]).optional(),
         maxInputAudios: z.enum(["declared", "documentation"]).optional(),
         maxInputAssets: z.enum(["declared", "documentation"]).optional(),
       }).strict().optional(),
-      agentCapabilities: z.object({
-        imageInput: z.boolean().optional(), audioInput: z.boolean().optional(), videoInput: z.boolean().optional(),
-        structuredOutput: z.boolean().optional(), toolCalling: z.boolean().optional(), reasoning: z.boolean().optional(),
-      }).strict().optional(),
-      reasoningOptions: z.array(z.object({
-        value: z.string().max(20).regex(/^[a-z][a-z0-9_-]*$/u), label: z.string().max(40),
-      }).strict()).max(50).optional(),
-      reasoningOptionsSource: z.enum(["declared", "documentation"]).optional(),
-      agentProtocol: z.string().max(256).optional(),
       modelKind: z.string().max(256).optional(),
-      catalogCapability: z.enum(["image", "video", "music", "chat", "text", "audio", "other"]).optional(),
+      protocol: z.string().max(256).optional(),
+      catalogCapability: z.enum(["image", "video"]).optional(),
       endpointTypes: z.array(z.string().trim().min(1).max(256)).max(100).optional(),
       catalogGenerationDeclarationSource: z.literal("official-category-tag").optional(),
     }).strict().optional(),
@@ -124,6 +123,7 @@ const SupplierGroupSchema = z
     status: z.enum(["available", "missing"]).optional(),
     details: z.object({
       source: z.enum(["model-plaza", "key-groups"]),
+      accountGroupName: z.object({ id: z.string().trim().min(1).max(256), label: z.string().trim().min(1).max(256) }).strict().optional(),
       description: z.string().max(8000).optional(),
       referencePrice: z.string().max(256).optional(),
       supportedResolutions: z.array(z.enum(["1K", "2K", "4K"])).max(3).optional(),
@@ -198,6 +198,12 @@ export class SupplierServiceError extends Error {
   }
 }
 
+function supplierCatalogScope(supplier: Pick<SupplierRecord, "id" | "state" | "siteUrl" | "apiUrl"> | undefined,
+  group: SupplierRecord["catalog"]["groups"][number], modelId: string) {
+  return { supplierId: supplier?.id, sourceId: supplier?.state?.sourceId,
+    sourceUrl: supplier?.apiUrl ?? supplier?.siteUrl, groupId: String(group.supplierGroupId ?? group.id), modelId };
+}
+
 /** Strip server-only credentials from every supplier response. */
 export function publicSupplierRecord(supplier: SupplierRecord) {
   const { siteLogin, ...state } = supplier.state ?? {} as Partial<SupplierState>;
@@ -206,8 +212,8 @@ export function publicSupplierRecord(supplier: SupplierRecord) {
   return {
     ...supplier,
     catalog: { ...supplier.catalog, groups: supplier.catalog.groups.map(group => ({ ...group,
-      models: group.models.map(model => normalizeCangyuanAudioCatalogModel(tk1688 ? normalizeTk1688CnyModel(model) : model,
-        supplier.siteUrl || supplier.apiUrl, group.source === "manual" ? undefined : group.id)) })) },
+      models: group.models.filter(model => catalogModelVisible(model, supplierCatalogScope(supplier, group, model.id), { audioVisible: false }))
+        .map(model => tk1688 ? normalizeTk1688CnyModel(model) : model) })).filter((group, index) => group.models.length > 0 || supplier.catalog.groups[index]!.models.length === 0) },
     ...(supplier.state ? { state } : {}),
     ...(siteLogin
       ? { siteLogin: siteLogin.authMode === "access-token"
@@ -286,28 +292,40 @@ export function mergeSupplierCatalog(
   incoming: SupplierRecord["catalog"],
   scanning = false,
   complete = true,
+  supplier?: Pick<SupplierRecord, "id" | "state" | "siteUrl" | "apiUrl">,
 ): SupplierRecord["catalog"] {
+  const currentScopeCatalog = (catalog: SupplierRecord["catalog"]): SupplierRecord["catalog"] => ({ ...catalog, groups: catalog.groups
+    .map(group => ({ ...group, models: group.models.filter(model => catalogModelInScope(model, supplierCatalogScope(supplier, group, model.id), { audioVisible: false })) }))
+    .filter((group, index) => group.models.length > 0 || catalog.groups[index]!.models.length === 0) });
+  // Historical rows are not view data. Never run the old catalog through a
+  // visibility filter, a price refresh or a stale-marker rewrite.
+  incoming = currentScopeCatalog(incoming);
+  if (scanning) incoming = { ...incoming, groups: preserveKnownAccountGroupNames(current.groups, incoming.groups) };
   const groups = new Map<string, SupplierRecord["catalog"]["groups"][number]>();
-  const retainModels = (models: SupplierRecord["catalog"]["groups"][number]["models"]) => models.map(model => ({
+  const retainModels = (group: SupplierRecord["catalog"]["groups"][number], models = group.models) => models.map(model =>
+    !catalogModelInScope(model, supplierCatalogScope(supplier, group, model.id), { audioVisible: false }) ? model : ({
     ...model, metadata: { ...model.metadata, supplierCatalogModelStale: true,
       ...(model.metadata?.priceSource !== "generated-result" && model.metadata?.priceSource !== "manual" &&
         (model.priceLabel || model.metadata?.priceLabel || model.metadata?.chuangxiangCatalogPricing || model.metadata?.officialCatalogPricing)
         ? { priceStatus: "partial" } : {}) },
   }));
+  const excludedGroup = (group: SupplierRecord["catalog"]["groups"][number]) => group.models.length > 0 &&
+    group.models.every(model => !catalogModelInScope(model, supplierCatalogScope(supplier, group, model.id), { audioVisible: false }));
   for (const group of current.groups)
     groups.set(
       group.id,
-      scanning && complete && group.source !== "manual"
+      scanning && complete && group.source !== "manual" && !excludedGroup(group)
         ? { ...group, status: "missing" }
-        : scanning && !complete && group.source !== "manual"
-          ? { ...group, models: retainModels(group.models), details: { source: "model-plaza", ...group.details, stale: true } }
+        : scanning && !complete && group.source !== "manual" && !excludedGroup(group)
+          ? { ...group, models: retainModels(group), details: { source: "model-plaza", ...group.details, stale: true } }
         : group,
     );
   for (const group of incoming.groups) {
     // Returned public entries are display data; PATCH cannot rewrite them as trusted scans.
     if (!scanning && group.source === "catalog") continue;
     const freshRows = scanning && group.supplierGroupId !== undefined ? incoming.groups.filter(item =>
-      item.supplierGroupId === group.supplierGroupId && item.details?.stale !== true && item.source !== "manual" && item.status !== "missing") : [];
+      item.supplierGroupId === group.supplierGroupId && item.details?.stale !== true && item.source !== "manual" && item.status !== "missing" &&
+      !isPublicSupplierGroupPlaceholder(item)) : [];
     const uniqueFresh = freshRows.length === 1;
     const freshAlias = uniqueFresh && freshRows[0]!.id !== group.id;
     // A preserved old-name placeholder is history, never a second current group.
@@ -317,18 +335,21 @@ export function mergeSupplierCatalog(
     const freshIdentified = identified.filter(item => item.details?.stale !== true);
     const previous = named && !(group.supplierGroupId && named.supplierGroupId && group.supplierGroupId !== named.supplierGroupId)
       ? named : freshIdentified.length === 1 ? freshIdentified[0] : identified.length === 1 ? identified[0] : undefined;
+    if (previous && excludedGroup(previous) && group.models.length === 0) continue;
     const previousLedger = previous?.details?.ledgerPrices;
     const retainLedger = scanning && previousLedger?.length && !group.details?.ledgerPrices?.length &&
       group.supplierGroupId !== undefined && group.supplierGroupId === previous?.supplierGroupId;
     const retainedModels = scanning && (!complete || group.details?.stale === true) && previous
-      ? retainModels(previous.models.filter(model => !group.models.some(incoming => incoming.id === model.id))) : [];
-    if (uniqueFresh && group.supplierGroupId !== undefined && group.details?.stale !== true)
-      for (const [name, old] of groups) if (name !== group.id && old.source !== "manual" && old.supplierGroupId === group.supplierGroupId)
-        groups.set(name, { ...old, status: "missing", models: retainModels(old.models),
+      ? retainModels(previous, previous.models.filter(model => !group.models.some(incoming => incoming.id === model.id))) : [];
+    if (uniqueFresh && group.supplierGroupId !== undefined && group.details?.stale !== true && !isPublicSupplierGroupPlaceholder(group))
+      for (const [name, old] of groups) if (name !== group.id && old.source !== "manual" && old.supplierGroupId === group.supplierGroupId && !excludedGroup(old))
+        groups.set(name, { ...old, status: "missing", models: retainModels(old),
           details: { source: "model-plaza", ...old.details, stale: true } });
     groups.set(group.id, {
       ...group,
-      ...(retainedModels.length ? { models: [...group.models, ...retainedModels] } : {}),
+      models: preserveExcludedModelRows(previous?.models ?? [], preserveLegacyAudioRows(previous?.models ?? [],
+        [...(scanning ? group.models.map(model => documentedCatalogOffer(supplier, group, model)) : group.models), ...retainedModels],
+        supplierCatalogScope(supplier, group, "")), supplierCatalogScope(supplier, group, "")),
       ...(scanning && (!complete || group.details?.stale === true) && ((!group.details && previous?.details) || retainedModels.length)
         ? { details: { source: "model-plaza", ...previous?.details, ...group.details, stale: true } } : {}),
       ...(retainLedger ? { details: { source: "model-plaza", ...(group.details ?? previous?.details), ledgerPrices: previousLedger,
@@ -643,7 +664,7 @@ export async function patchSupplierRecord(
     next.scanErrorCode = undefined;
     next.scanRetryable = undefined;
   }
-  if (catalog) next.catalog = mergeSupplierCatalog(next.catalog, catalog);
+  if (catalog) next.catalog = mergeSupplierCatalog(next.catalog, catalog, false, true, next);
   return commit(ctx, next, connections);
 }
 
@@ -727,7 +748,6 @@ export async function scanSupplierRecord(
   expectedRevision?: number,
   options: { verifyCapabilities?: boolean; catalogOnly?: boolean } = {},
 ): Promise<SupplierRecord> {
-  const scanStartedAt = new Date().toISOString();
   const ctx = await context(id, expectedRevision);
   if (token && !ctx.supplier.siteUrl)
     throw new SupplierServiceError("使用临时站点令牌时请明确填写站点地址");
@@ -748,24 +768,46 @@ export async function scanSupplierRecord(
   let result: Awaited<ReturnType<typeof discoverSupplierCatalog>>;
   let accountKeys: SupplierAccountKeys | undefined;
   let scanFailure: Pick<SupplierRecord, "scanErrorCode" | "scanRetryable"> = {};
+  let publicLoginFailure: SupplierLoginError | undefined;
   try {
-    const session = await openSupplierSiteSession(supplier);
+    let session: Awaited<ReturnType<typeof openSupplierSiteSession>>;
+    try { session = await openSupplierSiteSession(supplier); }
+    catch (error) {
+      if (!canReadPublicCatalogAfterLoginFailure(error, supplier.siteUrl, supplier.apiUrl)) throw error;
+      publicLoginFailure = error;
+      scanFailure = { scanErrorCode: error.code, scanRetryable: error.retryable };
+    }
     result = await discoverSupplierCatalog(
       {
         siteUrl: supplier.siteUrl,
         apiUrl: supplier.apiUrl,
         kind: session?.kind ?? supplier.kind,
         ...(isJiasuApiUrl(supplier.apiUrl) && isJiasuApiUrl(supplier.siteUrl) ? { refreshId: scanId } : {}),
-        ...(session ? {} : { token }),
+        ...(session || publicLoginFailure ? {} : { token }),
       },
       session?.fetch,
     );
-    // Selectable account groups may be absent from the model feed. Their empty
-    // option placeholders are not evidence for removing previously saved IDs.
-    // Preserve the manual scan's existing partial-display behavior; automatic
-    // whole-supplier publication must wait for complete membership evidence.
-    if (options.catalogOnly && result.modelListsComplete === false) result = { ...result, complete: false,
-      error: "部分分组的型号列表未完整读取，保留历史目录，请稍后刷新" };
+    if (publicLoginFailure) {
+      if (publicLoginFailure.code === "network" && ["failed", "unauthorized"].includes(result.status)) throw publicLoginFailure;
+      // Keep the public read's failure separate from account authentication.
+      // In particular an oversized/unreachable public feed is not HTTP401.
+      if (result.status === "failed") scanFailure = { scanErrorCode: "network", scanRetryable: true };
+      // Public membership cannot prove account-only groups or Keys disappeared.
+      // Keep its useful current rows, but never report an authenticated sync.
+      result = { ...result, complete: false,
+        error: `${publicLoginFailure.message}；${["failed", "unauthorized"].includes(result.status)
+          ? "公开目录本次读取失败" : "已读取公开目录"}，账户专属分组与已有 API 密钥尚未同步${result.error ? `；${result.error}` : ""}` };
+      accountKeys = { keys: [], skipped: 0, complete: false, checkedAt: result.checkedAt,
+        error: "站点登录失败，仅更新公开目录；已有 API 密钥和账户专属分组已保留。" };
+    }
+    // A list of selectable groups does not prove their model lists are complete.
+    // Both full and catalog-only scans must protect the prior directory before
+    // account import or any synthetic Key-owned group is merged into it.
+    const emptyDirectory = result.status === "empty" &&
+      supplier.catalog.groups.some(group => group.source !== "manual" && group.status !== "missing" && group.models.length);
+    if (result.modelListsComplete === false || emptyDirectory) result = { ...result, complete: false,
+      error: result.error ?? (emptyDirectory ? "本次官网目录为空，保留上次型号，请稍后刷新"
+        : "部分分组的型号列表未完整读取，保留历史目录，请稍后刷新") };
     const missingLegacyGroup = options.catalogOnly && session?.kind === "sub2api" &&
       !["failed", "unauthorized"].includes(result.status) && initialConnections.some(connection =>
         connection.encryptedSecret && connection.config.usage !== "disabled" &&
@@ -789,21 +831,22 @@ export async function scanSupplierRecord(
         error: result.error ?? "目录已读取；已有 API 密钥未完整同步，保留历史分组，请稍后重试" };
     }
   } catch (error) {
-    scanFailure = error instanceof SupplierLoginError
-      ? { scanErrorCode: error.code, scanRetryable: error.retryable }
+    const failure = publicLoginFailure?.code === "network" ? publicLoginFailure : error;
+    scanFailure = failure instanceof SupplierLoginError
+      ? { scanErrorCode: failure.code, scanRetryable: failure.retryable }
       : { scanErrorCode: "network", scanRetryable: true };
     result = {
       groups: [],
       kind: supplier.kind,
       checkedAt: new Date().toISOString(),
       status:
-        error instanceof SupplierLoginError &&
-          ["invalid_credentials", "invalid_token", "permission_denied", "user_id_required", "verification_required"].includes(error.code)
+        failure instanceof SupplierLoginError &&
+          ["invalid_credentials", "invalid_token", "permission_denied", "user_id_required", "verification_required"].includes(failure.code)
           ? "unauthorized"
           : "failed",
       error:
-        error instanceof SupplierLoginError
-          ? error.message
+        failure instanceof SupplierLoginError
+          ? failure.message
           : "站点目录或密钥读取失败，请检查网络并稍后重试；原有配置已保留",
     };
     if (!options.catalogOnly && supplier.state?.siteLogin) accountKeys = {
@@ -811,6 +854,8 @@ export async function scanSupplierRecord(
       error: "登录未完成，无法同步已有 API 密钥；原有配置已保留。",
     };
   }
+  result.groups = preserveKnownAccountGroupNames(supplier.catalog.groups, result.groups);
+  const publicOnlyFromRejectedCredentials = publicLoginFailure?.code === "invalid_credentials" || publicLoginFailure?.code === "invalid_token";
   const isCurrent = async () => {
     const now = await getSupplierRecord(id);
     return (
@@ -829,7 +874,7 @@ export async function scanSupplierRecord(
       if (!connection.encryptedSecret || connection.config.usage === "disabled") continue;
       const groupId = connection.config.accountKeyGroup ?? connection.config.modelGroup;
       if (typeof groupId !== "string" || !groupId || known.has(groupId)) continue;
-      if (connection.config.accountKeyGroupId !== undefined && result.groups.some(group => group.details?.stale !== true &&
+      if (connection.config.accountKeyGroupId !== undefined && result.groups.some(group => group.details?.stale !== true && !isPublicSupplierGroupPlaceholder(group) &&
           group.supplierGroupId === String(connection.config.accountKeyGroupId))) continue;
       const previous = supplier.catalog.groups.find(group => group.id === groupId);
       if (previous?.source === "manual") continue;
@@ -845,7 +890,7 @@ export async function scanSupplierRecord(
     const current = await context(id, supplier.state!.revision);
     const failed = result.status === "failed" || result.status === "unauthorized";
     const catalog = failed ? current.supplier.catalog : mergeSupplierCatalog(
-      current.supplier.catalog, { groups: result.groups }, true, result.complete !== false,
+      current.supplier.catalog, { groups: result.groups }, true, result.complete !== false, current.supplier,
     );
     const plan = planSupplierAccountImport(
       { ...current.supplier, catalog }, current.connections, accountKeys,
@@ -873,20 +918,19 @@ export async function scanSupplierRecord(
       supplier = await commit(current, {
         ...current.supplier, catalog: plan.catalog,
         state: { ...current.supplier.state!, keySync: plan.summary },
-      }, plan.connections);
+      }, publicOnlyFromRejectedCredentials ? [] : plan.connections);
     } catch (error) {
       if (error instanceof SupplierConflictError) return (await getSupplierRecord(id))!;
       throw error;
     }
     initialConnections = currentConnections(supplier,
       (await repository.listConnections()).filter(connection => supplierOwnsStoredConnection(supplier, connection)));
-    // A newly imported local agent may also acquire media on its first Key
-    // read. Existing records retain their original frozen identity above.
+    // Preserve newly imported group identities during the same refresh.
     mediaInitialConnections.push(...initialConnections.filter(connection =>
       !current.connections.some(existing => existing.id === connection.id)));
   }
   let connectionFailure = false;
-  if (!["failed", "unauthorized"].includes(result.status)) {
+  if (!publicOnlyFromRejectedCredentials && !["failed", "unauthorized"].includes(result.status)) {
     const current = await context(id, supplier.state!.revision);
     const reconciled = reconcileSupplierGroupNames(current.supplier, current.connections, result.groups, mediaInitialConnections);
     const renamed = reconciled.filter((connection, index) => connection !== current.connections[index]);
@@ -899,7 +943,6 @@ export async function scanSupplierRecord(
       initialConnections = currentConnections(supplier, (await repository.listConnections()).filter(connection => supplierOwnsStoredConnection(supplier, connection)));
     }
   }
-  const mediaReceipts: SupplierMediaScanReceipt[] = [];
   for (const connection of options.catalogOnly ? [] : initialConnections) {
     if (
       !connection.encryptedSecret ||
@@ -920,15 +963,10 @@ export async function scanSupplierRecord(
           } } : {}) },
       );
       if (
-        !response.ok ||
+        !response.ok || response.headers.get("X-Model-Scan-Complete") === "false" ||
         ["stale", "failed", "unauthorized"].includes(response.headers.get("X-Model-Scan-Status") ?? "")
       )
         connectionFailure = true;
-      if (connection.config.usage === "agent" && response.ok && response.headers.get("X-Model-Scan-Status") === "live" &&
-        response.headers.get("X-Model-Scan-Complete") === "true" && response.headers.get("X-Model-Scan-Source") === "live") {
-        const after = await repository.getConnection(connection.id);
-        if (after) mediaReceipts.push({ before: connection, after });
-      }
     } catch {
       connectionFailure = true;
     }
@@ -945,6 +983,7 @@ export async function scanSupplierRecord(
           { groups: result.groups },
           true,
           result.complete !== false,
+          latest.supplier,
         ),
     scanStatus: result.status,
     scanComplete: !failed && result.complete !== false,
@@ -953,10 +992,10 @@ export async function scanSupplierRecord(
       ? latest.supplier.scanLastSuccessAt ??
         (latest.supplier.scanComplete !== false && ["live", "empty"].includes(latest.supplier.scanStatus) ? latest.supplier.scannedAt : undefined)
       : result.checkedAt,
-    scanErrorCode: failed
+    scanErrorCode: failed || publicLoginFailure
       ? scanFailure.scanErrorCode ?? (result.status === "unauthorized" ? "invalid_credentials" : "directory_unavailable")
       : undefined,
-    scanRetryable: failed ? scanFailure.scanRetryable ?? result.status !== "unauthorized" : undefined,
+    scanRetryable: failed || publicLoginFailure ? scanFailure.scanRetryable ?? result.status !== "unauthorized" : undefined,
     scanError: failed
       ? `${latest.supplier.catalog.groups.length ? "历史缓存，本次刷新失败：" : "当前地址扫描失败："}${result.error ?? "目录不可用"}`
       : result.error || (connectionFailure
@@ -964,16 +1003,8 @@ export async function scanSupplierRecord(
         : undefined),
   };
   // Missing entries stay solely in the collapsed history, never the current count.
-  const mediaPlan = options.catalogOnly ? undefined : planSupplierAgentMediaImport(next, latest.connections, accountKeys, mediaReceipts, {
-    startedAt: scanStartedAt, initialConnections: mediaInitialConnections,
-    matchesKey: (connection, apiKey) => {
-      try { return Boolean(connection.encryptedSecret) && decryptSecret(connection.encryptedSecret!, requireServerMasterKey()) === apiKey; }
-      catch { return false; }
-    },
-  });
-  if (mediaPlan?.addedIds.length) next.state = { ...next.state!, agentMediaImports: mediaPlan.imports };
   try {
-    return await commit(latest, next, options.catalogOnly ? [] : mediaPlan!.connections);
+    return await commit(latest, next, []);
   } catch (error) {
     if (error instanceof SupplierConflictError)
       return (await getSupplierRecord(id))!;

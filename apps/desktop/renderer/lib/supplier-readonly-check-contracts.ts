@@ -20,6 +20,11 @@ export interface SupplierReadOnlyConnectionCheck {
   baselineCheckedAt?: string;
   membershipComplete: boolean;
   currentModelCount: number;
+  /** Raw Key response count stays distinct from the display-only product scope. */
+  rawModelCount?: number;
+  /** Display exclusions include unknown rows without a media signal. */
+  hiddenModelCount?: number;
+  excludedTextModelCount?: number;
   addedModelIds: string[];
   firstDiscoveredModelIds: string[];
   /** Observed absence only; never proof that a supplier permanently removed a model. */

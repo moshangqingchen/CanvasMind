@@ -270,13 +270,16 @@ export async function scheduleSupplierVerification(id: string) {
   const service = getSupplierVerificationService();
   const entry = { promise: Promise.resolve(), again: false };
   entry.promise = (async () => {
+    let planned = false;
     do {
       entry.again = false;
       const requested = (await repository.listConnections()).filter(connection => connection.config.supplierId === id
         && connection.config.supplierVerificationRequestId && shouldAutomaticallyVerifyConnection(null, connection));
-      const record = requested.length
-        ? await service.plan(id, true, { onboarding: true })
-        : await service.plan(id, true);
+      // Refreshing a directory is not a request to rebuild an old audit. Even
+      // preview planning replaces evidence, skipped cases and its saved budget.
+      if (!requested.length) continue;
+      const record = await service.plan(id, true, { onboarding: true });
+      planned = true;
       for (const original of requested) {
         // A failed free lookup remains pending for the next app launch.
         if (!record || record.skipped.some(item => item.connectionId === original.id && !item.modelId)) continue;
@@ -287,7 +290,7 @@ export async function scheduleSupplierVerification(id: string) {
         await repository.saveConnection({ ...latest, config }, { expected: latest }).catch(() => { /* Retry a pending marker on the next launch. */ });
       }
     } while (entry.again);
-    void service.kick().catch(() => console.error("[supplier-verification] 核验队列暂停，请查看核验记录"));
+    if (planned) void service.kick().catch(() => console.error("[supplier-verification] 核验队列暂停，请查看核验记录"));
   })().finally(() => { pendingPlans.delete(id); });
   pendingPlans.set(id, entry);
   return entry.promise;

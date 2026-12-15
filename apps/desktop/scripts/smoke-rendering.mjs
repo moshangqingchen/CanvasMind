@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
+import { beginSettledSmokeCapture } from "./smoke-settled.mjs";
 
 /** Verify both the DOM and the Electron compositor, including after a restart. */
 export async function captureRenderedHome(application, page, screenshotPath, capturePath, { windowed = false, url = page?.url() } = {}) {
@@ -60,46 +61,49 @@ export async function captureRenderedHome(application, page, screenshotPath, cap
         })]);
       } finally { clearTimeout(timer); }
     }, url);
-  if (page) await page.screenshot({ path: screenshotPath });
-  const { png, ...rendering } = await application.evaluate(async ({ BrowserWindow, app }, url) => {
-    const window = BrowserWindow.getAllWindows().find(candidate => candidate.webContents.getURL() === url);
-    if (!window) throw new Error("Homepage BrowserWindow was not found");
-    const capture = await window.webContents.capturePage();
-    const bitmap = capture.toBitmap();
-    let samples = 0, bright = 0, darkest = 255, lightest = 0;
-    const colors = new Set();
-    // NativeImage's bitmap is BGRA. Sample evenly across the content surface.
-    for (let offset = 0; offset + 3 < bitmap.length; offset += 4 * 17) {
-      const b = bitmap[offset], g = bitmap[offset + 1], r = bitmap[offset + 2];
-      const light = Math.max(r, g, b);
-      samples += 1;
-      if (light >= 80) bright += 1;
-      darkest = Math.min(darkest, light);
-      lightest = Math.max(lightest, light);
-      if (colors.size < 256) colors.add((r << 16) | (g << 8) | b);
+  const settled = await beginSettledSmokeCapture(application, page, url);
+  try {
+    if (page) await page.screenshot({ path: screenshotPath, animations: "allow" });
+    const { png, ...rendering } = await application.evaluate(async ({ BrowserWindow, app }, url) => {
+      const window = BrowserWindow.getAllWindows().find(candidate => candidate.webContents.getURL() === url);
+      if (!window) throw new Error("Homepage BrowserWindow was not found");
+      const capture = await window.webContents.capturePage();
+      const bitmap = capture.toBitmap();
+      let samples = 0, bright = 0, darkest = 255, lightest = 0;
+      const colors = new Set();
+      // NativeImage's bitmap is BGRA. Sample evenly across the content surface.
+      for (let offset = 0; offset + 3 < bitmap.length; offset += 4 * 17) {
+        const b = bitmap[offset], g = bitmap[offset + 1], r = bitmap[offset + 2];
+        const light = Math.max(r, g, b);
+        samples += 1;
+        if (light >= 80) bright += 1;
+        darkest = Math.min(darkest, light);
+        lightest = Math.max(lightest, light);
+        if (colors.size < 256) colors.add((r << 16) | (g << 8) | b);
+      }
+      return {
+        png: capture.toPNG().toString("base64"),
+        size: capture.getSize(), empty: capture.isEmpty(), bitmapBytes: bitmap.length,
+        samples, brightFraction: samples ? bright / samples : 0,
+        lightRange: lightest - darkest, sampledColors: colors.size,
+        visible: window.isVisible(), offscreen: window.webContents.isOffscreen(),
+        gpuDisabledBySwitch: app.commandLine.hasSwitch("disable-gpu"),
+        gpuFeatures: app.getGPUFeatureStatus(),
+        rendererPid: window.webContents.getOSProcessId(),
+      };
+    }, url);
+    await writeFile(capturePath, Buffer.from(png, "base64"));
+    if (!page) await writeFile(screenshotPath, Buffer.from(png, "base64"));
+    assert.equal(rendering.empty, false, "Electron capturePage must return a painted surface");
+    assert.ok(rendering.size.width >= 640 && rendering.size.height >= 400, "homepage capture must cover the content viewport");
+    assert.ok(rendering.bitmapBytes > 0 && rendering.sampledColors > 16 && rendering.lightRange >= 40 && rendering.brightFraction > 0.003,
+      `homepage compositor must paint visible content, not a uniform black surface: ${JSON.stringify(rendering)}`);
+    assert.ok(rendering.rendererPid > 0, "homepage must retain a live renderer process");
+    if (windowed) {
+      assert.equal(rendering.visible, true, "normal-window smoke must show its isolated test window");
+      assert.equal(rendering.offscreen, false, "normal-window smoke must not use offscreen rendering");
+      assert.equal(rendering.gpuDisabledBySwitch, false, "normal-window smoke must use the normal GPU startup path");
     }
-    return {
-      png: capture.toPNG().toString("base64"),
-      size: capture.getSize(), empty: capture.isEmpty(), bitmapBytes: bitmap.length,
-      samples, brightFraction: samples ? bright / samples : 0,
-      lightRange: lightest - darkest, sampledColors: colors.size,
-      visible: window.isVisible(), offscreen: window.webContents.isOffscreen(),
-      gpuDisabledBySwitch: app.commandLine.hasSwitch("disable-gpu"),
-      gpuFeatures: app.getGPUFeatureStatus(),
-      rendererPid: window.webContents.getOSProcessId(),
-    };
-  }, url);
-  await writeFile(capturePath, Buffer.from(png, "base64"));
-  if (!page) await writeFile(screenshotPath, Buffer.from(png, "base64"));
-  assert.equal(rendering.empty, false, "Electron capturePage must return a painted surface");
-  assert.ok(rendering.size.width >= 640 && rendering.size.height >= 400, "homepage capture must cover the content viewport");
-  assert.ok(rendering.bitmapBytes > 0 && rendering.sampledColors > 16 && rendering.lightRange >= 40 && rendering.brightFraction > 0.003,
-    `homepage compositor must paint visible content, not a uniform black surface: ${JSON.stringify(rendering)}`);
-  assert.ok(rendering.rendererPid > 0, "homepage must retain a live renderer process");
-  if (windowed) {
-    assert.equal(rendering.visible, true, "normal-window smoke must show its isolated test window");
-    assert.equal(rendering.offscreen, false, "normal-window smoke must not use offscreen rendering");
-    assert.equal(rendering.gpuDisabledBySwitch, false, "normal-window smoke must use the normal GPU startup path");
-  }
-  return { ...rendering, projects };
+    return { ...rendering, projects, screenshotMotion: settled.motion };
+  } finally { await settled.restore(); }
 }

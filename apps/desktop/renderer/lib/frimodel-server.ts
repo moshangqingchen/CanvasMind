@@ -263,15 +263,11 @@ export async function syncFriModelConnection(id: string) {
       ? connection.config.modelGroup
       : FRIMODEL_MODEL_GROUP;
   const preset = friModelConnectionConfig(modelGroup) as unknown as JsonObject;
-  const currentDefault =
-    typeof connection.config.defaultModel === "string" &&
-    connection.config.defaultModel.trim()
-      ? connection.config.defaultModel
-      : "";
+  // A refresh never makes a user selection, including an explicitly empty one.
+  delete preset.defaultModel;
   const config: JsonObject = {
     ...connection.config,
     ...preset,
-    ...(currentDefault ? { defaultModel: currentDefault } : {}),
   };
 
   if (JSON.stringify(connection.config) === JSON.stringify(config))

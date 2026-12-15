@@ -164,6 +164,10 @@ const mainSource = await readFile(new URL("../src/main.mjs", import.meta.url), "
 const functionSource = (name, next) => mainSource.slice(mainSource.indexOf(`async function ${name}(`), mainSource.indexOf(`\nasync function ${next}(`));
 const lifecycleSource = mainSource.slice(mainSource.indexOf("function readExitActivity("), mainSource.indexOf("\nasync function cancelExit("));
 function exitContext(context) {
+  if (context.window) {
+    context.window.hide ??= () => {};
+    context.window.isDestroyed ??= () => false;
+  }
   return Object.assign(context, { cancellingExit: undefined, exitLifecycle: Promise.resolve(), exitActivityIsIdle,
     exitProgress: { progress() {}, event() {}, error() {} },
     readExitActivity: body => context.runtimeRequest("/api/desktop/lifecycle", body) });
@@ -376,7 +380,7 @@ test("successful initialization hands a pending renderer recovery to backend sta
 });
 
 for (const response of [0, 1]) {
-  test(`a backend failure invalidates an open exit confirmation before response=${response}`, async () => {
+  test(`a backend failure invalidates an open update installation confirmation before response=${response}`, async () => {
     const confirmation = deferred(), entered = deferred();
     const calls = { timers: 0, cancellations: 0, dialogs: [], failures: [] };
     const child = { pid: 42, on: (event, callback) => { assert.equal(event, "exit"); context.backendExited = callback; } };
@@ -390,7 +394,7 @@ for (const response of [0, 1]) {
     };
     const requestExit = mainSource.slice(mainSource.indexOf("async function requestExit("), mainSource.indexOf("\nif (locked)"));
     vm.runInNewContext(backendExitSource + requestExit, exitContext(context));
-    const exit = context.requestExit();
+    const exit = context.requestExit(true);
     await entered.promise;
     const oldEpoch = context.exitEpoch;
     context.backendExited(1);
@@ -416,19 +420,21 @@ test("main retry reloads a healthy backend without starting a second runtime", a
   assert.equal(context.backend, backend);
 });
 
-test("a missing renderer needs no ACK but safe exit still checks backend lifecycle activity", async () => {
-  let lifecycle = 0, dialogs = 0, cancelled = 0, finished = 0;
+test("a missing renderer needs no ACK but ordinary exit still drains the backend in the background", async () => {
+  let lifecycle = 0, dialogs = 0, cancelled = 0, finished = 0, monitors = 0;
   const context = { waitingExit: false, quitting: false, backend: { pid: 42 }, applyUpdate: false, exitEpoch: 0,
     window: { webContents: { isDestroyed: () => false, isCrashed: () => true } },
     send() {}, runtimeRequest: async (path, body) => { assert.equal(path, "/api/desktop/lifecycle"); assert.equal(body.draining, true); lifecycle++; return { draining: true, activeRuns: 1, activeVerifications: 0, activeWrites: 1 }; },
     exitWaitPresentation: () => ({}), dialog: { showMessageBox: async () => { dialogs++; return { response: 1 }; } },
     cancelExit: async () => { cancelled++; }, finishExit: async () => { finished++; },
+    setInterval: () => ++monitors,
   };
   const requestExit = mainSource.slice(mainSource.indexOf("async function requestExit("), mainSource.indexOf("\nif (locked)"));
   await vm.runInNewContext(functionSource("prepareRenderer", "cancelExit") + requestExit + "; requestExit()", exitContext(context));
   assert.equal(lifecycle, 1);
-  assert.equal(dialogs, 1);
-  assert.equal(cancelled, 1);
+  assert.equal(dialogs, 0);
+  assert.equal(cancelled, 0);
+  assert.equal(monitors, 1);
   assert.equal(finished, 0);
 });
 

@@ -89,4 +89,39 @@ describe("canvas connections", () => {
 
     expect(filterEdgesToKnownPorts(nodes, edges)).toBe(edges);
   });
+
+  it("removes the last input's edge when its declaration becomes empty", () => {
+    const edges = [edge("removed-input", "asset", "target", "references")];
+    const source = { id: "asset", data: { outputs: [{ id: "asset" }] } };
+
+    expect(filterEdgesToKnownPorts([
+      source,
+      { id: "target", data: { inputs: [] } },
+    ], edges)).toEqual([]);
+    expect(filterEdgesToKnownPorts([
+      source,
+      { id: "target", data: { inputs: {} } },
+    ], edges)).toEqual([]);
+  });
+
+  it("removes an edge when the source no longer declares any outputs", () => {
+    const edges = [edge("removed-output", "source", "target", "in")];
+    const target = { id: "target", data: { inputs: [{ id: "in" }] } };
+
+    expect(filterEdgesToKnownPorts([
+      { id: "source", data: { outputs: [] } },
+      target,
+    ], edges)).toEqual([]);
+    expect(filterEdgesToKnownPorts([
+      { id: "source", data: { outputs: {} } },
+      target,
+    ], edges)).toEqual([]);
+  });
+
+  it("still preserves legacy edges when port declarations are absent", () => {
+    const nodes = [{ id: "source" }, { id: "target" }];
+    const edges = [edge("legacy", "source", "target", "old-input")];
+
+    expect(filterEdgesToKnownPorts(nodes, edges)).toBe(edges);
+  });
 });

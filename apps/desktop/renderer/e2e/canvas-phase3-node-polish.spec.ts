@@ -2,7 +2,6 @@ import { expect, test } from "./helpers/canvas-offline-test";
 
 test("节点正文不被端口列挤窄，图标按钮统一且缺报价不留破折号", async ({ page, request }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   let submissions = 0;
   await page.route("**/api/runs", route => {
     if (route.request().method() === "POST") { submissions++; return route.abort(); }
@@ -37,25 +36,36 @@ test("节点正文不被端口列挤窄，图标按钮统一且缺报价不留�
     const card = element.querySelector(".node-card")!.getBoundingClientRect();
     return Array.from(element.querySelectorAll(".port-label")).every(label => {
       const rect = label.getBoundingClientRect(), s = getComputedStyle(label);
-      return s.visibility === "visible" && Number(s.opacity) === 1 && Number.parseFloat(s.borderRadius) >= 6 &&
-        (label.classList.contains("left") ? rect.right < card.left : rect.left > card.right);
+      const side = label.classList.contains("left") ? "target" : "source";
+      const handle = element.querySelector(`.react-flow__handle.${side}`)!.getBoundingClientRect();
+      return s.visibility === "visible" && Number(s.opacity) === 1 && Number.parseFloat(s.borderRadius) > 0 &&
+        (label.classList.contains("left") ? rect.right < card.left : rect.left > card.right) &&
+        rect.bottom <= handle.top + handle.height / 2 - 5;
     });
   })).toBe(true);
   await expect(generation.locator(".node-config-summary")).toBeVisible();
   await expect(generation.locator(".node-model-price")).toHaveCount(0);
-  await expect(generation.locator(".node-run-button")).toHaveCSS("width", "28px");
+  await expect(generation.locator(".node-run-button")).toHaveText("运行");
+  expect((await generation.locator(".node-run-button").boundingBox())!.width).toBeGreaterThanOrEqual(56);
   await expect(generation.locator(".node-delete-button")).toHaveCSS("height", "28px");
   const toolbar = page.locator(".canvas-toolbar");
-  // Aurora changes the surface hue; the floating toolbar must stay fully opaque and unblurred.
-  await expect(toolbar).toHaveCSS("background-color", /^rgba\(\d+,\s*\d+,\s*\d+,\s*0\.\d+\)$/u);
-  await expect(toolbar).toHaveCSS("backdrop-filter", /^blur\((?:12|22)px\) saturate\(1\.6\)$/u);
+  const surface = await toolbar.evaluate(element => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--surface-glass)";
+    probe.style.backdropFilter = "var(--floating-filter)";
+    element.append(probe);
+    const actual = getComputedStyle(element), expected = getComputedStyle(probe);
+    const values = { actual: [actual.backgroundColor, actual.backdropFilter], expected: [expected.backgroundColor, expected.backdropFilter] };
+    probe.remove(); return values;
+  });
+  expect(surface.actual).toEqual(surface.expected);
   await generation.locator(".node-delete-button").click();
   await expect(generation).toHaveCount(0);
   const deleted = page.locator(".toast").filter({ hasText: "已删除 1 个节点" });
   await deleted.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(generation).toBeVisible();
-  // Exercise the 450ms edit-coalescing boundary deterministically: deletion
-  // and the following text edit must still be two separate undo steps.
+  // Keep both edits at the same clock instant: structural deletion and the
+  // following text edit must still be two separate history transactions.
   await page.evaluate(() => { const now = Date.now(); Date.now = () => now; });
   await generation.locator(".node-delete-button").click();
   await prompt.locator(".prompt-overview").click();
@@ -69,7 +79,7 @@ test("节点正文不被端口列挤窄，图标按钮统一且缺报价不留�
   expect(submissions).toBe(0);
 });
 
-test("拒绝本地偏好存储时画布与右栏宽度仍可使用", async ({ page, request }) => {
+test("拒绝本地偏好存储时画布仍可使用", async ({ page, request }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -80,12 +90,6 @@ test("拒绝本地偏好存储时画布与右栏宽度仍可使用", async ({ pa
   const created = await request.post("/api/canvas", { data: { title: "存储拒绝下的界面", graph: { schemaVersion: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [] } } });
   expect(created.ok()).toBeTruthy();
   await page.goto(`/canvas/${(await created.json()).id}`);
-  const resize = page.getByRole("separator", { name: "调整右侧面板宽度", exact: true });
-  await expect(resize).toBeVisible();
-  const original = Number(await resize.getAttribute("aria-valuenow"));
-  await resize.focus(); await page.keyboard.press("ArrowLeft");
-  await expect(resize).toHaveAttribute("aria-valuenow", String(original + 20));
-  await page.getByRole("button", { name: "智能体面板", exact: true }).click();
-  await expect(resize).toBeHidden();
+  await expect(page.locator(".react-flow")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -2,8 +2,9 @@ import { expect, test } from "./helpers/canvas-offline-test";
 import { effectiveImageCapabilities } from "../lib/supplier-capabilities";
 import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
 import { bindScannedModelProtocols } from "../lib/scanned-model-protocols";
-import { floatingPanelGeometry } from "./floating-panel-geometry";
-import { chooseParameterOption, expectParameterValue, openParameterDetails, readParameterOptions } from "./helpers/parameter-controls";
+import { expectParameterDockWidth, floatingPanelGeometry } from "./floating-panel-geometry";
+import { chooseParameterOption, expectParameterValue, openParameterAdvanced, openParameterDetails, readParameterOptions } from "./helpers/parameter-controls";
+import { settledScreenshot } from "./helpers/settled-visual";
 
 for (const [id, values] of [
   ["gpt-image-2.5-flare-yf", ["auto", "low", "medium", "high", "xhigh", "max"]],
@@ -49,27 +50,31 @@ test("Chuangxiang historical small response keeps 2K and 4K plus every ratio vis
   await page.goto(`/canvas/${canvas.id}`);
   await page.getByRole("button", { name: "打开 创想验收 模型与参数", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "创想验收 模型与参数" });
-  const size = panel.getByLabel("输出分辨率预设", { exact: true });
+  const size = panel.getByLabel("画面比例", { exact: true });
+  const automaticLabel = descriptor.parameters?.find(parameter => parameter.key === "size")?.options
+    ?.find(option => String(option.value) === "auto")?.label;
+  expect(automaticLabel, "Automatic size must retain this exact model descriptor's semantics").toBeTruthy();
   const supplierDefaultAuto = async () => {
     const automatic = (await readParameterOptions(size)).filter(option => option.value === "auto");
     expect(automatic).toHaveLength(1);
     expect(automatic[0]!.disabled).toBe(false);
-    expect(automatic[0]!.label).toBe("自动（供应商决定）");
+    expect(automatic[0]!.label).toBe(automaticLabel);
   };
   await supplierDefaultAuto();
   for (const tier of ["1K", "2K", "4K"]) {
-    await panel.getByRole("button", { name: tier, exact: true }).click();
+    await panel.getByRole("group", { name: "自动与输出分辨率快捷档位", exact: true }).locator(`button[data-value="${tier}"]`).click();
     const choices = await readParameterOptions(size);
     const automatic = choices.filter(option => option.value === "auto");
     expect(automatic).toHaveLength(1);
     expect(automatic[0]!.disabled).toBe(false);
-    expect(automatic[0]!.label).toContain("自动 · 跟随提示词，其次参考图");
+    expect(automatic[0]!.label).toContain(automaticLabel!);
     expect(automatic[0]!.label).toContain(`保持 ${tier}`);
     const options = choices.map(option => option.label);
     expect(options.filter(label => label.includes(`${tier} ·`))).toHaveLength(11);
-    expect(options.some(label => /自动.*提示词.*参考图/u.test(label))).toBe(true);
+    await expect.poll(async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data.parameters)
+      .toMatchObject({ size: "auto", size_tier: tier });
   }
-  await panel.getByRole("group", { name: "自动与输出分辨率快捷档位", exact: true }).getByRole("button", { name: "自动", exact: true }).click();
+  await panel.getByRole("group", { name: "自动与输出分辨率快捷档位", exact: true }).locator('button[data-value="auto"]').click();
   await expectParameterValue(size, "auto");
   await supplierDefaultAuto();
 });
@@ -95,13 +100,10 @@ test("one passed 4K probe exposes every ratio, preserves auto, and anchors the p
   const open = () => page.getByRole("button", { name: "打开 比例验收 模型与参数", exact: true }).click();
   await open();
   const panel = page.getByRole("dialog", { name: "比例验收 模型与参数" });
-  const size = panel.getByLabel("输出分辨率预设", { exact: true });
+  const size = panel.getByLabel("画面比例", { exact: true });
   await expectParameterValue(size, "3840x2160");
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
-  await expect(inspector).toHaveAttribute("aria-expanded", "false");
   // A root-owned card retains its screen width independently of node geometry.
-  await expect(panel).toHaveCSS("width", "380px");
+  await expectParameterDockWidth(panel);
   const assertFloating = () => expect.poll(async () => (await floatingPanelGeometry(panel)).floatingError).toBeLessThanOrEqual(1);
   await assertFloating();
   const options = (await readParameterOptions(size)).map(option => option.label);
@@ -110,6 +112,7 @@ test("one passed 4K probe exposes every ratio, preserves auto, and anchors the p
   await chooseParameterOption(size, "2160x3840");
   await chooseParameterOption(size, "auto");
   await expect.poll(async () => (await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].data.parameters).toMatchObject({ size: "auto", size_tier: "4K" });
+  await openParameterAdvanced(panel);
   await openParameterDetails(panel, "参数与来源");
   await assertFloating();
   const body = panel.locator(".node-config-popover-body");
@@ -126,12 +129,14 @@ test("one passed 4K probe exposes every ratio, preserves auto, and anchors the p
   await expect(modelSelect).toBeInViewport({ ratio: 1 });
   await expect(panel.getByLabel("当前线路", { exact: true })).toBeInViewport({ ratio: 1 });
   await expect(panel.getByRole("button", { name: "比例验收 线路", exact: true })).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: testInfo.outputPath("panel-scrolled-back-to-model.png") });
+  await settledScreenshot(page, { path: testInfo.outputPath("panel-scrolled-back-to-model.png") }, testInfo, "panel-scrolled-back-to-model");
   const modelBox = await modelSelect.boundingBox();
   const bodyBox = await body.boundingBox();
   expect(modelBox!.y).toBeGreaterThanOrEqual(bodyBox!.y);
   expect(modelBox!.y + modelBox!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height);
   await modelSelect.click();
+  // This manual connector fixture has no successful Key membership receipt.
+  await panel.getByRole("tab", { name: /^全部型号 /u }).click();
   const menu = panel.getByRole("listbox");
   await expect(menu).toBeInViewport({ ratio: 1 });
   // ModelPicker uses the browser top layer and may open beside or beyond the
@@ -150,26 +155,23 @@ test("one passed 4K probe exposes every ratio, preserves auto, and anchors the p
   await assertFloating();
   await expect(body).toHaveJSProperty("scrollTop", 0);
   await panel.getByRole("combobox", { name: "比例验收 模型", exact: false }).click();
+  await panel.getByRole("tab", { name: /^全部型号 /u }).click();
   await panel.getByRole("option", { name: "比例验收", exact: true }).click();
-  await panel.getByRole("group", { name: "自动与输出分辨率快捷档位" }).getByRole("button", { name: "4K", exact: true }).click();
+  await panel.getByRole("group", { name: "自动与输出分辨率快捷档位" }).locator('button[data-value="4K"]').click();
   await chooseParameterOption(size, "auto");
   await page.reload();
   await open();
   await expectParameterValue(size, "auto");
-  // Reload restores the default desktop inspector independently of the saved
-  // model parameters. Close it normally before testing the narrow canvas.
-  if (await inspector.getAttribute("aria-expanded") === "true") await inspector.click();
-  await expect(inspector).toHaveAttribute("aria-expanded", "false");
-  await expect(panel.getByRole("button", { name: "4K", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("group", { name: "自动与输出分辨率快捷档位" }).locator('button[data-value="4K"]')).toHaveAttribute("aria-pressed", "true");
   await assertFloating();
-  await page.screenshot({ path: testInfo.outputPath("attached-panel-ratios.png") });
+  await settledScreenshot(page, { path: testInfo.outputPath("attached-panel-ratios.png") }, testInfo, "attached-panel-ratios");
   await assertFloating();
   await page.setViewportSize({ width: 1280, height: 720 });
   await assertFloating();
-  await page.screenshot({ path: testInfo.outputPath("panel-within-viewport.png") });
+  await settledScreenshot(page, { path: testInfo.outputPath("panel-within-viewport.png") }, testInfo, "panel-within-viewport");
   await page.setViewportSize({ width: 760, height: 580 });
   await assertFloating();
-  await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click({ trial: true });
+  await page.getByRole("button", { name: "关闭 比例验收 参数", exact: true }).click({ trial: true });
   expect((await (await request.get(`/api/canvas/${canvas.id}`)).json()).graph.nodes[0].position).toEqual({ x: 80, y: 30 });
   expect(submissions).toBe(0);
 });

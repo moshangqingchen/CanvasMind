@@ -8,12 +8,16 @@ async function fixture(page: Page, emptyInitial = false) {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
-    localStorage.setItem("super-canvas:inspector-open", "false");
     window.__drawingUiProbe = { draftWrites: 0, pointerId: 0, wheels: [] };
+    // Observe the real durable draft store. sessionStorage only stores its
+    // session identifier; counting those writes would miss actual drafts.
     const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function(value: unknown, key?: IDBValidKey) {
-      if (this.name === "drafts") window.__drawingUiProbe.draftWrites++;
-      return key === undefined ? put.call(this, value) : put.call(this, value, key);
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      const request = put.call(this, value, key);
+      if (this.transaction.db.name === "super-canvas-drafts" && this.name === "drafts") {
+        request.addEventListener("success", () => { window.__drawingUiProbe.draftWrites++; });
+      }
+      return request;
     };
   });
   const id = "drawing-history-wheel-isolated";
@@ -31,7 +35,7 @@ async function fixture(page: Page, emptyInitial = false) {
     canvas.graph.viewport = { x: -123.25, y: 87.5, zoom: .63 };
   }
   const errors: string[] = [];
-  let external = 0, submissions = 0, saves = 0;
+  let external = 0, submissions = 0, saves = 0, views = 0;
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => { if (["error", "warning"].includes(message.type())) errors.push(message.text()); });
   await page.route("**/*", route => {
@@ -40,7 +44,7 @@ async function fixture(page: Page, emptyInitial = false) {
       external++; return route.abort("blockedbyclient");
     }
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (request.method() === "POST" && ["/api/runs", "/api/agent/turn"].includes(url.pathname)) {
+    if (request.method() === "POST" && ["/api/runs"].includes(url.pathname)) {
       submissions++; return route.fulfill({ status: 400, json: { error: "This UI fixture never submits" } });
     }
     if (url.pathname === "/api/projects") return route.fulfill({ json: { projects: [canvas, other].map(project => ({
@@ -48,17 +52,27 @@ async function fixture(page: Page, emptyInitial = false) {
     const target = [canvas, other].find(project => url.pathname === `/api/canvas/${project.id}`);
     if (target) {
       if (request.method() === "PUT") { target.graph = request.postDataJSON().graph; target.revision++; saves++; }
+      if (request.method() === "PATCH") {
+        const patch = request.postDataJSON();
+        expect(Object.keys(patch).sort()).toEqual(["capturedAt", "expectedRevision", "viewport"]);
+        expect(patch.expectedRevision).toBe(target.revision);
+        target.graph.viewport = patch.viewport;
+        views++;
+        return route.fulfill({ json: { id: target.id, revision: target.revision } });
+      }
       return route.fulfill({ json: target });
     }
-    if (["/api/providers", "/api/suppliers", "/api/assets", "/api/runs", "/api/agent/models", "/api/agent/sessions", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
+    if (url.pathname === "/api/assets") return route.fulfill({ json: url.searchParams.get("paged") === "1"
+      ? { items: [], total: 0, nextCursor: null } : [] });
+    if (["/api/providers", "/api/suppliers", "/api/runs", "/api/integrations/material-drops"].includes(url.pathname)) return route.fulfill({ json: [] });
     return route.fulfill({ json: { items: [], messages: [], sessions: [], groups: [], runs: [], drops: [] } });
   });
   await page.goto(`/canvas/${id}`);
-  if (emptyInitial) await expect(page.getByRole("heading", { name: "让灵感，在这里发生", exact: true })).toBeVisible();
+  if (emptyInitial) await expect(page.getByRole("region", { name: "开始创作" })).toBeVisible();
   else await expect(page.locator('.react-flow__node[data-id="drawing-prompt"]')).toBeVisible();
   await expect(page.getByRole("button", { name: "画布自动保存状态", exact: true })).toContainText("已保存");
   const history = page.locator('[data-canvas-island="actions"]');
-  return { id, graph: () => canvas.graph, saves: () => saves, nextGraph: () => other.graph, nextId: other.id,
+  return { id, graph: () => canvas.graph, saves: () => saves, views: () => views, nextGraph: () => other.graph, nextId: other.id,
     undo: history.getByRole("button", { name: "撤销", exact: true }), redo: history.getByRole("button", { name: "重做", exact: true }),
     check: () => expect({ external, submissions, errors }).toEqual({ external: 0, submissions: 0, errors: [] }) };
 }
@@ -129,11 +143,11 @@ test("空画布的非默认视口在首次加载、项目切换与刷新后恢�
   await assertRestored(nextViewport, 1);
   await switchProject("绘制历史与缩放回归", f.id);
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "让灵感，在这里发生", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "开始创作" })).toBeVisible();
   await assertRestored(emptyViewport, 2);
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "让灵感，在这里发生", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "开始创作" })).toBeVisible();
   await expect(page.locator(".react-flow__node")).toHaveCount(0);
   await assertRestored(emptyViewport, 2);
 });
@@ -208,8 +222,10 @@ test("绘制真实滚轮正确阻止浏览器缩放，批量更新后仅持久�
   await page.clock.runFor(17);
   expect(await page.evaluate(() => window.__drawingUiProbe.draftWrites)).toBe(0);
   await page.clock.runFor(160);
-  await expect.poll(() => page.evaluate(() => window.__drawingUiProbe.draftWrites)).toBe(1);
+  await expect.poll(() => f.views()).toBe(1);
+  expect(await page.evaluate(() => window.__drawingUiProbe.draftWrites)).toBe(0);
   await page.clock.runFor(700);
+  expect(f.saves()).toBe(0);
   await expect.poll(() => f.graph().viewport.zoom).toBeGreaterThan(before.zoom);
   const saved = await viewport(page);
   expect(f.graph().viewport.zoom).toBeCloseTo(saved.zoom, 5);
@@ -231,15 +247,16 @@ test("绘制真实滚轮正确阻止浏览器缩放，批量更新后仅持久�
   expect(f.saves()).toBe(saves + 1);
   const beforeHideZoom = f.graph().viewport.zoom;
   const beforeHideSaves = f.saves();
+  const beforeHideViews = f.views();
   await page.mouse.wheel(0, -45);
   await expect.poll(() => page.evaluate(() => window.__drawingUiProbe.wheels.filter(event => event.trusted).length)).toBe(3);
-  // pagehide must materialize the still-pending frame before the shared
-  // keepalive save reads pendingSave, not wait for its 160ms/650ms deadlines.
+  // pagehide flushes the pending frame through the small keepalive patch.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
   await expect.poll(() => f.graph().viewport.zoom).toBeGreaterThan(beforeHideZoom);
-  await expect.poll(() => f.saves()).toBe(beforeHideSaves + 1);
+  await expect.poll(() => f.views()).toBe(beforeHideViews + 1);
   await page.clock.runFor(900);
-  expect(f.saves()).toBe(beforeHideSaves + 1);
+  expect(f.saves()).toBe(beforeHideSaves);
+  expect(f.views()).toBe(beforeHideViews + 1);
   const priorModeZoom = f.graph().viewport.zoom;
   await page.mouse.wheel(0, -40);
   await expect.poll(() => page.evaluate(() => window.__drawingUiProbe.wheels.filter(event => event.trusted).length)).toBe(4);

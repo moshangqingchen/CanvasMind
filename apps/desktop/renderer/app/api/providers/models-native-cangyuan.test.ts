@@ -8,7 +8,6 @@ vi.mock("../../../lib/master-key", () => ({ requireServerMasterKey: () => "synth
 vi.mock("@super-canvas/providers", async original => ({ ...await original<typeof import("@super-canvas/providers")>(),
   decryptSecret: () => "synthetic-unit-key", fetchProviderJson: mocks.scan, providerFetch: mocks.publicPricing }));
 vi.mock("../../../lib/supplier-model-pricing", async original => ({ ...await original<typeof import("../../../lib/supplier-model-pricing")>(), enrichSupplierModelPrices: mocks.genericPrices }));
-vi.mock("../../../lib/agent-model-discovery", () => ({ discoverAgentModelCapabilities: async (_connection: unknown, models: readonly ModelDescriptor[]) => [...models] }));
 import { GET } from "./[id]/models/route";
 
 const id = "doubao-seedance-2-0-260128";

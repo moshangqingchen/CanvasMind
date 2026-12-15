@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRepository, type JsonObject } from "@super-canvas/db";
-import { FakeProviderAdapter, GenericRestAdapter, cangyuanMusicModel, type NormalizedRequest, type ProviderAdapter, type ProviderConnectionResolver } from "@super-canvas/providers";
+import { FakeProviderAdapter, GenericRestAdapter, type NormalizedRequest, type ProviderAdapter, type ProviderConnectionResolver } from "@super-canvas/providers";
 import type { ObjectStorage, StoredObject } from "@super-canvas/storage";
 import { RunService } from "../src/service.js";
 import * as remoteDownloads from "../src/remote-download.js";
@@ -23,7 +23,7 @@ class RestMusicService extends RunService {
     return new Map([["rest", new GenericRestAdapter(resolver, { fetch: this.fetcher })]]);
   }
 }
-const musicConfig = (): JsonObject => ({ baseUrl: "https://ai.cangyuansuanli.cn", supplierKey: "cangyuan", modelCatalogModels: [cangyuanMusicModel({ id: "lyria-3-pro", name: "Lyria", operations: [] })] as unknown as JsonObject[], connector: { auth: { type: "none" }, submit: { path: "/v1/images/generations", method: "POST" }, poll: { path: "/v1/images/{taskId}", method: "GET" }, output: { path: "$.data", kind: "image" } } });
+const musicConfig = (): JsonObject => ({ baseUrl: "https://ai.cangyuansuanli.cn", supplierKey: "cangyuan", modelCatalogModels: [{ id: "lyria-3-pro", name: "Lyria", operations: ["music.generate"], inputKinds: ["text"], outputKinds: ["audio"] }], connector: { auth: { type: "none" }, submit: { path: "/v1/images/generations", method: "POST" }, poll: { path: "/v1/images/{taskId}", method: "GET" }, output: { path: "$.data", kind: "image" } } });
 function graph(provider = "fake"): JsonObject {
   return { schemaVersion: 1, nodes: [
     { id: "prompt", type: "workflow", data: { nodeType: "prompt", parts: [{ type: "text", text: "温柔的钢琴与弦乐" }], outputs: [{ id: "prompt", kind: "text" }] } },
@@ -45,27 +45,33 @@ async function wait(service: RunService, id: string) {
 
 describe("music workflow runtime", () => {
   afterEach(() => vi.restoreAllMocks());
-  it("executes prompt → music → preview and archives a playable WAV without network", async () => {
+  it("rejects an imported music generation before creating or submitting a run and preserves its canvas", async () => {
+    const repository = new MemoryRepository();
+    const storage = new MemoryStorage();
+    const canvas = await repository.saveCanvas({ id: "historical", graph: graph() });
+    const adapter = new FakeProviderAdapter();
+    const submit = vi.spyOn(adapter, "submit");
+    const service = new MusicService(repository, storage, adapter);
+    await expect(service.createRun({ canvasId: canvas.id, clientRequestId: "music-all", scope: "all" })).rejects.toThrow("音乐生成功能已移除");
+    expect(submit).not.toHaveBeenCalled();
+    expect(await repository.listRuns(canvas.id)).toEqual([]);
+    expect(await repository.listAssets()).toEqual([]);
+    expect((await repository.getCanvas(canvas.id))?.graph).toEqual(canvas.graph);
+  });
+
+  it("does not submit a queued historical music task without a provider task ID", async () => {
     const repository = new MemoryRepository();
     const storage = new MemoryStorage();
     const canvas = await repository.ensureDefaultCanvas();
-    await repository.saveCanvas({ id: canvas.id, graph: graph() });
-    const adapter = new FakeProviderAdapter(undefined, { pollsBeforeSuccess: 1 });
+    const run = await repository.createRun({ id: "old-queued", canvasId: canvas.id, clientRequestId: "old-queued", scope: "node", nodeId: "music", status: "queued", revisionGraph: graph() });
+    const adapter = new FakeProviderAdapter();
     const submit = vi.spyOn(adapter, "submit");
     const service = new MusicService(repository, storage, adapter);
-    const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "music-all", scope: "all" });
+    await service.resumeRun(run.id);
     const result = await wait(service, run.id);
-    expect(result.run.status, JSON.stringify(result.nodes.map(node => ({ nodeId: node.nodeId, status: node.status, error: node.errorJson })))).toBe("succeeded");
-    expect(result.nodes.map(node => node.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
-    expect(submit).toHaveBeenCalledOnce();
-    expect(submit.mock.calls[0]?.[0]).toMatchObject({ operation: "music.generate", model: "fake-music-v1", prompt: "温柔的钢琴与弦乐", parameters: { title: "晨光", instrumental: false, lyrics: "[Verse]\n晨光照进窗" } });
-    const assets = await repository.listAssets();
-    expect(assets).toHaveLength(1);
-    expect(assets[0]).toMatchObject({ kind: "audio", mimeType: "audio/wav" });
-    expect(assets[0]?.storageKey).toMatch(/\.wav$/u);
-    expect(Buffer.from((await storage.get(assets[0]!.storageKey))!.bytes).subarray(0, 12).toString()).toMatch(/^RIFF.{4}WAVE$/su);
-    expect(result.nodes.find(node => node.nodeId === "preview")?.outputAssetIds).toEqual([assets[0]!.id]);
-    expect((await repository.getCanvas(canvas.id))?.graph).toMatchObject({ nodes: expect.arrayContaining([expect.objectContaining({ id: "music", data: expect.objectContaining({ nodeType: "music-generation" }) })]) });
+    expect(result.run.status).toBe("needs_attention");
+    expect(result.nodes.find(node => node.nodeId === "music")?.errorJson).toMatchObject({ code: "music_generation_removed" });
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it.each([["audio/mpeg", "mp3"], ["audio/wav", "wav"], ["audio/mp4", "m4a"]])("resumes an existing %s music task without resubmitting and keeps its format", async (mimeType, extension) => {
@@ -120,24 +126,21 @@ describe("music workflow runtime", () => {
     expect(result.nodes[0]?.providerTaskId).toBe("audio_existing");
   });
 
-  it("keeps a missing submit task ID uncertain, preserves the request, and prevents retry/resume from creating another music task", async () => {
+  it("preserves a historical uncertain music request and never creates a replacement task", async () => {
     const repository = new MemoryRepository();
     const storage = new MemoryStorage();
     const canvas = await repository.ensureDefaultCanvas();
-    await repository.saveConnection({ id: "music-fixture", name: "Isolated mock music", provider: "rest", encryptedSecret: null, config: musicConfig() });
-    await repository.saveCanvas({ id: canvas.id, graph: graph("rest") });
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: "queued", progress: 0 }));
+    await repository.saveConnection({ id: "music-fixture", name: "Historical music connection", provider: "rest", encryptedSecret: null, config: {} });
+    const inputJson = { provider: "rest", connectionId: "music-fixture", model: "lyria-3-pro", operation: "music.generate", prompt: "原始音乐描述", parameters: { audio_format: "wav" } };
+    const errorJson = { code: "music_submit_missing_id", message: "供应商任务 ID 未知" };
+    const run = await repository.createRun({ id: "old-uncertain", canvasId: canvas.id, clientRequestId: "old-uncertain", scope: "node", nodeId: "music", status: "needs_attention", revisionGraph: graph("rest") });
+    await repository.createNodeRun({ id: "old-node", workflowRunId: run.id, nodeId: "music", status: "needs_attention", attempt: 1, providerTaskId: null, inputJson, errorJson, outputAssetIds: [] });
+    const fetcher = vi.fn<typeof fetch>();
     const service = new RestMusicService(repository, storage, fetcher);
-    const run = await service.createRun({ canvasId: canvas.id, clientRequestId: "music-missing-id", scope: "all" });
-    const result = await wait(service, run.id);
-    expect(result.run.status).toBe("needs_attention");
-    const music = result.nodes.find(node => node.nodeId === "music");
-    expect(music?.inputJson).toMatchObject({ operation: "music.generate", model: "lyria-3-pro", prompt: "温柔的钢琴与弦乐", parameters: { audio_format: "wav" } });
-    expect(music?.errorJson).toMatchObject({ code: "music_submit_missing_id" });
-    expect(music?.errorJson?.message).toContain("任务 ID");
     await expect(service.retryRun(run.id)).rejects.toThrow("ID");
     await service.resumeRun(run.id);
-    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await repository.getNodeRun("old-node")).toMatchObject({ inputJson, errorJson });
     expect(await repository.listAssets()).toEqual([]);
   });
 });

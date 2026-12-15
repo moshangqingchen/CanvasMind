@@ -10,9 +10,6 @@ vi.mock("./server", () => ({ repository: { getSupplierVerification: vi.fn(async 
 const frozen = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/jijiu-billing-20261010.json", import.meta.url), "utf8")) as {
   data: Record<string, unknown>[]; group_ratio: Record<string, number>;
 };
-const october14 = (JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/supplier-a-pricing-20261014.json", import.meta.url), "utf8")) as {
-  jijiu: { data: Record<string, unknown>[]; group_ratio: Record<string, number>; checkedAt: string };
-}).jijiu;
 const source = "https://newapi.jijiucanvas.com";
 const checkedAt = "2026-10-10T00:00:00Z";
 const network = vi.fn(async () => { throw new Error("No network allowed in Jijiu pricing regression"); });
@@ -53,20 +50,27 @@ describe("Jijiu catalog to current request estimate (offline)", () => {
     expect(modelEstimatedCost(model, { duration: 5, seconds: 6, resolution: "768p" })).toBeUndefined();
   });
 
-  it.each(["wan3.0-video", "wan3.0-video-prime"])("does not underquote %s by omitting billable input-video time", id => {
+  it.each(["wan3.0-video", "wan3.0-video-prime"])("uses the exact %s input-duration billing contract without borrowing its sibling's conditions", id => {
     const model = current(id);
-    expect(model.metadata?.billingIncludesInputDuration).toBe(true);
+    const includesInput = id === "wan3.0-video-prime";
+    expect(model.metadata?.billingIncludesInputDuration).toBe(includesInput ? true : undefined);
     expect(modelPriceSummary(model, { duration: 10, resolution: "720p" })).toMatch(/CNY \/ 秒/u);
-    expect(modelEstimatedCost(model, { duration: 10, resolution: "720p" })).toBeUndefined();
+    if (includesInput) expect(modelEstimatedCost(model, { duration: 10, resolution: "720p" })).toBeUndefined();
+    else {
+      // The October price fixture is historical. Its 720p branch is now a legal request.
+      expect(modelEstimatedCost(model, { duration: 10, resolution: "720p" })).toBe("2.5 CNY");
+      expect(model.parameters?.find(parameter => parameter.key === "resolution")?.options?.map(option => option.value)).toEqual(["720p", "1080p"]);
+    }
   });
 
-  it("uses E's October 14 output-only quote while rejecting obsolete reference-video inputs without changing them", () => {
+  it("uses E's current output-only quote and restores its reference videos without changing obsolete saved billing fields", () => {
     const id = "稳定seedance-2.5全参E", group = "稳定满血视频模型";
-    const evidence = october14.data.find(value => value.model_name === id)!;
-    expect(evidence.description).toContain("不支持参考视频");
+    const october25 = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/jijiu-contract-update-20261025.json", import.meta.url), "utf8"));
+    const evidence = october25.data.find((value: Record<string, unknown>) => value.model_name === id)!;
+    expect(evidence.description).toContain("参考视频");
     const latest: SupplierCatalogDiscovery = {
-      ...parseSupplierCatalog({ ...october14, data: [evidence] }, { supplierSiteUrl: source, checkedAt: october14.checkedAt }),
-      kind: "newapi", status: "live", complete: true, checkedAt: october14.checkedAt,
+      ...parseSupplierCatalog({ ...october25, data: [evidence] }, { supplierSiteUrl: source, checkedAt: "2026-10-25" }),
+      kind: "newapi", status: "live", complete: true, checkedAt: "2026-10-25",
     };
     const old = descriptor(id);
     const documented = remainingVideoModel("jijiu", id, {
@@ -74,19 +78,19 @@ describe("Jijiu catalog to current request estimate (offline)", () => {
     }, { group })!;
     const model = applySupplierCatalogPrices([documented], group, latest, source)[0]!;
     expect(model.metadata?.billingIncludesInputDuration).toBeUndefined();
-    expect(model.limits?.maxInputVideos).toBe(0);
-    expect(model.inputKinds).not.toContain("video");
-    expect(model.inputKinds).not.toContain("video[]");
+    expect(model.limits?.maxInputVideos).toBe(10);
+    expect(model.inputKinds).toContain("video");
+    expect(model.inputKinds).toContain("video[]");
     expect(model.parameters?.some(parameter => parameter.key === "reference_video_seconds")).toBe(false);
-    expect(modelPriceSummary(model, { duration: 10, resolution: "720p" })).toBe("0.45 CNY / 秒");
-    expect(modelEstimatedCost(model, { duration: 10, resolution: "720p" })).toBe("4.5 CNY");
-    expect(modelEstimatedCost(model, { duration: 10, resolution: "480p" })).toBe("2.5 CNY");
+    expect(modelPriceSummary(model, { duration: 10, resolution: "720p" })).toBe("0.399 CNY / 秒");
+    expect(modelEstimatedCost(model, { duration: 10, resolution: "720p" })).toBe("3.99 CNY");
+    expect(modelEstimatedCost(model, { duration: 10, resolution: "480p" })).toBeUndefined();
 
     const request: NormalizedRequest = { model: id, connectionId: "offline-e-quote", idempotencyKey: "offline-e-quote", operation: "video.generate",
       prompt: "offline pricing regression", parameters: { duration: 10, resolution: "720p" } };
     expect(remainingVideoRequestIssues("jijiu", request, { group, model })).toEqual([]);
     const obsolete: [NormalizedRequest, string][] = [
-      [{ ...request, assets: [{ id: "saved-video", kind: "video", mimeType: "video/mp4", url: "https://media.example/saved.mp4", durationSeconds: 4 }] }, "assets"],
+      [{ ...request, assets: [{ id: "saved-video", kind: "video", mimeType: "video/mp4", url: "https://media.example/saved.mp4", durationSeconds: 31 }] }, "assets"],
       [{ ...request, parameters: { ...request.parameters, video_refs: ["https://media.example/saved.mp4"] } }, "assets"],
       [{ ...request, parameters: { ...request.parameters, reference_video_seconds: 4 } }, "parameters.reference_video_seconds"],
     ];

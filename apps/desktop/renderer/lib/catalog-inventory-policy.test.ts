@@ -47,6 +47,20 @@ describe("catalog membership validation and shrink threshold", () => {
 });
 
 describe("catalog accepted source contributions and connection manifest", () => {
+  it("quarantines a first empty read without trusting old descriptors or counting rapid samples as days", () => {
+    const first = reduce(undefined, [], 0, { initialModels: models(2), mode: "live" });
+    expect(first.visibleModels).toEqual(models(2));
+    expect(first.state.sources.key?.baseline).toBeUndefined();
+    expect(first.state.sources.key?.candidate?.countedCycles).toEqual(["cycle-0"]);
+    const again = reduce(first.state, [], 0.01, { mode: "live" });
+    expect(again.manifestComplete).toBe(false);
+    expect(again.removedIds).toEqual([]);
+    expect(again.state.sources.key?.candidate?.countedCycles).toEqual(["cycle-0"]);
+    const next = reduce(again.state, models(1), 0.02, { mode: "live" });
+    expect(next.manifestComplete).toBe(true);
+    expect(next.removedIds).toEqual(["fixture-1"]);
+    expect(next.state.sources.key?.candidate).toBeUndefined();
+  });
   it("does not invent source history or trusted baselines from legacy descriptors", () => {
     const result = reduceCatalogInventory(undefined, input([], 0, { initialModels: models(20) }));
     expect(result.visibleModels).toEqual(models(20)); expect(result.state.sources).toEqual({});

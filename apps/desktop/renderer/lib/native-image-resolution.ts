@@ -80,13 +80,15 @@ export function nativeImageRatioOptionLabel(
   resolution: ModelParameterDescriptor,
   value: unknown,
   ratio: ModelParameterOption,
+  ratioShownSeparately = false,
 ): string {
   const tier = resolution.options?.find(option => String(option.value) === String(value)) ??
     { value: String(value ?? ""), label: String(value ?? "") };
   const label = imageResolutionOptionLabel(tier);
+  const prefix = ratioShownSeparately && ratio.label === String(ratio.value) ? label : `${label} · ${String(ratio.value)}`;
   const dimensions = declaredImageOutputDimensions(model, value, ratio.value);
-  if (dimensions) return `${label} · ${String(ratio.value)} · ${dimensions.width} × ${dimensions.height}`;
+  if (dimensions) return `${prefix} · ${dimensions.width} × ${dimensions.height}`;
   const reference = declaredImageReferenceDimensions(model, value, ratio.value);
-  if (reference) return `${label} · ${String(ratio.value)} · ${reference.width} × ${reference.height}（参考）`;
-  return `${label} · ${ratio.label}`;
+  if (reference) return `${prefix} · ${reference.width} × ${reference.height}（参考）`;
+  return ratioShownSeparately ? label : `${label} · ${ratio.label}`;
 }

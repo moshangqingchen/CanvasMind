@@ -87,17 +87,23 @@ describe("cloud generation transport", () => {
     expect(phases).toEqual(["cloud_queued", "waiting_provider", "generating", "receiving", "cloud_saving", "downloading"]);
     expect(cloudFetch.mock.calls.every(([,init]) => init?.method !== "PUT")).toBe(true);
   });
-  it.each(["image.generate", "image.edit"] as const)("keeps %s parameters and saves a checkpoint before sending", async operation => {
+  it.each((["image.generate", "image.edit"] as const).flatMap(operation =>
+    ([undefined, "url", "b64_json"] as const).map(responseFormat => [operation, responseFormat] as const),
+  ))("keeps %s parameters with response_format=%s and saves a checkpoint before sending", async (operation, responseFormat) => {
     const cloud = service(); const checkpoint = vi.fn(async () => { expect(cloud.fetch).not.toHaveBeenCalled(); });
     const supplierFetch = vi.fn<typeof fetch>();
     const adapter = new OpenAIImageAdapter(new StaticConnectionResolver([{ id: "x", provider: "openai", apiKey: "supplier-secret", baseUrl: "https://asian-acc.we-token.cc/v1", settings: { supplierKey: "weai", modelGroup: "生图-openai-adobe-image2.5专属" } }]), { fetch: supplierFetch });
     const task = await runCloudGeneration("one-request", config, () => adapter.submit({ connectionId: "x", operation, prompt: "Offline test", model: "gpt-image-2.5-sunburst", idempotencyKey: "one-request",
-      parameters: { size: "2880x2880", quality: "max" }, ...(operation === "image.edit" ? { assets: [{ id: "ref", kind: "image", mimeType: "image/png", data: new Uint8Array([1, 2, 3]) }] } : {}) }), { fetch: cloud.fetch, checkpoint });
+      parameters: { size: "2880x2880", quality: "max", ...(responseFormat === undefined ? {} : { response_format: responseFormat }) }, ...(operation === "image.edit" ? { assets: [{ id: "ref", kind: "image", mimeType: "image/png", data: new Uint8Array([1, 2, 3]) }] } : {}) }), { fetch: cloud.fetch, checkpoint });
     expect(supplierFetch).not.toHaveBeenCalled(); expect(checkpoint).toHaveBeenCalledOnce();
     const upload = cloud.uploaded()!; const manifest = JSON.parse(Buffer.from(new Headers(upload.headers).get("x-supercanvas-manifest")!, "base64").toString());
     const sent = new Request(manifest.url, { method: manifest.method, headers: manifest.headers, body: upload.body });
-    if (operation === "image.edit") { const form = await sent.formData(); expect(form.get("size")).toBe("2880x2880"); expect(form.get("quality")).toBe("max"); expect(form.get("response_format")).toBe("url"); expect(await (form.get("image") as File).arrayBuffer()).toEqual(new Uint8Array([1, 2, 3]).buffer); }
-    else expect(await sent.json()).toMatchObject({ size: "2880x2880", quality: "max", response_format: "url" });
+    if (operation === "image.edit") { const form = await sent.formData(); expect(form.get("size")).toBe("2880x2880"); expect(form.get("quality")).toBe("max"); expect(form.get("response_format")).toBe(responseFormat ?? null); expect(await (form.get("image") as File).arrayBuffer()).toEqual(new Uint8Array([1, 2, 3]).buffer); }
+    else {
+      const body = await sent.json(); expect(body).toMatchObject({ size: "2880x2880", quality: "max" });
+      if (responseFormat === undefined) expect(body).not.toHaveProperty("response_format");
+      else expect(body.response_format).toBe(responseFormat);
+    }
     const images = await adapter.extractOutputs(task.result); expect(Buffer.from(images[0]!.data!).toString()).toBe("offline-image");
   });
   it("resumes an existing job with only reads", async () => {

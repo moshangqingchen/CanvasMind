@@ -49,15 +49,16 @@ describe("Jiasu full-model image contracts", () => {
   });
   it("uses native free initialization and storage PUT for local references before one paid submission", async () => {
     const fetch = vi.fn<FetchImplementation>(async (url, init) => {
-      if (String(url).endsWith("/media/uploads")) return Response.json({ success: true, data: { items: [{ url: "https://m.jiasuapi.com/media/uploaded.png",
+      if (String(url).endsWith("/media/uploads")) return Response.json({ success: true, data: { items: [{ upload_id: "fixture_upload", url: "https://m.jiasuapi.com/media/uploaded.png",
         put: { url: "https://storage.example.com/reference.png?signature=fixture", method: "PUT", headers: { "content-type": "image/png", "x-storage-ticket": "fixture" } } }] } });
+      if (String(url).endsWith("/complete")) return Response.json({ success: true, data: { url: "https://m.jiasuapi.com/media/uploaded.png" } });
       if (init?.method === "PUT") return new Response(null, { status: 200 });
       if (init?.method === "GET") return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
       return queued();
     });
     const adapter = new JiasuImageAdapter(resolver(), { fetch });
     await adapter.submit({ ...request, operation: "image.edit", assets: [{ id: "local", kind: "image", mimeType: "image/png", filename: "image.png", data: new Uint8Array([1, 2, 3]) }] });
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["https://ai.jiasuapi.com/v1/media/uploads", "https://storage.example.com/reference.png?signature=fixture", "https://m.jiasuapi.com/media/uploaded.png", "https://ai.jiasuapi.com/v1/images/create"]);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(["https://ai.jiasuapi.com/v1/media/uploads", "https://storage.example.com/reference.png?signature=fixture", "https://ai.jiasuapi.com/v1/media/uploads/fixture_upload/complete", "https://m.jiasuapi.com/media/uploaded.png", "https://ai.jiasuapi.com/v1/images/create"]);
     expect(JSON.parse(String(fetch.mock.calls[0]![1]?.body))).toEqual({ items: [{ name: "image.png", content_type: "image/png", size: 3, kind: "image" }] });
     const putHeaders = new Headers(fetch.mock.calls[1]![1]?.headers);
     expect(putHeaders.get("Authorization")).toBeNull();
@@ -68,7 +69,7 @@ describe("Jiasu full-model image contracts", () => {
   });
   it("does not submit generation after a failed storage PUT", async () => {
     const fetch = vi.fn<FetchImplementation>(async (_url, init) => init?.method === "PUT" ? new Response("unavailable", { status: 503 }) :
-      Response.json({ success: true, data: { items: [{ url: "https://m.jiasuapi.com/media/new.png", put: { url: "https://storage.example.com/new.png", method: "PUT" } }] } }));
+      Response.json({ success: true, data: { items: [{ upload_id: "fixture_upload", url: "https://m.jiasuapi.com/media/new.png", put: { url: "https://storage.example.com/new.png", method: "PUT" } }] } }));
     const adapter = new JiasuImageAdapter(resolver(), { fetch });
     await expect(adapter.submit({ ...request, operation: "image.edit", assets: [{ ...reference, data: new Uint8Array([1]) }] })).rejects.toThrow(/503/u);
     expect(fetch.mock.calls).toHaveLength(2);

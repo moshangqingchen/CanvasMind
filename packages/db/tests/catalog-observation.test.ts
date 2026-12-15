@@ -249,6 +249,34 @@ function change(token: CatalogObservationReservation, connection: ProviderConnec
     state: [{ key: `job:${token.sourceKey}`, value: { status: "completed", count: 1 } }] };
 }
 describe("catalog observation atomic storage", () => {
+  it.each(["memory", "file"] as const)("registers the server-owned current-fact field without granting other field ownership in %s", async backend => {
+    const file = backend === "file" ? await testPath() : undefined, repository = file ? new FileRepository(file) : new MemoryRepository();
+    const { supplier, connections } = await seed(repository), connection = connections[0]!;
+    const historical = structuredClone(connection.config.modelCatalogModels);
+    const current = [{ id: "model-a", operations: ["image.generate"], outputKinds: ["image"], metadata: { priceLabel: "current exact price" } }];
+    const token = await reserve(repository, supplier, connection);
+    await repository.commitCatalogObservation({ reservation: token, connections: [{ connectionId: connection.id, fields: {
+      expected: {}, set: { modelScopeCurrentModels: current },
+    } }], state: [{ key: "current-fact-accepted", value: { accepted: true } }] });
+    const saved = (await repository.getConnection(connection.id))!;
+    expect(saved.config.modelScopeCurrentModels).toEqual(current);
+    expect(saved.config.modelCatalogModels).toEqual(historical);
+    expect(saved.config.defaultModel).toBe(connection.config.defaultModel);
+    expect(catalogObservationIdentity(supplier, [saved])).toEqual(catalogObservationIdentity(supplier, [connection]));
+    if (file) expect((await new FileRepository(file).getConnection(connection.id))?.config.modelScopeCurrentModels).toEqual(current);
+
+    const later = await reserve(repository, supplier, saved), before = repository.exportSnapshot();
+    await expect(repository.commitCatalogObservation({ reservation: later, connections: [{ connectionId: saved.id, fields: {
+      expected: { modelScopeCurrentModels: current }, set: { modelScopeCurrentModels: [], arbitraryBrowserField: true } as never,
+    } }], state: [{ key: "must-not-publish", value: { accepted: true } }] })).rejects.toThrow("非所有权字段");
+    expect(repository.exportSnapshot()).toEqual(before);
+    await repository.saveConnection({ ...saved, config: { ...saved.config, modelScopeCurrentModels: [] } });
+    const beforeConflict = repository.exportSnapshot();
+    await expect(repository.commitCatalogObservation({ reservation: later, connections: [{ connectionId: saved.id, fields: {
+      expected: { modelScopeCurrentModels: current }, set: { modelScopeCurrentModels: [{ id: "stale-current" }] },
+    } }] })).rejects.toThrow("目标字段已改变");
+    expect(repository.exportSnapshot()).toEqual(beforeConflict);
+  });
   it.each(["memory", "file"] as const)("updates only the unique nonmissing stable-ID alias and preserves history in %s", async backend => {
     const file = backend === "file" ? await testPath() : undefined, repository = file ? new FileRepository(file) : new MemoryRepository();
     const { supplier, connections } = await seed(repository), connection = connections[0]!;

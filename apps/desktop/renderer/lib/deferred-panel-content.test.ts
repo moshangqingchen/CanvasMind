@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { resolveImageModelContract } from "@super-canvas/providers/image-model-contract";
 import { DeferredPanelContent } from "../components/deferred-panel-content";
-import { NodeParameterFields } from "../components/node-parameter-fields";
+import { NodeParameterFields } from "../features/canvas/parameters/parameter-fields";
 import { ModelPriceDetails } from "../components/model-price-details";
 
 vi.mock("../components/ui/Dropdown", async () => ({

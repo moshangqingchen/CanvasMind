@@ -1,0 +1,3561 @@
+{
+  "public": {
+    "auto_groups": [],
+    "data": [
+      {
+        "model_name": "Seedance2.0-933-C",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "pricing_version": "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f"
+      },
+      {
+        "model_name": "sd2.0-933-hm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J4-官转",
+        "description": "官渠地址   30图10视频10音频  过人脸，不排队高并发",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.66,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.78,
+              "price_per_item": 0
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 1.1,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.78,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j2-o1",
+        "vendor_id": 1,
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.0-933-V-111",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.0-mini-A",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j3-特惠",
+        "description": "301010 全分辨率 4-30s 后台处理人脸\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"4-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.1,
+              "price_per_item": 5
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 6
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0.4,
+              "price_per_item": 7
+            }
+          ]
+        },
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-J2",
+        "description": "9图片 3视频 3音频 720P ，原生过真人，可生成5-15秒",
+        "tags": "seedance2.0,seedance",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-15\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "720p",
+                  "price": "0.3"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "720p",
+                  "price": "0.3"
+                }
+              ]
+            }
+          }
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.25,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.5-豆包",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j2-V",
+        "description": "4–30 秒，  30 图、10 视频、10 音频；素材总大小不超过100MiB",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-1k",
+        "description": "gpt-image-2-1k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,1k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"图片模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"1024×1024，1024×576，576×1024\",\"description\":\"1k以下分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "seedance-2.0-UP",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "has_video_or_audio_ref": {
+            "type": "boolean",
+            "description": {
+              "en": "Whether the request includes reference video or audio (upstream prepaid multiplier differs)",
+              "zh": "是否带参考视频/音频（上游预扣倍率不同）"
+            }
+          },
+          "resolution": {
+            "enum": [
+              "480p",
+              "720p"
+            ],
+            "description": {
+              "en": "Output resolution tier",
+              "zh": "输出分辨率档"
+            }
+          },
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds",
+              "zh": "请求的成片时长（秒）"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "720p · 5s · image/text",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "720p",
+              "seconds": 5
+            }
+          },
+          {
+            "label": "720p · 15s · with video/audio",
+            "facts": {
+              "has_video_or_audio_ref": true,
+              "resolution": "720p",
+              "seconds": 15
+            }
+          },
+          {
+            "label": "wan-3.0 · 480p · 15s",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "480p",
+              "seconds": 15
+            }
+          },
+          {
+            "label": "wan-3.0 · 720p · 10s",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "720p",
+              "seconds": 10
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "seedance2.5-1080-M-SVIP-视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "ov-seedance-2.5-480p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j2-m1",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J3-1080",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2",
+        "description": "30图10视频 10音频  原生过真人 720P 支持5-30秒\n",
+        "tags": "seedance,seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"30\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.4"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.65"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.4"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.65"
+                }
+              ]
+            }
+          }
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.65,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-903-V",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.5-V-2",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j3-n",
+        "description": "特价 480P 30图0视频10音频 按秒计费",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "480p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.4,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.5-30-10-10-hm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-2",
+        "description": "原生过真人脸，不崩脸 30图10视频10音频 自由时长，按秒计费 8000多提示词",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.6,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.82,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "h3-video-yingman-自部署",
+        "vendor_id": 8,
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-1k",
+        "description": "gpt-image-2.5-1k,支持1K参数，图片比例：16:9 / 9:16 / 3:4 / 4:3 / 1:1\n最多5张参考图",
+        "tags": "image2.5,1k",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "wan-3.0-up",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "has_video_or_audio_ref": {
+            "type": "boolean",
+            "description": {
+              "en": "Whether the request includes reference video or audio (upstream prepaid multiplier differs)",
+              "zh": "是否带参考视频/音频（上游预扣倍率不同）"
+            }
+          },
+          "resolution": {
+            "enum": [
+              "480p",
+              "720p"
+            ],
+            "description": {
+              "en": "Output resolution tier",
+              "zh": "输出分辨率档"
+            }
+          },
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds",
+              "zh": "请求的成片时长（秒）"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "720p · 5s · image/text",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "720p",
+              "seconds": 5
+            }
+          },
+          {
+            "label": "720p · 15s · with video/audio",
+            "facts": {
+              "has_video_or_audio_ref": true,
+              "resolution": "720p",
+              "seconds": 15
+            }
+          },
+          {
+            "label": "wan-3.0 · 480p · 15s",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "480p",
+              "seconds": 15
+            }
+          },
+          {
+            "label": "wan-3.0 · 720p · 10s",
+            "facts": {
+              "has_video_or_audio_ref": false,
+              "resolution": "720p",
+              "seconds": 10
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "sd-2.0-933-720-fast-原生真人",
+        "description": "seedance-2.0-fast  文生视频 / 图片参考生视频 · 4-15秒 ·720p · 最多支持9张图3视频3音频，原生真人",
+        "icon": "Doubao.Color",
+        "tags": "seedance2.0,原生真人,fast",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"4-15\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 2.6,
+              "price_per_item": 2.6
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 2.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-c",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-L",
+        "description": "全天能跑 30图 10视频10音频 720P 过真人 4-30秒 15000字",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.5,
+              "price_per_item": 2
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-flare-4k",
+        "description": "gpt-image-2.5-flare-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "OpenAI",
+        "tags": "image2.5,flare,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-flare-4k\",\"description\":\"固定为 gpt-image-2.5-flare-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "seedance-2.5-s7-opone",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-933-L",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "wan3.0-glob",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "dola-seedance-2.0-koko",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-sunburst-4k",
+        "description": "gpt-image-2.5-sunburst-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.5,sunburst,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-sunburst-4k\",\"description\":\"固定为 gpt-image-2.5-sunburst-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "官转原生-seedance2.0 1080p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.5-V-2.5特惠分组",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.5-V",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-fast-J4",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "ov-seedance-2.5-480p-nv-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "mg-seedance-2.5-720p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance-2.5-豆包-yingman",
+        "vendor_id": 8,
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "sd2.0-j4-官转",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-d3-mea",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-v2",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-v1",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "ov-seedance-2.5-720p-nv-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-v",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-4k",
+        "description": "gpt-image-2-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-4k\",\"description\":\"固定为 gpt-image-2-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j2-o2",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J3-doubao",
+        "description": "720p:4–30 秒， 10 图、；素材总大小不超过100MiB\n1080p:4–30 秒，9图、3音频；\n\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"1 ~ 60\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0.4,
+              "price_per_item": 4.5
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "seedance2.5-720-M-SVIP-视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-fast-803-J3",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.8,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "ov-Seedance 2.0-720p-nsp-gz-15s-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-high",
+        "description": "gpt-image-2-high，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,high,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-high\",\"description\":\"固定为 gpt-image-2-high\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"high\",\"range\":\"auto, low, medium, high\",\"description\":\"默认 high\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd2.0-900-hm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "官转-seedance2.5 720p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "minimax-h3",
+        "description": "9图3视频3音频,（音视频合计时长不超过15秒），原生过真人；768自部署，30秒，0.05/s",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"30\",\"range\":\"5-30\",\"description\":\"视频时长（秒），4–15 的整数。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"9:16, 1:1, 3:4, 4:3, 16:9\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"768p\",\"range\":\"768p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 [{url, duration_seconds?, mime?}]。duration_seconds 为该参考视频时长（秒），不传按 5 秒；最多 3 个，多条合计不超过 15 秒；图片+视频+音频合计最多 10 个；超限或时长非法时网关在提交前拒绝（HTTP 400），不扣费。示例：[\\\"https://m.jiasuapi.com/media/by-hash/example-ref.mp4\\\"] 或 [{\\\"url\\\":\\\"https://m.jiasuapi.com/media/by-hash/example-ref.mp4\\\",\\\"duration_seconds\\\":10}]\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "768p",
+          "tiers": [
+            {
+              "key": "768p",
+              "price_per_second": 0.05,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 5,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.05,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-sunburst-1k",
+        "description": "gpt-image-2.5-sunburst-1k,支持1K参数，图片比例：16:9 / 9:16 / 3:4 / 4:3 / 1:1 最多5张参考图",
+        "tags": "image2.5,sunburst",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.03,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "ov-seedance-2.0-720p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J1",
+        "description": "稳定满血，30图10视频10音频，原生人脸，支持480P、720p，高速不排队\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"1 ~ 60\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.4,
+              "price_per_item": 2
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.6,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-933-L-111",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance-933-111",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.5-V-2-2.5特惠分组",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-J4",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-fast-813-J3",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.5-2.5特惠分组",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-v2",
+        "description": "30图 10视频 10音频 720P 过真人 5-30秒 15000字",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p, 1080p\",\"description\":\"输出分辨率预设\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0,
+              "price_per_item": 6.5
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0,
+              "price_per_item": 9
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 6.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "mg-seedance-2.5-720p-nv-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-903",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "mg-seedance-2.5-480p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "mg-seedance-2.0-720p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-flare-1k",
+        "description": "gpt-image-2.5-flare-1k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.5,flare,1k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-flare-1k\",\"description\":\"固定为 gpt-image-2.5-flare-1k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"1024×1024，1024×576，576×1024\",\"description\":\"1k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-v1",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "官转-seedance2.0 720p-pro-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.5-全参真人",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 1.1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance-2.5-480p-M2-SVIP-视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J3-D1",
+        "description": "10图，720P；5-30 秒；\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-c1-c1",
+        "description": "超分720 30图0视频10音频 原生过真人脸 按秒计费 自由时长",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.47,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.47,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-933-L-1-111",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "wan-3.0-超限",
+        "description": "wan3.0 10图 / 5音频 / 480/720/1080P / 5-30s 过真人脸 自由时长按秒收费",
+        "icon": "Alibaba",
+        "tags": "wan3",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.25"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.5"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.25"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.5"
+                }
+              ]
+            }
+          }
+        },
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.25,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "dola-sd-2.0",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.95,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-J1",
+        "description": "海外官渠，可返官链，9图片 0视频 3音频 720P ，原生过真人，可生成4-15秒，速度很快，平均生成时间4-10分钟",
+        "tags": "seedance2.0,seedance,原生过真人",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"15\",\"range\":\"4-15秒\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 3.3
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 3.3,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-d2-mea",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-903-V-SVIP-视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-933-C-SVIP-视频",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.5",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "官转-seedance2.5 480p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-L",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd2.0-j5-L1",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-933-L-1",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J4-m-官转",
+        "description": "M渠道官转 30图10视频10音频 后台过真人 支持4-30秒 支持全比例，15000字符上限",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.5,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.7,
+              "price_per_item": 0
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 1,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.7,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J4-m1-官转",
+        "description": "官转渠道 最长4-30秒  30图片10视频10音频 480P 支持4-25秒 15000字符",
+        "tags": "seedance2.5,官转",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "480p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0,
+              "price_per_item": 8
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 8,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "特价seedance-2.5-nv-480p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-1",
+        "description": "30图10视频10音频 原生过真人脸 按秒计费 自由时长  720P不支持视频\n",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.45,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.55,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.45,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "ov-seedance-2.5-720p-nv-sr-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-2k",
+        "description": "gpt-image-2-2k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,2k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-2k\",\"description\":\"固定为 gpt-image-2-2k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"2048×2048，2048×1152，1152×2048\",\"description\":\"2k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "官转-seedance2.5 1080p-clmm",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.0-720-满血真人",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 5.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-v3",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance-2.5-按条",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "enable_audio": {
+            "type": "boolean",
+            "description": {
+              "en": "Whether audio is generated",
+              "zh": "是否生成音频"
+            }
+          },
+          "resolution": {
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "description": {
+              "en": "Output video resolution",
+              "zh": "输出视频分辨率"
+            }
+          },
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Video generation unit price",
+              "zh": "视频生成单价"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "720P · 5秒 · 有声",
+            "facts": {
+              "enable_audio": true,
+              "resolution": "720p",
+              "seconds": 5
+            }
+          },
+          {
+            "label": "720P · 30秒 · 静音",
+            "facts": {
+              "enable_audio": false,
+              "resolution": "720p",
+              "seconds": 30
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "Seedance2.0-903-111",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "seedance2.0-满血",
+        "quota_type": 0,
+        "model_ratio": 37.5,
+        "model_price": 0,
+        "owner_by": "",
+        "completion_ratio": 1,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      }
+    ],
+    "group_ratio": {
+      "default": 1,
+      "vip": 1
+    },
+    "model_order": [
+      "face-style",
+      "gpt-image-2-1k",
+      "gpt-image-2-2k",
+      "gpt-image-2-4k",
+      "gpt-image-2-high",
+      "gpt-image-2.5-1k",
+      "gpt-image-2.5-flare-1k",
+      "gpt-image-2.5-flare-4k",
+      "gpt-image-2.5-sunburst-1k",
+      "gpt-image-2.5-sunburst-4k",
+      "seedance-2.0-900",
+      "seedance-2.5-900",
+      "seedance-2.0-933",
+      "seedance-2.5-101010",
+      "seedance-2.5-301010",
+      "doubao-seedance-2-0-260128",
+      "doubao-seedance-2-5-260628",
+      "grok-imagine-video-1.5-a",
+      "minimax-h3-a",
+      "sd-2.0-933-720-fast-原生真人",
+      "seedance-2.0-900-不重试",
+      "seedance-2.0-933-不重试",
+      "seedance-2.0-pro-480-a",
+      "seedance-2.0-pro-720-a",
+      "seedance-2.5-101010-不重试",
+      "seedance-2.5-301010-不重试",
+      "seedance-2.5-900-不重试",
+      "seedance2.0-720-满血真人",
+      "seedance2.0-mini-A",
+      "seedance2.5-720-pro",
+      "seedance2.5-720p-B",
+      "seedance2.5-全参真人"
+    ],
+    "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+    "success": true,
+    "supported_endpoint": {
+      "image-generation": {
+        "path": "/v1/images/generations",
+        "method": "POST"
+      },
+      "openai-video": {
+        "path": "/v1/video/generations",
+        "method": "POST"
+      }
+    },
+    "tag_order": [
+      {
+        "name": "1k",
+        "visible": false
+      },
+      {
+        "name": "2k",
+        "visible": false
+      },
+      {
+        "name": "4k",
+        "visible": false
+      },
+      {
+        "name": "备用",
+        "visible": false
+      },
+      {
+        "name": "原生过真人",
+        "visible": false
+      },
+      {
+        "name": "原生真人",
+        "visible": false
+      },
+      {
+        "name": "face-style",
+        "visible": false
+      },
+      {
+        "name": "fast",
+        "visible": false
+      },
+      {
+        "name": "flare",
+        "visible": false
+      },
+      {
+        "name": "Grok",
+        "visible": false
+      },
+      {
+        "name": "high",
+        "visible": false
+      },
+      {
+        "name": "image2.0",
+        "visible": true
+      },
+      {
+        "name": "image2.5",
+        "visible": true
+      },
+      {
+        "name": "public",
+        "visible": false
+      },
+      {
+        "name": "seedance",
+        "visible": true
+      },
+      {
+        "name": "seedance2.0",
+        "visible": true
+      },
+      {
+        "name": "seedance2.5",
+        "visible": true
+      },
+      {
+        "name": "sunburst",
+        "visible": false
+      },
+      {
+        "name": "wan3",
+        "visible": true
+      }
+    ],
+    "usable_group": {
+      "default": "默认分组",
+      "vip": "vip分组"
+    },
+    "user_group": {
+      "desc": "vip分组",
+      "group": "vip"
+    },
+    "vendors": [
+      {
+        "id": 2,
+        "name": "即梦",
+        "icon": "Jimeng.Color"
+      },
+      {
+        "id": 3,
+        "name": "字节跳动",
+        "icon": "Doubao.Color"
+      },
+      {
+        "id": 4,
+        "name": "xAI",
+        "icon": "XAI"
+      },
+      {
+        "id": 5,
+        "name": "MiniMax",
+        "icon": "Minimax.Color"
+      },
+      {
+        "id": 6,
+        "name": "grok",
+        "icon": "Grok"
+      },
+      {
+        "id": 7,
+        "name": "X.ai",
+        "icon": "Grok"
+      },
+      {
+        "id": 8,
+        "name": "零一万物",
+        "icon": "Yi.Color"
+      },
+      {
+        "id": 1,
+        "name": "OpenAI",
+        "icon": "OpenAI"
+      }
+    ]
+  },
+  "plaza": {
+    "auto_groups": [],
+    "data": [
+      {
+        "model_name": "sd-2.5-J4-官转",
+        "description": "官渠地址   30图10视频10音频  过人脸，不排队高并发",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.66,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.78,
+              "price_per_item": 0
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 1.1,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.78,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j3-特惠",
+        "description": "301010 全分辨率 4-30s 后台处理人脸\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"4-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.1,
+              "price_per_item": 5
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 6
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0.4,
+              "price_per_item": 7
+            }
+          ]
+        },
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-J2",
+        "description": "9图片 3视频 3音频 720P ，原生过真人，可生成5-15秒",
+        "tags": "seedance2.0,seedance",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-15\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "720p",
+                  "price": "0.3"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "720p",
+                  "price": "0.3"
+                }
+              ]
+            }
+          }
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.25,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j2-V",
+        "description": "4–30 秒，  30 图、10 视频、10 音频；素材总大小不超过100MiB",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-1k",
+        "description": "gpt-image-2-1k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,1k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"图片模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"1024×1024，1024×576，576×1024\",\"description\":\"1k以下分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2",
+        "description": "30图10视频 10音频  原生过真人 720P 支持5-30秒\n",
+        "tags": "seedance,seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"30\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.4"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.65"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.4"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.65"
+                }
+              ]
+            }
+          }
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.65,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j3-n",
+        "description": "特价 480P 30图0视频10音频 按秒计费",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "480p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.4,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-2",
+        "description": "原生过真人脸，不崩脸 30图10视频10音频 自由时长，按秒计费 8000多提示词",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.6,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.82,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-1k",
+        "description": "gpt-image-2.5-1k,支持1K参数，图片比例：16:9 / 9:16 / 3:4 / 4:3 / 1:1\n最多5张参考图",
+        "tags": "image2.5,1k",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-933-720-fast-原生真人",
+        "description": "seedance-2.0-fast  文生视频 / 图片参考生视频 · 4-15秒 ·720p · 最多支持9张图3视频3音频，原生真人",
+        "icon": "Doubao.Color",
+        "tags": "seedance2.0,原生真人,fast",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"4-15\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 2.6,
+              "price_per_item": 2.6
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 2.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-L",
+        "description": "全天能跑 30图 10视频10音频 720P 过真人 4-30秒 15000字",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.5,
+              "price_per_item": 2
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-flare-4k",
+        "description": "gpt-image-2.5-flare-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "OpenAI",
+        "tags": "image2.5,flare,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-flare-4k\",\"description\":\"固定为 gpt-image-2.5-flare-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-sunburst-4k",
+        "description": "gpt-image-2.5-sunburst-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.5,sunburst,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-sunburst-4k\",\"description\":\"固定为 gpt-image-2.5-sunburst-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-4k",
+        "description": "gpt-image-2-4k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-4k\",\"description\":\"固定为 gpt-image-2-4k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J3-doubao",
+        "description": "720p:4–30 秒， 10 图、；素材总大小不超过100MiB\n1080p:4–30 秒，9图、3音频；\n\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"1 ~ 60\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0.4,
+              "price_per_item": 4.5
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-high",
+        "description": "gpt-image-2-high，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,high,4k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-high\",\"description\":\"固定为 gpt-image-2-high\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"high\",\"range\":\"auto, low, medium, high\",\"description\":\"默认 high\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"4096×4096，4096×2304，2304×4096\",\"description\":\"4k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "vendor_id": 1,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.6,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "minimax-h3",
+        "description": "9图3视频3音频,（音视频合计时长不超过15秒），原生过真人；768自部署，30秒，0.05/s",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"30\",\"range\":\"5-30\",\"description\":\"视频时长（秒），4–15 的整数。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"9:16, 1:1, 3:4, 4:3, 16:9\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"768p\",\"range\":\"768p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 [{url, duration_seconds?, mime?}]。duration_seconds 为该参考视频时长（秒），不传按 5 秒；最多 3 个，多条合计不超过 15 秒；图片+视频+音频合计最多 10 个；超限或时长非法时网关在提交前拒绝（HTTP 400），不扣费。示例：[\\\"https://m.jiasuapi.com/media/by-hash/example-ref.mp4\\\"] 或 [{\\\"url\\\":\\\"https://m.jiasuapi.com/media/by-hash/example-ref.mp4\\\",\\\"duration_seconds\\\":10}]\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "768p",
+          "tiers": [
+            {
+              "key": "768p",
+              "price_per_second": 0.05,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 5,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.05,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ],
+        "billing_usage_schema": {
+          "seconds": {
+            "type": "number",
+            "unit": "second",
+            "description": {
+              "en": "Requested video duration in seconds.",
+              "zh": "请求的视频时长，单位为秒。"
+            }
+          }
+        },
+        "billing_usage_examples": [
+          {
+            "label": "std · 8s",
+            "facts": {
+              "seconds": 8
+            }
+          }
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-sunburst-1k",
+        "description": "gpt-image-2.5-sunburst-1k,支持1K参数，图片比例：16:9 / 9:16 / 3:4 / 4:3 / 1:1 最多5张参考图",
+        "tags": "image2.5,sunburst",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.03,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J1",
+        "description": "稳定满血，30图10视频10音频，原生人脸，支持480P、720p，高速不排队\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"default\":\"5\",\"range\":\"1 ~ 60\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"480p, 720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.4,
+              "price_per_item": 2
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.6,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-j5-v2",
+        "description": "30图 10视频 10音频 720P 过真人 5-30秒 15000字",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p, 1080p\",\"description\":\"输出分辨率预设\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0,
+              "price_per_item": 6.5
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 0,
+              "price_per_item": 9
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 6.5,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2.5-flare-1k",
+        "description": "gpt-image-2.5-flare-1k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.5,flare,1k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2.5-flare-1k\",\"description\":\"固定为 gpt-image-2.5-flare-1k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"1024×1024，1024×576，576×1024\",\"description\":\"1k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.02,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J3-D1",
+        "description": "10图，720P；5-30 秒；\n\n",
+        "tags": "seedance2.5",
+        "api_parameters": "[{\"name\":\"resolution\",\"type\":\"enum\",\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 4
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 4,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "vip",
+          "default"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-c1-c1",
+        "description": "超分720 30图0视频10音频 原生过真人脸 按秒计费 自由时长",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.47,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.47,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "wan-3.0-超限",
+        "description": "wan3.0 10图 / 5音频 / 480/720/1080P / 5-30s 过真人脸 自由时长按秒收费",
+        "icon": "Alibaba",
+        "tags": "wan3",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"5\",\"range\":\"5-30\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"480p, 720p, 1080p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_pricing": {
+          "enabled": true,
+          "mode": "per_second",
+          "unit": "per_second",
+          "final_price": true,
+          "by_group": {
+            "*": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.25"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.5"
+                }
+              ]
+            },
+            "vip": {
+              "tiers": [
+                {
+                  "resolution": "1080p",
+                  "price": "1.1"
+                },
+                {
+                  "resolution": "480p",
+                  "price": "0.25"
+                },
+                {
+                  "resolution": "720p",
+                  "price": "0.5"
+                }
+              ]
+            }
+          }
+        },
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.25,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.0-J1",
+        "description": "海外官渠，可返官链，9图片 0视频 3音频 720P ，原生过真人，可生成4-15秒，速度很快，平均生成时间4-10分钟",
+        "tags": "seedance2.0,seedance,原生过真人",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"description\":\"视频模型 ID\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成视频的文字描述\"},{\"name\":\"duration\",\"type\":\"integer\",\"required\":true,\"default\":\"15\",\"range\":\"4-15秒\",\"description\":\"视频时长（秒）。客户端未传时长时使用此默认值。\"},{\"name\":\"ratio\",\"type\":\"enum\",\"required\":true,\"default\":\"16:9\",\"range\":\"16:9, 9:16, 1:1\",\"description\":\"输出宽高比\"},{\"name\":\"resolution\",\"type\":\"enum\",\"required\":true,\"default\":\"720p\",\"range\":\"720p\",\"description\":\"输出分辨率预设。启用视频计费时，客户端未传分辨率则使用此默认值。\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"参考图：URL 或 {url,name?}。不传 name→图片N；传了 name→用于 @引用\"},{\"name\":\"videos\",\"type\":\"array\",\"description\":\"参考视频：URL 或 {url,name?}。不传 name→视频N；传了则用该 name\"},{\"name\":\"audios\",\"type\":\"array\",\"description\":\"参考音频：URL 或 {url,name?}。不传 name→音频N；传了则用该 name\"},{\"name\":\"materials\",\"type\":\"array\",\"description\":\"可选 materials[{type,url,name?}]，命名规则同上\"}]",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "720p",
+              "price_per_second": 0.2,
+              "price_per_item": 3.3
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 3.3,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J4-m-官转",
+        "description": "M渠道官转 30图10视频10音频 后台过真人 支持4-30秒 支持全比例，15000字符上限",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.5,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.7,
+              "price_per_item": 0
+            },
+            {
+              "key": "1080p",
+              "price_per_second": 1,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.7,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J4-m1-官转",
+        "description": "官转渠道 最长4-30秒  30图片10视频10音频 480P 支持4-25秒 15000字符",
+        "tags": "seedance2.5,官转",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_item",
+          "default_resolution": "480p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0,
+              "price_per_item": 8
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 8,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "sd-2.5-J2-1",
+        "description": "30图10视频10音频 原生过真人脸 按秒计费 自由时长  720P不支持视频\n",
+        "tags": "seedance2.5",
+        "video_billing": {
+          "enabled": true,
+          "unit": "per_second",
+          "default_resolution": "720p",
+          "tiers": [
+            {
+              "key": "480p",
+              "price_per_second": 0.45,
+              "price_per_item": 0
+            },
+            {
+              "key": "720p",
+              "price_per_second": 0.55,
+              "price_per_item": 0
+            }
+          ]
+        },
+        "vendor_id": 3,
+        "quota_type": 2,
+        "model_ratio": 0,
+        "model_price": 0.45,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "openai-video"
+        ]
+      },
+      {
+        "model_name": "gpt-image-2-2k",
+        "description": "gpt-image-2-2k，具体支持参数范围，请看详情里面的api说明\n支持参数：model、prompt、size、quality、n\n\n量大用户联系站长有优惠",
+        "icon": "Js.Color",
+        "tags": "image2.0,2k",
+        "api_parameters": "[{\"name\":\"model\",\"type\":\"string\",\"required\":true,\"range\":\"gpt-image-2-2k\",\"description\":\"固定为 gpt-image-2-2k\"},{\"name\":\"prompt\",\"type\":\"string\",\"required\":true,\"description\":\"想要生成图像的文字描述\"},{\"name\":\"n\",\"type\":\"integer\",\"required\":true,\"default\":\"1\",\"range\":\"1\",\"description\":\"请固定为1\"},{\"name\":\"quality\",\"type\":\"enum\",\"default\":\"medium\",\"range\":\"auto, low, medium\",\"description\":\"只能填medium以下的，或者默认medium\"},{\"name\":\"size\",\"type\":\"string\",\"range\":\"2048×2048，2048×1152，1152×2048\",\"description\":\"2k分辨率\"},{\"name\":\"images\",\"type\":\"array\",\"description\":\"可选参考素材：URL 或 {url, name?}\"}]",
+        "quota_type": 1,
+        "model_ratio": 0,
+        "model_price": 0.1,
+        "owner_by": "",
+        "completion_ratio": 0,
+        "enable_groups": [
+          "default",
+          "vip"
+        ],
+        "supported_endpoint_types": [
+          "image-generation"
+        ]
+      }
+    ],
+    "group_ratio": {
+      "default": 1,
+      "vip": 1
+    },
+    "model_order": [
+      "face-style",
+      "gpt-image-2-1k",
+      "gpt-image-2-2k",
+      "gpt-image-2-4k",
+      "gpt-image-2-high",
+      "gpt-image-2.5-1k",
+      "gpt-image-2.5-flare-1k",
+      "gpt-image-2.5-flare-4k",
+      "gpt-image-2.5-sunburst-1k",
+      "gpt-image-2.5-sunburst-4k",
+      "seedance-2.0-900",
+      "seedance-2.5-900",
+      "seedance-2.0-933",
+      "seedance-2.5-101010",
+      "seedance-2.5-301010",
+      "doubao-seedance-2-0-260128",
+      "doubao-seedance-2-5-260628",
+      "grok-imagine-video-1.5-a",
+      "minimax-h3-a",
+      "sd-2.0-933-720-fast-原生真人",
+      "seedance-2.0-900-不重试",
+      "seedance-2.0-933-不重试",
+      "seedance-2.0-pro-480-a",
+      "seedance-2.0-pro-720-a",
+      "seedance-2.5-101010-不重试",
+      "seedance-2.5-301010-不重试",
+      "seedance-2.5-900-不重试",
+      "seedance2.0-720-满血真人",
+      "seedance2.0-mini-A",
+      "seedance2.5-720-pro",
+      "seedance2.5-720p-B",
+      "seedance2.5-全参真人"
+    ],
+    "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+    "success": true,
+    "supported_endpoint": {
+      "image-generation": {
+        "path": "/v1/images/generations",
+        "method": "POST"
+      },
+      "openai-video": {
+        "path": "/v1/video/generations",
+        "method": "POST"
+      }
+    },
+    "tag_order": [
+      {
+        "name": "1k",
+        "visible": false
+      },
+      {
+        "name": "2k",
+        "visible": false
+      },
+      {
+        "name": "4k",
+        "visible": false
+      },
+      {
+        "name": "备用",
+        "visible": false
+      },
+      {
+        "name": "原生过真人",
+        "visible": false
+      },
+      {
+        "name": "原生真人",
+        "visible": false
+      },
+      {
+        "name": "face-style",
+        "visible": false
+      },
+      {
+        "name": "fast",
+        "visible": false
+      },
+      {
+        "name": "flare",
+        "visible": false
+      },
+      {
+        "name": "Grok",
+        "visible": false
+      },
+      {
+        "name": "high",
+        "visible": false
+      },
+      {
+        "name": "image2.0",
+        "visible": true
+      },
+      {
+        "name": "image2.5",
+        "visible": true
+      },
+      {
+        "name": "public",
+        "visible": false
+      },
+      {
+        "name": "seedance",
+        "visible": true
+      },
+      {
+        "name": "seedance2.0",
+        "visible": true
+      },
+      {
+        "name": "seedance2.5",
+        "visible": true
+      },
+      {
+        "name": "sunburst",
+        "visible": false
+      },
+      {
+        "name": "wan3",
+        "visible": true
+      }
+    ],
+    "usable_group": {
+      "default": "默认分组",
+      "vip": "vip分组"
+    },
+    "user_group": {
+      "desc": "",
+      "group": ""
+    },
+    "vendors": [
+      {
+        "id": 2,
+        "name": "即梦",
+        "icon": "Jimeng.Color"
+      },
+      {
+        "id": 3,
+        "name": "字节跳动",
+        "icon": "Doubao.Color"
+      },
+      {
+        "id": 4,
+        "name": "xAI",
+        "icon": "XAI"
+      },
+      {
+        "id": 5,
+        "name": "MiniMax",
+        "icon": "Minimax.Color"
+      },
+      {
+        "id": 6,
+        "name": "grok",
+        "icon": "Grok"
+      },
+      {
+        "id": 7,
+        "name": "X.ai",
+        "icon": "Grok"
+      },
+      {
+        "id": 8,
+        "name": "零一万物",
+        "icon": "Yi.Color"
+      },
+      {
+        "id": 1,
+        "name": "OpenAI",
+        "icon": "OpenAI"
+      }
+    ]
+  },
+  "sampledAt": "2026-10-29T08:00:03.242Z"
+}

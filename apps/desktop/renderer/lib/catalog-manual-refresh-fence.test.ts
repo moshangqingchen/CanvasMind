@@ -21,6 +21,21 @@ function inventory(): CatalogInventoryState {
   } };
 }
 describe("per-connection manual refresh fence", () => {
+  it("keeps the manual display's current same-ID fact without forging source membership", () => {
+    const text = { id: "same-id", name: "Historical text", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const image = { id: text.id, name: "Current image", operations: ["image.generate"], outputKinds: ["image"] };
+    const current = { ...connection, config: { ...connection.config, modelScanStatus: "live", scannedModelIds: [text.id],
+      modelCatalogModels: [text], modelScopeCurrentModels: [image] } };
+    const prior = inventory(), pipeline: CatalogPipelineState = { schemaVersion: 1, supplierId: "owner", identityEpoch: "epoch", nextDispatchSeq: 4,
+      sources: {}, entries: { [`membership:${connection.id}`]: prior as unknown as JsonObject } };
+    const before = JSON.stringify(current);
+    const next = catalogManualRefreshPatches(pipeline, current, [key], "new", now)
+      .find(patch => patch.key === `membership:${connection.id}`)!.value as unknown as CatalogInventoryState;
+    expect(next.visibleModels).toEqual([image]);
+    expect(next.sources[key.sourceKey]?.acceptedModels).toEqual(prior.sources[key.sourceKey]?.acceptedModels);
+    expect(next.sources[key.sourceKey]?.baseline).toEqual(prior.sources[key.sourceKey]?.baseline);
+    expect(JSON.stringify(current)).toBe(before);
+  });
   it("keeps actual source baselines, clears stale candidates and leaves shared source eligibility unchanged", () => {
     const scheduler = enqueueCatalogReadJobs(emptyCatalogSchedulerState(), [key, shared], { now, mode: "daily", identityEpoch: "epoch", observationCycleId: "prior",
       revision: "old", sessionStartedAt: now - 60_000 }).state;

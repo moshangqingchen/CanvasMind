@@ -77,8 +77,11 @@ it("repairs five old pending cache contracts repeatedly without changing exact I
     for (const id of ids) {
       const request: NormalizedRequest = { connectionId: "isolated-miaowu", model: id,
         operation: id === "video-editing" ? "video.generate" : "video.image-to-video",
-        idempotencyKey: `isolated-${pass}-${id}`, prompt: "Ocean", parameters: { duration: 8, resolution: "4K", trim: true },
+        idempotencyKey: `isolated-${pass}-${id}`, prompt: "Ocean", parameters: {},
         assets: id === "video-editing" ? videos : [image] };
+      const unsupported = { ...request, parameters: { duration: 8, resolution: "4K", trim: true } };
+      expect((await adapter.validate(unsupported)).valid).toBe(false);
+      await expect(adapter.submit(unsupported)).rejects.toThrow();
       expect((await adapter.validate(request)).valid).toBe(true);
       const task = await adapter.submit(request);
       expect(task.status).toBe("succeeded");

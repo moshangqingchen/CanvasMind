@@ -3,6 +3,7 @@ import type { ModelDescriptor } from "@super-canvas/providers";
 import type { CanvasResponse, ProviderConnectionView } from "../lib/client-api";
 import { CANGYUAN_IMAGE_CONNECTOR } from "../lib/provider-presets";
 import { floatingPanelGeometry } from "./floating-panel-geometry";
+import { settledScreenshot } from "./helpers/settled-visual";
 
 const label = "视频面板避让验收";
 const origin = "https://panel-nonoverlap.invalid";
@@ -30,7 +31,7 @@ for (const scenario of [
   { name: "画布中部节点", viewport: { width: 1440, height: 900 }, zoom: 1, x: 160, y: 230 },
   { name: "窄窗口下部节点", viewport: { width: 620, height: 820 }, zoom: 1, x: 75, y: 350 },
 ]) {
-  test(`${scenario.name} 参数浮卡避让画布工具，滚动后仍可编辑和关闭`, async ({ page, request }, testInfo) => {
+  test(`${scenario.name} 单活动参数停靠避让画布工具，滚动后仍可编辑和关闭`, async ({ page, request }, testInfo) => {
     await page.setViewportSize(scenario.viewport);
     const errors: string[] = [];
     let submissions = 0;
@@ -56,6 +57,7 @@ for (const scenario of [
       ...stored, apiKey: "", apiKeySet: true, apiKeyUsable: true,
       config: { ...stored.config, supplierKey: "custom-panel-nonoverlap", supplierName: "隔离布局供应商",
         modelGroup: "视频布局", accountKeyGroup: "视频布局", modelScanStatus: "live",
+        modelScanComplete: true, modelScanCheckedAt: "2026-11-16T12:00:00Z", modelScanLastSuccessAt: "2026-11-16T12:00:00Z",
         modelCatalogModels: [model], scannedModelIds: [model.id] },
     };
     await page.route(/\/api\/suppliers(?:\?.*)?$/u, route => route.fulfill({ json: [] }));
@@ -91,12 +93,10 @@ for (const scenario of [
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     const panel = page.getByRole("dialog", { name: `${label} 模型与参数`, exact: true });
     await expect(panel.getByRole("combobox", { name: `${label} 模型`, exact: false })).toContainText(model.name);
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
-    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
 
-    // Include the whole canvas in the evidence, even on the old failing build.
-    await page.screenshot({ path: testInfo.outputPath("opened-panel-and-node.png") });
+    const close = page.getByRole("button", { name: `关闭 ${label} 参数`, exact: true });
+    await expect(page.locator('.canvas-parameter-dock[data-active="true"]')).toHaveCount(1);
+    await settledScreenshot(page, { path: testInfo.outputPath("opened-panel-and-node.png") }, testInfo, "opened-panel-and-node");
     const assertClear = () => expect.poll(async () => (await floatingPanelGeometry(panel)).floatingError).toBeLessThanOrEqual(1);
     await assertClear();
     if (scenario.name.includes("小地图")) {
@@ -105,7 +105,7 @@ for (const scenario of [
       await assertClear();
     }
     const card = page.locator('.react-flow__node[data-id="layout-video"] .node-card');
-    await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click({ trial: true });
+    await close.click({ trial: true });
     const body = panel.locator(".node-config-popover-body");
     await expect.poll(() => body.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
     const bodyBounds = await body.boundingBox();
@@ -122,11 +122,11 @@ for (const scenario of [
     await assertClear();
     await expect.poll(async () => (await savedNode()).data.parameters?.layout_field_11).toBe("滚动后已编辑");
     expect((await savedNode()).position).toEqual(initialPosition);
-    await page.screenshot({ path: testInfo.outputPath("scrolled-panel-and-uncovered-node.png") });
-    await panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click();
+    await settledScreenshot(page, { path: testInfo.outputPath("scrolled-panel-and-uncovered-node.png") }, testInfo, "scrolled-panel-and-uncovered-node");
+    await close.click();
     await expect(panel).toBeHidden();
-    // A floating overlay may cover world content; dismissing it must restore
-    // the original node's interaction without moving that node to make room.
+    // Closing the tab restores the full workspace without moving the original
+    // node's saved world position or losing its edited video parameters.
     await card.locator(".node-head").click({ trial: true });
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     await expect(finalField).toHaveValue("滚动后已编辑");

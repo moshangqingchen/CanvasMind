@@ -49,6 +49,53 @@ function fixture(supplier: RemainingVideoSupplier, baseUrl: string, modelId: str
   return { adapter, fetcher, fallback, resolver, connection, settings, model };
 }
 
+describe("词元完整视频型号的自动接口", () => {
+  it("does not submit an official video offer absent from this Key's current directory", async () => {
+    const id = "tx2.5-720p@s56c673";
+    for (const scannedModelIds of [[], ["tx2.5-720p@s99c999"]]) {
+      const f = fixture("tk1688", "https://api.tk1688.com/v1", id, "vip", [], { scannedModelIds });
+      const input = request(id, { duration: 5 });
+      expect((await f.adapter.validate(input)).valid).toBe(false);
+      await expect(f.adapter.submit(input)).rejects.toThrow();
+      expect(f.fetcher).not.toHaveBeenCalled();
+    }
+  });
+  it("uploads original bytes, preserves the merchant ID and recovers the same task for download", async () => {
+    const id = "tx2.5-720p@s56c673";
+    const local: ProviderAssetInput = { id: "original", kind: "image", role: "firstFrame", mimeType: "image/png", data: new Uint8Array([137, 80, 78, 71, 0, 255]) };
+    const f = fixture("tk1688", "https://api.tk1688.com/v1", id, "vip", [
+      Response.json({ task_id: "tx-task", status: "queued" }), Response.json({ task_id: "tx-task", status: "SUCCESS", artifact: { content_url: "https://media.example/original.mp4" } }),
+    ]);
+    const input = request(id, { seconds: 30, resolution: "720p", size: "720x1280" }, [local], "video.image-to-video");
+    expect((await f.adapter.validate(input)).valid).toBe(true);
+    const task = await f.adapter.submit(input);
+    expect(f.fetcher.mock.calls[0]?.[0]).toBe("https://api.tk1688.com/v1/videos");
+    const form = f.fetcher.mock.calls[0]?.[1]?.body as FormData;
+    expect(form.get("model")).toBe(id);
+    expect(form.get("seconds")).toBe("30");
+    expect(form.get("size")).toBe("720x1280");
+    expect(form.has("resolution")).toBe(false);
+    expect(new Uint8Array(await (form.get("input_reference") as Blob).arrayBuffer())).toEqual(local.data);
+    const completed = await f.adapter.poll(JSON.parse(JSON.stringify(task)));
+    expect(completed.status).toBe("succeeded");
+    expect(await f.adapter.extractOutputs(completed.result)).toMatchObject([{ kind: "video", url: "https://media.example/original.mp4" }]);
+    expect(f.fetcher.mock.calls[1]?.[0]).toBe("https://api.tk1688.com/v1/videos/tx-task");
+    for (const [, init] of f.fetcher.mock.calls) expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${apiKey}`);
+    expect(f.fallback.submit).not.toHaveBeenCalled();
+    expect(input.parameters).toEqual({ seconds: 30, resolution: "720p", size: "720x1280" });
+  });
+  it("rejects out-of-range saved values, conflicts and extra references before submitting", async () => {
+    const id = "tx2.0-480p", f = fixture("tk1688", "https://api.tk1688.com/v1", id, "vip");
+    for (const input of [request(id, { duration: 35 }), request(id, { duration: 5, seconds: 10 }), request(id, { duration: 5, resolution: "720p" }), request(id, { duration: 5 }, [image, first])]) {
+      const original = structuredClone(input);
+      expect((await f.adapter.validate(input)).valid).toBe(false);
+      await expect(f.adapter.submit(input)).rejects.toThrow();
+      expect(input).toEqual(original);
+    }
+    expect(f.fetcher).not.toHaveBeenCalled();
+  });
+});
+
 interface NativeCase {
   label: string; supplier: RemainingVideoSupplier; baseUrl: string; model: string; group: string;
   provider?: ProviderName; parameters: Record<string, unknown>; assets?: readonly ProviderAssetInput[];
@@ -519,6 +566,18 @@ describe("native video routing without a saved REST connector", () => {
     const f = fixture("secure", "https://token.secure-skill.com/v1", entry.id, "custom", [Response.json({ result_url: url })],
       { autoModelInterfaces: { [entry.id]: { model, connector, sourceUrl: "https://token.secure-skill.com/custom-docs" } } }, entry.provider, model);
     const input = request(entry.id, {}, [], entry.operation);
+    if (entry.operation === "music.generate") {
+      expect((await f.adapter.validate(input)).issues).toContainEqual(expect.objectContaining({ code: "unsupported_operation" }));
+      await expect(f.adapter.submit(input)).rejects.toThrow(/音乐生成功能已移除/);
+      const archived = { autoInterface: true, connectionId: f.connection.id, config: connector, remote: { result_url: url } };
+      const before = structuredClone(archived);
+      expect(await f.adapter.extractOutputs(archived)).toEqual([{ kind: "audio", url, mimeType: "audio/mpeg" }]);
+      expect(archived).toEqual(before);
+      expect(f.fetcher).not.toHaveBeenCalled();
+      expect(f.fallback.submit).not.toHaveBeenCalled();
+      expect(f.fallback.extractOutputs).not.toHaveBeenCalled();
+      return;
+    }
     expect((await f.adapter.validate(input)).valid).toBe(true);
     const task = await f.adapter.submit(input);
     expect(f.fetcher.mock.calls[0]?.[0]).toBe("https://token.secure-skill.com/v1/custom-media");

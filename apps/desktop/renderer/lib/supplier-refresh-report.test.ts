@@ -19,6 +19,111 @@ const connection = (items: ModelDescriptor[], patch: Record<string, unknown> = {
   config: { supplierId: "supplier", modelGroup: "vip", modelCatalogModels: items as never, modelScanStatus: "live", modelScanCheckedAt: "before", modelScanComplete: true, ...patch } as ProviderConnectionView["config"],
 });
 describe("supplier refresh evidence", () => {
+  it("separates marketplace membership by official group from each Key's access", () => {
+    const card = (id: string) => ({ id, capability: "image" as const });
+    const catalogGroup = (id: string, supplierGroupId: string, ids: string[]) =>
+      ({ ...group(id), supplierGroupId, models: ids.map(card) });
+    const before = supplier({ catalog: { groups: [catalogGroup("old-name", "007", ["a", "b"]), catalogGroup("other", "008", ["b"])] } });
+    const after = supplier({ scannedAt: "after", catalog: { groups: [
+      catalogGroup("renamed", "007", ["a", "new", "new"]), catalogGroup("other", "008", ["b", "a"]),
+      { ...catalogGroup("manual", "009", ["private"]), source: "manual" },
+      catalogGroup("langframe-key:uuid:canvas", "010", ["key-view"]),
+    ] } });
+    const report = buildSupplierRefreshResult(before, after, [connection([model("a"), model("b")])],
+      [connection([model("b")], { modelScanCheckedAt: "after" })]);
+    expect(report.directoryModelChanges).toEqual([
+      { id: "renamed", label: "renamed", supplierGroupId: "007", added: ["new"], missing: ["b"], firstDiscovered: [] },
+      { id: "other", label: "other", supplierGroupId: "008", added: ["a"], missing: [], firstDiscovered: [] },
+    ]);
+    expect(report.connections![0]!.modelRemovedModels.map(item => item.id)).toEqual(["a"]);
+    expect(supplierRefreshStatus(after, []).directoryModelChanges).toEqual([]);
+  });
+  it("requires comparable fresh, nonempty inventories for marketplace removals", () => {
+    const oldGroup = { ...group("vip"), models: [{ id: "old", capability: "video" as const }] };
+    const currentGroup = { ...group("vip"), models: [{ id: "new", capability: "video" as const }] };
+    const before = supplier({ catalog: { groups: [oldGroup] } });
+    const after = supplier({ scannedAt: "after", catalog: { groups: [currentGroup] } });
+    for (const current of [
+      { ...after, scanStatus: "failed" as const }, { ...after, scanStatus: "empty" as const },
+      { ...after, scannedAt: before.scannedAt }, { ...after, apiUrl: "https://other.invalid" },
+      { ...after, catalog: { groups: [group("vip")] } },
+      { ...after, catalog: { groups: [{ ...currentGroup, details: { source: "key-groups" as const, stale: true } }] } },
+    ]) expect(buildSupplierRefreshResult(before, current, [], []).directoryModelChanges).toEqual([]);
+    const retained = { ...currentGroup, models: [...currentGroup.models, { id: "historical", capability: "video" as const, metadata: { supplierCatalogModelStale: true } }] };
+    for (const current of [{ ...after, scanComplete: false }, { ...after, catalog: { groups: [retained] } }]) {
+      expect(buildSupplierRefreshResult(before, current, [], []).directoryModelChanges)
+        .toMatchObject([{ added: ["new"], missing: [], firstDiscovered: [] }]);
+    }
+    expect(buildSupplierRefreshResult({ ...before, scanComplete: false }, after, [], []).directoryModelChanges)
+      .toMatchObject([{ added: [], missing: [], firstDiscovered: ["new"] }]);
+  });
+  it("reports same-ID current media price and interface changes while preserving archived text bytes", () => {
+    const text: ModelDescriptor = { id: "changed", name: "Archived", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const current = { ...model(text.id), outputKinds: ["image" as const], metadata: { ...model(text.id).metadata, outputKindsSource: "declared" } };
+    const old = connection([text], { scannedModelIds: [text.id], modelScopeCurrentModels: [current] });
+    const next = connection([text], { scannedModelIds: [text.id], modelScanCheckedAt: "after", modelScopeCurrentModels: [{ ...current,
+      metadata: { ...current.metadata, autoInterfacePath: "/v1/images/changed" }, pricing: { ...current.pricing!, unitAmount: 2 } }] });
+    const snapshots = [JSON.stringify(old), JSON.stringify(next)];
+    const result = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [old], [next]).connections![0]!;
+    expect(result.modelCount).toBe(1);
+    expect(result.modelAddedIds).toEqual([]); expect(result.modelRemovedModels).toEqual([]);
+    expect(result.priceChanges.map(change => change.id)).toEqual([text.id]);
+    expect(result.interfaceChanges.map(change => change.id)).toEqual([text.id]);
+    expect([JSON.stringify(old), JSON.stringify(next)]).toEqual(snapshots);
+  });
+  it("scopes both sides before comparing IDs, prices and interfaces without rewriting text records", () => {
+    const text: ModelDescriptor = { id: "vision-reader", name: "Vision reader", operations: [], inputKinds: ["image", "text"], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const old = connection([text, model("keep"), { id: "newly-classified", name: "Unknown", operations: [] }], { scannedModelIds: [text.id, "keep", "newly-classified"] });
+    const next = connection([{ ...text, name: "Renamed text", pricing: { kind: "token", currency: "CNY", unitAmount: 99, checkedAt: "after", confidence: "exact" } }, model("keep", 2),
+      { ...text, id: "newly-classified" }], { modelScanCheckedAt: "after", scannedModelIds: [text.id, "keep", "newly-classified"] });
+    const snapshots = [JSON.stringify(old), JSON.stringify(next)];
+    const result = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [old], [next]).connections![0]!;
+    expect(result.modelCount).toBe(1);
+    expect(result.modelAddedIds).toEqual([]); expect(result.modelRemovedModels).toEqual([]);
+    expect(result.interfaceChanges).toEqual([]);
+    expect(result.priceChanges.map(change => change.id)).toEqual(["keep"]);
+    expect([JSON.stringify(old), JSON.stringify(next)]).toEqual(snapshots);
+    const idOnly = connection([{ id: text.id, name: text.id, operations: [] }, model("keep")], { modelScanCheckedAt: "after" });
+    const sparse = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [connection([text, model("keep")])], [idOnly]).connections![0]!;
+    expect(sparse.modelCount).toBe(1); // A bare ID has no media display signal.
+    expect(sparse.modelAddedIds).toEqual([]); expect(sparse.modelRemovedModels).toEqual([]);
+    expect(sparse.interfaceChanges).toEqual([]); expect(sparse.priceChanges).toEqual([]);
+  });
+
+  it("distinguishes a raw empty response from a successful text-only response filtered to zero", () => {
+    const text: ModelDescriptor = { id: "text-only", name: "Text", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared" } };
+    const filtered = connection([text], { modelScanCheckedAt: "after", scannedModelIds: [text.id] });
+    const result = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [], [filtered]).connections![0]!;
+    expect(result).toMatchObject({ status: "updated", modelCount: 0, modelAddedIds: [], modelRemovedModels: [] });
+    expect(result.message).toContain("原始目录返回模型：1");
+    expect(result.message).toContain("当前显示范围内模型：0");
+    const empty = connection([], { modelScanCheckedAt: "after", scannedModelIds: [], modelScanStatus: "empty", modelScanAttemptStatus: "empty" });
+    expect(buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [], [empty]).connections![0]!.message).toContain("供应商返回模型：0");
+  });
+  it("omits hidden unknown removals and repricing while preserving media-unknown differences and original records", () => {
+    const hidden: ModelDescriptor = { id: "opaque-record", name: "Opaque", operations: [],
+      pricing: { kind: "per-request", currency: "CNY", unitAmount: 1, checkedAt: "before", confidence: "exact" } };
+    const mediaUnknown: ModelDescriptor = { ...hidden, id: "opaque-visual", outputKinds: ["video"],
+      metadata: { outputKindsSource: "inferred", canvasRunnable: false } };
+    const old = connection([hidden, { ...hidden, id: "hidden-omitted" }, mediaUnknown, { ...mediaUnknown, id: "visible-omitted" }]);
+    const next = connection([{ ...hidden, pricing: { ...hidden.pricing!, unitAmount: 9 } },
+      { ...mediaUnknown, pricing: { ...mediaUnknown.pricing!, unitAmount: 2 } }], { modelScanCheckedAt: "after",
+      scannedModelIds: [hidden.id, mediaUnknown.id] });
+    const snapshots = [JSON.stringify(old), JSON.stringify(next)];
+    const report = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [old], [next]).connections![0]!;
+    expect(report.modelCount).toBe(1);
+    expect(report.modelAddedIds).toEqual([]);
+    expect(report.modelRemovedModels.map(row => row.id)).toEqual(["visible-omitted"]);
+    expect(report.priceChanges.map(row => row.id)).toEqual([mediaUnknown.id]);
+    expect(report.interfaceChanges).toEqual([]);
+    expect([JSON.stringify(old), JSON.stringify(next)]).toEqual(snapshots);
+    const hiddenOnly = buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [],
+      [connection([hidden], { scannedModelIds: [hidden.id], modelScanCheckedAt: "after" })]).connections![0]!;
+    expect(hiddenOnly).toMatchObject({ modelCount: 0, modelAddedIds: [], modelRemovedModels: [] });
+    expect(hiddenOnly.modelFirstDiscoveredIds ?? []).toEqual([]);
+    expect(hiddenOnly.message).toContain("原始目录返回模型：1；当前显示范围内模型：0");
+    expect(hiddenOnly.message).not.toContain("文本");
+  });
   it("does not compare a newly scanned manual Key with the pre-rotation Key baseline", () => {
     const before = { ...connection([model("old"), model("keep")]), credentialEpoch: "ciphertext-a" };
     const after = { ...connection([model("new"), model("keep", 2, "/changed")], { modelScanCheckedAt: "after" }), credentialEpoch: "ciphertext-b" };
@@ -54,6 +159,17 @@ describe("supplier refresh evidence", () => {
     expect(report.connections![0]!.modelRemovedModels.map(item => item.id)).toEqual(["just-removed"]);
     expect(report.message).toContain("未再返回 1");
     expect(JSON.stringify(report)).not.toContain("ancient");
+  });
+  it("recovers a pending inventory baseline after an empty result without counting retained models as grants", () => {
+    const pending = connection([], { modelScanCheckedAt: "partial", modelScanStatus: "empty", modelScanComplete: false,
+      modelScanPendingBaseline: [{ id: "gpt-image-2", name: "Prior" }, { id: "back", name: "Back" }] });
+    const current = connection([model("back"), model("new")], { modelScanCheckedAt: "current" });
+    const compare = (next: ProviderConnectionView) =>
+      buildSupplierRefreshResult(supplier(), supplier({ scannedAt: "after" }), [pending], [next]).connections![0]!;
+    expect(compare(current)).toMatchObject({ modelAddedIds: ["new"], modelRemovedModels: [{ id: "gpt-image-2", name: "Prior" }] });
+    const uncertain = connection([model("back"), { ...model("extra"), metadata: { catalogMembershipVerified: false } }],
+      { modelScanCheckedAt: "new-time", modelScanComplete: false });
+    expect(compare(uncertain)).toMatchObject({ modelCount: 1, modelAddedIds: [], modelRemovedModels: [] });
   });
   it("ignores stale successful inventories and failed attempts when computing changes", () => {
     const before = connection([model("old")]);
@@ -176,6 +292,9 @@ describe("supplier refresh evidence", () => {
     const saved = connection([model("existing")], { modelAddedIds: ["existing"], modelRemovedModels: [{ id: "history", name: "history" }] });
     const report = supplierRefreshStatus(record, [saved]);
     expect(report.status).toBe("updated");
+    expect(report.message).not.toMatch(/新增|未再返回/);
+    expect(report.keysComparable).toBe(false);
+    expect(report.directory?.groupsComparable).toBe(false);
     expect(report.connections![0]!.modelAddedIds).toEqual([]);
     expect(report.connections![0]!.modelRemovedModels).toEqual([]);
     expect(report.groupChanges).toEqual({ added: [], missing: [], renamed: [] });

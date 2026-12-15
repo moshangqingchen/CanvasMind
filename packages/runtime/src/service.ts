@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { canApplyCangyuanCurrentContract, isCangyuanTopazId, cangyuanCurrentModel, withCangyuanCurrentRequestParameters } from "@super-canvas/providers/cangyuan-current-models";
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { consumeCliArtifact } from "./cli-artifact.js";
@@ -5,7 +7,7 @@ import { readLocalMediaMetadata } from "./media-duration.js";
 import { imageOutputContractMismatches, inspectImageOutput, type ImageOutputInspection } from "./image-output.js";
 import { consumeValidatedVideoOutput, inspectVideoOutput, videoOutputContractMismatches, videoOutputParametersFromInput, type VideoOutputInspection } from "./video-output-validation.js";
 import { recordSubmissionPhase } from "./submission-timeline.js";
-import { repositoryScheduler, runtimeConcurrency, scheduleReadyNodes, type RuntimeConcurrency, type RuntimeScheduler } from "./scheduler.js";
+import { repositoryScheduler, runtimeConcurrency, scheduleReadyNodes, type RuntimeConcurrency, RuntimeScheduler } from "./scheduler.js";
 import { assertDesktopPublicAssets } from "./desktop-preflight.js";
 import { requiresPublicReferenceUrls } from "./reference-delivery.js";
 import { ImageMaskValidationError, resolveImageMask } from "./image-mask.js";
@@ -13,6 +15,7 @@ import { LocalReferenceChannelError, localReferenceChannelConfigured, localRefer
 import { langframeReferenceUploader } from "./langframe-reference-upload.js";
 import { monsterImageEvidence } from "@super-canvas/providers/monster-image-capabilities";
 import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { resolveImageModelContract } from "@super-canvas/providers/image-model-contract";
 import { evaluateImageParameters } from "@super-canvas/providers/image-parameter-contract";
 import { chuangxiangImageEvidence } from "@super-canvas/providers/chuangxiang-image-capabilities";
@@ -20,6 +23,8 @@ import { genimageImageRatioIssues, isGenimageImageConnection } from "@super-canv
 import { isChuangxiangMidjourneyConnection } from "@super-canvas/providers/chuangxiang-midjourney-contract";
 import { CloudGenerationUncertainError, cloudSubmissionId, isCloudSubmission, queryCloudGeneration, readCloudGenerationConfig, runCloudGeneration, testCloudGeneration, uploadCloudReferences, type CloudGenerationConfig } from "./cloud-generation.js";
 import {
+  decideGenerationOperation,
+  generationOperationLabel,
   getEdgeTargetPortId,
   renderPromptParts,
   runFingerprint,
@@ -63,10 +68,11 @@ import {
   JIJIU_IMAGE_IDS,
   pdogImageSizeSelection,
   GenericRestAdapter,
-  cangyuanMusicTransport,
+  cangyuanMusicRecoveryTransport,
   cangyuanResultRetention,
   isCangyuanMusicRequest,
   modelSupportsGenerationMedia,
+  savedModelAvailabilityError as keyInventoryError,
   AutoInterfaceAdapter,
   isChuangxiangImageConnection,
   bananaImageRoute,
@@ -117,6 +123,7 @@ import {
   consumeRemoteArtifact,
 } from "./remote-download.js";
 import { resultRetentionForInput, resultRetentionNote } from "./result-retention.js";
+import { streamVideoRanges } from "./video-ranges.js";
 import {
   aspectRatioFromPrompt,
   aspectRatioString,
@@ -167,15 +174,6 @@ type HistoricalInputSnapshot = { value: OutputValue } | { missing: true };
 
 type HistoricalInputs = Record<string, HistoricalInputSnapshot>;
 
-/** Server-only immutable execution input. Never serialize to a browser. */
-export interface PreparedRun {
-  canvasId: string;
-  canvasRevision: number;
-  scope: RunScope;
-  nodeId?: string;
-  nodeIds: string[];
-  revisionGraph: JsonObject;
-}
 
 export interface RuntimeOptions {
   repository?: Repository;
@@ -183,6 +181,8 @@ export interface RuntimeOptions {
   eventBus?: RuntimeEventBus;
   pollIntervalMs?: number;
   retryBaseDelayMs?: number;
+  /** Local allowance for one continuous video status-query outage, not a generation timeout. */
+  videoPollRetryTimeoutMs?: number;
   concurrency?: Partial<RuntimeConcurrency>;
   executionMode?: "inline" | "queue";
   enqueueRun?: (runId: string) => Promise<void>;
@@ -381,13 +381,20 @@ const delay = (ms: number, signal?: AbortSignal) =>
   });
 
 /** A read-only poll may finish after local shutdown; it must not mutate a stopped run. */
-function abortablePoll<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return work;
+function videoPollRetryExpired(): Error {
+  return new NeedsAttentionError("供应商视频任务状态查询持续失败，已达到本机故障恢复期限；原任务已保留，请稍后免费查询原任务，勿重新生成", { code: "video_poll_retry_timeout" });
+}
+
+function abortablePoll<T>(work: Promise<T>, signal?: AbortSignal, deadlineAt?: number): Promise<T> {
+  if (!signal && deadlineAt === undefined) return work;
   return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-    if (signal.aborted) abort();
-    else signal.addEventListener("abort", abort, { once: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); };
+    const abort = () => { cleanup(); reject(signal?.reason); };
+    work.then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
+    if (deadlineAt !== undefined) timer = setTimeout(() => { cleanup(); reject(videoPollRetryExpired()); }, Math.max(0, deadlineAt - Date.now()));
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
   });
 }
 
@@ -398,29 +405,29 @@ const fakePngBytes = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 );
-async function retryOperation<T>(operation: () => Promise<T>): Promise<T> {
+async function retryOperation<T>(operation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    signal?.throwIfAborted();
     try {
       return await operation();
     } catch (error) {
       lastError = error;
-      if (attempt < 2) await delay(400 * 2 ** attempt);
+      if (attempt < 2) await delay(400 * 2 ** attempt, signal);
     }
   }
   throw lastError;
 }
 
-function shouldRefreshRemoteArtifact(error: unknown): boolean {
+function transientDownloadFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return (
-    /Provider output download failed with HTTP (?:403|404|410)\b/u.test(
-      message,
-    ) ||
-    /(?:timed out|timeout|aborted|ECONNRESET|EPIPE|socket hang up|network)/iu.test(
-      message,
-    )
-  );
+  return /Provider output download failed with HTTP (?:408|429|5\d\d)\b/u.test(message) ||
+    /(?:timed out|timeout|aborted|ECONNRESET|ETIMEDOUT|EPIPE|EAI_AGAIN|socket hang up|network|fetch failed)/iu.test(message);
+}
+
+function shouldRefreshRemoteArtifact(error: unknown): boolean {
+  return transientDownloadFailure(error) ||
+    /Provider output download failed with HTTP (?:403|404|410)\b/u.test(error instanceof Error ? error.message : String(error));
 }
 const timestamp = () => new Date().toISOString();
 const asGraph = (value: JsonObject): WorkflowGraph =>
@@ -454,9 +461,7 @@ function configuredImageDescriptor(
     Array.isArray(connectionConfig.connector.models)
       ? connectionConfig.connector.models
       : [];
-  const catalogModels = Array.isArray(connectionConfig?.modelCatalogModels)
-    ? connectionConfig.modelCatalogModels
-    : [];
+  const catalogModels = currentModelCatalog(connectionConfig);
   return [...catalogModels, ...connectorModels].find(
     (candidate) => isRecord(candidate) && candidate.id === model,
   );
@@ -595,7 +600,7 @@ function hasInlineGenerationPrompt(node: WorkflowNode | undefined): boolean {
   if (!node) return false;
   const type = semanticType(node);
   return (
-    (type === "image-generation" || type === "video-generation" || type === "music-generation") &&
+    (type === "image-generation" || type === "video-generation") &&
     hasPromptText(promptPartsFromNodeData(nodeData(node)))
   );
 }
@@ -721,9 +726,14 @@ function rememberTaskCharge(input: JsonObject, task: ProviderTask): boolean {
   // Kept outside the potentially large providerTask snapshot so completion,
   // archival and subsequent free polling cannot erase the submit identity.
   const requestEvidence = isRecord(task.result) ? storedProviderRequestEvidence(task.result.upstreamRequestEvidence) : undefined;
-  const rememberRequestId = !storedProviderRequestEvidence(input.upstreamRequestEvidence) && requestEvidence;
-  if (rememberRequestId) input.upstreamRequestEvidence = { requestIds: [...rememberRequestId.requestIds],
-    observations: rememberRequestId.observations.map(observation => ({ ...observation })) };
+  const previous = storedProviderRequestEvidence(input.upstreamRequestEvidence);
+  // The final response can add a second ID in JSON. Only extend a receipt when
+  // it contains every original observation; polling cannot replace submit IDs.
+  const rememberRequestId = requestEvidence && (!previous ||
+    (requestEvidence.observations.length > previous.observations.length && previous.observations.every(old =>
+      requestEvidence.observations.some(item => item.source === old.source && item.requestId === old.requestId))));
+  if (rememberRequestId) input.upstreamRequestEvidence = { requestIds: [...requestEvidence.requestIds],
+    observations: requestEvidence.observations.map(observation => ({ ...observation })) };
   const charge = mergeChargeEvidence(storedChargeEvidence(input.providerCharge), extractProviderChargeEvidence(task.result));
   if (!charge || charge.source !== "provider_response" || charge.status === "unknown" ||
       JSON.stringify(input.providerCharge) === JSON.stringify(charge)) return Boolean(rememberRequestId);
@@ -759,18 +769,6 @@ function cliStopsTracking(task: ProviderTask): boolean {
 function cliTiming(config: JsonObject | undefined, key: "pollIntervalMs" | "taskTimeoutMs", fallback: number): number {
   const value = isRecord(config?.cli) ? config.cli[key] : undefined;
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : fallback;
-}
-
-function operationFor(
-  node: WorkflowNode,
-  hasImage: boolean,
-): NormalizedRequest["operation"] | null {
-  if (semanticType(node) === "image-generation")
-    return hasImage ? "image.edit" : "image.generate";
-  if (semanticType(node) === "video-generation")
-    return hasImage ? "video.image-to-video" : "video.generate";
-  if (semanticType(node) === "music-generation") return "music.generate";
-  return null;
 }
 
 const runStatusPriority: Readonly<Record<WorkflowRunRecord["status"], number>> =
@@ -809,6 +807,22 @@ function freezeConnection(
   };
 }
 
+function savedModelAvailabilityError(config: JsonObject, model?: string): string | null {
+  return keyInventoryError(Array.isArray(config.modelScopeCurrentModels)
+    ? { ...config, modelCatalogModels: currentModelCatalog(config) } : config, model);
+}
+
+/** A stable group may be renamed. A new Key, source or group cannot authorize a frozen request. */
+function sameSubmissionConnection(frozen: FrozenProviderConnection, current: ProviderConnectionRecord): boolean {
+  if (current.id !== frozen.id || current.provider !== frozen.provider ||
+      (current.encryptedSecret ?? null) !== (frozen.encryptedSecret ?? null)) return false;
+  const before = frozen.config, after = current.config;
+  if (["supplierId", "supplierSourceId", "accountKeyId", "baseUrl"].some(key => before[key] !== after[key])) return false;
+  const group = (config: JsonObject) => config.accountKeyGroupId != null && config.accountKeyGroupId !== ""
+    ? `id:${config.accountKeyGroupId}` : `name:${config.accountKeyGroup ?? config.modelGroup ?? ""}`;
+  return group(before) === group(after);
+}
+
 function frozenConnectionFromUnknown(
   value: unknown,
 ): FrozenProviderConnection | null {
@@ -839,10 +853,12 @@ function frozenConnectionsFromGraph(
   graph: WorkflowGraph,
 ): ReadonlyMap<string, FrozenProviderConnection> {
   const snapshots = new Map<string, FrozenProviderConnection>();
+  const seen = new Set<FrozenProviderConnection>();
   for (const node of graph.nodes) {
-    const snapshot = frozenConnectionFromUnknown(
-      nodeData(node).__runtimeConnection,
-    );
+    const value = nodeData(node).__runtimeConnection;
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    const snapshot = frozenConnectionFromUnknown(value);
     if (snapshot) snapshots.set(snapshot.id, snapshot);
   }
   return snapshots;
@@ -852,6 +868,13 @@ function frozenConnectionsFromGraph(
 // archive-only requests without restarting its cancelled/failed execution.
 const runOutputRecoveries = new WeakMap<Repository, Map<string, Promise<WorkflowRunRecord | null>>>();
 const cancellationUpdates = new WeakMap<Repository, Map<string, Promise<unknown>>>();
+const automaticRecoveryStarts = new WeakMap<Repository, Set<string>>();
+
+interface ProviderProgress {
+  providerTaskStatus: ProviderTask["status"];
+  providerProgress?: number;
+  providerProgressAt: string;
+}
 
 class RepoConnectionResolver implements ProviderConnectionResolver {
   constructor(
@@ -892,7 +915,10 @@ class RepoConnectionResolver implements ProviderConnectionResolver {
           ? record.config.baseUrl
           : undefined,
       headers: record.config.headers as Record<string, string> | undefined,
-      settings: record.config,
+      // A runtime view may select a current same-ID media fact while the
+      // persisted text row remains untouched for historical reads.
+      settings: Array.isArray(record.config.modelScopeCurrentModels)
+        ? { ...record.config, modelCatalogModels: currentModelCatalog(record.config) } : record.config,
     };
   }
 }
@@ -904,9 +930,12 @@ export class RunService {
   private readonly running = new Map<string, Promise<void>>();
   private readonly starting = new Set<string>();
   private readonly scheduler: RuntimeScheduler;
-  private readonly nodeConcurrency: number;
+  private readonly recoveryScheduler: RuntimeScheduler;
+  private readonly providerProgress = new Map<string, ProviderProgress>();
+  private readonly concurrency: ReturnType<typeof runtimeConcurrency>;
   private readonly pollIntervalMs?: number;
   private readonly retryBaseDelayMs: number;
+  private readonly videoPollRetryTimeoutMs: number;
   private readonly executionMode?: "inline" | "queue";
   private readonly enqueueRunOverride?: (runId: string) => Promise<void>;
   private readonly projectFileStore?: ProjectFileStore | null;
@@ -917,12 +946,16 @@ export class RunService {
   constructor(options: RuntimeOptions = {}) {
     this.repository = options.repository ?? getRepository();
     this.storage = options.storage ?? getObjectStorage();
-    const concurrency = runtimeConcurrency(options.concurrency);
-    this.scheduler = repositoryScheduler(this.repository, concurrency);
-    this.nodeConcurrency = concurrency.perRun;
+    this.concurrency = runtimeConcurrency(options.concurrency);
+    this.scheduler = repositoryScheduler(this.repository, this.concurrency);
+    // Background lookups must not consume admission slots for new work.
+    this.recoveryScheduler = new RuntimeScheduler(this.concurrency);
     this.eventBus = options.eventBus ?? getEventBus();
     this.pollIntervalMs = options.pollIntervalMs;
     this.retryBaseDelayMs = options.retryBaseDelayMs ?? 500;
+    this.videoPollRetryTimeoutMs = options.videoPollRetryTimeoutMs ?? 30 * 60_000;
+    if (!Number.isFinite(this.videoPollRetryTimeoutMs) || this.videoPollRetryTimeoutMs <= 0)
+      throw new RangeError("Video poll retry timeout must be positive and finite");
     this.executionMode = options.executionMode;
     this.enqueueRunOverride = options.enqueueRun;
     this.projectFileStore = options.projectFileStore;
@@ -961,7 +994,7 @@ export class RunService {
     if (provider === "fake")
       return nodeType === "video-generation"
         ? "fake-video-v1"
-        : nodeType === "music-generation" ? "fake-music-v1" : "fake-image-v1";
+        : "fake-image-v1";
 
     const connection =
       frozenConnection ?? (await this.repository.getConnection(connectionId));
@@ -969,6 +1002,12 @@ export class RunService {
     const modelGroup = connectionConfigString(config, "modelGroup");
     const configured = connectionConfigString(config, "defaultModel");
     if (provider === "weai") {
+      // The static migration table predates newer IDs on existing groups.
+      // Never turn a scanned selection (including a removed one) into a
+      // different paid model. Check it against the current inventory below.
+      const selected = explicitModel || configured;
+      if (selected && (Array.isArray(config?.scannedModelIds) || Array.isArray(config?.modelCatalogModels)) &&
+          ["live", "failed", "empty", "unauthorized"].includes(String(config?.modelScanStatus))) return selected;
       return normalizeWeAiModel(
         modelGroup,
         explicitModel ?? configured,
@@ -990,42 +1029,64 @@ export class RunService {
     return undefined;
   }
 
-  private async freezeModels(graph: WorkflowGraph): Promise<WorkflowGraph> {
+  private async freezeModels(graph: WorkflowGraph, selected: ReadonlySet<string>): Promise<WorkflowGraph> {
     const frozen = structuredClone(graph);
-    const connections = new Map<
-      string,
-      Promise<ProviderConnectionRecord | null>
-    >();
+    // Only older, server-created runs may supply prepared history during recovery.
+    delete (frozen as unknown as JsonObject).__preparedHistoricalInputs;
+    const connections = new Map<string, Promise<FrozenProviderConnection | null>>();
+    const cloudSuppliers = new Map<string, Promise<boolean>>();
+    const cloudConnections = new Map<string, FrozenProviderConnection>();
+    let cloudCheck: Promise<CloudGenerationConfig> | undefined;
+    const checkedCloud = async () => {
+      const config = await readCloudGenerationConfig();
+      if (!config) throw new Error("请先配置云端生图服务");
+      await testCloudGeneration(config);
+      return config;
+    };
     await Promise.all(
       frozen.nodes.map(async (node) => {
         const data = nodeData(node);
         // Canvas/project JSON is untrusted. Only this server may mint execution snapshots.
         delete data.__runtimeConnection;
+        delete data.__runtimeCliConfig;
+        if (!selected.has(node.id)) return;
         const type = semanticType(node);
-        if (type !== "image-generation" && type !== "video-generation" && type !== "music-generation") return;
+        if (type !== "image-generation" && type !== "video-generation") return;
         const provider =
           typeof data.provider === "string" ? data.provider : "fake";
         const connectionId =
           typeof data.connectionId === "string"
             ? data.connectionId
             : "fake-default";
-        let connection: ProviderConnectionRecord | null = null;
+        let connection: FrozenProviderConnection | null = null;
         if (connectionId !== "fake-default") {
           let pending = connections.get(connectionId);
           if (!pending) {
-            pending = this.repository.getConnection(connectionId);
+            pending = this.repository.getConnection(connectionId).then(record => record ? freezeConnection(record) : null);
             connections.set(connectionId, pending);
           }
           connection = await pending;
           if (connection) {
             const supplierId = connection.config.supplierId;
-            const supplier = typeof supplierId === "string" ? await this.repository.getSupplier(supplierId) : null;
-            const useCloud = type === "image-generation" && supplier?.state?.generationTransport === "cloudflare";
+            let useCloud = false;
+            if (type === "image-generation" && typeof supplierId === "string") {
+              let transport = cloudSuppliers.get(supplierId);
+              if (!transport) {
+                transport = this.repository.getSupplier(supplierId).then(supplier => supplier?.state?.generationTransport === "cloudflare");
+                cloudSuppliers.set(supplierId, transport);
+              }
+              useCloud = await transport;
+            }
             if (useCloud && !["openai", "weai", "rest", "langframe"].includes(connection.provider))
               throw new Error("该供应商接口暂不支持云端生图，请取消云端选项后使用本机方式");
-            const cloud = useCloud ? await readCloudGenerationConfig() : null;
-            if (useCloud) await testCloudGeneration(cloud);
-            data.__runtimeConnection = { ...freezeConnection(connection), ...(cloud ? { cloudGeneration: cloud } : {}) };
+            if (useCloud) {
+              const cloudGeneration = await (cloudCheck ??= checkedCloud());
+              const withCloud = cloudConnections.get(connectionId) ?? { ...connection, cloudGeneration };
+              cloudConnections.set(connectionId, withCloud);
+              data.__runtimeConnection = withCloud;
+            } else {
+              data.__runtimeConnection = connection;
+            }
           }
         }
         if (provider === "cli" && (!connection || connection.provider !== "cli"))
@@ -1038,7 +1099,7 @@ export class RunService {
           type,
           requestedModel,
           data.parameters,
-          connection ? freezeConnection(connection) : null,
+          connection,
         );
         if (model) data.model = model;
         if (provider === "weai") {
@@ -1116,16 +1177,14 @@ export class RunService {
       return output;
     };
 
-    for (const nodeId of selected) {
-      const snapshots: HistoricalInputs = {};
-      for (const edge of graph.edges) {
-        if (edge.target !== nodeId || selected.has(edge.source)) continue;
-        const output = await resolveSource(edge.source);
-        snapshots[edge.source] = output
-          ? { value: structuredClone(output) }
-          : { missing: true };
-      }
-      byTarget.set(nodeId, snapshots as JsonObject);
+    for (const edge of graph.edges) {
+      if (!selected.has(edge.target) || selected.has(edge.source)) continue;
+      const snapshots: JsonObject = byTarget.get(edge.target) ?? Object.create(null);
+      const output = await resolveSource(edge.source);
+      snapshots[edge.source] = output
+        ? { value: structuredClone(output) }
+        : { missing: true };
+      byTarget.set(edge.target, snapshots);
     }
     return byTarget;
   }
@@ -1141,9 +1200,17 @@ export class RunService {
     );
     const selected = new Set(nodeIds);
     const existingNodeRuns = await this.repository.listNodeRuns(run.id);
+    if (existingNodeRuns.some(node => node.inputJson.originalTaskRecoveryId)) return;
     const existingByNodeId = new Map(
       existingNodeRuns.map((nodeRun) => [nodeRun.nodeId, nodeRun]),
     );
+    // A normal batch already contains all input snapshots. Only interrupted
+    // legacy creations need to look up missing upstream inputs.
+    if (nodeIds.every(id => {
+      const existing = existingByNodeId.get(id);
+      return existing?.inputJson.historicalInputs !== undefined &&
+        (run.scope !== "selection" || existing.inputJson.paidRetryPolicy === "approval-required");
+    })) return;
     const preparedInputs = run.revisionGraph.__preparedHistoricalInputs;
     const historicalInputs = isRecord(preparedInputs)
       ? new Map(
@@ -1192,113 +1259,7 @@ export class RunService {
     }
   }
 
-  async prepareRun(input: {
-    canvasId: string;
-    scope: RunScope;
-    nodeId?: string;
-    nodeIds?: readonly string[];
-  }): Promise<PreparedRun> {
-    const canvas = await this.repository.getCanvas(input.canvasId);
-    if (!canvas) throw new Error("Canvas not found");
-    const graph = await this.freezeModels(asGraph(canvas.graph));
-    const validation = validateGraph(graph, {
-      checkPorts: true,
-      checkRequiredInputs: false,
-    });
-    if (!validation.valid)
-      throw new Error(
-        validation.errors.map((error) => error.message).join("; "),
-      );
-    const nodeIds = selectRunNodeIds(
-      graph,
-      input.scope,
-      input.nodeId,
-      input.nodeIds,
-    );
-    const selected = new Set(nodeIds);
-    assertDesktopPublicAssets(graph, selected);
-    const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
-    const missingRequiredInputs = validateGraph(graph, {
-      checkPorts: true,
-      checkRequiredInputs: true,
-    }).errors.filter(
-      (error) =>
-        error.code === "missing_required_input" &&
-        error.nodeId !== undefined &&
-        selected.has(error.nodeId) &&
-        !(
-          error.portId === "prompt" &&
-          hasInlineGenerationPrompt(nodeById.get(error.nodeId))
-        ),
-    );
-    if (missingRequiredInputs.length > 0) {
-      throw new Error(
-        missingRequiredInputs.map((error) => error.message).join("; "),
-      );
-    }
-    const historicalInputs = await this.freezeHistoricalInputs(
-      graph,
-      input.canvasId,
-      selected,
-    );
-    for (const [nodeId, inputs] of historicalInputs) {
-      for (const [sourceId, snapshot] of Object.entries(inputs)) {
-        if (
-          snapshot &&
-          typeof snapshot === "object" &&
-          !Array.isArray(snapshot) &&
-          "missing" in snapshot &&
-          snapshot.missing === true
-        )
-          throw new Error(
-            `节点 ${nodeId} 的上游 ${sourceId} 没有可用成果，请先生成上游或连接有效素材`,
-          );
-      }
-    }
-    return {
-      canvasId: canvas.id,
-      canvasRevision: canvas.revision,
-      scope: input.scope,
-      ...(input.nodeId ? { nodeId: input.nodeId } : {}),
-      nodeIds: [...nodeIds],
-      revisionGraph: {
-        ...graph,
-        __preparedHistoricalInputs: Object.fromEntries(historicalInputs),
-      } as unknown as JsonObject,
-    };
-  }
 
-  async createRunFromPrepared(
-    prepared: PreparedRun,
-    clientRequestId: string,
-  ): Promise<WorkflowRunRecord> {
-    let run = await this.repository.getRunByClientRequest(
-      prepared.canvasId,
-      clientRequestId,
-    );
-    if (!run) {
-      assertDesktopPublicAssets(asGraph(prepared.revisionGraph), new Set(prepared.nodeIds));
-      run = await this.repository.createRun({
-        id: randomUUID(),
-        canvasId: prepared.canvasId,
-        clientRequestId,
-        scope: prepared.scope,
-        nodeId: prepared.nodeId ?? null,
-        nodeIds: prepared.scope === "selection" ? [...prepared.nodeIds] : null,
-        status: "queued",
-        revisionGraph: structuredClone(prepared.revisionGraph),
-      });
-    }
-    if (run.status !== "queued" && run.status !== "running") return run;
-    await this.ensureNodeRuns(run);
-    this.publish({
-      type: "run",
-      runId: run.id,
-      payload: { status: run.status, nodeIds: prepared.nodeIds },
-    });
-    await this.scheduleRun(run.id);
-    return run;
-  }
 
   async createRun(input: {
     canvasId: string;
@@ -1323,8 +1284,8 @@ export class RunService {
           catch { return false; } // Invalid/removed dependencies also reject before submission.
         });
       if (!canvas) throw new Error("Canvas not found");
-      const graph = await this.freezeModels(asGraph(canvas.graph));
-      const validation = validateGraph(graph, {
+      const sourceGraph = asGraph(canvas.graph);
+      const validation = validateGraph(sourceGraph, {
         checkPorts: true,
         checkRequiredInputs: false,
       });
@@ -1333,12 +1294,15 @@ export class RunService {
           validation.errors.map((error) => error.message).join("; "),
         );
       const nodeIds = selectRunNodeIds(
-        graph,
+        sourceGraph,
         input.scope,
         input.nodeId,
         input.nodeIds,
       );
       const selected = new Set(nodeIds);
+      const graph = await this.freezeModels(sourceGraph, selected);
+      if (graph.nodes.some(node => selected.has(node.id) && semanticType(node) === "music-generation"))
+        throw new Error("音乐生成功能已移除，历史音频和任务记录仍保留。");
       assertDesktopPublicAssets(graph, selected);
       const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
       const missingRequiredInputs = validateGraph(graph, {
@@ -1359,6 +1323,7 @@ export class RunService {
           missingRequiredInputs.map((error) => error.message).join("; "),
         );
       }
+      const historical = await this.freezeHistoricalInputs(graph, input.canvasId, selected);
       run = await this.repository.createRun({
         id: randomUUID(),
         canvasId: input.canvasId,
@@ -1368,7 +1333,13 @@ export class RunService {
         nodeIds: input.scope === "selection" ? [...nodeIds] : null,
         status: "queued",
         revisionGraph: graph as unknown as JsonObject,
-      });
+      }, nodeIds.map(nodeId => ({
+        id: randomUUID(), nodeId,
+        inputJson: {
+          historicalInputs: historical.get(nodeId) ?? {},
+          ...(input.scope === "selection" ? { paidRetryPolicy: "approval-required" } : {}),
+        },
+      })));
     }
 
     if (run.status !== "queued" && run.status !== "running") return run;
@@ -1514,6 +1485,8 @@ export class RunService {
 
   /** Resume a failed or indeterminate run without creating a new provider task. */
   public async retryRun(runId: string): Promise<WorkflowRunRecord | null> {
+    if (automaticRecoveryStarts.get(this.repository)?.has(runId))
+      throw new Error("正在恢复原任务，请等待状态更新");
     if (runOutputRecoveries.get(this.repository)?.has(runId))
       throw new Error("正在取回已有结果，请等待归档完成");
     const run = await this.repository.getRun(runId);
@@ -1535,7 +1508,7 @@ export class RunService {
       )
     ) {
       throw new Error(
-        "导演方案的付费调用失败后必须重新报价并确认，不能直接重试",
+        "所选节点的付费调用失败后必须重新确认，不能直接重试",
       );
     }
     // Check every interrupted submission before clearing any node's diagnostic.
@@ -1612,6 +1585,8 @@ export class RunService {
 
   /** Archive a stored successful response without submitting, polling, or resuming the graph. */
   public recoverRunOutputs(runId: string): Promise<WorkflowRunRecord | null> {
+    if (automaticRecoveryStarts.get(this.repository)?.has(runId))
+      return Promise.reject(new Error("正在恢复原任务，请等待状态更新"));
     let recoveries = runOutputRecoveries.get(this.repository);
     if (!recoveries) {
       recoveries = new Map();
@@ -1765,6 +1740,31 @@ export class RunService {
 
   subscribe(listener: (event: RuntimeEvent) => void): () => void {
     return this.eventBus.subscribe(listener);
+  }
+
+  public getProviderProgress(nodeRunId: string): ProviderProgress | undefined {
+    return this.providerProgress.get(nodeRunId);
+  }
+
+  /** Keep changing percentages live. Only existing checkpoints write the large desktop database. */
+  private observeProviderTask(
+    runId: string, nodeRunId: string, nodeId: string, input: JsonObject, task: ProviderTask,
+  ): void {
+    const progress = task.progress;
+    const percent = typeof progress === "number" && Number.isFinite(progress) && progress >= 0 && progress <= 1
+      ? progress === 1 ? 100 : Math.min(99.99, Math.round(progress * 10_000) / 100) : undefined;
+    if (this.providerProgress.has(nodeRunId) && input.providerTaskStatus === task.status &&
+        (percent === undefined || input.providerProgress === percent)) return;
+    const providerProgressAt = timestamp();
+    input.providerTaskStatus = task.status;
+    input.providerProgressAt = providerProgressAt;
+    if (percent !== undefined) input.providerProgress = percent;
+    this.providerProgress.set(nodeRunId, { providerTaskStatus: task.status, providerProgressAt,
+      ...(typeof input.providerProgress === "number" ? { providerProgress: input.providerProgress } : {}) });
+    if (task.status === "running" || task.status === "queued") {
+      this.publish({ type: "node", runId, nodeRunId, payload: { nodeId, status: "running",
+        providerProgressAt, ...(percent !== undefined ? { providerProgress: percent } : {}) } });
+    }
   }
 
   private publish(event: Omit<import("./events.js").RuntimeEvent, "at">): void {
@@ -2037,7 +2037,13 @@ export class RunService {
     const graph = asGraph(run.revisionGraph);
     const nodeMap = new Map(graph.nodes.map((node) => [node.id, node]));
     const nodeRuns = await this.repository.listNodeRuns(runId);
-    const orderedNodeIds = selectRunNodeIds(
+    // Automatic recovery is deliberately not a workflow retry. The marker is
+    // durable before the run is made active, including across another crash.
+    const originalTasksOnly = nodeRuns.some(node => node.inputJson.originalTaskRecoveryId);
+    const orderedNodeIds = originalTasksOnly ? nodeRuns.filter(node =>
+      node.providerTaskId && node.inputJson.originalTaskRecoveryId === node.providerTaskId &&
+      (node.status === "running" || node.status === "archiving") && nodeMap.has(node.nodeId),
+    ).map(node => node.nodeId) : selectRunNodeIds(
       graph,
       run.scope,
       run.nodeId ?? undefined,
@@ -2051,13 +2057,19 @@ export class RunService {
     const statuses = new Map(
       nodeRuns.map((nodeRun) => [nodeRun.nodeId, nodeRun.status]),
     );
+    const frozenConnections = frozenConnectionsFromGraph(graph);
     const adapters = this.adapters(
-      new RepoConnectionResolver(
-        this.repository,
-        frozenConnectionsFromGraph(graph),
-      ),
+      new RepoConnectionResolver(this.repository, frozenConnections),
     );
     let overall: WorkflowRunRecord["status"] = "succeeded";
+
+    if (originalTasksOnly) {
+      const recovering = new Set(orderedNodeIds);
+      for (const node of nodeRuns) {
+        if (recovering.has(node.nodeId) || node.status === "succeeded") continue;
+        overall = combineRunStatus(overall, node.status === "failed" ? "failed" : "needs_attention");
+      }
+    }
 
     for (const nodeRun of nodeRuns) {
       const node = nodeMap.get(nodeRun.nodeId);
@@ -2067,7 +2079,7 @@ export class RunService {
     }
 
     const historicalSourceIds = new Set(
-      graph.edges
+      (originalTasksOnly ? [] : graph.edges)
         .filter(
           (edge) => selected.has(edge.target) && !selected.has(edge.source),
         )
@@ -2171,7 +2183,7 @@ export class RunService {
         return true;
       }
 
-      const unavailableDependencies = graph.edges
+      const unavailableDependencies = (originalTasksOnly ? [] : graph.edges)
         .filter((edge) => edge.target === nodeId && selected.has(edge.source))
         .map((edge) => ({
           nodeId: edge.source,
@@ -2250,6 +2262,8 @@ export class RunService {
           nodeRunId: nodeRun.id,
           payload: { nodeId, status: claimed.status },
         });
+        if (originalTasksOnly && (!claimed.providerTaskId || claimed.providerTaskId !== nodeRun.inputJson.originalTaskRecoveryId))
+          throw new NeedsAttentionError("原任务 ID 已变化，已停止恢复，未提交生成");
         const output = await this.executeNode(
           node,
           graph,
@@ -2259,7 +2273,7 @@ export class RunService {
           runId,
           claimed,
           signal,
-        );
+        ).finally(() => this.providerProgress.delete(claimed.id));
         const currentRun = await this.repository.getRun(runId);
         if (currentRun?.status === "cancelled") {
           throw new CancelledError("运行已取消");
@@ -2267,6 +2281,7 @@ export class RunService {
         const completedNode = await this.repository.getNodeRun(nodeRun.id);
         await this.restoreSuccessfulProviderModel(
           completedNode ?? claimed,
+          frozenConnections,
         ).catch(() => undefined);
         await this.updateNodeRunOrCancel(runId, nodeRun.id, {
           status: "succeeded",
@@ -2309,6 +2324,7 @@ export class RunService {
         await this.quarantineUnknownProviderModel(
           error,
           authoritativeNode ?? nodeRun,
+          frozenConnections,
         ).catch(() => undefined);
         await this.recordCyberAfeiCapabilityDenial(
           error,
@@ -2394,14 +2410,14 @@ export class RunService {
       return true;
     };
     const dependencies = new Map<string, string[]>();
-    for (const edge of graph.edges) {
+    for (const edge of originalTasksOnly ? [] : graph.edges) {
       const inputs = dependencies.get(edge.target) ?? [];
       inputs.push(edge.source);
       dependencies.set(edge.target, inputs);
     }
     const stopAdmission = new AbortController();
     const admissionSignal = AbortSignal.any([signal, stopAdmission.signal]);
-    const completed = await scheduleReadyNodes(orderedNodeIds, dependencies, this.nodeConcurrency, async (nodeId) => {
+    const resources = new Map(orderedNodeIds.map(nodeId => {
       const node = nodeMap.get(nodeId);
       const record = nodeRunByNodeId.get(nodeId);
       const data = node ? nodeData(node) : {};
@@ -2412,9 +2428,19 @@ export class RunService {
       const connection = generation
         ? (typeof record?.inputJson.connectionId === "string" ? record.inputJson.connectionId : data.connectionId ?? "fake-default")
         : undefined;
+      // Use the same frozen identity as submission and recovery. Groups and
+      // protocols of one supplier share capacity. Legacy and CLI use provider.
+      const frozen = connection && provider !== "cli" ? frozenConnections.get(connection) : undefined;
+      const supplierId = frozen && frozen.provider === provider && typeof frozen.config.supplierId === "string"
+        ? frozen.config.supplierId.trim() || undefined
+        : undefined;
+      return [nodeId, { provider, connection, supplierId, ...(provider === "cli" ? { connectionLimit: 1 } : {}) }] as const;
+    }));
+    const completed = await scheduleReadyNodes(orderedNodeIds, dependencies, this.concurrency.perRun, async (nodeId) => {
       // Claim only after admission; queued cancellation is checked inside the callback.
       try {
-        return await this.scheduler.withCapacity({ provider, connection, ...(provider === "cli" ? { connectionLimit: 1 } : {}) }, async () => {
+        const scheduler = originalTasksOnly ? this.recoveryScheduler : this.scheduler;
+        return await scheduler.withCapacity(resources.get(nodeId)!, async () => {
           try {
             const proceed = await executeScheduledNode(nodeId);
             if (!proceed) { executionLost = true; stopAdmission.abort(); }
@@ -2429,7 +2455,7 @@ export class RunService {
         if (admissionSignal.aborted && error === admissionSignal.reason) return false;
         throw error;
       }
-    });
+    }, this.concurrency.perRunBySupplier ? nodeId => resources.get(nodeId)?.supplierId : undefined);
     if (!completed) return;
 
     // The repository has no compare-and-swap node patch. Keep outputs in
@@ -2536,7 +2562,7 @@ export class RunService {
     if (provider === "langframe") {
       const connection = cliRecovery?.frozenConnection ?? await this.repository.getConnection(connectionId);
       const baseUrl = connectionConfigString(connection?.config, "baseUrl");
-      const catalog = connection?.config.modelCatalogModels;
+      const catalog = currentModelCatalog(connection?.config);
       const descriptor = Array.isArray(catalog) ? catalog.find(model => isRecord(model) && model.id === cliRecovery?.model) : undefined;
       const operations = isRecord(descriptor) && Array.isArray(descriptor.operations) ? descriptor.operations : [];
       const video = operations.some(operation => typeof operation === "string" && operation.startsWith("video."));
@@ -2557,7 +2583,7 @@ export class RunService {
       }
       const baseUrl = connectionConfigString(connection?.config, "baseUrl");
       const config = isCangyuanMusicRequest(cliRecovery?.model, baseUrl)
-        ? { ...savedConfig, ...cangyuanMusicTransport(cliRecovery?.parameters?.audio_format) }
+        ? { ...savedConfig, ...cangyuanMusicRecoveryTransport(cliRecovery?.parameters?.audio_format, cliRecovery?.model) }
         : savedConfig;
       return {
         providerTaskId,
@@ -2581,6 +2607,7 @@ export class RunService {
   private async quarantineUnknownProviderModel(
     error: unknown,
     nodeRun: NodeRunRecord,
+    frozenConnections: ReadonlyMap<string, FrozenProviderConnection>,
   ): Promise<void> {
     if (nodeRun.inputJson.provider !== "weai") return;
     const connectionId = nodeRun.inputJson.connectionId;
@@ -2591,10 +2618,12 @@ export class RunService {
     if (rejectedModel !== requestedModel) return;
 
     const connection = await this.repository.getConnection(connectionId);
+    const frozen = frozenConnections.get(connectionId);
     if (
       !connection ||
       connection.config.supplierArchived === true ||
-      connection.provider !== "weai"
+      connection.provider !== "weai" || !frozen || !sameSubmissionConnection(frozen, connection) ||
+      savedModelAvailabilityError(connection.config, requestedModel)
     )
       return;
     const detectedAt = new Date().toISOString();
@@ -2636,8 +2665,8 @@ export class RunService {
     // A single route miss is not authoritative for We-AI. The authenticated
     // model plaza and /models endpoint can still list the model while one
     // generation gateway temporarily returns "Unknown model". Only hide it
-    // after three consecutive generation rejections; any successful call
-    // below restores it immediately.
+    // after three consecutive generation rejections. A newer scan can
+    // revalidate the model without borrowing permission from another Key.
     if (consecutiveFailures < WEAI_UNKNOWN_MODEL_QUARANTINE_THRESHOLD) {
       await this.repository.saveConnection({
         id: connection.id,
@@ -2645,7 +2674,7 @@ export class RunService {
         provider: connection.provider,
         encryptedSecret: connection.encryptedSecret,
         config: nextConfig,
-      });
+      }, { expected: connection });
       return;
     }
 
@@ -2688,11 +2717,12 @@ export class RunService {
             }
           : {}),
       },
-    });
+    }, { expected: connection });
   }
 
   private async restoreSuccessfulProviderModel(
     nodeRun: NodeRunRecord,
+    frozenConnections: ReadonlyMap<string, FrozenProviderConnection>,
   ): Promise<void> {
     if (nodeRun.inputJson.provider !== "weai") return;
     const connectionId = nodeRun.inputJson.connectionId;
@@ -2700,10 +2730,12 @@ export class RunService {
     if (typeof connectionId !== "string" || typeof model !== "string") return;
 
     const connection = await this.repository.getConnection(connectionId);
+    const frozen = frozenConnections.get(connectionId);
     if (
       !connection ||
       connection.config.supplierArchived === true ||
-      connection.provider !== "weai"
+      connection.provider !== "weai" || !frozen || !sameSubmissionConnection(frozen, connection) ||
+      savedModelAvailabilityError(connection.config, model)
     )
       return;
     const nextConfig: JsonObject = { ...connection.config };
@@ -2724,25 +2756,8 @@ export class RunService {
       else delete nextConfig[field];
     }
 
-    if (Array.isArray(connection.config.scannedModelIds)) {
-      const scannedModelIds = [
-        ...new Set([
-          ...connection.config.scannedModelIds.flatMap((value) =>
-            typeof value === "string" && value.trim() ? [value.trim()] : [],
-          ),
-          model,
-        ]),
-      ];
-      if (
-        scannedModelIds.length !== connection.config.scannedModelIds.length ||
-        !connection.config.scannedModelIds.includes(model)
-      ) {
-        nextConfig.scannedModelIds = scannedModelIds;
-        nextConfig.modelScanStatus = "live";
-        changed = true;
-      }
-    }
-
+    // A late result clears transient failures only. It is never a Key scan
+    // and cannot restore an ID removed since the task was submitted.
     if (!changed) return;
     await this.repository.saveConnection({
       id: connection.id,
@@ -2750,7 +2765,7 @@ export class RunService {
       provider: connection.provider,
       encryptedSecret: connection.encryptedSecret,
       config: nextConfig,
-    });
+    }, { expected: connection });
   }
 
   private async recordCyberAfeiCapabilityDenial(
@@ -2815,6 +2830,7 @@ export class RunService {
     request: NormalizedRequest,
     nodeRun: NodeRunRecord,
     signal: AbortSignal,
+    beforeSubmit: () => Promise<void>,
   ): Promise<ProviderTask> {
     const maximumAttempts =
       nodeRun.inputJson.provider === "cli" || adapter instanceof CliProviderAdapter ||
@@ -2826,6 +2842,7 @@ export class RunService {
         if (run?.status === "cancelled" || current?.status === "cancel_requested" || current?.status === "cancelled")
           throw new CancelledError("运行已取消");
         if (current?.providerTaskId) throw new NeedsAttentionError("供应商任务已经存在，已停止重复提交");
+        await beforeSubmit();
         signal.throwIfAborted();
         return await adapter.submit(request);
       } catch (error) {
@@ -2853,14 +2870,70 @@ export class RunService {
     throw new Error("供应商提交重试耗尽");
   }
 
-  /** Restart only cloud lookups for interrupted jobs, never new paid submissions. */
-  public async resumeInterruptedCloudRuns(): Promise<void> {
-    for (const run of await this.repository.listRunsByStatus(["needs_attention"])) {
-      if (Date.now() - Date.parse(run.updatedAt) > 26 * 60 * 60_000) continue;
-      const nodes = await this.repository.listNodeRuns(run.id);
-      const waiting = nodes.filter(node => node.status === "needs_attention");
-      if (waiting.length && waiting.every(node => isCloudSubmission(node.providerTaskId))) {
-        await this.retryRun(run.id).catch(() => {});
+  /** Reattach only to previously accepted provider jobs. Dispatch never waits for a poll. */
+  public resumeInterruptedProviderRuns(): Promise<void> {
+    return this.resumeOriginalTasks(false);
+  }
+
+  public resumeInterruptedCloudRuns(): Promise<void> {
+    return this.resumeOriginalTasks(true);
+  }
+
+  private async resumeOriginalTasks(cloudOnly: boolean): Promise<void> {
+    const starts = automaticRecoveryStarts.get(this.repository) ?? new Set<string>();
+    automaticRecoveryStarts.set(this.repository, starts);
+    for (const run of await this.repository.listRunsByStatus(["needs_attention", "failed"])) {
+      if (this.shutdownSignal?.aborted) return;
+      if (starts.has(run.id) || this.running.has(run.id) || isRunRecoveryExpired(run) ||
+          runOutputRecoveries.get(this.repository)?.has(run.id)) continue;
+      const cloudExpired = Date.now() - Date.parse(run.updatedAt) > 26 * 60 * 60_000;
+      if (cloudOnly && cloudExpired) continue;
+      starts.add(run.id);
+      try {
+        const graph = asGraph(run.revisionGraph);
+        const nodes = await this.repository.listNodeRuns(run.id);
+        const eligible = nodes.filter(node => {
+          const cloud = isCloudSubmission(node.providerTaskId);
+          if (!node.providerTaskId?.trim() || node.outputAssetIds.length || (cloud ? cloudExpired : cloudOnly) ||
+              !["needs_attention", "failed", "running", "archiving"].includes(node.status)) return false;
+          const source = graph.nodes.find(item => item.id === node.nodeId);
+          if (!source || !["image-generation", "video-generation"].includes(semanticType(source))) return false;
+          const provider = node.inputJson.provider ?? nodeData(source).provider;
+          if (provider === "cli") return false;
+          const task = node.inputJson.providerTask;
+          if (task != null && (!isRecord(task) || typeof task.providerTaskId !== "string" || !task.providerTaskId.trim() ||
+              (!cloud && task.providerTaskId !== node.providerTaskId) ||
+              !["running", "queued", "succeeded"].includes(String(task.status)))) return false;
+          if (task?.status === "succeeded") {
+            // A validation mismatch already retained the original. Never keep
+            // downloading an invalid result or change its diagnostic at boot.
+            return task.result != null && (node.status === "archiving" || node.status === "failed" ||
+              node.errorJson?.code === "provider_checkpoint_failed" ||
+              (node.errorJson?.code === "artifact_archive_failed" &&
+                (node.errorJson.failureCategory === "local_storage" || shouldRefreshRemoteArtifact(node.errorJson.message))));
+          }
+          if (node.status === "failed") return false;
+          if (cloud || node.status === "running" || node.status === "archiving") return true;
+          return node.errorJson?.code === "video_poll_retry_timeout" ||
+            node.errorJson?.code === "provider_checkpoint_failed" ||
+            node.errorJson?.message === "供应商任务轮询超时；已保留远端任务 ID，禁止自动重新提交";
+        });
+        if (!eligible.length) continue;
+        for (const node of eligible) {
+          const claimed = await this.repository.updateNodeRun(node.id, {
+            status: isRecord(node.inputJson.providerTask) && node.inputJson.providerTask.status === "succeeded" ? "archiving" : "running",
+            inputJson: { ...node.inputJson, originalTaskRecoveryId: node.providerTaskId },
+            errorJson: null,
+          }, { expectedStatus: node.status, expectedUpdatedAt: node.updatedAt });
+          if (!claimed) throw new Error("原任务状态已变化");
+        }
+        const resumed = await this.repository.transitionRunStatus(run.id, [run.status], "running");
+        if (resumed) await this.scheduleRun(run.id);
+      } catch {
+        // One unavailable record must not strand unrelated suppliers' jobs.
+        console.error("[super-canvas] unable to resume original task", run.id);
+      } finally {
+        starts.delete(run.id);
       }
     }
   }
@@ -2896,13 +2969,15 @@ export class RunService {
   private async pollWithRetry(
     adapter: ProviderAdapter,
     state: ProviderTask,
-    options: { persistent?: boolean; signal?: AbortSignal; beforePoll?: () => Promise<void>; onAbortedTask?: (task: ProviderTask) => Promise<void> } = {},
+    options: { persistent?: boolean; signal?: AbortSignal; beforePoll?: () => Promise<void>; onAbortedTask?: (task: ProviderTask) => Promise<void>;
+      retryDeadlineAt?: number; startRetryWindow?: () => Promise<number> } = {},
   ): Promise<ProviderTask> {
     if (!adapter.poll)
       throw new NeedsAttentionError(
         "供应商任务仍在运行，但 Adapter 未提供轮询能力",
       );
     const expectedProviderTaskId = state.providerTaskId;
+    let retryDeadlineAt = options.retryDeadlineAt;
 
     for (let attempt = 1; options.persistent || attempt <= 3; attempt += 1) {
       try {
@@ -2916,7 +2991,10 @@ export class RunService {
           if (options.signal?.aborted) await options.onAbortedTask?.(polled);
           return polled;
         });
-        return options.persistent ? await abortablePoll(polling, options.signal) : await polling;
+        // A manual/restart recovery of an expired outage may query the original
+        // task once. It must not automatically extend the persisted retry window.
+        const deadline = retryDeadlineAt !== undefined && (attempt > 1 || retryDeadlineAt > Date.now()) ? retryDeadlineAt : undefined;
+        return options.persistent ? await abortablePoll(polling, options.signal, deadline) : await polling;
       } catch (error) {
         if (options.signal?.aborted || error instanceof CancelledError || error instanceof NeedsAttentionError) throw error;
         const details =
@@ -2924,13 +3002,18 @@ export class RunService {
         const explicitlyRetryable =
           details?.phase === "poll" &&
           details.retryable &&
+          details.kind !== "authentication" && details.status !== 401 && details.status !== 403 &&
           (details.kind === "network" ||
             details.kind === "timeout" ||
             details.kind === "rate_limit" ||
             (details.status !== undefined && details.status >= 500));
 
         if (explicitlyRetryable && (options.persistent || attempt < 3)) {
-          await delay(Math.min(30_000, this.retryBaseDelayMs * 2 ** Math.min(attempt - 1, 16)), options.signal);
+          retryDeadlineAt ??= await options.startRetryWindow?.();
+          if (retryDeadlineAt !== undefined && Date.now() >= retryDeadlineAt) throw videoPollRetryExpired();
+          const backoff = Math.min(30_000, this.retryBaseDelayMs * 2 ** Math.min(attempt - 1, 16));
+          await delay(retryDeadlineAt === undefined ? backoff : Math.min(backoff, retryDeadlineAt - Date.now()), options.signal);
+          if (retryDeadlineAt !== undefined && Date.now() >= retryDeadlineAt) throw videoPollRetryExpired();
           continue;
         }
 
@@ -2980,6 +3063,10 @@ export class RunService {
       if (ids.length === 0) throw new Error("预览节点没有可展示的输出");
       return { kind: "image", assetIds: ids };
     }
+    // Archived music remains readable and known paid tasks may be polled, but
+    // an old queued/imported graph must never start another music generation.
+    if (semanticType(node) === "music-generation" && !nodeRun.providerTaskId)
+      throw new NeedsAttentionError("音乐生成功能已移除，历史音频和任务记录仍保留。", { code: "music_generation_removed" });
     const connectedPrompts = values
       .filter((value) => value.kind === "text" && value.prompt)
       .flatMap((value, index) => [
@@ -3045,7 +3132,8 @@ export class RunService {
         ? null
         : (frozenConnection ??
           (await this.repository.getConnection(connectionId)));
-    const connectionConfig = connectionRecord?.config;
+    const connectionConfig: JsonObject | undefined = connectionRecord?.config && Array.isArray(connectionRecord.config.modelScopeCurrentModels)
+      ? { ...connectionRecord.config, modelCatalogModels: currentModelCatalog(connectionRecord.config) } as unknown as JsonObject : connectionRecord?.config;
     const modelGroup = connectionConfigString(connectionConfig, "modelGroup");
     const connectionName = connectionRecord?.name.trim() || undefined;
     const configuredSupplier = connectionRecord?.config.supplierKey;
@@ -3087,11 +3175,40 @@ export class RunService {
         /cangyuansuanli\.cn/iu.test(
           connectionConfigString(connectionConfig, "baseUrl") ?? "",
         ));
+    const topaz = providerName === "rest" && isCangyuanTopazId(model) && canApplyCangyuanCurrentContract(
+      connectionConfig ?? {}, connectionConfigString(connectionConfig, "baseUrl"), model);
+    if (!resumingTask && topaz) {
+      for (const asset of assets) if (asset.kind === "image" && asset.data) {
+        try {
+          const metadata = await sharp(asset.data, { limitInputPixels: false }).metadata();
+          asset.width = metadata.width;
+          asset.height = metadata.pageHeight ?? metadata.height;
+        } catch (cause) {
+          throw new MaterialPreparationError("read", { cause, detail: "无法读取所选原图的像素尺寸。" });
+        }
+      }
+    }
+    const savedDescriptor = configuredImageDescriptor(connectionConfig, model);
+    const descriptor = topaz && model ? cangyuanCurrentModel({ id: model, name: model, operations: [] }) : savedDescriptor;
+    // The picker already rebuilds current exact image contracts over old scans.
+    // Use that same pure projection for this check; an old cache must not remove
+    // an edit route that the existing native adapter has already implemented.
+    const operationDescriptor = !resumingTask && semanticType(node) === "image-generation" &&
+      isRecord(descriptor) && Array.isArray(descriptor.operations)
+      ? resolveImageModelContract({ provider: providerName, config: connectionConfig ?? {} }, descriptor as unknown as ModelDescriptor)
+      : descriptor;
+    const operationDecision = decideGenerationOperation({
+      nodeType: semanticType(node),
+      hasImageInput: values.some((value) => value.kind === "image") || assets.some((asset) => asset.kind === "image"),
+      declaredOperations: isRecord(operationDescriptor) && Array.isArray(operationDescriptor.operations) &&
+        operationDescriptor.operations.every(value => typeof value === "string") ? operationDescriptor.operations as string[] : undefined,
+      metadata: isRecord(operationDescriptor) && isRecord(operationDescriptor.metadata) ? operationDescriptor.metadata : undefined,
+    });
     const storedOperation = nodeRun.inputJson.operation;
     const operation = resumingTask && typeof storedOperation === "string" &&
       ["image.generate", "image.edit", "video.generate", "video.image-to-video", "music.generate"].includes(storedOperation)
       ? storedOperation as NormalizedRequest["operation"]
-      : operationFor(node, values.some((value) => value.kind === "image") || assets.some((asset) => asset.kind === "image"));
+      : operationDecision.operation;
     if (!operation) throw new Error(`不支持的节点类型: ${semanticType(node)}`);
     const providerErrorContext: ProviderErrorContext = {
       provider: providerName,
@@ -3099,12 +3216,34 @@ export class RunService {
       supplier,
       ...(supplierWebsiteUrl ? { supplierWebsiteUrl } : {}),
     };
-    const descriptor = configuredImageDescriptor(connectionConfig, model);
+    // Keep the frozen model, credentials and parameters. Only consult the
+    // current inventory as a veto before a NEW submission, never for recovery.
+    const checkCurrentModel = async () => {
+      if (!connectionRecord || providerName === "fake" || providerName === "cli") return;
+      const latest = await this.repository.getConnection(connectionId);
+      if (!latest || !sameSubmissionConnection(connectionRecord, latest) ||
+          latest.config.supplierArchived === true || ["agent", "disabled"].includes(String(latest.config.usage)))
+        throw new ProviderRequestValidationError([{ code: "connection_changed",
+          message: "排队期间供应商连接、分组或 Key 已变更或停用，请核对连接后重新运行。" }], providerErrorContext);
+      const unavailable = savedModelAvailabilityError(latest.config, model);
+      if (unavailable)
+        throw new ProviderRequestValidationError([{ code: "model_unavailable", message: unavailable }], providerErrorContext);
+    };
     if (!resumingTask) {
+      if (assets.length) await checkCurrentModel();
       if (isRecord(descriptor) && Array.isArray(descriptor.operations)) {
-        const media = operation.startsWith("image.") ? "image" : operation.startsWith("video.") ? "video" : "music";
+        const media = operation.startsWith("image.") ? "image" : "video";
         if (!modelSupportsGenerationMedia(descriptor as unknown as ModelDescriptor, media))
           throw new ProviderRequestValidationError([{ code: "wrong_media_type", message: "所选型号不支持当前节点的输出类型，请重新选择型号。" }], providerErrorContext);
+      }
+      // Refuse a known operation mismatch before masks, media preparation or
+      // public-reference upload. Final adapter validation below remains required.
+      // Existing paid tasks use their frozen operation and must still be polled.
+      if (operationDecision.declaration === "not_declared" && operationDecision.operation) {
+        const alternatives = operationDecision.alternativeOperations.map(generationOperationLabel).join("、");
+        throw new ProviderRequestValidationError([{ code: "operation_not_declared",
+          message: `当前素材对应${generationOperationLabel(operationDecision.operation)}；当前连接的型号记录未列出该操作。${alternatives ? `已列出：${alternatives}。` : ""}请调整素材或另选型号，原选择与参数已保留。`,
+        }], providerErrorContext);
       }
     }
     const editingCapabilities = getImageEditingCapabilities({ provider: providerName, config: connectionConfig ?? {} }, model ?? "", rawParameters);
@@ -3167,7 +3306,7 @@ export class RunService {
     const bananaRoute = model && connectionConfig
       ? bananaImageRoute({ provider: providerName, config: connectionConfig }, model) : undefined;
     if (bananaRoute) parameters = normalizeBananaParameters(bananaRoute, parameters);
-    if (!nativeJiasuImage && providerName === "rest" && semanticType(node) === "image-generation") {
+    if (!topaz && !nativeJiasuImage && providerName === "rest" && semanticType(node) === "image-generation") {
       parameters = normalizeRestImageBatchParameter(
         parameters,
         model,
@@ -3176,6 +3315,7 @@ export class RunService {
     }
     const prompt = resumingTask && typeof nodeRun.inputJson.prompt === "string" ? nodeRun.inputJson.prompt : renderPromptParts(parts, {
       resolveAsset: (id, role) => {
+        if (topaz) return "";
         const index = assets.findIndex((asset) => asset.id === id &&
           (role === "reference" && connectedAssetIds.has(id) || (asset.role ?? "reference") === role));
         return index < 0 ? "" : `[参考素材 ${index + 1}]`;
@@ -3184,7 +3324,7 @@ export class RunService {
     });
     // Exact supplier contracts validate saved size/tier/ratio/count choices themselves.
     // Generic inference must not erase an illegal selection before that validation.
-    if (!resumingTask && !nativeJiasuImage && providerName !== "cli" && providerName !== "langframe" && semanticType(node) === "image-generation") {
+    if (!resumingTask && !topaz && !nativeJiasuImage && providerName !== "cli" && providerName !== "langframe" && semanticType(node) === "image-generation") {
       const configuredDescriptor = configuredImageDescriptor(
         connectionConfig,
         model,
@@ -3451,7 +3591,7 @@ export class RunService {
         parameters.size = normalizedSize;
       }
     }
-    const request: NormalizedRequest = {
+    let request: NormalizedRequest = {
       connectionId,
       operation,
       model,
@@ -3461,6 +3601,7 @@ export class RunService {
       idempotencyKey: `${runId}:${nodeRunId}`,
       metadata: { fakeScenario: data.fakeScenario },
     };
+    if (!resumingTask && topaz) request = withCangyuanCurrentRequestParameters(request, connectionConfigString(connectionConfig, "baseUrl"));
     const validation = resumingTask ? { valid: true, issues: [] } : await adapter.validate(request);
     if (!validation.valid)
       throw new ProviderRequestValidationError(
@@ -3500,8 +3641,15 @@ export class RunService {
     const savedTask = storedProviderTask(nodeRun.inputJson.providerTask);
     if (savedTask && nodeRun.providerTaskId && !isCloudSubmission(nodeRun.providerTaskId))
       assertMatchingProviderTask(savedTask, nodeRun.providerTaskId);
-    const submissionProgress = async (phase: ProviderSubmissionPhase) => {
+    const submissionProgress = async (phase: ProviderSubmissionPhase, headerEvidence?: unknown) => {
       if (inputJson.submissionPhase === phase) return;
+      // Keep the bounded receipt with the existing phase write, even if a long
+      // synchronous response is interrupted before a result can be archived.
+      const receipt = phase === "receiving" && storedProviderRequestEvidence(headerEvidence);
+      if (receipt && !storedProviderRequestEvidence(inputJson.upstreamRequestEvidence)) {
+        inputJson.upstreamRequestEvidence = { requestIds: [...receipt.requestIds],
+          observations: receipt.observations.map(observation => ({ ...observation })) };
+      }
       recordSubmissionPhase(inputJson, phase);
       const status = inputJson.cloudAccepted === true || phase === "generating" ? "running" : "submitting";
       await this.updateNodeRunOrCancel(runId, nodeRunId, { status, inputJson });
@@ -3547,6 +3695,7 @@ export class RunService {
         if ((isCloudSubmission(nodeRun.providerTaskId) || cloud) && operation.startsWith("image.")) {
           if (!isRecord(cloud) || typeof cloud.endpoint !== "string" || typeof cloud.encryptedToken !== "string")
             throw new NeedsAttentionError("原任务的云端连接配置缺失，已停止，不能回退本机重复生成");
+          await checkCurrentModel();
           task = await withProviderSubmissionProgress(submissionProgress, () => runCloudGeneration(request.idempotencyKey, cloud as unknown as CloudGenerationConfig,
             () => adapter.submit(request), {
               resumeOnly: isCloudSubmission(nodeRun.providerTaskId),
@@ -3562,7 +3711,7 @@ export class RunService {
               },
               progress: submissionProgress,
             }), signal);
-        } else task = await withProviderSubmissionProgress(submissionProgress, () => this.submitWithRetry(adapter, request, nodeRun, signal), signal);
+        } else task = await withProviderSubmissionProgress(submissionProgress, () => this.submitWithRetry(adapter, request, nodeRun, signal, checkCurrentModel), signal, nodeRunId);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (
@@ -3584,6 +3733,7 @@ export class RunService {
     const originalProviderTaskId = nodeRun.providerTaskId ??
       (inputJson.cloudGeneration ? cloudSubmissionId(request.idempotencyKey) : originalUpstreamTaskId);
     rememberTaskCharge(inputJson, task);
+    this.observeProviderTask(runId, nodeRunId, node.id, inputJson, task);
     recordSubmissionPhase(inputJson, task.status === "running" || task.status === "queued" ? "generating" : "downloading");
     const taskSnapshot = {
       ...inputJson,
@@ -3624,6 +3774,7 @@ export class RunService {
     }
     let state = task;
     const persistentImagePolling = operation.startsWith("image.") && providerName !== "cli";
+    const recoverableVideoPolling = operation.startsWith("video.") && providerName !== "cli";
     const assertPollingActive = async () => {
       const current = await this.repository.getRun(runId);
       if (current?.status === "cancelled") throw new CancelledError("运行已取消");
@@ -3632,7 +3783,9 @@ export class RunService {
     const cliDeadline = providerName === "cli" ? Number(inputJson.cliDeadlineAt) : undefined;
     for (
       let attempt = 0;
-      (providerName === "cli" || persistentImagePolling || attempt < 240) &&
+      // A successful status lookup means the task is still alive, regardless
+      // of duration. Retain the legacy cap only for removed music operations.
+      (operation !== "music.generate" || providerName === "cli" || attempt < 240) &&
       (state.status === "running" || state.status === "queued");
       attempt += 1
     ) {
@@ -3648,13 +3801,24 @@ export class RunService {
           (providerName === "cli" ? cliTiming(connectionConfig, "pollIntervalMs", 10_000) : undefined) ??
           state.pollAfterMs ??
           (providerName === "fake" ? 250 : 1_500);
-      if (persistentImagePolling) {
+      if (persistentImagePolling || recoverableVideoPolling) {
         try {
           await delay(interval, signal);
           await assertPollingActive();
           state = await this.pollWithRetry(adapter, state, {
             persistent: true, signal, beforePoll: assertPollingActive,
             onAbortedTask: async task => { await this.updateCancelledNode(runId, nodeRunId, null, task); },
+            ...(recoverableVideoPolling ? {
+              ...(typeof inputJson.videoPollRetryDeadlineAt === "number" && Number.isFinite(inputJson.videoPollRetryDeadlineAt)
+                ? { retryDeadlineAt: inputJson.videoPollRetryDeadlineAt } : {}),
+              startRetryWindow: async () => {
+                const deadline = Date.now() + this.videoPollRetryTimeoutMs;
+                inputJson.videoPollRetryDeadlineAt = deadline;
+                await this.checkpointKnownTask(runId, nodeRunId, { status: "running", providerTaskId: originalProviderTaskId,
+                  inputJson: { ...inputJson, providerTask: providerTaskJson(state) } });
+                return deadline;
+              },
+            } : {}),
           });
         } catch (error) {
           if (error instanceof CancelledError || signal.aborted) {
@@ -3671,11 +3835,14 @@ export class RunService {
         state = await this.pollWithRetry(adapter, state);
       }
       assertMatchingProviderTask(state, originalUpstreamTaskId);
+      this.observeProviderTask(runId, nodeRunId, node.id, inputJson, state);
+      const recoveredVideoQuery = recoverableVideoPolling && inputJson.videoPollRetryDeadlineAt !== undefined;
+      if (recoveredVideoQuery) delete inputJson.videoPollRetryDeadlineAt;
       const chargeChanged = rememberTaskCharge(inputJson, state);
       // The provider task id is durably stored immediately after submission.
       // Avoid rewriting the entire local JSON database for every 1.5-second
       // running poll; terminal state or a new billing receipt needs a checkpoint.
-      if (chargeChanged || (state.status !== "running" && state.status !== "queued")) {
+      if (chargeChanged || recoveredVideoQuery || (state.status !== "running" && state.status !== "queued")) {
         try {
           await this.checkpointKnownTask(runId, nodeRunId, {
             status: state.status === "succeeded" ? "archiving" : "running",
@@ -3709,11 +3876,13 @@ export class RunService {
       throw new NeedsAttentionError(
         `无法识别供应商任务状态：${String(state.status)}`,
       );
+    recordSubmissionPhase(inputJson, "downloading");
     await this.checkpointKnownTask(runId, nodeRunId, {
       status: "archiving",
       providerTaskId: originalProviderTaskId,
       inputJson: { ...inputJson, providerTask: providerTaskJson(state) },
     });
+    this.publish({ type: "node", runId, nodeRunId, payload: { nodeId: node.id, status: "archiving" } });
     let artifacts: RemoteArtifact[];
     try {
       artifacts = await adapter.extractOutputs(state.result);
@@ -3736,8 +3905,9 @@ export class RunService {
     ): Promise<string[]> => {
       const archivedIds: string[] = [];
       for (const [index, artifact] of candidates.entries()) {
+        signal.throwIfAborted();
         archivedIds.push(
-          await this.archiveArtifact(artifact, runId, node.id, index),
+          await this.archiveArtifact(artifact, runId, node.id, index, signal),
         );
       }
       await adapter.cleanup?.(state.result);
@@ -3751,13 +3921,16 @@ export class RunService {
       // provider's succeeded state and local archival. Re-polling the existing
       // provider task may return a fresh route and never creates or charges for
       // a second generation task.
+      signal.throwIfAborted();
       if (shouldRefreshRemoteArtifact(error) && adapter.poll) {
         try {
-          const refreshed = await retryOperation(() => adapter.poll!({ ...state }));
+          const refreshed = await retryOperation(() => adapter.poll!({ ...state }), signal);
+          signal.throwIfAborted();
           assertMatchingProviderTask(refreshed, originalUpstreamTaskId);
           if (refreshed.status === "succeeded") {
             state = refreshed;
             rememberTaskCharge(inputJson, refreshed);
+            this.observeProviderTask(runId, nodeRunId, node.id, inputJson, refreshed);
             await this.updateNodeRunOrCancel(runId, nodeRunId, {
               status: "archiving",
               inputJson: {
@@ -3776,7 +3949,9 @@ export class RunService {
               };
             }
           }
-        } catch {
+        } catch (refreshError) {
+          signal.throwIfAborted();
+          if (refreshError instanceof NeedsAttentionError || refreshError instanceof CancelledError) throw refreshError;
           // Preserve the original archive error below. It identifies the phase
           // that needs attention more accurately than a refresh failure.
         }
@@ -3815,7 +3990,9 @@ export class RunService {
       if (!run) return;
       const archive = async () => {
         const canvas = await this.repository.getCanvas(run.canvasId);
-        if (!canvas) return;
+        // Creative outputs are already in the asset store. A prompt-derived
+        // thread title must never select a regular project's files.
+        if (!canvas || canvas.creativeThread) return;
         const storage = this.storage;
         // Defer opening/reading the object: an existing project file consumes nothing.
         const projectBytes = bytes ?? storage.stream?.(asset.storageKey) ?? (async function* () {
@@ -3842,6 +4019,7 @@ export class RunService {
     runId: string,
     nodeId: string,
     outputIndex: number,
+    signal?: AbortSignal,
   ): Promise<string> {
     const artifactKind = artifact.kind;
     const outputNode = artifactKind === "image" || artifactKind === "video"
@@ -3957,18 +4135,39 @@ export class RunService {
       }
     }
     if (!bytes && artifact.url) {
+      // Longer outages may outlast the fast retries. Retry only read-only
+      // downloads, with cancellable backoff. Malformed media and storage
+      // failures retain their original diagnostics.
+      const download = async <T>(read: () => Promise<T>, recover?: () => Promise<T>): Promise<T> => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return attempt === 0 && recover ? await read() : await retryOperation(read, signal);
+          } catch (error) {
+            if (!signal || !transientDownloadFailure(error) || attempt >= 3) throw error;
+            if (attempt === 0 && recover) {
+              signal.throwIfAborted();
+              try { return await recover(); } catch { signal.throwIfAborted(); }
+            }
+            await delay(Math.min(30_000, this.retryBaseDelayMs * 8 * 2 ** attempt), signal);
+          }
+        }
+      };
       if (artifactKind === "video" && !fakeArtifact) {
-        await retryOperation(() => consumeRemoteArtifact(artifact.url!, async (chunks, contentType) => {
+        const saveVideo = async (chunks: AsyncIterable<Uint8Array>, contentType?: string) => {
           mime = contentType ?? mime;
           await consumeVideo(chunks);
-        }, { maxBytes }));
+        };
+        await download(
+          () => consumeRemoteArtifact(artifact.url!, saveVideo, { maxBytes }),
+          () => streamVideoRanges(artifact.url!, maxBytes, signal, saveVideo),
+        );
       } else if (this.storage.putStream && artifactKind !== "image") {
-        persisted = await retryOperation(() => consumeRemoteArtifact(artifact.url!, async (chunks, contentType) => {
+        persisted = await download(() => consumeRemoteArtifact(artifact.url!, async (chunks, contentType) => {
           mime = contentType ?? mime;
           return this.storage.putStream!(storageKey, chunks, mime);
         }, { maxBytes }));
       } else {
-        const downloaded = await retryOperation(() => downloadRemoteArtifact(artifact.url!, { maxBytes }));
+        const downloaded = await download(() => downloadRemoteArtifact(artifact.url!, { maxBytes }));
         bytes = downloaded.bytes;
         mime = downloaded.contentType ?? mime;
       }

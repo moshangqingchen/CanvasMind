@@ -1,9 +1,11 @@
 import type { ModelDescriptor } from "./contracts.js";
+import { IMAGE_SIZE_RATIOS } from "./image-size-presets.js";
+import { FRIMODEL_GEMINI_IMAGE_DOC, FRIMODEL_NANO_BANANA_3, friModelGeminiGroup, isFriModelGeminiAlias } from "./frimodel-gemini.js";
 import { pdogImageOrigin, PDOG_GEMINI_DOCUMENTATION, PDOG_GEMINI_LEGACY_UNAVAILABLE } from "./pdog-image-contract.js";
 import { modelSupportsGenerationMedia } from "./model-media.js";
-import { JIJIU_GEMINI_IMAGE_IDS, JIJIU_IMAGE_DOCS, jijiuImageGroupAllowed } from "./jijiu-image-contract.js";
+import { JIJIU_GEMINI_IMAGE_IDS, JIJIU_IMAGE_DOCS, JIJIU_NANO_OPENAI_IMAGE, jijiuImageGroupAllowed } from "./jijiu-image-contract.js";
 type Connection = { provider: string; config: Readonly<Record<string, unknown>> };
-export type BananaRoute = { kind: "native" | "chuangxiang" | "secure-async"; auth: "bearer" | "google"; docs: string; maxInputs: number; model: string; sizes: string[]; ratios: string[]; asyncTextGeneration?: boolean; unavailableReason?: string; maxInputBytes?: number; inputLimitSource?: "adapter"; userImagePresets?: true; weaiGroup?: "adobe" | "aistudio"; pdog?: true; chentu?: true; synora?: true; tk1688?: true; monster?: true; mikoto?: true; genimage?: "declared-tiers" | "open-size" | "omit-size"; defaultSize?: string; thinking?: { values: string[]; default: string } };
+export type BananaRoute = { kind: "native" | "chuangxiang" | "secure-async"; auth: "bearer" | "google"; docs: string; maxInputs: number; model: string; sizes: string[]; ratios: string[]; asyncTextGeneration?: boolean; secureBatch?: boolean; secureBanana3?: true; unavailableReason?: string; maxInputBytes?: number; inputLimitSource?: "adapter"; userImagePresets?: true; weaiGroup?: "adobe" | "aistudio"; includeThoughts?: true; pdog?: true; chentu?: true; synora?: true; tk1688?: true; monster?: true; mikoto?: true; genimage?: "declared-tiers" | "open-size" | "omit-size"; defaultSize?: string; thinking?: { values: string[]; default: string } };
 export const GEMINI_NANO_BANANA_21_MODEL = "gemini-nano-banana-2.1";
 export const CHENTU_GEMINI_PENDING_PROTOCOL_REASON = "尚无已验证的画布生成协议";
 const CHENTU_MISSING_PROTOCOL_REASONS = new Set([CHENTU_GEMINI_PENDING_PROTOCOL_REASON,
@@ -16,7 +18,9 @@ const WEAI_BASE_MODELS = new Set(["gemini-3-pro-image", "gemini-3.1-flash-image"
 const WEAI_LEGACY_UNAVAILABLE = "此模型虽在分组列表中，但供应商香蕉接口仅声明支持 gemini-3-pro-image 和 gemini-3.1-flash-image；请选已支持的型号";
 const PDOG_DOCUMENTED_MODELS = new Set(["gemini-3-pro-image", "gemini-3.1-flash-image-preview"]);
 const CHENTU_PREVIOUSLY_SUPPORTED_MODELS = new Set([GEMINI_NANO_BANANA_21_MODEL]);
-const chentuNativeModel = (model: string) => model === GEMINI_NANO_BANANA_21_MODEL || /^gemini-[\d.]+-(?:pro|flash)-image(?:-preview)?$/u.test(model);
+const banana3 = FRIMODEL_NANO_BANANA_3;
+const banana3Large = "gemini-nano-banana-3-8k";
+const chentuNativeModel = (model: string) => model === banana3 || model === GEMINI_NANO_BANANA_21_MODEL || /^gemini-[\d.]+-(?:pro|flash)-image(?:-preview)?$/u.test(model);
 const imageModel = (id: string) => id === GEMINI_NANO_BANANA_21_MODEL || /^(?:gemini-[\w.-]*image[\w.-]*|(?:N )?nano-banana[\w.-]*)$/iu.test(id);
 
 /** The current Key inventory grants exact IDs; a public example is not an exclusive whitelist. */
@@ -32,17 +36,51 @@ function inventoryModelUnavailable(config: Connection["config"], model: string, 
 
 /** Supplier documentation is scoped by origin and model; GPT never enters this path. */
 export function bananaImageRoute(connection: Connection, model: string): BananaRoute | undefined {
-  if ((!["openai", "weai", "rest"].includes(connection.provider)) || !imageModel(model) || connection.config.manualProtocol === true || connection.config.usage === "agent" ||
+  const friModelAlias = isFriModelGeminiAlias(model);
+  const newBanana = model === banana3 || model === banana3Large;
+  if ((!["openai", "weai", "rest"].includes(connection.provider)) || (!imageModel(model) && !friModelAlias && !newBanana) || connection.config.manualProtocol === true || connection.config.usage === "agent" ||
       connection.config.usage === "disabled" || connection.config.supplierArchived === true) return;
   let url: URL;
   try { url = new URL(String(connection.config.baseUrl ?? "")); } catch { return; }
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
       !/^\/(?:v1(?:beta)?\/?)?$/u.test(url.pathname)) return;
-  const group = String(connection.config.accountKeyGroup ?? connection.config.modelGroup);
+  const assignedGroup = String(connection.config.accountKeyGroup ?? connection.config.modelGroup);
+  // A shared model name does not imply a shared API, group or credential.
+  if (newBanana) {
+    if (connection.config.accountKeyGroup && connection.config.modelGroup && connection.config.accountKeyGroup !== connection.config.modelGroup) return;
+    const secure = url.hostname === "token.secure-skill.com" && model === banana3 &&
+      (connection.config.accountKeyGroupId != null ? ["33", "43"].includes(String(connection.config.accountKeyGroupId)) : SECURE_NANO_21_GROUPS.has(assignedGroup));
+    const genimage = url.hostname === "genimage.pro" && ["default", "香蕉逆向-fal", ...(model === banana3 ? ["geminiResponseUrl"] : [])].includes(assignedGroup);
+    const mikoto = url.hostname === "api.mikoto.vip" &&
+      (connection.config.accountKeyGroupId != null ? String(connection.config.accountKeyGroupId) === "28" : assignedGroup === "gemini生图");
+    const known = model === banana3 && (url.hostname === "api.frimodel.com" || url.hostname === "newapi.jijiucanvas.com" ||
+      url.hostname === "api.eaheng.com" || url.hostname === "tu.988236.xyz" && ["低价gemni生图", "稳定gemini生图"].includes(assignedGroup));
+    if (!secure && !genimage && !mikoto && !known) return;
+    const unavailableReason = inventoryModelUnavailable(connection.config, model, "Banana 3", new Set());
+    if (secure) return { kind: "secure-async", secureBanana3: true, auth: "bearer", model, maxInputs: 14,
+      docs: "https://token.secure-skill.com/docs", sizes: ["1K", "2K", "4K"], ratios: RATIOS, defaultSize: "1K",
+      ...(unavailableReason ? { unavailableReason } : {}) };
+    if (genimage || mikoto) return { kind: "native", auth: mikoto ? "google" : "bearer", model, maxInputs: 14, inputLimitSource: "adapter",
+      docs: mikoto ? "https://api.mikoto.vip/gemini-image-guide.html" : "https://genimage.pro/pricing",
+      ...(mikoto ? { mikoto: true } : { genimage: "open-size" as const }), userImagePresets: true,
+      sizes: model === banana3Large ? ["auto", "8K"] : ["auto", "1K", "2K", "4K"], ratios: mikoto ? ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] : [], defaultSize: "auto",
+      ...(unavailableReason ? { unavailableReason } : {}) };
+  }
+  if (friModelAlias || model === FRIMODEL_NANO_BANANA_3 && url.hostname === "api.frimodel.com") {
+    if (url.hostname !== "api.frimodel.com" || !friModelGeminiGroup(model, assignedGroup) || connection.provider !== "openai") return;
+    const unavailableReason = inventoryModelUnavailable(connection.config, model, "FriModel", new Set());
+    return { kind: "native", auth: "google", docs: FRIMODEL_GEMINI_IMAGE_DOC, model, maxInputs: 14, inputLimitSource: "adapter",
+      sizes: ["auto", "1K", "2K", "4K"], ratios: model === FRIMODEL_NANO_BANANA_3 ? [...IMAGE_SIZE_RATIOS] : RATIOS, defaultSize: "auto", userImagePresets: true,
+      ...(unavailableReason ? { unavailableReason } : {}) };
+  }
+  const group = WEAI_HOSTS.has(url.hostname) && connection.config.accountKeyGroupId != null
+    ? ({ "12": "adobe香蕉", "33": "aistudio香蕉" } as Record<string, string>)[String(connection.config.accountKeyGroupId)] ?? ""
+    : assignedGroup;
   if (url.hostname === "newapi.jijiucanvas.com" && (JIJIU_GEMINI_IMAGE_IDS as readonly string[]).includes(model)) {
+    if (model === JIJIU_NANO_OPENAI_IMAGE) return;
     return { kind: "native", auth: "bearer", docs: JIJIU_IMAGE_DOCS, maxInputs: 14, inputLimitSource: "adapter",
-      model, sizes: ["auto", "1K", "2K", "4K"], ratios: [], defaultSize: "auto",
-      ...(jijiuImageGroupAllowed(connection.config, model) ? {} : { unavailableReason: "当前极九 Key 或分组没有此完整图片型号权限" }) };
+      model, sizes: ["auto", "1K", "2K", "4K"], ratios: model === banana3 ? [...IMAGE_SIZE_RATIOS] : [], defaultSize: "auto",
+      ...(jijiuImageGroupAllowed(connection.config, model) && (model !== banana3 || Array.isArray(connection.config.scannedModelIds)) ? {} : { unavailableReason: "当前极九 Key 或分组没有此完整图片型号权限" }) };
   }
   if (connection.provider === "weai" && (!WEAI_HOSTS.has(url.hostname) || !["adobe香蕉", "aistudio香蕉"].includes(group))) return;
   // Chentu converts all-native live groups into a REST preset. The same exact
@@ -62,7 +100,7 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
   }
   if (url.hostname === "api.eaheng.com" && (connection.config.accountKeyGroupId != null
       ? String(connection.config.accountKeyGroupId) === "11" : group === "C1-Gemini（香蕉生图）") &&
-      ["gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image", GEMINI_NANO_BANANA_21_MODEL, "nano-banana-2.1"].includes(model)) {
+      [banana3, "gemini-3-pro-image-preview", "gemini-3.1-flash-image-preview", "gemini-3.1-flash-lite-image", GEMINI_NANO_BANANA_21_MODEL, "nano-banana-2.1"].includes(model)) {
     const unavailableReason = inventoryModelUnavailable(connection.config, model, "怪兽 C1", new Set());
     return { kind: "native", auth: "google", docs: "https://api.eaheng.com/v1beta/models", maxInputs: 14, inputLimitSource: "adapter",
       model, sizes: ["auto", "1K", "2K", "4K"], ratios: EXTENDED_RATIOS, defaultSize: "auto", monster: true, userImagePresets: true,
@@ -94,6 +132,7 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
   if (url.hostname === "tu.988236.xyz" && chentuNativeModel(model)) {
     const unavailableReason = inventoryModelUnavailable(connection.config, model, "辰途", CHENTU_PREVIOUSLY_SUPPORTED_MODELS);
     return { ...native("https://tu.988236.xyz/docs/api-media.zh-CN.md", "google"), chentu: true, inputLimitSource: "adapter",
+      ...(model === banana3 ? { sizes: ["auto", "1K", "2K", "4K", "8K"], defaultSize: "auto", ratios: [...IMAGE_SIZE_RATIOS] } : {}),
       ...(model === GEMINI_NANO_BANANA_21_MODEL ? { sizes: ["1K", "2K", "4K", "auto"] } : {}),
       ...(unavailableReason ? { unavailableReason } : {}) };
   }
@@ -106,10 +145,12 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
     // sibling IDs retain that open field without inheriting a tier whitelist.
     const flash = model === "gemini-3.1-flash-image-preview", pro = model === "gemini-3-pro-image-preview";
     const omitSize = model === "gemini-2.5-flash-image";
+    const userPresets = model === "gemini-3.1-flash-lite-image" || model === "gemini-nano-banana-2.1";
     return { kind: "native", auth: "bearer", docs: "https://docs.newapi.ai/zh/docs/api/ai-model/images/gemini/geminirelayv1beta-383837589",
       model, maxInputs: 14, inputLimitSource: "adapter", genimage: omitSize ? "omit-size" : flash || pro ? "declared-tiers" : "open-size",
-      sizes: flash ? ["auto", "512", "1K", "2K", "4K"] : pro ? ["auto", "1K", "2K", "4K"] : ["auto"],
-      ratios: flash ? EXTENDED_RATIOS : pro ? RATIOS : [], defaultSize: flash || pro ? "4K" : "auto" };
+      sizes: flash ? ["auto", "512", "1K", "2K", "4K"] : pro || userPresets ? ["auto", "1K", "2K", "4K"] : ["auto"],
+      ratios: flash ? EXTENDED_RATIOS : pro ? RATIOS : [], defaultSize: flash || pro ? "4K" : "auto",
+      ...(userPresets ? { userImagePresets: true } : {}) };
   }
   if (url.hostname === "api.frimodel.com" && model.startsWith("gemini-"))
     return native("https://ai-doc.apifox.cn/9285585m0", "google");
@@ -121,7 +162,12 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
       ...(!PDOG_DOCUMENTED_MODELS.has(model) ? { sizes: ["1K", "2K", "4K", "auto"], defaultSize: "auto" } : {}),
       ...(unavailableReason ? { unavailableReason } : {}) };
   }
-  if (url.hostname === "token.secure-skill.com")
+  if (url.hostname === "token.secure-skill.com") {
+    const reviewedGroup = connection.config.accountKeyGroupId != null
+      ? ["33", "43"].includes(String(connection.config.accountKeyGroupId)) : SECURE_NANO_21_GROUPS.has(assignedGroup);
+    const secureBatch = reviewedGroup && ["nano-banana-2-lite", "gemini-3-pro-image-preview"].includes(model);
+    const unavailableReason = reviewedGroup && model === "gemini-2.5-flash-image-preview"
+      ? "此 Key 目录包含该型号，供应商当前图片文档仅声明 gemini-2.5-flash-image；缺少该完整 preview 型号的图片调用说明" : undefined;
     return { ...native("https://token.secure-skill.com/docs", "google", 16),
       // The deployed official DocsView-B-l46QTb.js explicitly adds these four
       // ratios for the exact 2.1 ID. Preserve every other saved group/model route.
@@ -129,7 +175,9 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
         SECURE_NANO_21_GROUPS.has(String(connection.config.accountKeyGroup ?? connection.config.modelGroup))
         ? EXTENDED_RATIOS : RATIOS,
       asyncTextGeneration: ["nano-banana-pro", "nano-banana-2", "nano-banana-2-lite", "gemini-3-pro-image-preview", "gemini-3.0-pro-image", "gemini-3.1-flash-image"].includes(model),
-      sizes: /lite/iu.test(model) ? ["1K"] : ["1K", "2K", "4K"] };
+      sizes: /lite/iu.test(model) ? ["1K"] : ["1K", "2K", "4K"],
+      ...(secureBatch ? { secureBatch } : {}), ...(unavailableReason ? { unavailableReason } : {}) };
+  }
   if (WEAI_HOSTS.has(url.hostname) && ["adobe香蕉", "aistudio香蕉"].includes(group)) {
     const aistudio = group === "aistudio香蕉";
     const alias = model.replace(/-preview$/u, "");
@@ -142,7 +190,7 @@ export function bananaImageRoute(connection: Connection, model: string): BananaR
     return { ...native("https://docs.we-ai.cc/guides/gemini-banana-image.html"), model: canonical,
       sizes: ["1K", "2K", "4K"], defaultSize: aistudio ? "1K" : "2K", weaiGroup: aistudio ? "aistudio" : "adobe", maxInputBytes: 20 * 1024 * 1024,
       ratios: !aistudio || model === GEMINI_NANO_BANANA_21_MODEL ? EXTENDED_RATIOS : RATIOS,
-      ...(thinking ? { thinking } : {}),
+      ...(thinking ? { thinking } : {}), ...(aistudio && supported ? { includeThoughts: true } : {}),
       ...(!supported ? { unavailableReason: "当前 We-AI 分组未声明此完整型号的香蕉图片合同；请使用当前分组支持的型号" } : {}) };
   }
   if ((url.hostname === "we-token.cc" || url.hostname.endsWith(".we-token.cc")) &&
@@ -174,6 +222,26 @@ export function weAiBananaModelUnavailable(connection: Connection, model: string
   });
 }
 
+/** Saved native catalog entries bypass discovery. Reapply only the open ratio
+ * presentation, preserving the exact cached schema, defaults and transport. */
+export function applyGenimageOpenRatioPresets(connection: Connection, model: ModelDescriptor): ModelDescriptor {
+  const metadata = model.metadata;
+  if (metadata?.bananaProtocolVersion !== 1 || !["open-size", "omit-size"].includes(String(metadata.imageSizeFieldContract)) ||
+      metadata.canvasRunnable === false || connection.config.manualProtocol === true || metadata.source === "manual" ||
+      metadata.source === "paid-test" || metadata.protocolEvidence === "paid-test") return model;
+  const route = bananaImageRoute(connection, model.id);
+  if (!route?.genimage || route.ratios.length || route.unavailableReason) return model;
+  const ratio = model.parameters?.find(parameter => parameter.key === "aspect_ratio");
+  if (!ratio?.allowCustomValue) return model;
+  const existing = ratio.options ?? [];
+  const missing = IMAGE_SIZE_RATIOS.filter(value => !existing.some(option => option.value === value));
+  if (!missing.length && metadata.imageUserNativeRatioPresetSource === "user-request") return model;
+  return { ...model, parameters: model.parameters!.map(parameter => parameter !== ratio ? parameter : {
+    ...ratio, options: [...existing, ...missing.map(value => ({ value, label: value }))],
+    description: "比例选项为用户指定的应用预设，也可自定义。通过原生 aspectRatio 字段发送所选比例。",
+  }), metadata: { ...metadata, imageUserNativeRatioPresets: true, imageUserNativeRatioPresetSource: "user-request" } };
+}
+
 export function applyBananaImageCapabilities(connection: Connection, model: ModelDescriptor): ModelDescriptor {
   if (connection.config.manualProtocol === true || model.metadata?.source === "manual" || model.metadata?.source === "paid-test" || model.metadata?.protocolEvidence === "paid-test") return model;
   if (!modelSupportsGenerationMedia(model, "image")) return model;
@@ -193,7 +261,7 @@ export function applyBananaImageCapabilities(connection: Connection, model: Mode
     model.metadata?.canvasRunnable === false && !repairLegacyAlias && !repairPdogLegacy && !repairChentuLegacy && !repairSynoraLegacy) return model;
   if (route.unavailableReason) return { ...model, operations: [], capabilities: [], metadata: { ...model.metadata,
     canvasRunnable: false, canvasUnavailableReason: route.unavailableReason, documentationUrl: route.docs } };
-  const limits = { ...model.limits, maxOutputImages: 1, supportedMimeTypes: ["image/png", "image/jpeg", "image/webp"] };
+  const limits = { ...model.limits, maxOutputImages: route.secureBatch ? 8 : 1, supportedMimeTypes: ["image/png", "image/jpeg", "image/webp"] };
   if (route.inputLimitSource === "adapter") delete limits.maxInputImages;
   else limits.maxInputImages = route.maxInputs;
   const metadata = { ...model.metadata };
@@ -205,25 +273,29 @@ export function applyBananaImageCapabilities(connection: Connection, model: Mode
     if (metadata.autoInterfaceStatus === "incomplete") delete metadata.autoInterfaceStatus;
     if (repairPdogLegacy || repairChentuLegacy) delete metadata.pendingLiveScan;
   }
-  return { ...model, operations: ["image.generate", "image.edit"], capabilities: ["image.generate", "image.edit"], inputKinds: ["text", "image", "image[]"], outputKinds: ["image"], parameters: [
+  const described: ModelDescriptor = { ...model, operations: ["image.generate", "image.edit"], capabilities: ["image.generate", "image.edit"], inputKinds: ["text", "image", "image[]"], outputKinds: ["image"], parameters: [
     { key: "aspect_ratio", label: "画面比例", control: "select", valueType: "string", default: "auto", options: [
       { value: "auto", label: "自动（提示词优先，其次参考图）" }, ...route.ratios.map(value => ({ value, label: value })),
     ], ...(route.genimage ? { allowCustomValue: true, description: "aspectRatio 是供应商原生字符串字段；保存的比例按原值发送，不猜最接近比例或像素。" } : {}) },
     { key: "image_size", label: "分辨率", control: "select", valueType: "string", default: route.defaultSize ?? route.sizes.at(-1)!, options: route.sizes.map(value => ({ value, label: value === "auto" ? "模型默认（不指定档位）" : value })),
       ...(automaticOnly ? { description: `${route.synora ? "Synora" : route.monster ? "怪兽 C1" : "词元 vip"} 自家文档与当前分组 Key 已声明原生 Gemini 接口，但未公布此型号的 K 档、逐比例像素、quality 或 thinking；当前保留供应商自动尺寸，以原图为准。` } : {}),
-      ...(route.userImagePresets ? { description: "1K / 2K / 4K 和比例为用户指定的应用预设，通过原生 imageConfig 字段发送；不是供应商逐档能力声明或固定像素保证。自动时省略相应字段。" } : {}),
-      ...(route.mikoto ? { description: "Mikoto 原生接口提供 1K / 2K / 4K；官网明确档位不是固定像素尺寸，比例和实际输出以原图为准。" } : {}),
+      ...(model.id === banana3Large ? { description: "8K 为完整型号标识，实际像素以供应商原图为准。自动时省略档位。" } : route.userImagePresets ? { description: "1K / 2K / 4K 和比例为用户指定的应用预设，通过原生 imageConfig 字段发送；不是供应商逐档能力声明或固定像素保证。自动时省略相应字段。" } : {}),
+      ...(route.mikoto && model.id !== banana3Large ? { description: "Mikoto 原生接口提供 1K / 2K / 4K；官网明确档位不是固定像素尺寸，比例和实际输出以原图为准。" } : {}),
       ...(model.id === GEMINI_NANO_BANANA_21_MODEL && !route.weaiGroup && !automaticOnly && !route.genimage && !route.userImagePresets ? { description: "新型号已在当前目录发现，使用官方原生协议；默认不指定档位。1K/2K/4K 为官方标准参数，是否支持以此型号实际返回为准，尚未逐档付费实测。" } : {}),
-      ...(route.genimage ? { allowCustomValue: route.genimage === "open-size", description: route.genimage === "omit-size"
+      ...(route.genimage && model.id !== banana3Large ? { allowCustomValue: route.genimage === "open-size", description: route.genimage === "omit-size"
         ? "本完整型号文档不接受分辨率档位；自动时省略 imageSize。旧显式档位保留显示，提交前需改选自动，比例另按原字段发送。"
-        : route.genimage === "open-size" ? "本完整型号未列档位；imageSize 为开放字符串字段。默认省略，用户输入按原值发送，不借用兄弟型号档位。"
+        : route.genimage === "open-size" ? `${route.userImagePresets ? "1K / 2K / 4K 为用户指定的应用预设，不是供应商逐档能力或像素保证。" : "本完整型号未列档位；"}imageSize 为开放字符串字段。默认省略，用户输入按原值发送。`
         : "本完整型号目录列出这些档位，原生 imageSize 字符串原值发送；档位不等于固定像素尺寸。应用初选最高 4K，供应商默认独立。" } : {}) },
+    ...(route.secureBanana3 ? [{ key: "background", label: "背景", control: "select" as const, valueType: "string" as const, default: "auto",
+      options: [{ label: "自动", value: "auto" }, { label: "不透明", value: "opaque" }, { label: "透明", value: "transparent" }] }] : []),
     ...(route.thinking ? [{ key: "thinking_level", label: "思考档位", control: "select" as const, valueType: "string" as const,
       default: route.thinking.default, options: route.thinking.values.map(value => ({ value, label: value })) }] : []),
-    { key: "n", label: "生成张数", control: "number", valueType: "integer", default: 1, min: 1, max: 1 },
+    ...(route.includeThoughts ? [{ key: "include_thoughts", label: "回传思考文字", control: "toggle" as const, valueType: "boolean" as const, default: false,
+      description: "仅 aistudio香蕉有效；回传文字摘要，不返回思考草图或签名，不另计费。可独立于思考档位选择。" }] : []),
+    { key: "n", label: "生成张数", control: "number", valueType: "integer", default: 1, min: 1, max: limits.maxOutputImages },
   ], limits,
   ...(model.id === GEMINI_NANO_BANANA_21_MODEL ? { description: "当前目录中的 Gemini Nano Banana 2.1；通过官方 generateContent 协议生图和参考图编辑。新别名尚未付费实测，分辨率与参考数量以供应商模型能力及实际返回为准。" } : {}),
-  metadata: { ...metadata, protocol: route.kind === "native" ? "gemini-generate-content" : "chuangxiang-banana-images",
+  metadata: { ...metadata, protocol: route.secureBanana3 ? "secure-banana-async" : route.kind === "native" ? "gemini-generate-content" : "chuangxiang-banana-images",
     ...(route.kind === "chuangxiang" ? { imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "image_size",
       imageSupportedResolutions: route.sizes, imageRequestResolutions: route.sizes, imagePixelBudgetPublished: false,
       imageResolutionMode: /-(?:1k|2k|4k)$/iu.test(model.id) ? "fixed-model-tier-and-ratio" : "native-variable-pixels",
@@ -240,7 +312,7 @@ export function applyBananaImageCapabilities(connection: Connection, model: Mode
       imageOutputEncodingDeclared: false, imageInputFormatsSource: "adapter", resolutionVerification: "supplier-model-specific-values-not-published",
       contractCheckedAt: route.monster ? "2026-10-10T01:40:08.574Z" : route.tk1688 ? "2026-10-10T00:39:05.942Z" : "2026-10-10T00:36:47.747Z",
       ...(route.synora ? { imageContractDocumentSha256: "7b7f1bd22df5a7d896d9385d0b5416a3b0f2531072b47c085c2925f8e740fb9f" } : {}), imageContractParameterCoverage: "automatic-only-exact-key-id" } : {}),
-    ...(route.mikoto ? { imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "image_size",
+    ...(route.mikoto && model.id !== banana3Large ? { imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "image_size",
       imageSupportedResolutions: ["1K", "2K", "4K"], imageRequestResolutions: ["1K", "2K", "4K"], imageResolutionMode: "native-variable-pixels",
       qualitySupport: "provider-decided", imagePixelBudgetPublished: false, imageOutputEncodingDeclared: false,
       imageInputFormatsSource: "adapter", imageParameterContractNote: "Mikoto 提供分辨率档位和比例，实际输出像素可能浮动；没有独立质量参数，也不保证固定宽高。",
@@ -255,13 +327,21 @@ export function applyBananaImageCapabilities(connection: Connection, model: Mode
     ...(route.userImagePresets ? { imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "image_size",
       imageSupportedResolutions: route.sizes.filter(value => value !== "auto"), imageRequestResolutions: route.sizes.filter(value => value !== "auto"),
       imageResolutionMode: "native-variable-pixels", imagePixelBudgetPublished: false, imageOutputEncodingDeclared: false,
-      imageUserNativeSizePresets: true, imageUserNativeSizePresetSource: "user-request", imageUserNativeSizePresetRule: "2026-10-11", imageUserNativeRatioPresets: true,
+      imageUserNativeSizePresets: true, imageUserNativeSizePresetSource: "user-request", imageUserNativeSizePresetRule: "2026-10-11", imageUserNativeRatioPresets: route.ratios.length > 0,
       imageContractParameterCoverage: "native-fields-with-user-application-presets", resolutionVerification: "user-presets-not-generation-tested" } : {}),
+    ...(route.secureBanana3 ? { imageNativeParameterContract: true, imageNativeResolutionOptions: true, imageNativeResolutionParameter: "image_size",
+      imageSupportedResolutions: route.sizes, imageRequestResolutions: route.sizes, imageResolutionMode: "native-variable-pixels",
+      imageBackgroundSupport: "declared-transparent", supportsImageEdit: true, fixedOutputCount: 1, referenceEditEndpoint: "/v1/images/generations" } : {}),
+    ...(model.id === banana3 || model.id === banana3Large ? { contractCheckedAt: "2026-12-12", generationVerified: false } : {}),
     documentationUrl: route.docs, bananaProtocolVersion: 1, parameterControlsUnavailable: false }, };
+  return applyGenimageOpenRatioPresets(connection, described);
 }
 
 /** Translate old canvas controls before the generic GPT sizing path can discard the tier. */
 export function normalizeBananaParameters(route: BananaRoute, input: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  if (route.model === banana3 && !route.genimage && !route.monster && !route.mikoto) return { ...input,
+    aspect_ratio: input.aspect_ratio ?? input.aspectRatio ?? input.ratio ?? "auto",
+    image_size: input.image_size ?? input.imageSize ?? input.resolution ?? input.size_tier ?? input.size ?? route.defaultSize ?? "auto", n: input.n ?? 1 };
   if (route.kind === "chuangxiang") return { ...input,
     aspect_ratio: input.aspect_ratio ?? input.aspectRatio ?? input.ratio ?? (input.size !== "auto" && typeof input.size === "string" && !/^[124]k$/iu.test(input.size) ? input.size : undefined) ?? "auto",
     image_size: input.image_size ?? input.imageSize ?? input.resolution ?? input.size_tier ??
@@ -288,7 +368,8 @@ export function normalizeBananaParameters(route: BananaRoute, input: Readonly<Re
     const thinkingInput = input.thinking_level ?? input.thinkingLevel;
     const thinking = typeof thinkingInput === "string" ? thinkingInput.toLowerCase() : undefined;
     return { aspect_ratio: ratio, image_size: typeof tier === "string" ? tier.toUpperCase() : tier, n: input.n ?? 1,
-      ...(thinking && route.thinking?.values.includes(thinking) ? { thinking_level: thinking } : {}) };
+      ...(thinking && route.thinking?.values.includes(thinking) ? { thinking_level: thinking } : {}),
+      ...(route.includeThoughts && (input.include_thoughts ?? input.includeThoughts) !== undefined ? { include_thoughts: input.include_thoughts ?? input.includeThoughts } : {}) };
   }
   const dimensions = typeof input.size === "string" ? /^(\d+)x(\d+)$/iu.exec(input.size) : null;
   const pixels = dimensions ? Number(dimensions[1]) * Number(dimensions[2]) : 0;

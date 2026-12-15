@@ -1,0 +1,1845 @@
+{
+  "checkedAt": "2026-10-22T23:22:45.094Z",
+  "schemas": [
+    {
+      "id": "wan6-wan3.0",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/wan6-wan3.0.json",
+      "checkedAt": "2026-10-22T23:22:44.051Z",
+      "sha256": "ffd8b8fb567f25f66f178d035ddb763bdca596894e1dda0a37ef113b777f736a",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "wan6-wan3.0",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 wan6-wan3.0。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 5。最大 30。",
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 30,
+            "suggestedDefault": 5
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：adaptive / 16:9 / 9:16 / 1:1 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "adaptive",
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：480P / 720P；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "480P",
+              "720P"
+            ],
+            "suggestedDefault": "720P"
+          },
+          {
+            "name": "generate_audio",
+            "description": "是否生成音频。",
+            "type": "boolean"
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 10 个。",
+            "type": "array",
+            "maxItems": 10
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 5 个。",
+            "type": "array",
+            "maxItems": 5
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 5 个。",
+            "type": "array",
+            "maxItems": 5
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "尾帧必须同时给首帧。首尾帧与参考素材互斥。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "尾帧必须同时给首帧。首尾帧与参考素材互斥。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "wan6-wan3.0",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "可以只提供首帧；提供尾帧时必须同时提供首帧。",
+              "首尾帧不能与参考图、参考视频或参考音频同时使用。",
+              "当 resolution=1080P 时，resolution 不支持 1080P。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-22"
+      }
+    },
+    {
+      "id": "doubao-seedance-2-0-mini-260615",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedance-2-0-mini-260615.json",
+      "checkedAt": "2026-10-22T23:22:44.638Z",
+      "sha256": "5b9d4b44e0458138a4eb539e35e074f57dd611588cf4310d292b42f46b3abc9f",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "doubao-seedance-2-0-mini-260615",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 doubao-seedance-2-0-mini-260615。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 4。最大 15。",
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 15
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 21:9 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "21:9",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：480p / 720p / 1080p / 4k；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "480p",
+              "720p",
+              "1080p",
+              "4k"
+            ]
+          },
+          {
+            "name": "generate_audio",
+            "description": "是否生成音频。",
+            "type": "boolean"
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 9 个。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "array",
+            "maxItems": 9
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "doubao-seedance-2-0-mini-260615",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "首尾帧须成对提供。",
+              "首尾帧不能与参考图、参考视频或参考音频同时使用。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-09-16"
+      }
+    },
+    {
+      "id": "doubao-seedance-2-0-fast-260128",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/doubao-seedance-2-0-fast-260128.json",
+      "checkedAt": "2026-10-22T23:22:44.866Z",
+      "sha256": "f7f4e7e1897eb4574675664f4c2edd8898fa001db44cd27be17aa5eeccefdda6",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "doubao-seedance-2-0-fast-260128",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 doubao-seedance-2-0-fast-260128。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 4。最大 15。",
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 15
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 21:9 / 4:3 / 3:4；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "21:9",
+              "4:3",
+              "3:4"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：480p / 720p / 1080p / 4k；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "480p",
+              "720p",
+              "1080p",
+              "4k"
+            ]
+          },
+          {
+            "name": "generate_audio",
+            "description": "是否生成音频。",
+            "type": "boolean"
+          },
+          {
+            "name": "seed",
+            "description": "随机种子。",
+            "type": "integer"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 9 个。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "array",
+            "maxItems": 9
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "first_image_url",
+            "role": "firstFrame",
+            "description": "首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "string"
+          },
+          {
+            "name": "last_image_url",
+            "role": "lastFrame",
+            "description": "首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。上传文件最多 31457280 字节（30 MiB）。",
+            "type": "string"
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "doubao-seedance-2-0-fast-260128",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "首尾帧须成对提供。",
+              "首尾帧不能与参考图、参考视频或参考音频同时使用。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-09-16"
+      }
+    },
+    {
+      "id": "sd7-seedance-2.0-1080p",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/sd7-seedance-2.0-1080p.json",
+      "checkedAt": "2026-10-22T23:25:48.953Z",
+      "sha256": "a4890f70d6047921c805670914dedd95b1fb53951e9732b766348848d5f88154",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "sd7-seedance-2.0-1080p",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 sd7-seedance-2.0-1080p。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 4。最大 15。",
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 15
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：720p / 1080p；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "720p",
+              "1080p"
+            ]
+          },
+          {
+            "name": "generate_audio",
+            "description": "是否生成音频。",
+            "type": "boolean"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 5 个。",
+            "type": "array",
+            "maxItems": 5
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "sd7-seedance-2.0-1080p",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-09-15"
+      }
+    },
+    {
+      "id": "sd7-seedance-2.0-720p",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/sd7-seedance-2.0-720p.json",
+      "checkedAt": "2026-10-22T23:25:49.517Z",
+      "sha256": "ad919947a869808bc14226bff4d31dd9b1718d5ff098f45742f06dae061de030",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "sd7-seedance-2.0-720p",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "facePolicy": "open",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 sd7-seedance-2.0-720p。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 4。最大 15。",
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 15
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：720p / 1080p；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "720p",
+              "1080p"
+            ]
+          },
+          {
+            "name": "generate_audio",
+            "description": "是否生成音频。",
+            "type": "boolean"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 5 个。",
+            "type": "array",
+            "maxItems": 5
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "sd7-seedance-2.0-720p",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-09-15"
+      }
+    },
+    {
+      "id": "kling-o3",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/kling-o3.json",
+      "checkedAt": "2026-10-22T23:25:49.751Z",
+      "sha256": "e3a838ec820a13f30506af5926ab79b94cb8ccbe1b25bb55e819a1b662898b09",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "kling-o3",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 kling-o3。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。最多 2500 字符。",
+            "required": true,
+            "type": "string",
+            "maxLength": 2500
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 4。最大 15。",
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 15
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：16:9 / 9:16 / 1:1；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ]
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：720p / 1080p；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "720p",
+              "1080p"
+            ]
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 3 个。",
+            "type": "array",
+            "maxItems": 3
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "kling-o3",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "sections": [
+          {
+            "title": "参数组合与素材要求",
+            "variant": "list",
+            "items": [
+              "resolution 不支持 4k。"
+            ]
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-22"
+      }
+    },
+    {
+      "id": "sd8-seedance-2.5-n",
+      "url": "https://ai.cangyuansuanli.cn/docs-static/models/sd8-seedance-2.5-n.json",
+      "checkedAt": "2026-10-22T23:25:49.968Z",
+      "sha256": "5b6ada319eeb50940133a651da28754a9addb205a1c055a288753dc009119d8b",
+      "schema": {
+        "schemaVersion": 1,
+        "publicModel": "sd8-seedance-2.5-n",
+        "capabilityRefs": [
+          "video"
+        ],
+        "supportedModes": [
+          "async"
+        ],
+        "facePolicy": "blocked",
+        "warnings": [
+          "本页公共名就是请求里要传的名字。",
+          "未列出的字段不要发送。",
+          "视频只走 POST /v1/videos，再轮询 GET /v1/videos/{task_id}。"
+        ],
+        "params": [
+          {
+            "name": "model",
+            "description": "固定传 sd8-seedance-2.5-n。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "prompt",
+            "description": "生成内容的描述。",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "duration",
+            "role": "duration",
+            "description": "视频时长，单位秒。最小 30。最大 30。",
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 30,
+            "suggestedDefault": 30
+          },
+          {
+            "name": "aspect_ratio",
+            "description": "画面比例。推荐值：21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "21:9",
+              "16:9",
+              "4:3",
+              "1:1",
+              "3:4",
+              "9:16"
+            ],
+            "suggestedDefault": "16:9"
+          },
+          {
+            "name": "resolution",
+            "role": "resolution",
+            "description": "输出分辨率。推荐值：480p / 720p / 1080p；推荐值不代表完整允许集合。",
+            "type": "string",
+            "suggestions": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "suggestedDefault": "480p"
+          },
+          {
+            "name": "reference_image_urls",
+            "role": "referenceImage",
+            "description": "参考图 HTTPS URL 数组，最多 30 个。",
+            "type": "array",
+            "maxItems": 30
+          },
+          {
+            "name": "reference_videos",
+            "role": "referenceVideo",
+            "description": "参考视频 HTTPS URL 数组，最多 10 个。",
+            "type": "array",
+            "maxItems": 10
+          },
+          {
+            "name": "reference_audios",
+            "role": "referenceAudio",
+            "description": "参考音频 HTTPS URL 数组，最多 10 个。",
+            "type": "array",
+            "maxItems": 10
+          }
+        ],
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/v1/videos",
+            "description": "创建视频任务。"
+          },
+          {
+            "method": "GET",
+            "path": "/v1/videos/{task_id}",
+            "description": "查询视频任务。"
+          }
+        ],
+        "examples": [
+          {
+            "title": "最小请求",
+            "request": {
+              "model": "sd8-seedance-2.5-n",
+              "prompt": "温暖的午后，阳光洒在窗台上。"
+            }
+          }
+        ],
+        "status": "current",
+        "source": "capabilities/video",
+        "lastReviewed": "2026-10-18"
+      }
+    }
+  ],
+  "pricingRows": [
+    {
+      "model_name": "doubao-seedance-2-0-fast-260128",
+      "description": "【官转】时长 4–15 秒，清晰度 720p。支持文生、参考图/视频/音频、成对首尾帧。",
+      "marketplace_badge": "official",
+      "vendor_id": 12,
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "VIDEO-Seedance官转"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "vref > 0 ? tier(\"含参考视频\", tok / 1e6 * 22) : tier(\"无参考视频\", tok / 1e6 * 37)",
+      "billing_capability": "video",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜全分辨率多模态与首尾帧；4–15 秒；480p / 720p / 1080p / 4k；最多 9 张参考图 / 3 段参考音频 / 3 段参考视频。"
+          },
+          {
+            "text": "使用注意｜首尾帧须成对且与参考素材二选一；人物素材可能需要先完成素材登记。"
+          }
+        ],
+        "id": "doubao-seedance-2-0-fast-260128",
+        "params": {
+          "duration": {
+            "enabled": true,
+            "max": 15,
+            "min": 4,
+            "numericOptions": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "faceMode": {
+            "enabled": true,
+            "hint": "使用注意｜仅当素材接口拿不到 asset_id 时才开；已有 Active 的 asset:// 不要开。"
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": true,
+            "hint": "使用注意｜首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              }
+            ]
+          },
+          "resolution": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "480p",
+                "value": "480p"
+              },
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              },
+              {
+                "label": "4k",
+                "value": "4k"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": true
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 3,
+          "imageMaxBytes": 31457280,
+          "images": 9,
+          "videos": 3
+        }
+      }
+    },
+    {
+      "model_name": "kling-o3",
+      "description": "可灵 O3。最多 3 张参考图，提示词最多 2500 字，4–15 秒，720p / 1080p。",
+      "vendor_id": 11,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 3.2,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "generation",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜最多 3 张参考图；提示词最多 2500 字；4–15 秒；720p / 1080p；16:9 / 9:16 / 1:1。不接参考视频和参考音频。"
+          }
+        ],
+        "id": "kling-o3",
+        "optionRules": [
+          {
+            "disableOptions": {
+              "resolution": [
+                "4k"
+              ]
+            }
+          }
+        ],
+        "params": {
+          "duration": {
+            "enabled": true,
+            "max": 15,
+            "min": 4,
+            "numericOptions": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false
+          },
+          "generateAudio": {
+            "enabled": false
+          },
+          "prompt": {
+            "enabled": true,
+            "maxLength": 2500
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              }
+            ]
+          },
+          "resolution": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 0,
+          "images": 3,
+          "videos": 0
+        }
+      }
+    },
+    {
+      "model_name": "sd7-seedance-2.0-720p",
+      "description": "【不卡脸】参数5/3/3，Seedance 2.0 720p：固定 720p，按条计费；支持文生、图生、多参参考。",
+      "marketplace_badge": "limited",
+      "vendor_id": 12,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 4.9,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "generation",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜固定 720p 人物短片；原生不卡脸；4–15 秒；最多 5 张参考图 / 3 段参考音频 / 3 段参考视频。"
+          },
+          {
+            "text": "使用注意｜清晰度按公共型号选择；不接首尾帧。"
+          }
+        ],
+        "id": "sd7-seedance-2.0-720p",
+        "params": {
+          "duration": {
+            "enabled": true,
+            "max": 15,
+            "min": 4,
+            "numericOptions": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false,
+            "hint": "使用注意｜不支持 首尾帧模式。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              }
+            ]
+          },
+          "resolution": {
+            "enabled": true,
+            "fixedLabel": "720p",
+            "options": [
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "payloadBuilder": "seedance-flat",
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 3,
+          "fullReferenceMode": {
+            "descriptionWithImages": "最多 5 图、3 视频、3 音频；prompt 可用 @Image1 引用",
+            "label": "多参参考"
+          },
+          "images": 5,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "total": 11,
+          "validationHint": "使用注意｜固定 720p；最多 5 张参考图、3 段参考视频、3 段参考音频；不支持首尾帧。",
+          "videos": 3
+        }
+      }
+    },
+    {
+      "model_name": "doubao-seedance-2-0-mini-260615",
+      "description": "【官转】时长 4–15 秒，清晰度 720p。支持文生、参考图/视频/音频、成对首尾帧。",
+      "marketplace_badge": "official",
+      "vendor_id": 12,
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "VIDEO-Seedance官转"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "vref > 0 ? tier(\"含参考视频\", tok / 1e6 * 14) : tier(\"无参考视频\", tok / 1e6 * 23)",
+      "billing_capability": "video",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜全分辨率多模态与首尾帧；4–15 秒；480p / 720p / 1080p / 4k；最多 9 张参考图 / 3 段参考音频 / 3 段参考视频。"
+          },
+          {
+            "text": "使用注意｜首尾帧须成对且与参考素材二选一；人物素材可能需要先完成素材登记。"
+          }
+        ],
+        "id": "doubao-seedance-2-0-mini-260615",
+        "params": {
+          "duration": {
+            "enabled": true,
+            "max": 15,
+            "min": 4,
+            "numericOptions": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "faceMode": {
+            "enabled": true,
+            "hint": "使用注意｜仅当素材接口拿不到 asset_id 时才开；已有 Active 的 asset:// 不要开。"
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": true,
+            "hint": "使用注意｜首尾帧必须成对，且不能和参考图、参考视频、参考音频同时使用。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              }
+            ]
+          },
+          "resolution": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "480p",
+                "value": "480p"
+              },
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              },
+              {
+                "label": "4k",
+                "value": "4k"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": true
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 3,
+          "imageMaxBytes": 31457280,
+          "images": 9,
+          "videos": 3
+        }
+      }
+    },
+    {
+      "model_name": "sd7-seedance-2.0-1080p",
+      "description": "【不卡脸】参数5/3/3Seedance 2.0 1080p：固定 1080p，按条计费；支持文生、图生、多参参考。",
+      "marketplace_badge": "limited",
+      "vendor_id": 12,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 6.9,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "per_request",
+      "request_unit": "generation",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜固定 1080p 人物短片；原生不卡脸；4–15 秒；最多 5 张参考图 / 3 段参考音频 / 3 段参考视频。"
+          },
+          {
+            "text": "使用注意｜清晰度按公共型号选择；不接首尾帧。"
+          }
+        ],
+        "id": "sd7-seedance-2.0-1080p",
+        "params": {
+          "duration": {
+            "enabled": true,
+            "max": 15,
+            "min": 4,
+            "numericOptions": [
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false,
+            "hint": "使用注意｜不支持 首尾帧模式。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "21:9",
+                "value": "21:9"
+              }
+            ]
+          },
+          "resolution": {
+            "enabled": true,
+            "fixedLabel": "1080p",
+            "options": [
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false,
+            "options": []
+          }
+        },
+        "payloadBuilder": "seedance-flat",
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 3,
+          "fullReferenceMode": {
+            "descriptionWithImages": "最多 5 图、3 视频、3 音频；prompt 可用 @Image1 引用",
+            "label": "多参参考"
+          },
+          "images": 5,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "total": 11,
+          "validationHint": "使用注意｜固定 1080p；最多 5 张参考图、3 段参考视频、3 段参考音频；不支持首尾帧。",
+          "videos": 3
+        }
+      }
+    },
+    {
+      "model_name": "wan6-wan3.0",
+      "marketplace_badge": "recommended",
+      "vendor_id": 8,
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "全模型-无claude/gpt",
+        "VIDEO"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "has(param(\"resolution\"), \"480\") ? tier(\"480p\", n * 1.9) : tier(\"720p\", n * 2.4)",
+      "billing_capability": "video",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "适合用途｜万相有声视频；5 / 10 / 15 / 30 秒；480P / 720P；最多 10 张参考图、5 段参考视频、5 段参考音频。"
+          },
+          {
+            "text": "使用注意｜可只传首帧；尾帧必须搭配首帧；首尾帧与参考素材二选一。"
+          }
+        ],
+        "id": "wan6-wan3.0",
+        "optionRules": [
+          {
+            "disableOptions": {
+              "resolution": [
+                "1080P"
+              ]
+            },
+            "when": {
+              "resolution": "1080P"
+            }
+          }
+        ],
+        "params": {
+          "duration": {
+            "default": 5,
+            "enabled": true,
+            "max": 30,
+            "min": 5,
+            "numericOptions": [
+              5,
+              10,
+              15,
+              30
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "allowFirstOnly": true,
+            "allowWithReferences": false,
+            "enabled": true,
+            "hint": "使用注意｜尾帧必须同时给首帧。首尾帧与参考素材互斥。"
+          },
+          "generateAudio": {
+            "enabled": true
+          },
+          "ratio": {
+            "enabled": true,
+            "options": [
+              {
+                "label": "adaptive",
+                "value": "adaptive"
+              },
+              {
+                "label": "16:9",
+                "value": "16:9"
+              },
+              {
+                "label": "9:16",
+                "value": "9:16"
+              },
+              {
+                "label": "1:1",
+                "value": "1:1"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              }
+            ]
+          },
+          "resolution": {
+            "default": "720P",
+            "enabled": true,
+            "options": [
+              {
+                "label": "480P",
+                "value": "480P"
+              },
+              {
+                "label": "720P",
+                "value": "720P"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": true
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 5,
+          "images": 10,
+          "validationHint": "使用注意｜最多 10 张参考图、5 段参考视频、5 段参考音频；可只给首帧。尾帧必须带首帧，且与参考素材互斥。",
+          "videos": 5
+        }
+      }
+    },
+    {
+      "model_name": "sd8-seedance-2.5-n",
+      "description": "【卡脸】固定 30 秒。480p ¥7.9 / 720p ¥9.9 / 1080p ¥13.9。参考图 30、视频 10、音频 10。",
+      "marketplace_badge": "available",
+      "vendor_id": 12,
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "VIDEO",
+        "全模型-无claude/gpt"
+      ],
+      "supported_endpoint_types": [
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "has(param(\"resolution\"), \"1080\") ? tier(\"1080p\", n * 13.9) : has(param(\"resolution\"), \"720\") ? tier(\"720p\", n * 9.9) : tier(\"480p\", n * 7.9)",
+      "billing_capability": "video",
+      "request_unit": "generation",
+      "video_ui_params": {
+        "apiMode": "videos-json-async",
+        "hints": [
+          {
+            "text": "使用注意｜卡脸，人物参考可能被审核拒绝；按次计费。"
+          }
+        ],
+        "id": "sd8-seedance-2.5-n",
+        "params": {
+          "duration": {
+            "default": 30,
+            "enabled": true,
+            "max": 30,
+            "min": 30,
+            "numericOptions": [
+              30
+            ]
+          },
+          "faceMode": {
+            "enabled": false
+          },
+          "faceSplit": {
+            "enabled": false
+          },
+          "frameInputs": {
+            "enabled": false
+          },
+          "generateAudio": {
+            "enabled": false
+          },
+          "ratio": {
+            "default": "16:9",
+            "enabled": true,
+            "options": [
+              {
+                "label": "21:9",
+                "value": "21:9"
+              },
+              {
+                "label": "横屏",
+                "value": "16:9"
+              },
+              {
+                "label": "4:3",
+                "value": "4:3"
+              },
+              {
+                "label": "方形",
+                "value": "1:1"
+              },
+              {
+                "label": "3:4",
+                "value": "3:4"
+              },
+              {
+                "label": "竖屏",
+                "value": "9:16"
+              }
+            ]
+          },
+          "resolution": {
+            "default": "480p",
+            "enabled": true,
+            "options": [
+              {
+                "label": "480p",
+                "value": "480p"
+              },
+              {
+                "label": "720p",
+                "value": "720p"
+              },
+              {
+                "label": "1080p",
+                "value": "1080p"
+              }
+            ]
+          },
+          "seed": {
+            "enabled": false
+          },
+          "watermark": {
+            "enabled": false
+          },
+          "widthHeight": {
+            "enabled": false
+          }
+        },
+        "payloadBuilder": "seedance-flat",
+        "poll": {
+          "delayMs": 5000,
+          "maxAttempts": 120
+        },
+        "referenceLimits": {
+          "audios": 10,
+          "images": 30,
+          "prependReferenceGuide": true,
+          "showTempMediaHint": true,
+          "total": 50,
+          "videos": 10
+        }
+      }
+    }
+  ],
+  "groupRatios": {
+    "3D模型": 1,
+    "AUDIO": 1,
+    "IMAGE": 1,
+    "IMAGE-GPT-Azure": 2.35,
+    "LLM-Claude-MAX": 0.98,
+    "LLM-Claude-kiro": 0.12,
+    "LLM-Claude-kiro-企业": 0.38,
+    "LLM-GPT-plus": 0.095,
+    "LLM-GPT-pro": 0.15,
+    "LLM-GPT-企业级": 0.3,
+    "LLM-GPT-快速": 0.23,
+    "LLM-Gemini-anti": 0.42,
+    "LLM-Grok-heavy": 0.13,
+    "MUSIC": 1,
+    "VIDEO": 1,
+    "VIDEO-Seedance官转": 0.68,
+    "全模型-无claude/gpt": 1
+  }
+}

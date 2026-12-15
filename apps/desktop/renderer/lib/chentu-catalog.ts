@@ -6,8 +6,10 @@ import type {
   RestRequestMapping,
 } from "@super-canvas/providers";
 import { remainingVideoModel, remainingVideoTransport } from "@super-canvas/providers/remaining-video-contracts";
-import { chentuCatalogVideoPricing } from "@super-canvas/providers/catalog-pricing";
+import { chentuFullParameterImage26Quality, CHENTU_FORWARDED_QUALITY_DESCRIPTION } from "@super-canvas/providers/user-image-quality-presets";
+import { chentuCatalogVideoPricing, chentuGroupImagePricing } from "@super-canvas/providers/catalog-pricing";
 import { chentuAzImageDescriptor, isChentuAzImageModel } from "@super-canvas/providers/chentu-az";
+import { chentuSeedreamDescriptor, isChentuSeedreamOffer } from "@super-canvas/providers/chentu-seedream";
 import { catalogScopedValue } from "./catalog-scope-cache";
 import {
   CHENTU_BASE_URL,
@@ -59,6 +61,7 @@ interface PricingRecord {
   video_api?: unknown;
   video_unit_prices?: unknown;
   billing_usage_schema?: unknown;
+  group_pricing?: unknown;
 }
 
 export interface ChentuPricingPayload {
@@ -84,7 +87,7 @@ export interface ChentuMarketplaceModelLive {
 export interface ChentuMarketplaceGroupLive {
   id: string;
   description: string;
-  ratio: number;
+  ratio?: number;
   canvasSupported: boolean;
   canvasModelCount: number;
   models: ChentuMarketplaceModelLive[];
@@ -212,9 +215,15 @@ function capabilityFor(
  */
 function priceFor(
   record: PricingRecord,
-  groupRatio: number,
+  groupRatio: number | undefined,
   group?: string,
 ): { label: string; billing: string } {
+  if (groupRatio === undefined && ["image", "video"].includes(capabilityFor(record, String(record.model_name ?? ""))))
+    return { label: "—", billing: "以平台为准" };
+  groupRatio ??= 1;
+  const image = chentuGroupImagePricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
+    group: group ?? "", multiplier: groupRatio, currency: "CNY" });
+  if (image) return { label: image.priceLabel, billing: image.billingLabel };
   const video = chentuCatalogVideoPricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
     group: group ?? "", multiplier: groupRatio, currency: "CNY" });
   if (video) return { label: video.priceLabel, billing: video.billingLabel };
@@ -242,6 +251,11 @@ function priceFor(
     };
   }
   return { label: "价格以平台为准", billing: "以平台为准" };
+}
+
+function catalogPriceMetadata(group: string, checkedAt: string) {
+  return { priceSource: "supplier-catalog", supplierPriceGroup: group,
+    priceSourceUrl: CHENTU_CATALOG_SOURCE, priceCheckedAt: checkedAt };
 }
 
 /**
@@ -475,9 +489,11 @@ function chentuImageParameters(
   id: string,
   group?: string,
 ): readonly ModelParameterDescriptor[] {
+  const seedream = chentuSeedreamDescriptor(id, group);
+  if (seedream?.parameters) return seedream.parameters;
   const az = chentuAzImageDescriptor(id, group);
   if (az) return az.parameters ?? [];
-  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id).parameters ?? [];
+  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id, group).parameters ?? [];
   const gptImage = isKnownChentuImageModel(id) && /^gpt-image-/iu.test(id);
   const geminiImage =
     isKnownChentuImageModel(id) &&
@@ -486,6 +502,8 @@ function chentuImageParameters(
 
   const flexible = isChentuFlexibleImageModel(id);
   const official = gptImage && isChentuOfficialImageGroup(group);
+  const groupQualityTariff = ["生图official", "非ad渠道"].includes(group ?? "") &&
+    /^gpt-image-2\.[56]-(?:flare|sunburst)$/u.test(id);
   const sizeOptions = gptImage
     ? chentuGptSizeOptions(id)
     : chentuGeminiSizeOptions(id);
@@ -526,12 +544,12 @@ function chentuImageParameters(
           operations: IMAGE_OPERATIONS,
         };
 
-  const quality: ModelParameterDescriptor = {
+  const quality: ModelParameterDescriptor = chentuFullParameterImage26Quality(id, group) ?? {
     key: "quality",
     label: "质量（quality）",
     control: "select",
     valueType: "string",
-    default: official ? "standard" : "high",
+    default: official ? "standard" : groupQualityTariff ? "max" : "high",
     options: official
       ? [{ label: "标准（standard）", value: "standard" }]
       : [
@@ -539,10 +557,16 @@ function chentuImageParameters(
           { label: "低（low）", value: "low" },
           { label: "中（medium）", value: "medium" },
           { label: "高（high）", value: "high" },
+          ...(groupQualityTariff ? [
+            { label: "更高（xhigh）", value: "xhigh" },
+            { label: "最高（max）", value: "max" },
+          ] : []),
         ],
     description: official
       ? "image2 官 key 按辰途官方文档使用默认 standard 质量；提交时省略该字段。"
-      : "辰途会把 quality 原样转发给 GPT Image 2；实际是否生效以目标模型为准。",
+      : groupQualityTariff
+        ? "质量选项对应当前分组公布的计价条件，按 quality 原值发送；输出效果未经本轮生成验证。"
+        : CHENTU_FORWARDED_QUALITY_DESCRIPTION,
     operations: official ? ["image.generate"] : IMAGE_OPERATIONS,
   };
 
@@ -645,9 +669,11 @@ export function chentuFallbackImageDescriptor(
   id: string,
   group?: string,
 ): ModelDescriptor | undefined {
+  const seedream = chentuSeedreamDescriptor(id, group);
+  if (seedream) return seedream;
   const az = chentuAzImageDescriptor(id, group);
   if (isChentuAzImageModel(id)) return az;
-  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id);
+  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id, group);
   if (!isKnownChentuImageModel(id)) return undefined;
   return {
     id,
@@ -668,7 +694,7 @@ export function chentuFallbackImageDescriptor(
   };
 }
 
-function videoDescriptor(record: PricingRecord, id: string): ModelDescriptor {
+function videoDescriptor(record: PricingRecord, id: string, group?: string): ModelDescriptor {
   const current: ModelDescriptor = {
     id,
     name: id,
@@ -685,7 +711,7 @@ function videoDescriptor(record: PricingRecord, id: string): ModelDescriptor {
       remoteMediaUrlsOnly: true,
     },
   };
-  return remainingVideoModel("chentu", id, current) ?? current;
+  return remainingVideoModel("chentu", id, current, { group }) ?? current;
 }
 
 /**
@@ -698,15 +724,17 @@ function descriptorFor(record: PricingRecord, group?: string): ModelDescriptor |
     return null;
   const id = record.model_name.trim();
   if (isChentuAzImageModel(id)) return chentuAzImageDescriptor(id, group) ?? null;
+  const seedream = chentuSeedreamDescriptor(id, group);
+  if (seedream) return seedream;
   const endpoints = strings(record.supported_endpoint_types);
-  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id);
+  if (isChentuNativeGeminiModel(id)) return chentuNativeGeminiDescriptor(id, group);
   // Key scans can contain a documented GPT Image model that is absent from
   // the public pricing snapshot (for example gpt-image-2-2k). Treat those
   // known IDs as verified image protocols instead of downgrading them to a
   // disabled scan-only entry.
   if (endpoints.includes("image-generation") || isKnownChentuImageModel(id))
     return imageDescriptor(record, id);
-  if (remainingVideoModel("chentu", id)) return videoDescriptor(record, id);
+  if (remainingVideoModel("chentu", id, undefined, { group })) return videoDescriptor(record, id, group);
   return null;
 }
 
@@ -714,14 +742,15 @@ function descriptorWithPricing(
   descriptor: ModelDescriptor,
   record: PricingRecord,
   group: string,
-  groupRatio: number,
+  groupRatio: number | undefined,
   checkedAt: string,
 ): ModelDescriptor {
   const price = priceFor(record, groupRatio, group);
-  const video = chentuCatalogVideoPricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
+  const video = groupRatio === undefined ? undefined : chentuGroupImagePricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
+    group, multiplier: groupRatio, currency: "CNY", checkedAt }) ?? chentuCatalogVideoPricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
     group, multiplier: groupRatio, currency: "CNY", checkedAt });
   const numericPrice =
-    record.quota_type !== 0 &&
+    groupRatio !== undefined && record.quota_type !== 0 &&
     typeof record.model_price === "number" &&
     Number.isFinite(record.model_price) &&
     record.model_price >= 0
@@ -730,7 +759,7 @@ function descriptorWithPricing(
   const perSecond = providerPriceUnit(record) === "second";
   return {
     ...descriptor,
-    ...(video ? { pricing: video.pricing } : numericPrice === undefined
+    ...(groupRatio === undefined ? { pricing: undefined } : video ? { pricing: video.pricing } : numericPrice === undefined
       ? {}
       : {
           pricing: {
@@ -753,8 +782,10 @@ function descriptorWithPricing(
       supplier: CHENTU_SUPPLIER_KEY,
       modelGroup: group,
       groupRatio,
+      ...(groupRatio === undefined ? { chentuCatalogPricingGroupRatioMissing: true } : { officialCatalogPriceGroupVerified: true }),
       priceLabel: price.label,
       billingLabel: price.billing,
+      ...catalogPriceMetadata(group, checkedAt),
       canvasRunnable: true,
       ...video?.metadata,
     },
@@ -763,7 +794,7 @@ function descriptorWithPricing(
 
 function marketplaceModel(
   record: PricingRecord,
-  ratio: number,
+  ratio: number | undefined,
   group?: string,
   checkedAt?: string,
 ): ChentuMarketplaceModelLive | null {
@@ -771,14 +802,16 @@ function marketplaceModel(
     return null;
   const id = record.model_name.trim();
   const prices = priceFor(record, ratio, group);
-  const video = chentuCatalogVideoPricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
+  const video = ratio === undefined ? undefined : chentuGroupImagePricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
+    group: group ?? "", multiplier: ratio, currency: "CNY", checkedAt }) ?? chentuCatalogVideoPricing(record, { supplierSiteUrl: CHENTU_SITE_URL,
     group: group ?? "", multiplier: ratio, currency: "CNY", checkedAt });
   const capability = capabilityFor(record, id);
   const endpoints = strings(record.supported_endpoint_types);
   const runnable = isChentuAzImageModel(id) ? Boolean(chentuAzImageDescriptor(id, group)) :
     isChentuNativeGeminiModel(id) ||
     endpoints.includes("image-generation") ||
-    Boolean(remainingVideoModel("chentu", id)) ||
+    Boolean(remainingVideoModel("chentu", id, undefined, { group })) ||
+    isChentuSeedreamOffer(id, group) ||
     isKnownChentuImageModel(id);
   return {
     id,
@@ -791,7 +824,11 @@ function marketplaceModel(
     billingLabel: prices.billing,
     tags: tags(record.tags),
     endpointTypes: endpoints,
-    ...(video ? { metadata: video.metadata } : {}),
+    ...((checkedAt && group) || video ? { metadata: {
+      ...(checkedAt && group ? catalogPriceMetadata(group, checkedAt) : {}), ...video?.metadata,
+      ...(["image", "video"].includes(capability) ? ratio === undefined ? { chentuCatalogPricingGroupRatioMissing: true }
+        : { officialCatalogPriceGroupVerified: true } : {}),
+    } } : {}),
     ...(runnable
       ? { canvasRunnable: true }
       : capability === "image" || capability === "video"
@@ -826,7 +863,7 @@ export function chentuCatalogFromPricing(
     for (const group of enabledGroups) {
       const descriptor = descriptorFor(record, group);
       groupIds.add(group);
-      const ratio = ratios[group] ?? 1;
+      const ratio = typeof ratios[group] === "number" && Number.isFinite(ratios[group]) && ratios[group]! >= 0 ? ratios[group] : undefined;
       const marketplace = marketplaceModel(record, ratio, group, checkedAt);
       if (marketplace) {
         const models = marketplaceByGroup.get(group) ?? [];
@@ -849,7 +886,7 @@ export function chentuCatalogFromPricing(
     .map((id) => ({
       id,
       description: descriptions[id] ?? "",
-      ratio: ratios[id] ?? 1,
+      ...(typeof ratios[id] === "number" && Number.isFinite(ratios[id]) && ratios[id]! >= 0 ? { ratio: ratios[id] } : {}),
       canvasSupported: (groups[id]?.length ?? 0) > 0,
       canvasModelCount: groups[id]?.length ?? 0,
       models: (marketplaceByGroup.get(id) ?? []).sort((left, right) =>
@@ -904,6 +941,8 @@ function fallbackSnapshot(): ChentuCatalogSnapshot {
         groupRatio: group.ratio,
         priceLabel: model.priceLabel,
         billingLabel: model.billingLabel,
+        ...catalogPriceMetadata(group.id, "2026-08-27T00:00:00.000Z"),
+        priceStatus: "partial",
         protocol: "openai-images",
         liveInventory: true,
         canvasRunnable: true,
@@ -1019,7 +1058,7 @@ export function resolveChentuScannedGroup(
           tags: [...priced.tags],
           endpointTypes: [...priced.endpointTypes],
         }
-      : marketplaceModel({ model_name: id }, publicGroup?.ratio ?? 1, group)!;
+      : marketplaceModel({ model_name: id }, publicGroup?.ratio, group)!;
     const descriptor = descriptorFor({
       model_name: model.id,
       description: model.description,
@@ -1046,7 +1085,7 @@ export function resolveChentuScannedGroup(
       ...model.metadata,
       supplier: CHENTU_SUPPLIER_KEY,
       modelGroup: group,
-      groupRatio: publicGroup?.ratio ?? 1,
+      groupRatio: publicGroup?.ratio,
       priceLabel: model.priceLabel,
       billingLabel: model.billingLabel,
       catalogCapability: model.capability,
@@ -1092,7 +1131,7 @@ export function resolveChentuScannedGroup(
     marketplaceGroup: {
       id: group,
       description: publicGroup?.description ?? "",
-      ratio: publicGroup?.ratio ?? 1,
+      ratio: publicGroup?.ratio,
       canvasSupported: canvasModels.length > 0,
       canvasModelCount: canvasModels.length,
       models,
@@ -1150,7 +1189,7 @@ export function chentuVideoConnectorForModels(
     restrictModels: true,
     models: structuredClone(models),
     modelOverrides: Object.fromEntries(models.flatMap(model => {
-      const transport = remainingVideoTransport("chentu", model.id);
+      const transport = remainingVideoTransport("chentu", model.id, { model, group: String(model.metadata?.modelGroup ?? model.metadata?.marketplaceGroup ?? "") });
       return transport ? [[model.id, transport]] : [];
     })),
     pollIntervalMs: 4_000,

@@ -17,6 +17,75 @@ function fixture(baseUrl: string, options: { model?: string; group?: string; pro
 }
 
 describe("supplier banana image protocols", () => {
+  it.each([
+    ["newapi.jijiucanvas.com", "图片-香蕉Pro1K/2K/4K", "4K"],
+    ["tu.988236.xyz", "低价gemni生图", "8K"],
+    ["genimage.pro", "geminiResponseUrl", "4K"],
+    ["api.eaheng.com", "C1-Gemini（香蕉生图）", "4K"],
+    ["api.mikoto.vip", "gemini生图", "4K"],
+  ])("sends the exact Banana 3 reference and tier to %s", async (host, group, image_size) => {
+    const id = "gemini-nano-banana-3", f = fixture("https://" + host + "/v1", { group, model: id });
+    await f.adapter.submit({ ...request, model: id, operation: "image.edit", parameters: { image_size, aspect_ratio: "16:9" },
+      assets: [{ id: "ref", kind: "image", mimeType: "image/png", data: new Uint8Array(Buffer.from(png, "base64")) }] });
+    const [url, init] = f.fetch.mock.calls[0]!;
+    expect(String(url)).toBe("https://" + host + "/v1beta/models/" + id + ":generateContent");
+    const body = JSON.parse(String(init?.body));
+    expect(body.generationConfig.imageConfig).toEqual({ imageSize: image_size, aspectRatio: "16:9" });
+    expect(body.contents[0].parts[1].inlineData.data).toBe(png);
+    expect(bananaImageRoute({ provider: "openai", config: { ...f.config, scannedModelIds: [] } }, id)?.unavailableReason).toBeTruthy();
+  });
+  it.each([["api.mikoto.vip", "gemini生图"], ["genimage.pro", "default"]])("keeps the 8K alias separate on %s", async (host, group) => {
+    const id = "gemini-nano-banana-3-8k", f = fixture("https://" + host + "/v1", { group, model: id });
+    const job = { ...request, model: id, parameters: { image_size: "8K", aspect_ratio: "16:9" } };
+    await f.adapter.submit(job);
+    expect(String(f.fetch.mock.calls[0]![0])).toContain(id + ":generateContent");
+    expect(JSON.parse(String(f.fetch.mock.calls[0]![1]?.body)).generationConfig.imageConfig.imageSize).toBe("8K");
+    expect((await f.adapter.validate({ ...job, parameters: { image_size: "2K" } })).valid).toBe(false);
+  });
+  it("keeps Secure Skill Banana 3 asynchronous for edits and preserves the upstream generation ID", async () => {
+    const id = "gemini-nano-banana-3";
+    const f = fixture("https://token.secure-skill.com/v1", { model: id, group: "banana-全系列", settings: { accountKeyGroupId: 33 },
+      reply: { generation_id: "gen_test", status: "in_progress" } });
+    const edit = { ...request, model: id, operation: "image.edit" as const, parameters: { image_size: "4K", background: "transparent", aspect_ratio: "16:9" },
+      assets: [{ id: "ref", kind: "image" as const, mimeType: "image/png", data: new Uint8Array(Buffer.from(png, "base64")) }] };
+    const task = await f.adapter.submit(edit);
+    const [url, init] = f.fetch.mock.calls[0]!;
+    expect(String(url)).toBe("https://token.secure-skill.com/v1/images/generations");
+    expect(JSON.parse(String(init?.body))).toMatchObject({ model: id, image_size: "4K", n: 1, background: "transparent", aspect_ratio: "16:9",
+      contents: [{ parts: [{ inlineData: { data: png } }] }] });
+    expect(task.providerTaskId).toContain("gen_test");
+    expect((await f.adapter.validate({ ...edit, parameters: { image_size: "8K" } })).valid).toBe(false);
+    expect(bananaImageRoute({ provider: "openai", config: { ...f.config, accountKeyGroupId: 14 } }, id)).toBeUndefined();
+  });
+  it.each(["gemini_image", "gemini_pro"])("routes FriModel Banana 3 edits using the exact inventory of %s", async group => {
+    const id = "gemini-nano-banana-3";
+    const f = fixture("https://api.frimodel.com/v1", { model: id, group });
+    for (const image_size of ["1K", "2K", "4K"]) {
+      await f.adapter.submit({ ...request, model: id, operation: "image.edit", parameters: { ...request.parameters, image_size },
+        assets: [{ id: "ref", kind: "image", mimeType: "image/png", data: new Uint8Array(Buffer.from(png, "base64")) }] });
+      const [url, init] = f.fetch.mock.calls.at(-1)!;
+      expect(String(url)).toBe("https://api.frimodel.com/v1beta/models/gemini-nano-banana-3:generateContent");
+      const payload = JSON.parse(String(init?.body));
+      expect(payload.contents[0].parts[1].inlineData).toMatchObject({ data: png, mimeType: "image/png" });
+      expect(payload.generationConfig.imageConfig).toEqual({ imageSize: image_size, aspectRatio: "16:9" });
+    }
+    expect(bananaImageRoute({ provider: "openai", config: { ...f.config, scannedModelIds: [] } }, id)?.unavailableReason).toBeTruthy();
+    expect(bananaImageRoute({ provider: "openai", config: { ...f.config, modelGroup: "gemini_nano" } }, id)).toBeUndefined();
+  });
+  it.each(["gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1"])("sends %s application presets and custom native imageSize unchanged after serialization", async selected => {
+    const f = fixture("https://genimage.pro/v1", { model: selected, group: "default" });
+    for (const image_size of ["auto", "1K", "2K", "4K", "Supplier-Native-Exact"]) {
+      f.fetch.mockClear();
+      const parameters = { image_size, aspect_ratio: "1000:1501", n: 1 }, saved = JSON.parse(JSON.stringify(parameters));
+      await f.adapter.submit({ ...request, model: selected, operation: "image.edit", parameters: saved,
+        assets: [{ id: "reference", kind: "image", mimeType: "image/png", data: new Uint8Array(Buffer.from(png, "base64")) }] });
+      const body = JSON.parse(String(f.fetch.mock.calls[0]![1]?.body));
+      expect(body.generationConfig.imageConfig).toEqual({ aspectRatio: parameters.aspect_ratio, ...(image_size === "auto" ? {} : { imageSize: image_size }) });
+      expect(body.contents[0].parts[1].inlineData).toEqual({ mimeType: "image/png", data: png });
+      expect(saved).toEqual(parameters);
+      expect(f.fetch).toHaveBeenCalledOnce();
+    }
+  });
   it("uses Genimage's exact full-ID tiers, preserving open strings and the literal 512 wire value", async () => {
     for (const selected of ["gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview", "gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1", "gemini-2.5-flash-image"]) {
       const f = fixture("https://genimage.pro/v1", { model: selected, group: "default" });
@@ -30,9 +99,20 @@ describe("supplier banana image protocols", () => {
       expect(descriptor.pricing?.unitAmount).toBe(.16);
       const resolution = descriptor.parameters?.find(parameter => parameter.key === "image_size");
       const sizes = selected === "gemini-3.1-flash-image-preview" ? ["auto", "512", "1K", "2K", "4K"]
-        : selected === "gemini-3-pro-image-preview" ? ["auto", "1K", "2K", "4K"] : ["auto"];
+        : selected === "gemini-2.5-flash-image" ? ["auto"] : ["auto", "1K", "2K", "4K"];
       expect(resolution?.options?.map(option => option.value)).toEqual(sizes);
       expect(resolution?.allowCustomValue).toBe(selected.includes("lite") || selected.includes("2.1"));
+      if (!route.ratios.length) {
+        const ratios = descriptor.parameters?.find(parameter => parameter.key === "aspect_ratio");
+        expect(ratios?.allowCustomValue).toBe(true);
+        expect(ratios?.options?.map(option => option.value)).toEqual(["auto", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "5:4", "4:5", "21:9", "9:21"]);
+        expect(descriptor.metadata?.imageUserNativeRatioPresetSource).toBe("user-request");
+      }
+      if (selected.includes("lite") || selected.includes("2.1")) {
+        expect(descriptor.metadata?.imageUserNativeSizePresetSource).toBe("user-request");
+        expect(resolution?.description).toContain("用户指定的应用预设");
+        expect(resolution?.default).toBe("auto");
+      }
       const parameters = { image_size: selected === "gemini-3.1-flash-image-preview" ? "512" : selected === "gemini-2.5-flash-image" ? "auto" : selected.includes("lite") || selected.includes("2.1") ? "supplier-native-value" : "4K", aspect_ratio: "1000:1501", n: 1 };
       const original = structuredClone(parameters);
       expect(normalizeBananaParameters(route, parameters)).toMatchObject(parameters);
@@ -264,6 +344,36 @@ describe("supplier banana image protocols", () => {
     expect(JSON.stringify(body)).not.toContain("file_uri");
     expect(await f.adapter.extractOutputs(task.result)).toHaveLength(1);
   });
+
+  it.each(["33", "43"])("requires the exact Secure Skill preview contract in group %s", async groupId => {
+    const selected = "gemini-2.5-flash-image-preview";
+    const f = fixture("https://token.secure-skill.com/v1", { model: selected, settings: { accountKeyGroupId: groupId } });
+    const descriptor = applyBananaImageCapabilities({ provider: "openai", config: f.config },
+      { id: selected, name: selected, operations: ["image.generate"] });
+    expect(descriptor).toMatchObject({ id: selected, operations: [], metadata: { canvasRunnable: false } });
+    await expect(f.adapter.submit({ ...request, model: selected })).rejects.toThrow();
+    expect(f.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["33", "43"].flatMap(group => ["gemini-3-pro-image-preview", "nano-banana-2-lite"].map(id => [group, id] as const)))
+    ("preserves Secure Skill %s / %s batch count and ordered inline reference bytes", async (groupId, selected) => {
+      const f = fixture("https://token.secure-skill.com/v1", { model: selected, settings: { accountKeyGroupId: groupId },
+        reply: { id: "fixture-job", status: "in_progress" } });
+      const descriptor = applyBananaImageCapabilities({ provider: "openai", config: f.config },
+        { id: selected, name: selected, operations: ["image.generate"] });
+      expect(descriptor.limits).toMatchObject({ maxInputImages: 16, maxOutputImages: 8 });
+      const assets = [1, 2].map(n => ({ id: String(n), kind: "image" as const, mimeType: "image/png", data: new Uint8Array([n]) }));
+      const batch = { ...request, operation: "image.edit" as const, model: selected, parameters: { n: 8, image_size: "1K", aspect_ratio: "16:9" }, assets };
+      await f.adapter.submit(batch);
+      expect(String(f.fetch.mock.calls[0]![0])).toBe("https://token.secure-skill.com/v1/images/generations");
+      const body = JSON.parse(String(f.fetch.mock.calls[0]![1]?.body));
+      expect(body).toMatchObject({ n: 8, size: "1K", model: selected, aspect_ratio: "16:9" });
+      expect(body.contents[0].parts.map((part: { inlineData: { data: string } }) => part.inlineData.data)).toEqual(["AQ==", "Ag=="]);
+      f.fetch.mockClear();
+      await expect(f.adapter.submit({ ...batch, parameters: { ...batch.parameters, n: 9 } })).rejects.toThrow();
+      if (selected === "nano-banana-2-lite") await expect(f.adapter.submit({ ...batch, parameters: { ...batch.parameters, image_size: "4K" } })).rejects.toThrow();
+      expect(f.fetch).not.toHaveBeenCalled();
+    });
 
   it("uses Secure Skill native inline references and its documented authentication", async () => {
     const f = fixture("https://token.secure-skill.com/v1", { group: "banana-全系列" });

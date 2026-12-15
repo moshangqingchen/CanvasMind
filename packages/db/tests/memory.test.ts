@@ -91,23 +91,14 @@ describe("MemoryRepository", () => {
   });
 
   it("deletes a canvas and all canvas-scoped records", async () => {
-    const repository = new MemoryRepository();
-    const canvas = await repository.ensureDefaultCanvas();
-    await repository.saveCanvas({ id: canvas.id, graph: { saved: true } });
-    await repository.createDirectorSession({
-      id: "session-delete",
-      canvasId: canvas.id,
-      profileId: null,
-      title: "待删除对话",
-      metadata: {},
+    const repository = new MemoryRepository({
+      ...new MemoryRepository().exportSnapshot(),
+      directorSessions: [{ id: "session-delete", canvasId: "canvas-delete", profileId: null,
+        title: "待删除旧对话", metadata: {}, createdAt: "before", updatedAt: "before" }],
+      directorMessages: [{ id: "message-delete", sessionId: "session-delete", role: "user",
+        content: "删除", metadata: {}, createdAt: "before" }],
     });
-    await repository.createDirectorMessage({
-      id: "message-delete",
-      sessionId: "session-delete",
-      role: "user",
-      content: "删除",
-      metadata: {},
-    });
+    const canvas = await repository.saveCanvas({ id: "canvas-delete", graph: { saved: true } });
     await repository.createRun({
       id: "run-delete",
       canvasId: canvas.id,
@@ -459,89 +450,33 @@ describe("MemoryRepository", () => {
     ).resolves.toMatchObject({ id: "task-node-b" });
   });
 
-  it("persists director conversations and guards proposal transitions", async () => {
-    const repository = new MemoryRepository();
-    const canvas = await repository.ensureDefaultCanvas();
-    await repository.saveConnection({
-      id: "brain-connection",
-      name: "Director brain",
-      provider: "openai",
-      encryptedSecret: "encrypted",
-      config: {},
-    });
-    await repository.saveDirectorProfile({
-      id: "default",
-      brainConnectionId: "brain-connection",
-      brainModelId: "gpt-director",
-      researchConnectionId: null,
-      config: { maxSearchCalls: 3 },
-    });
-    await repository.createDirectorSession({
-      id: "session-1",
-      canvasId: canvas.id,
-      profileId: "default",
-      title: "Launch film",
-      metadata: {},
-    });
-    const message = await repository.createDirectorMessage({
-      id: "message-1",
-      sessionId: "session-1",
-      role: "user",
-      content: "Create a launch film",
-      metadata: { attachments: [] },
-    });
-    const proposal = await repository.createDirectorProposal({
-      id: "proposal-1",
-      sessionId: "session-1",
-      canvasId: canvas.id,
-      version: 1,
-      status: "awaiting_approval",
-      baseCanvasRevision: canvas.revision,
-      plan: { nodes: ["image"] },
-      quote: { currency: "CNY", maximum: 2 },
-      knowledgeVersion: "knowledge-1",
-      catalogFingerprint: "catalog-1",
-      expiresAt: "2026-08-30T12:15:00.000Z",
-      workflowRunId: null,
-    });
-
-    message.metadata.attachments = ["mutated"];
-    proposal.plan.nodes = ["mutated"];
-    await expect(repository.listDirectorMessages("session-1")).resolves.toEqual(
-      [
-        expect.objectContaining({
-          id: "message-1",
-          metadata: { attachments: [] },
-        }),
-      ],
-    );
-    await expect(
-      repository.getDirectorProposal("proposal-1"),
-    ).resolves.toMatchObject({
-      plan: { nodes: ["image"] },
-    });
-    await expect(
-      repository.updateDirectorProposal(
-        "proposal-1",
-        { status: "approved" },
-        { expectedVersion: 2, expectedStatuses: ["awaiting_approval"] },
-      ),
-    ).resolves.toBeNull();
-    await expect(
-      repository.updateDirectorProposal(
-        "proposal-1",
-        { status: "approved" },
-        { expectedVersion: 1, expectedStatuses: ["awaiting_approval"] },
-      ),
-    ).resolves.toMatchObject({ status: "approved", version: 1 });
-
-    await repository.deleteDirectorSession("session-1");
-    await expect(
-      repository.getDirectorMessage("message-1"),
-    ).resolves.toBeNull();
-    await expect(
-      repository.getDirectorProposal("proposal-1"),
-    ).resolves.toBeNull();
+  it("reads and preserves historical agent records without exposing them to caller mutation", async () => {
+    const historical = {
+      ...new MemoryRepository().exportSnapshot(),
+      directorProfiles: [{ id: "profile-1", brainConnectionId: "old-key", brainModelId: "old-model",
+        config: { original: true }, createdAt: "before", updatedAt: "before" }],
+      directorSessions: [{ id: "session-1", canvasId: "canvas-1", profileId: "profile-1",
+        title: "历史对话", metadata: {}, createdAt: "before", updatedAt: "before" }],
+      directorMessages: [{ id: "message-1", sessionId: "session-1", role: "user" as const,
+        content: "历史内容", metadata: { attachments: [] }, createdAt: "before" }],
+      directorProposals: [{ id: "proposal-1", sessionId: "session-1", canvasId: "canvas-1", version: 1,
+        status: "awaiting_approval" as const, baseCanvasRevision: 0, plan: { nodes: ["image"] },
+        quote: { currency: "CNY", maximum: 2 }, knowledgeVersion: "old", catalogFingerprint: "old",
+        expiresAt: "before", workflowRunId: null, createdAt: "before", updatedAt: "before" }],
+    };
+    const repository = new MemoryRepository(historical);
+    const message = await repository.getDirectorMessage("message-1");
+    const proposal = await repository.getDirectorProposal("proposal-1");
+    message!.metadata.attachments = ["mutated"];
+    proposal!.plan.nodes = ["mutated"];
+    await repository.saveCanvas({ id: "canvas-1", graph: { nodes: [] } });
+    await expect(repository.getDirectorProfile("profile-1")).resolves.toEqual(historical.directorProfiles[0]);
+    await expect(repository.getDirectorSession("session-1")).resolves.toEqual(historical.directorSessions[0]);
+    await expect(repository.listDirectorMessages("session-1")).resolves.toEqual(historical.directorMessages);
+    await expect(repository.listDirectorProposals("session-1")).resolves.toEqual(historical.directorProposals);
+    const saved = repository.exportSnapshot();
+    for (const field of ["directorProfiles", "directorSessions", "directorMessages", "directorProposals"] as const)
+      expect(saved[field]).toEqual(historical[field]);
   });
 
   it("upgrades version 1 snapshots and preserves selection node ids", async () => {

@@ -1,11 +1,9 @@
-import { expect, test, type Request, type Response } from "@playwright/test";
+import { expect, test, } from "@playwright/test";
 import { access, appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createMemoryFixture, installMemoryRoutes, memoryScenarios, performMemoryOperation, restoreMemorySelection, setScenarioView } from "./helpers/p0-memory-fixture";
 import { launchMemoryTarget } from "./helpers/p0-memory-launcher";
 import { installAuraDiagnostics, installMediaDiagnostics, MemorySampler, observeNetwork, probeAuraActivity } from "./helpers/p0-memory-metrics";
-import { installEdgeGlowMode, readEdgeGlowMode } from "./helpers/p0-edge-effects";
-import { createAgentModelsMemoryResponder, readAgentModelsMemoryBytes } from "./helpers/p0-memory-agent-models";
 import { loadMemoryCatalogFixture } from "./helpers/p0-memory-catalog-fixture";
 import { reclaimFixtureDriverMemory } from "./helpers/p0-memory-driver";
 import { memoryInputCountsChanged, readMemoryInputCounts, type MemoryInputCounts } from "./helpers/p0-memory-idle-input";
@@ -56,8 +54,6 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
   if (preparation && preparation.catalogManifestSha256 !== memoryCatalogManifestDigest(catalog?.manifest))
     throw new Error("Prepared fixture and measurement worker catalog identities differ");
   const fixture = preparation?.fixture ?? await createMemoryFixture(request, scenario, catalog);
-  const agentBytes = readAgentModelsMemoryBytes();
-  const agentModels = agentBytes ? createAgentModelsMemoryResponder(agentBytes, fixture.provider.id, output) : undefined;
   // A real fixture uploads hundreds of MB. Release the driver's request/response
   // buffers before measuring the renderer and before the ≥ 6 GiB sample gate.
   await request.dispose();
@@ -78,12 +74,6 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
   let measuredOperationMs = 0;
   let idleHeapGrowthBytes: number | null = null;
   let idleInputComparison: { start: MemoryInputCounts | null; end: MemoryInputCounts | null; changed: boolean | null } | null = null;
-  let agentWarmup: {
-    enabled: true; outsideMeasuredPeriods: true; completed: boolean;
-    startedAt: string; finishedAt: string | null; requestsBefore: number; requestsAfter: number;
-    requests: number; responsesOk: number; responsesOther: number; finished: number; failed: number;
-    mountedAfterClose: number; restoredCanvasIdle: boolean;
-  } | null = null;
   const maximumIdleHeapGrowthBytes = 16 * 1024 * 1024;
   let serverExternalAttempts = 0;
   let electronExternalAttempts = 0;
@@ -110,7 +100,7 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
         const actionStarted = Date.now();
         await target.setInputBlocked(false);
         try {
-          await performMemoryOperation(target.page, scenario, index, fixture);
+          await performMemoryOperation(target.page, scenario, fixture);
           if (scenario !== "home") await restoreMemorySelection(target.page, fixture);
         } finally { await target.setInputBlocked(true); }
         const row = { timestamp: new Date(actionStarted).toISOString(), index: index++, durationMs: Date.now() - actionStarted, phase };
@@ -132,9 +122,8 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
     return Date.now() - started;
   };
   try {
-    state = await installMemoryRoutes(target.page, baseURL, fixture, agentModels, catalog);
+    state = await installMemoryRoutes(target.page, baseURL, fixture, catalog);
     await installMediaDiagnostics(target.page);
-    await installEdgeGlowMode(target.page, readEdgeGlowMode());
     if (scenario === "home") await installAuraDiagnostics(target.page);
     await sampler.initialize();
     await target.page.goto(new URL(scenario === "home" ? "/" : `/canvas/${fixture.canvas.id}`, baseURL).href);
@@ -148,62 +137,9 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
       await expect(target.page.getByRole("button", { name: aura === "paused" ? "开启动效" : "暂停动效", exact: true })).toBeVisible();
     }
     if (process.env.P0_MEMORY_WARMUP_OPERATIONS !== "0") {
-      await performMemoryOperation(target.page, scenario, -1, fixture);
+      await performMemoryOperation(target.page, scenario, fixture);
       await setScenarioView(target.page, scenario, fixture);
       if (scenario !== "home") await restoreMemorySelection(target.page, fixture);
-    }
-    if (scenario === "canvas-idle" && process.env.P0_MEMORY_WARM_AGENT === "1") {
-      // Lazy Agent must have mounted once for the original hidden five-second
-      // model polling path to be exercised. This is explicit UI preparation,
-      // before native input isolation and every measured/GC boundary.
-      agentWarmup = { enabled: true, outsideMeasuredPeriods: true, completed: false,
-        startedAt: new Date().toISOString(), finishedAt: null,
-        requestsBefore: network.snapshot().byEndpoint["GET /api/agent/models"] ?? 0, requestsAfter: 0,
-        requests: 0, responsesOk: 0, responsesOther: 0, finished: 0, failed: 0,
-        mountedAfterClose: 0, restoredCanvasIdle: false };
-      const warmup = agentWarmup;
-      // A WeakSet identifies only requests started during warmup. Counters and
-      // timestamps are retained; no Request, Response, body or model payload is.
-      const pending = new WeakSet<Request>();
-      const onRequest = (request: Request) => {
-        if (request.method() === "GET" && new URL(request.url()).pathname === "/api/agent/models") {
-          pending.add(request); warmup.requests++;
-        }
-      };
-      const onResponse = (response: Response) => {
-        if (!pending.has(response.request())) return;
-        if (response.ok()) warmup.responsesOk++; else warmup.responsesOther++;
-      };
-      const onFinished = (request: Request) => { if (pending.delete(request)) warmup.finished++; };
-      const onFailed = (request: Request) => { if (pending.delete(request)) warmup.failed++; };
-      target.page.on("request", onRequest); target.page.on("response", onResponse);
-      target.page.on("requestfinished", onFinished); target.page.on("requestfailed", onFailed);
-      try {
-        await setScenarioView(target.page, "agent-open", fixture);
-        await expect(target.page.getByRole("textbox", { name: "创作任务要求", exact: true })).toBeEditable();
-        await expect.poll(() => warmup.finished, { timeout: 30_000,
-          message: "Warm Agent must finish a real mocked model-list read before idle" }).toBeGreaterThan(0);
-        await expect.poll(() => warmup.requests - warmup.finished - warmup.failed).toBe(0);
-        expect(warmup.responsesOk).toBeGreaterThan(0);
-        expect(warmup.responsesOther).toBe(0); expect(warmup.failed).toBe(0);
-        // Let ordinary fetch parsing and the resulting UI commit finish; never
-        // parse/retain another copy of the large response in the test driver.
-        await target.page.evaluate(() => new Promise<void>(resolve =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        await setScenarioView(target.page, "canvas-idle", fixture);
-        await restoreMemorySelection(target.page, fixture);
-        await expect(target.page.getByRole("button", { name: "智能体面板", exact: true })).toHaveAttribute("aria-expanded", "false");
-        await expect(target.page.getByRole("textbox", { name: "创作任务要求", exact: true })).toBeHidden();
-        warmup.mountedAfterClose = await target.page.locator(".agent-panel").count();
-        expect(warmup.mountedAfterClose).toBeGreaterThan(0);
-        warmup.restoredCanvasIdle = true; warmup.completed = true;
-      } finally {
-        target.page.off("request", onRequest); target.page.off("response", onResponse);
-        target.page.off("requestfinished", onFinished); target.page.off("requestfailed", onFailed);
-        warmup.requestsAfter = network.snapshot().byEndpoint["GET /api/agent/models"] ?? 0;
-        warmup.finishedAt = new Date().toISOString();
-        await writeFile(join(output, "agent-warmup.json"), JSON.stringify(warmup, null, 2));
-      }
     }
     await target.setInputBlocked(true);
     if (process.env.P0_MEMORY_BROWSER === "electron") {
@@ -249,9 +185,7 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
         supplierAccounts: catalog ? `${catalog.manifest.suppliers} safe display-only supplier records; no account credentials` : "one synthetic .invalid account",
         runNetwork: "mock only; native EventSource reconnection + ordinary application polling", submissionsAllowed: false },
       controlledSelection: process.env.P0_MEMORY_SELECTION ?? "original", warmupEnabled: process.env.P0_MEMORY_WARMUP_OPERATIONS !== "0",
-      ...(agentWarmup ? { agentWarmup } : {}),
-      controlledLegacyEdgeGlow: readEdgeGlowMode(),
-      agentModelPayload: agentModels?.manifest ?? null,
+      edgeFeedback: "shared canvas; original application motion preference",
       catalogPayload: catalog?.manifest ?? null,
       originalViewState, measuredStartViewState: await viewState(),
       instrumentation: { gc: "only checkpoint boundaries", snapshot: snapshots ? "post explicit collectGarbage; raw pre-GC metrics saved separately" : "curve-only: raw/post-GC checkpoints; retained-object evidence is the explicit same-build snapshotReference", nativeMemory: "Windows renderer PrivateMemorySize64, independent of JS heap", network: "bounded counters, no retained Request/DOM references",
@@ -293,7 +227,7 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
     await checkpoint("operations-end");
     if (!diagnosticOnly)
       expect(idleHeapGrowthBytes, "Twenty-minute idle must not retain more than 16 MiB of new JS heap").toBeLessThanOrEqual(maximumIdleHeapGrowthBytes);
-    expect(state.blockedSubmissions, "No generation, agent turn, supplier scan or other mutation may be attempted").toBe(0);
+    expect(state.blockedSubmissions, "No generation, supplier scan or other mutation may be attempted").toBe(0);
     expect(state.blockedExternal, "No external browser request may even be attempted").toBe(0);
     serverExternalAttempts = (await readFile(join(root, "server-external-attempts.jsonl"), "utf8")).split(/\r?\n/).filter(Boolean).length;
     expect(serverExternalAttempts, "No external server TCP connection may even be attempted").toBe(0);
@@ -309,12 +243,6 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
     }
     if (scenario === "fake-polling") {
       expect(state.runReads).toBeGreaterThan(1); expect(state.eventReads).toBeGreaterThan(0);
-    }
-    if (agentModels) {
-      const agentResponses = agentModels.snapshot();
-      if (scenario !== "home") expect(agentResponses.responses, "The normal Agent model read must exercise the local response").toBeGreaterThan(0);
-      expect(agentResponses.failed).toBe(0);
-      expect(agentResponses.responseBytes).toBe(agentResponses.responses * agentResponses.payloadBytes);
     }
     if (catalog) {
       const catalogResponses = catalog.snapshot();
@@ -337,7 +265,6 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
     if (state.blockedExternal || serverExternalAttempts || electronExternalAttempts) sampler.invalidReasons.add("external-network-attempt");
     if (!completed) sampler.invalidReasons.add("incomplete-scenario");
     try {
-      await agentModels?.flush();
       await catalog?.flush();
       const nativeTraceEvidence = await nativeTrace?.stop();
       if (nativeTraceEvidence && !nativeTraceEvidence.valid) sampler.invalidReasons.add("native-memory-trace-incomplete");
@@ -347,9 +274,7 @@ for (const scenario of memoryScenarios) test(`P0 memory ${scenario}`, async ({ r
         scenario, aura, completed, diagnosticOnly, formalEvidenceValid: completed && !diagnosticOnly && sampler.invalidReasons.size === 0,
         invalidReasons: [...sampler.invalidReasons], failure, measuredIdleMs, measuredOperationMs,
         idleHeapGrowthBytes, maximumIdleHeapGrowthBytes, idleInputComparison, driverPreparation, nativeTrace: nativeTraceEvidence ?? null, snapshots, snapshotReference,
-        ...(agentWarmup ? { agentWarmup } : {}),
         pageErrorCount, errors, state, serverExternalAttempts, electronExternalAttempts, successfulExternalConnections: 0,
-        agentModelResponses: agentModels?.snapshot() ?? null,
         catalogResponses: catalog?.snapshot() ?? null,
         networkEvidence: "Browser route plus Electron webRequest plus server Socket.connect guard allow isolated loopback only; successfulExternalConnections=0 is enforced by the guards, not claimed as packet capture. Every observed external attempt must also be zero.",
         actions, samples: sampler.rows,

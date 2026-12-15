@@ -28,7 +28,6 @@ import {
   CHENTU_SUPPLIER_KEY,
 } from "./chentu-presets";
 import {
-  chentuDefaultModelForLiveGroup,
   chentuVideoConnectorForModels,
   loadChentuCatalog,
   resolveChentuScannedGroup,
@@ -158,14 +157,11 @@ function configForLiveScan(
   connection: ProviderConnectionRecord,
   group: string,
   scan: ChentuKeyScan,
-  marketplaceGroup: ChentuMarketplaceGroupLive,
+  _marketplaceGroup: ChentuMarketplaceGroupLive,
   canvasModels: readonly ModelDescriptor[],
   catalogSource: ChentuConnectionScan["catalogSource"],
 ): { config: JsonObject; provider: string } {
   const previousUsage = connection.config.usage;
-  const chatModels = marketplaceGroup.models.filter(
-    (model) => model.capability === "chat",
-  );
   const config: JsonObject = {
     ...connection.config,
     preset: CHENTU_PRESET_ID,
@@ -177,25 +173,6 @@ function configForLiveScan(
     usage: previousUsage ?? "canvas",
   };
 
-  const agentConfig = (): { config: JsonObject; provider: string } => {
-    const allowedModels = chatModels.map((model) => model.id);
-    const configuredDefault =
-      typeof connection.config.defaultModel === "string"
-        ? connection.config.defaultModel
-        : "";
-    config.baseUrl = connection.config.baseUrl;
-    config.allowedModels = allowedModels;
-    config.defaultModel = configuredDefault
-      ? configuredDefault
-      : (allowedModels[0] ?? "");
-    delete config.connector;
-    delete config.disabledReason;
-    delete config.requestTimeoutMs;
-    return { config, provider: "openai" };
-  };
-
-  if (previousUsage === "agent" && chatModels.length > 0) return agentConfig();
-
   const imageModels = canvasModels.filter((model) =>
     hasOperationPrefix(model, "image."),
   );
@@ -204,14 +181,7 @@ function configForLiveScan(
   );
 
   if (imageModels.length > 0) {
-    const configuredDefault =
-      typeof connection.config.defaultModel === "string"
-        ? connection.config.defaultModel
-        : "";
     config.baseUrl = connection.config.baseUrl;
-    config.defaultModel = configuredDefault
-      ? configuredDefault
-      : chentuDefaultModelForLiveGroup(group, imageModels);
     config.requestTimeoutMs = CHENTU_IMAGE_REQUEST_TIMEOUT_MS;
     if (imageModels.every((model) => isChentuNativeGeminiModel(model.id))) {
       config.connector = chentuNativeGeminiConnector(
@@ -228,14 +198,7 @@ function configForLiveScan(
   }
 
   if (videoModels.length > 0) {
-    const configuredDefault =
-      typeof connection.config.defaultModel === "string"
-        ? connection.config.defaultModel
-        : "";
     config.baseUrl = connection.config.baseUrl;
-    config.defaultModel = configuredDefault
-      ? configuredDefault
-      : (videoModels[0]?.id ?? "");
     config.requestTimeoutMs = 300_000;
     config.connector = chentuVideoConnectorForModels(
       videoModels,

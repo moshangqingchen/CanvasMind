@@ -15,16 +15,20 @@ export async function readSupplierDocument(siteUrl: string, model: ModelDescript
   if (cached && cached.expires > Date.now()) return cached.text;
   const text = (async () => {
     try {
-      const response = await downloadRemoteArtifact(url.href, { maxBytes: 512 * 1024, timeoutMs: 8000 });
-      return new TextDecoder().decode(response.bytes)
+      const response = await downloadRemoteArtifact(url.href, { maxBytes: 4 * 1024 * 1024, timeoutMs: 12000 });
+      const body = new TextDecoder().decode(response.bytes);
+      if (!/^\s*(?:<!doctype\s+html|<html\b|<body\b|<(?:main|article|section|div|h[1-6]|p)\b)/iu.test(body)) return body;
+      return body
         .replace(/<script[^>]*>.*?<\/script>/gsui, "")
         .replace(/<style[^>]*>.*?<\/style>/gsui, "")
         .replace(/<h([1-6])\b[^>]*>/giu, (_, level: string) => `\n${"#".repeat(Number(level))} `)
         .replace(/<\/(?:p|div|tr|li|h[1-6])>|<br[^>]*>/giu, "\n")
-        .replace(/<[^>]+>/gu, " ").slice(0, 48000);
+        .replace(/<[^>]+>/gu, " ");
     } catch { return undefined; }
   })();
   if (cache.size >= 100) cache.delete(cache.keys().next().value!);
   cache.set(url.href, { expires: Date.now() + 300000, text });
-  return text;
+  const result = await text;
+  if (result === undefined && cache.get(url.href)?.text === text) cache.delete(url.href);
+  return result;
 }

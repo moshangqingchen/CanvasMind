@@ -1,0 +1,729 @@
+{
+  "jijiu": {
+    "source": {
+      "url": "https://newapi.jijiucanvas.com/api/pricing",
+      "sampledAt": "2026-11-11T08:44:06.495Z",
+      "sha256": "25af28511a8e507bf594e1b4ea9b32487432e71692339ef82445b8dd78bd2f85"
+    },
+    "payload": {
+      "auto_groups": [
+        "default",
+        "图片-GPT-image-2/2.5-1K",
+        "图片-GPT-image-2-2K/4K",
+        "图片-香蕉Pro1K/2K/4K",
+        "视频SD2.0",
+        "视频SD2.5",
+        "视频-MnimaxH3",
+        "ChatGPT-Pro稳定号池",
+        "视频WAN3",
+        "稳定满血视频模型",
+        "音频音乐生成模型",
+        "Gemini稳定号池"
+      ],
+      "data": [
+        {
+          "model_name": "SD2.0fast特价稳定903z",
+          "description": "视频生成：支持 9 张参考图 + 3 个参考视频 + 3 个参考音频，720P，5-15 秒；按次计费 ¥1.3/次",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 1,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "视频SD2.0"
+          ],
+          "supported_endpoint_types": [
+            "openai",
+            "openai-video"
+          ],
+          "billing_usage_schema": {
+            "video_count": {
+              "type": "number",
+              "unit": "count",
+              "description": {
+                "en": "Billable video count",
+                "zh": "计费条数"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "5s",
+              "facts": {
+                "video_count": 1
+              }
+            },
+            {
+              "label": "15s",
+              "facts": {
+                "video_count": 1
+              }
+            }
+          ]
+        },
+        {
+          "model_name": "SD2.5特价301010线路一",
+          "description": "视频生成：720P，按次计费 ¥5.5/次，时长 4-30 秒；支持画幅 16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9，参考素材最多 30 图 + 10 视频 + 10 音频。",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "视频SD2.5"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ],
+          "billing_mode": "tiered_expr",
+          "billing_expr": "tier(\"base\", u(\"seconds\") * 0 + u(\"video_count\") * 5.5)",
+          "billing_usage_schema": {
+            "resolution": {
+              "enum": [
+                "720p"
+              ],
+              "description": {
+                "en": "Output resolution tier",
+                "zh": "输出分辨率档位"
+              },
+              "enumLabels": {
+                "720p": {
+                  "en": "720P",
+                  "zh": "720P"
+                }
+              }
+            },
+            "seconds": {
+              "type": "number",
+              "unit": "second",
+              "description": {
+                "en": "Video duration in seconds",
+                "zh": "视频时长（秒）"
+              }
+            },
+            "video_count": {
+              "type": "number",
+              "unit": "count",
+              "description": {
+                "en": "Billable video count",
+                "zh": "计费条数"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "720P 5s",
+              "facts": {
+                "resolution": "720p",
+                "seconds": 5,
+                "video_count": 1
+              }
+            }
+          ],
+          "display_status": "available"
+        },
+        {
+          "model_name": "SD2.5特价S",
+          "description": "视频生成：480P / 720P 两档，按秒计费 ¥0.25/秒（480P）、¥0.35/秒（720P），时长 4-30 秒；参考图最多 30 张、参考音频最多 10 段，不支持参考视频。",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "视频SD2.5"
+          ],
+          "supported_endpoint_types": [
+            "openai"
+          ],
+          "billing_mode": "tiered_expr",
+          "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.25) : tier(\"720p\", u(\"seconds\") * 0.35)",
+          "billing_usage_schema": {
+            "resolution": {
+              "enum": [
+                "480p",
+                "720p"
+              ],
+              "description": {
+                "en": "Output resolution tier",
+                "zh": "输出分辨率档位"
+              },
+              "enumLabels": {
+                "480p": {
+                  "en": "480P",
+                  "zh": "480P"
+                },
+                "720p": {
+                  "en": "720P",
+                  "zh": "720P"
+                }
+              }
+            },
+            "seconds": {
+              "type": "number",
+              "unit": "second",
+              "description": {
+                "en": "Video duration in seconds",
+                "zh": "视频时长（秒）"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "480P 5s",
+              "facts": {
+                "resolution": "480p",
+                "seconds": 5
+              }
+            },
+            {
+              "label": "720P 5s",
+              "facts": {
+                "resolution": "720p",
+                "seconds": 5
+              }
+            }
+          ],
+          "display_status": "available"
+        },
+        {
+          "billing_plugin_variants": [
+            {
+              "plugin_key": "orbiszc",
+              "plugin_name": "稳定满血视频·ZC",
+              "icon": "text:ZC",
+              "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.33) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.45) : tier(\"1080p\", u(\"seconds\") * 1.35)",
+              "billing_mode": "tiered_expr",
+              "billing_usage_schema": {
+                "resolution": {
+                  "enum": [
+                    "480p",
+                    "720p",
+                    "1080p",
+                    "480p_video",
+                    "720p_video",
+                    "1080p_video"
+                  ],
+                  "description": {
+                    "en": "Output resolution tier",
+                    "zh": "输出分辨率档位"
+                  },
+                  "enumLabels": {
+                    "1080p": {
+                      "en": "1080P",
+                      "zh": "1080P"
+                    },
+                    "1080p_video": {
+                      "en": "1080P (video ref)",
+                      "zh": "1080P（含视频参考）"
+                    },
+                    "480p": {
+                      "en": "480P",
+                      "zh": "480P"
+                    },
+                    "480p_video": {
+                      "en": "480P (video ref)",
+                      "zh": "480P（含视频参考）"
+                    },
+                    "720p": {
+                      "en": "720P",
+                      "zh": "720P"
+                    },
+                    "720p_video": {
+                      "en": "720P (video ref)",
+                      "zh": "720P（含视频参考）"
+                    }
+                  }
+                },
+                "seconds": {
+                  "type": "number",
+                  "unit": "second",
+                  "description": {
+                    "en": "Video duration in seconds",
+                    "zh": "视频时长（秒）"
+                  }
+                }
+              },
+              "billing_usage_examples": [
+                {
+                  "label": "480P 4s",
+                  "facts": {
+                    "resolution": "480p",
+                    "seconds": 4
+                  }
+                }
+              ]
+            },
+            {
+              "plugin_key": "sd25d",
+              "plugin_name": "稳定满血视频·D",
+              "icon": "text:D",
+              "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.33) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.45) : tier(\"1080p\", u(\"seconds\") * 1.35)",
+              "billing_mode": "tiered_expr",
+              "billing_usage_schema": {
+                "resolution": {
+                  "enum": [
+                    "480p",
+                    "720p",
+                    "1080p"
+                  ],
+                  "description": {
+                    "en": "Output resolution tier",
+                    "zh": "输出分辨率档位"
+                  },
+                  "enumLabels": {
+                    "1080p": {
+                      "en": "1080P",
+                      "zh": "1080P"
+                    },
+                    "480p": {
+                      "en": "480P",
+                      "zh": "480P"
+                    },
+                    "720p": {
+                      "en": "720P",
+                      "zh": "720P"
+                    }
+                  }
+                },
+                "seconds": {
+                  "type": "number",
+                  "unit": "second",
+                  "description": {
+                    "en": "Video duration in seconds",
+                    "zh": "视频时长（秒）"
+                  }
+                }
+              },
+              "billing_usage_examples": [
+                {
+                  "label": "480P 5s",
+                  "facts": {
+                    "resolution": "480p",
+                    "seconds": 5
+                  }
+                },
+                {
+                  "label": "720P 5s",
+                  "facts": {
+                    "resolution": "720p",
+                    "seconds": 5
+                  }
+                },
+                {
+                  "label": "1080P 5s",
+                  "facts": {
+                    "resolution": "1080p",
+                    "seconds": 5
+                  }
+                }
+              ]
+            },
+            {
+              "plugin_key": "sora",
+              "plugin_name": "Sora",
+              "icon": "Sora.Color",
+              "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.33) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.45) : tier(\"1080p\", u(\"seconds\") * 1.35)",
+              "billing_mode": "tiered_expr",
+              "billing_usage_schema": {
+                "resolution": {
+                  "enum": [
+                    "480p",
+                    "720p",
+                    "1080p"
+                  ],
+                  "description": {
+                    "en": "Output resolution tier",
+                    "zh": "输出分辨率档位"
+                  },
+                  "enumLabels": {
+                    "1080p": {
+                      "en": "1080P",
+                      "zh": "1080P"
+                    },
+                    "480p": {
+                      "en": "480P",
+                      "zh": "480P"
+                    },
+                    "720p": {
+                      "en": "720P",
+                      "zh": "720P"
+                    }
+                  }
+                },
+                "seconds": {
+                  "type": "number",
+                  "unit": "second",
+                  "description": {
+                    "en": "Video duration in seconds",
+                    "zh": "视频时长（秒）"
+                  }
+                }
+              },
+              "billing_usage_examples": [
+                {
+                  "label": "480P 5s",
+                  "facts": {
+                    "resolution": "480p",
+                    "seconds": 5
+                  }
+                },
+                {
+                  "label": "720P 5s",
+                  "facts": {
+                    "resolution": "720p",
+                    "seconds": 5
+                  }
+                }
+              ]
+            }
+          ],
+          "model_name": "稳定seedance-2.5全参D",
+          "description": "视频生成：30 张参考图 + 10 段参考音频；4-30 秒；支持 480P / 720P / 1080P 三档；按秒计费；比例支持 16:9 / 9:16 / 1:1",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 0,
+          "model_ratio": 37.5,
+          "model_price": 0,
+          "owner_by": "",
+          "completion_ratio": 1,
+          "enable_groups": [
+            "稳定满血视频模型"
+          ],
+          "supported_endpoint_types": [
+            "openai",
+            "openai-video"
+          ],
+          "billing_mode": "tiered_expr",
+          "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.33) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.45) : tier(\"1080p\", u(\"seconds\") * 1.35)",
+          "billing_usage_schema": {
+            "resolution": {
+              "enum": [
+                "480p",
+                "720p",
+                "1080p",
+                "480p_video",
+                "720p_video",
+                "1080p_video"
+              ],
+              "description": {
+                "en": "Output resolution tier",
+                "zh": "输出分辨率档位"
+              },
+              "enumLabels": {
+                "1080p": {
+                  "en": "1080P",
+                  "zh": "1080P"
+                },
+                "1080p_video": {
+                  "en": "1080P (video ref)",
+                  "zh": "1080P（含视频参考）"
+                },
+                "480p": {
+                  "en": "480P",
+                  "zh": "480P"
+                },
+                "480p_video": {
+                  "en": "480P (video ref)",
+                  "zh": "480P（含视频参考）"
+                },
+                "720p": {
+                  "en": "720P",
+                  "zh": "720P"
+                },
+                "720p_video": {
+                  "en": "720P (video ref)",
+                  "zh": "720P（含视频参考）"
+                }
+              }
+            },
+            "seconds": {
+              "type": "number",
+              "unit": "second",
+              "description": {
+                "en": "Video duration in seconds",
+                "zh": "视频时长（秒）"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "480P 4s",
+              "facts": {
+                "resolution": "480p",
+                "seconds": 4
+              }
+            }
+          ],
+          "display_status": "available"
+        },
+        {
+          "model_name": "SD2.0mini特价稳定903z",
+          "description": "视频生成：9 张参考图 + 3 段参考音频，720P，4-15 秒。按次计费 ¥0.9/次，素材不超过 15mb",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 0.9,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "视频SD2.0"
+          ],
+          "supported_endpoint_types": [
+            "openai",
+            "openai-video"
+          ],
+          "billing_usage_schema": {
+            "seconds": {
+              "type": "number",
+              "unit": "second",
+              "description": {
+                "en": "Video duration in seconds",
+                "zh": "视频时长（秒）"
+              }
+            },
+            "video_count": {
+              "type": "number",
+              "unit": "count",
+              "description": {
+                "en": "Billable video count",
+                "zh": "计费条数"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "10s",
+              "facts": {
+                "seconds": 10,
+                "video_count": 1
+              }
+            },
+            {
+              "label": "15s",
+              "facts": {
+                "seconds": 15,
+                "video_count": 1
+              }
+            }
+          ],
+          "display_status": "available"
+        },
+        {
+          "model_name": "SD2.0特价稳定903z",
+          "description": "视频生成：支持 9 张参考图 + 3 个参考视频 + 3 段参考音频，720P，4-15 秒；按次计费 ¥2.8/次，素材不超过 15mb",
+          "icon": "Jimeng.Color",
+          "tags": "视频模型",
+          "quota_type": 1,
+          "model_ratio": 0,
+          "model_price": 2.8,
+          "owner_by": "",
+          "completion_ratio": 0,
+          "enable_groups": [
+            "视频SD2.0"
+          ],
+          "supported_endpoint_types": [
+            "openai",
+            "openai-video"
+          ],
+          "billing_usage_schema": {
+            "resolution": {
+              "enum": [
+                "720p"
+              ],
+              "description": {
+                "en": "Output resolution",
+                "zh": "输出分辨率"
+              },
+              "enumLabels": {
+                "720p": {
+                  "en": "720P",
+                  "zh": "720P"
+                }
+              }
+            },
+            "seconds": {
+              "type": "number",
+              "unit": "second",
+              "description": {
+                "en": "Video duration in seconds",
+                "zh": "视频时长（秒）"
+              }
+            },
+            "video_count": {
+              "type": "number",
+              "unit": "count",
+              "description": {
+                "en": "Billable video count",
+                "zh": "计费条数"
+              }
+            }
+          },
+          "billing_usage_examples": [
+            {
+              "label": "10s",
+              "facts": {
+                "resolution": "720p",
+                "seconds": 10,
+                "video_count": 1
+              }
+            },
+            {
+              "label": "15s",
+              "facts": {
+                "resolution": "720p",
+                "seconds": 15,
+                "video_count": 1
+              }
+            }
+          ],
+          "display_status": "available"
+        }
+      ],
+      "group_ratio": {
+        "ChatGPT-Pro稳定号池": 0.26,
+        "Gemini稳定号池": 0.2875,
+        "auto": 1,
+        "default": 1,
+        "图片-GPT-image-2-2K/4K": 1,
+        "图片-GPT-image-2/2.5-1K": 1,
+        "图片-香蕉Pro1K/2K/4K": 1,
+        "稳定满血视频模型": 1,
+        "视频-MnimaxH3": 1,
+        "视频SD2.0": 1,
+        "视频SD2.5": 1,
+        "视频WAN3": 1,
+        "音频音乐生成模型": 1
+      },
+      "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+      "success": true,
+      "supported_endpoint": {
+        "anthropic": {
+          "path": "/v1/messages",
+          "method": "POST"
+        },
+        "gemini": {
+          "path": "/v1beta/models/{model}:generateContent",
+          "method": "POST"
+        },
+        "image-generation": {
+          "path": "/v1/images/generations",
+          "method": "POST"
+        },
+        "openai": {
+          "path": "/v1/chat/completions",
+          "method": "POST"
+        },
+        "openai-alpha-search": {
+          "path": "/v1/alpha/search",
+          "method": "POST"
+        },
+        "openai-response": {
+          "path": "/v1/responses",
+          "method": "POST"
+        },
+        "openai-response-compact": {
+          "path": "/v1/responses/compact",
+          "method": "POST"
+        },
+        "openai-video": {
+          "path": "/v1/video/generations",
+          "method": "POST"
+        }
+      },
+      "usable_group": {
+        "ChatGPT-Pro稳定号池": "ChatGPT-Pro稳定号池（0.26x）",
+        "Gemini稳定号池": "Gemini稳定号池（0.2875x）",
+        "auto": "自动（按分组顺序选）",
+        "default": "默认分组",
+        "图片-GPT-image-2-2K/4K": "",
+        "图片-GPT-image-2/2.5-1K": "",
+        "图片-香蕉Pro1K/2K/4K": "",
+        "稳定满血视频模型": "",
+        "视频-MnimaxH3": "",
+        "视频SD2.0": "",
+        "视频SD2.5": "",
+        "视频WAN3": "",
+        "音频音乐生成模型": ""
+      },
+      "vendors": []
+    }
+  },
+  "lang": {
+    "source": {
+      "url": "https://vipprompt.cn/api/relay/groups?stats=1",
+      "sampledAt": "2026-11-11T08:44:10.089Z",
+      "sha256": "87152c95bb8b5fefcc875f5735658668f506a072995ae7d78bac53eb28baa105"
+    },
+    "payload": {
+      "ok": true,
+      "groups": [
+        {
+          "name": "MiniMax-H3_933_1080p",
+          "type": "video",
+          "models": [
+            {
+              "id": "MiniMax-H3-VIP通道",
+              "name": "MiniMax-H3-VIP通道",
+              "groups": [
+                "MiniMax-H3_933_1080p"
+              ],
+              "showPrice": true,
+              "price": "1",
+              "billingMode": "request",
+              "tokenPrices": null,
+              "tierPrices": null,
+              "desc": "支持768P、2K，4–15秒，按条计费；768P每条1元，2K每条2元，不随时长增加。最多9张图片、3段视频、3段音频；使用参考视频或音频时须同时提供至少1张参考图片。",
+              "canvasPriority": 26000,
+              "secPrices": {},
+              "trafficPrices": {
+                "input": "",
+                "output": "",
+                "referenceVideo": ""
+              },
+              "resolutions": [
+                "768P",
+                "2K"
+              ],
+              "durations": [
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15
+              ],
+              "ratios": [
+                "16:9",
+                "9:16",
+                "4:3",
+                "3:4",
+                "1:1"
+              ],
+              "referenceMediaPolicy": "upstream",
+              "maxImages": 9,
+              "maxVideos": 3,
+              "maxAudios": 3,
+              "referenceMediaRequiresImage": true,
+              "requestFormat": "vinted-video",
+              "faceProcessing": "unknown"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

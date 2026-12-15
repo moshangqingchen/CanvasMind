@@ -108,7 +108,7 @@ export function providerConnectionGroupDisplayLabel(connection: ProviderConnecti
   if (typeof configured === "string" && configured.trim() && !configured.includes("langframe-key:")) return configured.trim();
   const name = connection.name.trim(), prefix = `${providerConnectionSupplierLabel(connection)} · `;
   const label = name.startsWith(prefix) ? name.slice(prefix.length) : name;
-  return label && !label.includes("langframe-key:") ? label : `Key · ${providerConnectionUsage(connection) === "agent" ? "对话" : "图片与视频"}`;
+  return label && !label.includes("langframe-key:") ? label : "Key · 图片与视频";
 }
 
 export function providerGroupLabel(group: string, ratio?: number): string {
@@ -117,13 +117,13 @@ export function providerGroupLabel(group: string, ratio?: number): string {
     : group;
 }
 
-export type ProviderConnectionUsage = "canvas" | "agent" | "disabled";
+export type ProviderConnectionUsage = "canvas" | "disabled";
 
 export function providerConnectionUsage(
   connection: ProviderConnectionView,
 ): ProviderConnectionUsage {
   if (connection.config.supplierArchived === true) return "disabled";
-  if (connection.config.usage === "agent") return "agent";
+  if (connection.config.usage === "agent") return "disabled";
   if (connection.config.usage === "disabled") return "disabled";
   return "canvas";
 }

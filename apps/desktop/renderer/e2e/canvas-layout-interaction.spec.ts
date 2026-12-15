@@ -47,7 +47,7 @@ async function saved(request: APIRequestContext, id: string): Promise<SavedCanva
 
 async function openFixture(page: Page, request: APIRequestContext, graph = messyGraph(), fit = true) {
   let submissions = 0;
-  await page.route(/\/api\/(?:runs|agent\/turn)(?:\?|\/|$)/u, async route => {
+  await page.route(/\/api\/(?:runs)(?:\?|\/|$)/u, async route => {
     if (route.request().method() === "GET") await route.continue();
     else { submissions++; await route.abort(); }
   });
@@ -56,8 +56,6 @@ async function openFixture(page: Page, request: APIRequestContext, graph = messy
   const { id } = await response.json() as SavedCanvas;
   await page.goto(`/canvas/${id}`);
   await expect(page.locator(".react-flow__node")).toHaveCount(fit ? graph.nodes.length : 1);
-  const inspector = page.getByRole("button", { name: "智能体面板", exact: true });
-  if ((await inspector.getAttribute("aria-expanded")) === "true") await inspector.click();
   if (fit) await page.getByRole("button", { name: "Fit View", exact: true }).click();
   // Finish initialization, measured geometry and the fit-view autosave before
   // counting writes belonging to the layout transaction.

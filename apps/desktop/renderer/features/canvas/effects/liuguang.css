@@ -1,0 +1,25 @@
+@property --liuguang-node-angle { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+.canvas-design .liuguang-overlay { position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; will-change:transform; }
+/* SVG retains interaction paths, handles and markers. It also remains the no-canvas fallback. */
+.canvas-design .react-flow[data-liuguang-ready=true] { --liuguang-edge-paint:transparent; }
+.canvas-design .node-card .node-running-light { position:absolute; z-index:2; inset:-2px; border-radius:inherit; padding:2px; pointer-events:none;
+  background:conic-gradient(from var(--liuguang-node-angle),transparent 0 52%,var(--accent) 70%,var(--accent-2) 86%,transparent 100%);
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude;
+  animation:liuguang-node-spin 1.5s linear infinite; }
+.canvas-design .react-flow .node-card[data-node-status=running] { box-shadow:var(--node-shadow,0 12px 34px #0003),0 16px 56px color-mix(in srgb,var(--accent) 22%,transparent); }
+.canvas-design .react-flow .node-card.selected[data-node-status=running] { box-shadow:var(--node-shadow,0 12px 34px #0003),0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent),0 16px 56px color-mix(in srgb,var(--accent) 22%,transparent); }
+.canvas-design .node-card .node-complete-flash { position:absolute; z-index:3; inset:-2px; pointer-events:none; opacity:0; border-radius:inherit;
+  border:1px solid var(--accent-2); box-shadow:none; --liuguang-flash-shadow:0 0 20px color-mix(in srgb,var(--accent) 25%,transparent); }
+/* An invisible blur still expands Chrome's overlap bounds and can promote
+   every dense node. Own this paint extent only for the actual WAAPI feedback. */
+.canvas-design .node-card .node-complete-flash[data-feedback-active=true] { box-shadow:var(--liuguang-flash-shadow); }
+.canvas-design .node-complete-flash[data-feedback=failure] { border-color:var(--danger); --liuguang-flash-shadow:0 0 10px color-mix(in srgb,var(--danger) 12%,transparent); }
+.canvas-design .react-flow[data-liuguang-paused=blurred] .node-running-light,
+.canvas-design .react-flow[data-liuguang-paused=hidden] .node-running-light,
+.canvas-design .react-flow[data-liuguang-gesture=true] .node-running-light,
+.canvas-design .canvas-lod-compact .node-running-light,
+.canvas-design .effects-paused .node-running-light { animation-play-state:paused; }
+html[data-motion=off] .canvas-design .node-running-light,
+html[data-page-hidden=true] .canvas-design .node-running-light { display:none; }
+@media (prefers-reduced-motion:reduce) { .canvas-design .node-running-light { display:none; } }
+@keyframes liuguang-node-spin { to { --liuguang-node-angle:360deg; } }

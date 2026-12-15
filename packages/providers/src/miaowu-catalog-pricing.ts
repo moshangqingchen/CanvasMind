@@ -1,4 +1,5 @@
 import type { StructuredModelPricing, StructuredPriceTier } from "./contracts.js";
+import type { MiaowuInputVideoPricing } from "./miaowu-input-video-pricing.js";
 
 const ORIGIN = "https://api.miaowuai.store";
 const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -26,14 +27,14 @@ export function miaowuCatalogMediaKind(value: unknown, siteUrl: string | undefin
  * model_price. The caller has already resolved display currency and the exact
  * group's multiplier; apply that combined multiplier exactly once here. */
 export function miaowuCatalogMediaPricing(value: unknown, options: {
-  supplierSiteUrl?: string; currency?: string; multiplier?: number; checkedAt?: string;
-}): { pricing: StructuredModelPricing; priceLabel: string } | undefined {
+  supplierSiteUrl?: string; currency?: string; multiplier?: number; checkedAt?: string; group?: string;
+}): { pricing: StructuredModelPricing; priceLabel: string; inputVideoPricing?: MiaowuInputVideoPricing } | undefined {
   const kind = miaowuCatalogMediaKind(value, options.supplierSiteUrl);
   const row = record(value);
   if (!kind || !row) return undefined;
   const native = record(row[kind === "image" ? "image_api" : "video_api"]);
   const raw = record(native?.pricing);
-  if (!raw || Object.keys(raw).some(key => !["unit", "rules", "currency"].includes(key))) return undefined;
+  if (!raw || Object.keys(raw).some(key => !["unit", "rules", "currency", "video_input"].includes(key))) return undefined;
   const currency = String(raw.currency ?? record(row.pricing)?.currency ?? row.currency ?? options.currency ?? "USD").toUpperCase();
   if (!["USD", "CNY", "RMB"].includes(currency)) return undefined;
   const declaredCurrency = raw.currency ?? record(row.pricing)?.currency ?? row.currency;
@@ -69,5 +70,21 @@ export function miaowuCatalogMediaPricing(value: unknown, options: {
     ...(tiers.length ? { tiers } : { unitAmount: unitAmount! }) };
   const symbol = pricing.currency === "CNY" ? "¥" : "$", unit = perSecond ? "秒" : "次";
   const priceLabel = tiers.length ? tiers.map(tier => `${tier.label} ${symbol}${display(tier.price)}/${unit}`).join(" · ") : `${symbol}${display(unitAmount!)}/${unit}`;
-  return { pricing, priceLabel };
+  let inputVideoPricing: MiaowuInputVideoPricing | undefined;
+  if (raw.video_input !== undefined && options.group !== undefined) {
+    const rules: { resolution?: string; price: number }[] = [];
+    // Output may be per call; video_input independently prices source seconds.
+    let invalid = kind !== "video" || !Array.isArray(raw.video_input) || !raw.video_input.length ||
+      !Array.isArray(row.enable_groups) || !row.enable_groups.includes(options.group);
+    if (!invalid) for (const value of raw.video_input as unknown[]) {
+      const rule = record(value), price = scaled(rule?.price);
+      if (!rule || Object.keys(rule).some(key => !["size", "price"].includes(key)) || price === undefined ||
+          rule.size !== undefined && (typeof rule.size !== "string" || !tiers.some(t => t.value === rule.size)) || rules.some(r => r.resolution === rule.size)) { invalid = true; break; }
+      rules.push({ ...(rule.size === undefined ? {} : { resolution: rule.size as string }), price });
+    }
+    inputVideoPricing = { version: 1, modelId: String(row.model_name ?? ""), group: options.group,
+      currency: pricing.currency === "CNY" ? "CNY" : "USD", unit: "second", sourceUrl: `${ORIGIN}/api/pricing`, checkedAt: options.checkedAt ?? "",
+      ...(invalid ? { status: "invalid" } : { rules }) };
+  }
+  return { pricing, priceLabel, ...(inputVideoPricing ? { inputVideoPricing } : {}) };
 }

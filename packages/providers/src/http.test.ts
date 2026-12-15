@@ -403,14 +403,21 @@ describe("provider HTTP submission safety", () => {
   });
 
   it("preserves multipart bodies when the production undici transport is used", async () => {
+    // This is a local transport test. Machine proxy settings must not route its
+    // loopback request outside the test server; afterEach restores all stubs.
+    vi.stubEnv("PROVIDER_HTTP_PROXY", "");
+    vi.stubEnv("HTTPS_PROXY", "");
+    vi.stubEnv("HTTP_PROXY", "");
     let receivedContentType = "";
     let receivedBody = "";
+    let receivedBytes = Buffer.alloc(0);
     const server = createServer((request, response) => {
       receivedContentType = request.headers["content-type"] ?? "";
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk));
       request.on("end", () => {
-        receivedBody = Buffer.concat(chunks).toString("utf8");
+        receivedBytes = Buffer.concat(chunks);
+        receivedBody = receivedBytes.toString("utf8");
         response.writeHead(200, { "content-type": "application/json" });
         response.end(JSON.stringify({ ok: true }));
       });
@@ -451,7 +458,9 @@ describe("provider HTTP submission safety", () => {
       expect(receivedBody).toContain('name="model"');
       expect(receivedBody).toContain("gpt-image-2");
       expect(receivedBody).toContain('name="prompt"');
+      expect(receivedBody).toContain("reference image test");
       expect(receivedBody).toContain('name="image"; filename="reference.png"');
+      expect(receivedBytes.includes(Buffer.from([0, 1, 2, 3]))).toBe(true);
       expect(receivedBody).not.toContain("[object FormData]");
     } finally {
       if (previousNodeEnv === undefined) delete process.env["NODE_ENV"];
@@ -459,6 +468,7 @@ describe("provider HTTP submission safety", () => {
       if (previousVitest === undefined) delete process.env["VITEST"];
       else process.env["VITEST"] = previousVitest;
 
+      server.closeAllConnections();
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
       });

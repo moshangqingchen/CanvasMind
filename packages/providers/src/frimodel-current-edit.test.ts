@@ -9,6 +9,10 @@ describe("FriModel current official Image 2.5 edit contract", () => {
     ["openai_official", "gpt-image-2.5-sunburst"],
     ["openai_official_外接", "gpt-image-2.5-flare"],
     ["openai_official_外接", "gpt-image-2.5-sunburst"],
+    ["gpt_image_adobe2", "gpt-image-2.5-flare-adobe"],
+    ["gpt_image_adobe2", "gpt-image-2.5-sunburst-adobe"],
+    ["gpt_image_adobe2", "gpt-image-2.6-flare-adobe"],
+    ["gpt_image_adobe2", "gpt-image-2.6-sunburst-adobe"],
   ])("keeps %s / %s on the documented multipart route", async (group, model) => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
       if (String(url).endsWith("/models")) return Response.json({ data: [{ id: model }] });
@@ -21,11 +25,12 @@ describe("FriModel current official Image 2.5 edit contract", () => {
     }]), { fetch });
     const descriptor = (await adapter.listModels("official")).find(item => item.id === model);
     expect(descriptor).toMatchObject({ id: model, operations: ["image.generate", "image.edit"], metadata: { modelGroup: group, supportsImageEdit: true } });
-    expect(descriptor?.parameters?.find(parameter => parameter.key === "quality")?.options?.map(option => option.value)).toContain("max");
+    const quality = model.includes("2.6") ? "auto" : "max";
+    expect(descriptor?.parameters?.find(parameter => parameter.key === "quality")?.options?.map(option => option.value)).toContain(quality);
     const request: NormalizedRequest = {
       connectionId: "official", operation: "image.edit", model, prompt: "Keep the subject and replace the background.",
       idempotencyKey: `fixture-${encodeURIComponent(group)}-${model}`,
-      parameters: { quality: "max" },
+      parameters: { quality },
       assets: [{ id: "reference", kind: "image", mimeType: "image/png", filename: "reference.png", data: new Uint8Array([137, 80, 78, 71]) }],
     };
     expect(await adapter.validate(request)).toEqual({ valid: true, issues: [] });
@@ -40,7 +45,7 @@ describe("FriModel current official Image 2.5 edit contract", () => {
     expect(body.get("prompt")).toBe(request.prompt);
     expect(body.get("image")).toBeInstanceOf(File);
     expect(new Headers(init?.headers).get("content-type")).toBeNull();
-    expect(body.get("quality")).toBe("max");
+    expect(body.get("quality")).toBe(quality);
     expect(Buffer.from((await adapter.extractOutputs(task.result))[0]!.data!).toString()).toBe("edited-image");
   });
 });

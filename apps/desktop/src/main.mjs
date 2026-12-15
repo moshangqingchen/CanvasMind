@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { APP_ID, TOKEN_HEADER, UPDATE_INTERVAL, backendEnvironment, isAppUrl, externalUrl, liveWindowContents, windowRequestHeaders } from "./policy.mjs";
+import { APP_ID, TOKEN_HEADER, UPDATE_INTERVAL, backendEnvironment, sessionProviderProxyFromArguments, isAppUrl, externalUrl, liveWindowContents, windowRequestHeaders } from "./policy.mjs";
 import { developmentCommands, stopOwnedChild } from "./development.mjs";
 import { discoverSource, initializeProfile, loadProfile } from "./data.mjs";
 import { DesktopUpdater } from "./updater.mjs";
@@ -19,7 +19,11 @@ import { createExitProgressReporter, exitActivityIsIdle, exitWaitPresentation } 
 import { DesktopRendererRecovery, rendererLoadFailure } from "./renderer-recovery.mjs";
 import { mediaToolEnvironment } from "./media-tools.mjs";
 import { applyThemeSource, readThemeSource, saveThemeSource, themeBackground } from "./theme.mjs";
+import { createAssetDownloads } from "./asset-downloads.mjs";
 
+// Parse before app setup, profile reads or any child/network startup. Invalid
+// explicit session input must fail closed instead of using saved/default routes.
+const sessionProviderProxy = sessionProviderProxyFromArguments(process.argv);
 app.setAppUserModelId(APP_ID);
 const smoke = process.argv.includes("--smoke-test");
 const smokeWindowed = smoke && process.argv.includes("--smoke-windowed");
@@ -60,7 +64,12 @@ const logPath = join(logRoot, "desktop.log");
 const send = (channel, value) => {
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed() && !window.webContents.isCrashed()) window.webContents.send(channel, value);
 };
-const show = () => { if ((!smoke || smokeWindowed) && !quitting && window && !window.isDestroyed()) { window.show(); window.focus(); } };
+const show = () => {
+  if ((!smoke || smokeWindowed) && !quitting && (!waitingExit || applyUpdate) && window && !window.isDestroyed()) {
+    window.show();
+    window.focus();
+  }
+};
 function redact(text) {
   let value = String(text).replace(/(bearer\s+|(?:api[-_]?key|token|secret|password|MASTER_KEY)\s*[:=]\s*)[^\s,;]+/gi, "$1[redacted]");
   value = value.replace(/(https?:\/\/)[^@\s/]+@/gi, "$1[redacted]@");
@@ -147,7 +156,7 @@ async function start() {
     origin = `http://127.0.0.1:${port}`;
     intentionalStop = false;
     const hook = app.isPackaged ? join(runtime, "runtime-hook.cjs") : join(__dirname, "runtime-hook.cjs");
-    const environment = { ...backendEnvironment(process.env, dataRoot, port, token, secrets), ...(smoke || development ? { SUPPLIER_AUTO_VERIFY: "off" } : {}) };
+    const environment = { ...backendEnvironment(process.env, dataRoot, port, token, secrets, { sessionProviderProxy }), ...(smoke || development ? { SUPPLIER_AUTO_VERIFY: "off" } : {}) };
     if (!development) Object.assign(environment, mediaToolEnvironment(runtime));
     environment.SUPERCANVAS_CLI_EXAMPLES_ROOT = development
       ? resolve(__dirname, "../../../packages/providers/examples")
@@ -341,6 +350,8 @@ async function finishExit(epoch) {
 }
 async function requestExit(install = false) {
   if (waitingExit || quitting || cancellingExit) return;
+  // Keep the renderer alive to flush pending edits after the window disappears.
+  if (!install && window && !window.isDestroyed()) window.hide();
   if (!backend) {
     quitting = true; applyUpdate = install;
     exitProgress.progress("closing", install, { activeRuns: 0, activeVerifications: 0, activeWrites: 0 }, ++exitEpoch);
@@ -373,11 +384,13 @@ async function requestExit(install = false) {
       if (epoch !== exitEpoch || quitting) return;
     }
     if (current) {
-      const result = await dialog.showMessageBox(window, { type: "question", ...exitWaitPresentation(current, install),
-        buttons: ["完成后继续", "返回软件"], defaultId: 0, cancelId: 1 });
-      if (epoch !== exitEpoch) return;
-      if (result.response === 1) { await cancelExit(); return; }
-      if (install) updater.patch({ phase: "waiting_for_idle" });
+      if (install) {
+        const result = await dialog.showMessageBox(window, { type: "question", ...exitWaitPresentation(current, true),
+          buttons: ["完成后继续", "返回软件"], defaultId: 0, cancelId: 1 });
+        if (epoch !== exitEpoch) return;
+        if (result.response === 1) { await cancelExit(); return; }
+        updater.patch({ phase: "waiting_for_idle" });
+      }
       let checking = false;
       exitTimer = setInterval(async () => {
         if (checking || epoch !== exitEpoch || !waitingExit || quitting) return;
@@ -409,12 +422,20 @@ async function requestExit(install = false) {
   }
 }
 
+async function reopenWindow() {
+  if (quitting) return;
+  if (cancellingExit || (waitingExit && !applyUpdate)) {
+    try { await cancelExit(); }
+    catch (error) { dialog.showErrorBox("未能恢复编辑", redact(error.message)); }
+  } else show();
+}
+
 if (locked) {
   if (development) {
     process.on("message", (message) => { if (message?.type === "desktop-dev:stop") void requestExit(); });
     process.on("disconnect", () => void requestExit());
   }
-  app.on("second-instance", show);
+  app.on("second-instance", reopenWindow);
   app.on("before-quit", (event) => { if (!quitting) { event.preventDefault(); void requestExit(); } });
   app.on("window-all-closed", () => {});
   nativeTheme.on("updated", () => {
@@ -457,16 +478,34 @@ if (locked) {
     session.webRequest.onBeforeSendHeaders((details, callback) => {
       callback({ requestHeaders: windowRequestHeaders(details, window, origin, development, token) });
     });
-    session.on("will-download", (_event, item) => {
+    const assetDownloads = createAssetDownloads({
+      send: (owner, receipt) => owner.send("desktop:asset-download", receipt),
+      reveal: path => shell.showItemInFolder(path),
+      exists: path => access(path).then(() => true, () => false),
+    });
+    handle("desktop:asset-download-register", input => {
+      const owner = liveWindowContents(window);
+      if (!owner || !isAppUrl(owner.getURL(), origin)) throw new Error("下载窗口未就绪");
+      assetDownloads.register(owner, origin, input);
+    });
+    handle("desktop:asset-download-reveal", id => assetDownloads.showInFolder(liveWindowContents(window), id));
+    app.once("will-quit", () => assetDownloads.dispose());
+    session.on("will-download", (_event, item, owner) => {
       if (smoke) item.setSavePath(join(dataRoot, item.getFilename()));
       else item.setSaveDialogOptions({ title: "保存超级画布文件" });
+      assetDownloads.observe(item, owner);
     });
     tray = new Tray(nativeImage.createFromPath(join(__dirname, "icon.png")));
     tray.setToolTip("超级画布 · 关闭窗口后继续运行");
-    tray.on("double-click", show);
+    tray.on("double-click", reopenWindow);
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "打开超级画布", click: show },
-      { label: "检查更新", click: () => { show(); send("desktop:open-update"); void updater.action("check").catch((error) => dialog.showMessageBox(window, { message: error.message })); } },
+      { label: "打开超级画布", click: reopenWindow },
+      { label: "检查更新", click: async () => {
+        await reopenWindow();
+        if (quitting || waitingExit) return;
+        send("desktop:open-update");
+        void updater.action("check").catch((error) => dialog.showMessageBox(window, { message: error.message }));
+      } },
       { label: "打开资料目录", click: () => void shell.openPath(join(dataRoot, "profile")) },
       { label: "打开日志", click: () => void shell.openPath(logRoot) },
       { type: "separator" }, { label: "退出", click: () => void requestExit() },

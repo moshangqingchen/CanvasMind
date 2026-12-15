@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { cangyuanCurrentModel, cangyuanCurrentPricing, cangyuanCurrentRequestIssues, cangyuanCurrentTransport, managesCangyuanCurrentTransport } from "./cangyuan-current-models.js";
 import { StaticConnectionResolver } from "./credentials.js";
-import { modelPriceAmount } from "./media-billing.js";
+import { mediaPricingLabel, modelPriceAmount } from "./media-billing.js";
 import { GenericRestAdapter, restRequestRequiresPublicAssets, type RestConnectorConfig } from "./rest.js";
 import { IMAGE_SIZE_RATIOS } from "./image-size-presets.js";
 import type { ModelDescriptor, NormalizedRequest } from "./contracts.js";
@@ -40,11 +40,18 @@ describe("Cangyuan current complete public IDs", () => {
   });
   it.each(Object.entries(CANGYUAN_IMAGE_DOCUMENTS))("maps exact document fields and creation-specific polling for %s", async (id, document) => {
     const model = descriptor(id);
+    if (document.outputKind === "text") {
+      expect(model.operations).toEqual([]);
+      expect(model.outputKinds).toEqual(["text"]);
+      expect(model.metadata?.canvasRunnable).toBe(false);
+      expect(cangyuanCurrentTransport(id)).toBeUndefined();
+      return;
+    }
     expect(model.metadata?.imageNativeParameterContract).toBe(true);
     expect(model.metadata?.documentationUrl).toBe(document.sourceUrl);
     expect(model.metadata?.imageContractDocumentSha256).toMatch(/^[a-f0-9]{64}$/u);
     expect(model.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value).filter(v => v !== "auto") ?? []).toEqual(document.ratios);
-    const parameters = { ...(id === "gpt-image-2.5-x" ? { series: "flare", tier: "web" } : {}),
+    const parameters = { ...(document.parameterRules?.series?.required || id === "gpt-image-2.5-x" ? { series: "flare", tier: "web" } : {}),
       ...(document.ratios[0] ? { aspect_ratio: document.ratios[0] } : document.pixelOptions[0] ? { size: document.pixelOptions[0] } : {}),
       ...(document.qualityOptions.length && id !== "gpt-image-2-x" && id !== "gpt-image-2.5-x" ? { quality: model.parameters!.find(p => p.key === "quality")!.options![0]!.value } : {}) };
     for (const edit of document.editing ? [false, true] : [false]) {
@@ -53,7 +60,7 @@ describe("Cangyuan current complete public IDs", () => {
         ...(edit ? { assets: [{ id: "ref", kind: "image" as const, mimeType: "image/png", url: "https://images.example/ref.png" }] } : {}) });
       const body = JSON.parse(String(fetcher.mock.calls[0]![1]!.body));
       for (const field of Object.keys(body)) expect(document.fields).toHaveProperty(field);
-      const path = edit ? "/v1/images/edits" : "/v1/images/generations";
+      const path = edit && id !== "midjourney" ? "/v1/images/edits" : "/v1/images/generations";
       expect(String(fetcher.mock.calls[0]![0])).toBe(`${baseUrl}${path}`);
       if (edit) expect(body.images).toEqual(["https://images.example/ref.png"]);
       await adapter.poll(task);
@@ -78,6 +85,67 @@ describe("Cangyuan current complete public IDs", () => {
     await adapter.submit({ ...request("grok-imagine-image-2.0", { size: "1792x1024" }), operation: "image.edit",
       assets: [{ id: "ref", kind: "image", mimeType: "image/png", url: dataUri }] });
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body)).images).toEqual([dataUri]);
+  });
+
+  it("sends Midjourney prompt flags and ordered references on the current generation route", async () => {
+    const id = "midjourney", model = descriptor(id);
+    const { adapter, fetcher } = adapterFor(id, { id: "same-request", status: "running" });
+    expect(model).toMatchObject({ operations: ["image.generate", "image.edit"], limits: { maxInputImages: 4, maxOutputImages: 4 },
+      metadata: { fixedRequestCount: 1, fixedResultCount: 4, supportsMask: false } });
+    expect(model.parameters?.map(p => p.key)).toEqual(["n", "speed", "response_format", "async"]);
+    expect(model.parameters?.find(p => p.key === "speed")?.options?.map(p => p.value)).toEqual(["relax", "fast", "turbo"]);
+    const refs = Array.from({length:4}, (_,i) => ({ id:String(i), kind:"image" as const, mimeType:"image/png", url:`https://assets.example/${i}.png` }));
+    const input = { ...request(id, { speed: "turbo" }), operation: "image.edit" as const, assets: refs, prompt: "Harbor --ar 5:2 --v 8.2" };
+    const invalid = await adapter.validate({ ...input, parameters: { hd: true } });
+    expect(invalid.issues).toContainEqual(expect.objectContaining({ path: "parameters.hd" }));
+    const task = await adapter.submit(input);
+    expect(String(fetcher.mock.calls[0]![0])).toBe(baseUrl + "/v1/images/generations");
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body))).toEqual({
+      model: id, prompt: input.prompt, n: 1, speed: "turbo", response_format: "url", async: true, images: refs.map(a => a.url),
+    });
+    await adapter.poll(task);
+    expect(String(fetcher.mock.calls[1]![0])).toBe(baseUrl + "/v1/images/generations/same-request");
+    expect(cangyuanCurrentRequestIssues({ ...input, assets: [...refs, refs[0]!] }, baseUrl)).toContainEqual(expect.objectContaining({ path: "assets" }));
+    for (const flags of ["--v 7 --hd", "--ar 5:1 --hd", "--hd", "--fast", "--repeat 2", "--v 7 --niji 8"])
+      expect(cangyuanCurrentRequestIssues({ ...input, prompt: "Harbor " + flags }, baseUrl)).toContainEqual(expect.objectContaining({ path: "prompt" }));
+    expect(cangyuanCurrentRequestIssues({ ...input, prompt: "Harbor --niji 8 --hd", parameters: { speed: "fast" } }, baseUrl)).toEqual([]);
+    expect(cangyuanCurrentRequestIssues({ ...input, parameters: { mask: refs[0]!.url } }, baseUrl)).toContainEqual(expect.objectContaining({ path: "parameters.mask" }));
+    expect(cangyuanCurrentRequestIssues({ ...input, prompt: "a".repeat(10001) }, baseUrl)).toContainEqual(expect.objectContaining({ path: "prompt" }));
+  });
+
+  it("embeds original Midjourney files only on the documented direct API host", async () => {
+    const id = "midjourney", { connector } = adapterFor(id);
+    const direct = "https://direct-api.cangyuansuanli.cn";
+    const settings = { baseUrl: direct, connector: { ...connector, allowedHosts: ["direct-api.cangyuansuanli.cn"] } };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ id: "original", status: "running" }));
+    const adapter = new GenericRestAdapter(new StaticConnectionResolver([{ id: "one", provider: "rest", apiKey: "offline-test", baseUrl: direct, settings }]), { fetch: fetcher });
+    expect(restRequestRequiresPublicAssets(settings.connector, id, "image.edit", settings)).toBe(false);
+    const asset = { id: "original", kind: "image" as const, mimeType: "image/png", data: new Uint8Array([1, 2, 3, 4]) };
+    await adapter.submit({ ...request(id), operation: "image.edit", assets: [asset] });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]!.body)).images).toEqual(["data:image/png;base64,AQIDBA=="]);
+  });
+
+  it("charges Midjourney once for all four outputs at the selected speed", () => {
+    const expression = '(param("speed") == "turbo" || has(param("prompt"), "--turbo")) ? tier("turbo", n * 0.59) : (param("speed") == "fast" || has(param("prompt"), "--fast")) ? tier("fast", n * 0.49) : tier("relax", n * 0.39)';
+    const price = cangyuanCurrentPricing("midjourney", expression, 1, "2026-12-06")!;
+    expect(price.billingUnit).toBe("request");
+    for (const [parameters, amount] of [[{}, .39], [{ speed: "fast", prompt: "Harbor --hd" }, .49], [{ speed: "turbo" }, .59]] as const)
+      expect(modelPriceAmount(price, parameters)).toBe(amount);
+    expect(modelPriceAmount(cangyuanCurrentPricing("midjourney", expression, 2, "2026-12-06")!, { speed: "fast" })).toBe(.98);
+    expect(cangyuanCurrentPricing("midjourney", expression.replace("0.59", "0.59+1"), 1, "2026-12-06")).toBeUndefined();
+  });
+
+  it("quotes Midjourney's two speed and HD choices per request, including documented prompt flags", () => {
+    const expr = '(param("hd") == true || param("hd") == "true" || has(param("prompt"), "--hd")) ? (!(param("speed") == "fast" || has(param("prompt"), "--fast")) ? tier("hd-relax", n * 0.39) : tier("hd-fast", n * 0.49)) : (!(param("speed") == "fast" || has(param("prompt"), "--fast")) ? tier("relax", n * 0.29) : tier("fast", n * 0.39))';
+    const price = cangyuanCurrentPricing("midjourney",expr,1,"2026-12-02")!;
+    expect(price.billingUnit).toBe("request");
+    for (const [settings, amount] of [[{},0.29],[{speed:"fast"},0.39],[{hd:true},0.39],[{hd:true,speed:"fast"},0.49],
+      [{prompt:"商品 --hd --fast"},0.49],[{hd:true,prompt:"商品 --fast"},0.49],[{speed:"fast",prompt:"商品 --hd"},0.49]] as const) {
+      expect(modelPriceAmount(price,settings)).toBe(amount);
+    }
+    expect(mediaPricingLabel(price).split(" · ")).toHaveLength(4);
+    expect(cangyuanCurrentPricing("midjourney",expr.replace('param("speed")','param("changed")'),1,"2026-12-02")).toBeUndefined();
   });
 
   it("uses Midjourney editor's single source and matching edits query endpoint", async () => {

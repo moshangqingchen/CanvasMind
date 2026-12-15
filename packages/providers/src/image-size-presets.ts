@@ -95,6 +95,48 @@ function langframePresetScope(model: ModelDescriptor): { tiers: Set<string>; rat
 
 function userImageOptionsForModel(model: ModelDescriptor, tiers: readonly ImageSizeTier[]): ModelParameterOption[] {
   const options = userImageSizeOptions(tiers), scope = langframePresetScope(model);
+  // A longest-edge tier can accept rectangles that exceed the default
+  // square-pixel budget's edge but still fit when scaled to the published cap.
+  const rules = model.metadata?.imageCustomDimensionRules as { maximumEdge?: unknown; alignment?: unknown } | undefined;
+  const nominalTier = presetTier(model.metadata?.imageNominalResolution);
+  const maximumEdge = rules?.maximumEdge;
+  if (model.metadata?.imageResolutionMode === "model-dimension-bounds" && model.metadata.imageCustomPixels === true &&
+      nominalTier && typeof maximumEdge === "number" && Number.isSafeInteger(maximumEdge) && maximumEdge > 0) {
+    // The combined size picker replaces the native ratio selector. Keep the
+    // exact model's additional documented ratios available as canvas pixels.
+    const alignment = rules?.alignment;
+    if (model.metadata.cangyuanCurrentContract === model.id && tiers.includes(nominalTier) &&
+        typeof alignment === "number" && Number.isSafeInteger(alignment) && alignment > 0) {
+      const nativeRatios = model.parameters?.find(parameter => parameter.key === "aspect_ratio")?.options ?? [];
+      const supplied = new Set<string>(IMAGE_SIZE_RATIOS);
+      for (const option of nativeRatios) {
+        const ratio = String(option.value);
+        if (supplied.has(ratio) || !/^[1-9]\d{0,2}:[1-9]\d{0,2}$/u.test(ratio)) continue;
+        supplied.add(ratio);
+        const [a, b] = ratio.split(":").map(Number) as [number, number];
+        const [w, h] = imageSizeForTier(nominalTier, ratio, maximumEdge).split("x").map(Number) as [number, number];
+        const unit = Math.floor(Math.min(w / a, h / b) / alignment) * alignment;
+        if (unit > 0) options.push({ value: `${a * unit}x${b * unit}`, label: `${nominalTier} · ${ratio} · ${a * unit} × ${b * unit}` });
+      }
+    }
+    return options.map(option => {
+      const [tier, ratio] = option.label.split(" · ");
+      if (tier !== nominalTier || !ratio) return option;
+      const [width, height] = String(option.value).split("x").map(Number);
+      if (Math.max(width!, height!) <= maximumEdge) return option;
+      const value = imageSizeForTier(nominalTier, ratio, maximumEdge);
+      return { value, label: `${tier} · ${ratio} · ${value.replace("x", " × ")}` };
+    });
+  }
+  if (model.metadata?.imageSizeContract === "weai-adobe-20261028") return options.map(option => {
+    const tier = /^(1K|2K) ·/u.exec(option.label)?.[1];
+    if (!tier) return option;
+    const [w, h] = String(option.value).split("x").map(Number), edge = tier === "1K" ? 1024 : 2048;
+    if (!w || !h) return option;
+    const scale = Math.min(1, edge / Math.max(w, h));
+    const value = `${Math.floor(w * scale / 16) * 16}x${Math.floor(h * scale / 16) * 16}`;
+    return { ...option, value, label: option.label.replace(/\d+ × \d+$/u, value.replace("x", " × ")) };
+  });
   if (!scope) return options;
   const byTierRatio = new Map(options.flatMap(option => {
     const match = /^(1K|2K|4K) · ([\d:]+) ·/u.exec(option.label);
@@ -158,6 +200,7 @@ function sizeFitsParameter(value: string, parameter: ModelParameterDescriptor, m
 /** Final presentation/request projection. Supplier evidence and its enums remain intact. */
 export function applyUserImageSizePresets(model: ModelDescriptor): ModelDescriptor {
   if (!model.operations?.some(operation => operation.startsWith("image.")) ||
+      model.metadata?.imageSizePresetsForbidden === true ||
       model.metadata?.source === "manual" || model.metadata?.protocolEvidence === "paid-test" || model.metadata?.source === "paid-test") return model;
   model = applyUserImageQualityPresets(model);
   const size = model.parameters?.find(parameter => parameter.key === "size");

@@ -1,0 +1,1081 @@
+{
+  "auto_groups": [
+    "default",
+    "图片-GPT-image-2/2.5-1K",
+    "图片-GPT-image-2-2K/4K",
+    "图片-香蕉Pro1K/2K/4K",
+    "视频SD2.0",
+    "视频SD2.5",
+    "视频-MnimaxH3",
+    "ChatGPT-Pro稳定号池",
+    "视频WAN3",
+    "稳定满血视频模型",
+    "音频音乐生成模型"
+  ],
+  "data": [
+    {
+      "model_name": "gpt-5.6-sol",
+      "icon": "OpenAI",
+      "tags": "语言模型",
+      "quota_type": 0,
+      "model_ratio": 2.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 6,
+      "cache_ratio": 0.1,
+      "create_cache_ratio": 1.25,
+      "enable_groups": [
+        "ChatGPT-Pro稳定号池"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "len <= 272000 ? tier(\"standard\", p * 5 + c * 30 + cr * 0.5 + cc * 6.25) : tier(\"long_context\", p * 10 + c * 45 + cr * 1 + cc * 12.5)",
+      "pricing_version": "5a90f2b86c08bd983a9a2e6d66c255f4eaef9c4bc934386d2b6ae84ef0ff1f1f"
+    },
+    {
+      "model_name": "gpt-6.1-sol",
+      "description": "GPT-6.1 Sol",
+      "icon": "OpenAI",
+      "tags": "语言模型",
+      "quota_type": 0,
+      "model_ratio": 1,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 5,
+      "cache_ratio": 0.1,
+      "enable_groups": [
+        "ChatGPT-Pro稳定号池"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "len <= 272000 ? tier(\"standard\", p * 2 + c * 10 + cr * 0.2 + cc * 2.5) : tier(\"long_context\", p * 4 + c * 15 + cr * 0.4 + cc * 5)"
+    },
+    {
+      "model_name": "wan3.0-video特价1080",
+      "description": "视频生成：1080P 固定档；时长 5-30 秒（默认 30 秒）；参考图最多 10 张、参考视频最多 5 条、参考音频最多 5 条；按次计费 ¥6/次。",
+      "icon": "Wan",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频WAN3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"videos\") * 6)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "videos": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5,
+            "videos": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0满血稳定933-线路四",
+      "description": "视频生成：支持 9 张参考图 + 3 个参考视频 + 3 个参考音频，720P；纯满血不卡脸，可生成 4-15 秒，稳定并发",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "(u(\"resolution\")==\"480p\" ? tier(\"480P\", u(\"seconds\")*0.269) : tier(\"720P\", u(\"seconds\")*0.339))",
+      "billing_usage_schema": {
+        "resolution": {
+          "enum": [
+            "480p",
+            "720p"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "480p": {
+              "en": "480P",
+              "zh": "480P"
+            },
+            "720p": {
+              "en": "720P",
+              "zh": "720P"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "480P 5s",
+          "facts": {
+            "resolution": "480p",
+            "seconds": 5
+          }
+        },
+        {
+          "label": "720P 5s",
+          "facts": {
+            "resolution": "720p",
+            "seconds": 5
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "gpt-image-2.5",
+      "description": "GPT Image 2 /2.5，固定 1K",
+      "icon": "OpenAI",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 2,
+      "enable_groups": [
+        "图片-GPT-image-2/2.5-1K",
+        "default"
+      ],
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai",
+        "openai-response",
+        "openai-response-compact",
+        "anthropic",
+        "gemini",
+        "openai-alpha-search"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.06))"
+    },
+    {
+      "model_name": "满血seedance-2.5全参C",
+      "description": "1080P 固定（自动超分），¥0.399/秒，5-30 秒；30 张参考图 / 10 段参考视频 / 10 段参考音频；支持首尾帧。",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "稳定满血视频模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.399)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "30s",
+          "facts": {
+            "seconds": 30
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0满血稳定933-线路一",
+      "description": "视频生成：支持 9 张参考图 + 0个参考视频+3音频，720P；原生过真人不卡脸，可生成 4-15 秒。按次计费 ¥2.9/次",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 2.9,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "gpt-6-astra",
+      "icon": "OpenAI",
+      "tags": "语言模型",
+      "quota_type": 0,
+      "model_ratio": 5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 5,
+      "cache_ratio": 0.1,
+      "enable_groups": [
+        "ChatGPT-Pro稳定号池"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "len <= 272000 ? tier(\"standard\", p * 10 + c * 50 + cr * 1 + cc * 12.5) : tier(\"long_context\", p * 20 + c * 75 + cr * 2 + cc * 25)"
+    },
+    {
+      "model_name": "SD2.0满血稳定933-线路三",
+      "description": "视频生成：支持 9 张参考图 + 3 个参考视频 + 3 个参考音频；原生过真人不卡脸，可生成 5-15 秒。按次计费 ¥3.5/次。",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 3.5,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "官转seedance-2.5全参",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "稳定满血视频模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "(u(\"has_video_ref\")==true ? (u(\"resolution\")==\"720p\" ? tier(\"720P-含参考\", u(\"seconds\")*0.48) : tier(\"1080P-含参考\", u(\"seconds\")*1.06)) : (u(\"resolution\")==\"720p\" ? tier(\"720P\", u(\"seconds\")*0.75) : tier(\"1080P\", u(\"seconds\")*1.63)))",
+      "billing_usage_schema": {
+        "has_video_ref": {
+          "type": "boolean",
+          "description": {
+            "en": "Whether the request carries a reference video (1/0)",
+            "zh": "是否带参考视频（1/0）"
+          }
+        },
+        "resolution": {
+          "enum": [
+            "720p",
+            "1080p"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "1080p": {
+              "en": "1080P",
+              "zh": "1080P"
+            },
+            "720p": {
+              "en": "720P",
+              "zh": "720P"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "720P 10s",
+          "facts": {
+            "has_video_ref": false,
+            "resolution": "720p",
+            "seconds": 10
+          }
+        },
+        {
+          "label": "1080P 5s",
+          "facts": {
+            "has_video_ref": false,
+            "resolution": "1080p",
+            "seconds": 5
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "官转seedance-2.0全参",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "稳定满血视频模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "(u(\"resolution\")==\"720p\" ? tier(\"720P\", u(\"seconds\")*0.53) : tier(\"1080P\", u(\"seconds\")*1.13))",
+      "billing_usage_schema": {
+        "has_video_ref": {
+          "type": "boolean",
+          "description": {
+            "en": "Whether the request carries a reference video (1/0)",
+            "zh": "是否带参考视频（1/0）"
+          }
+        },
+        "resolution": {
+          "enum": [
+            "720p",
+            "1080p"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "1080p": {
+              "en": "1080P",
+              "zh": "1080P"
+            },
+            "720p": {
+              "en": "720P",
+              "zh": "720P"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "720P 10s",
+          "facts": {
+            "has_video_ref": false,
+            "resolution": "720p",
+            "seconds": 10
+          }
+        },
+        {
+          "label": "1080P 5s",
+          "facts": {
+            "has_video_ref": false,
+            "resolution": "1080p",
+            "seconds": 5
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0mini特价稳定903z",
+      "description": "视频生成：支持 9 张参考图 + 3 段参考音频，720P，时长 5-15 秒。按秒计费 ¥0.0768/秒，素材不超过15mb",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.0768)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "稳定seedance-2.5全参D",
+      "description": "视频生成：30 张参考图 + 10 段参考音频+10视频；4-30 秒；支持 480P / 720P / 1080P 三档；按秒计费；比例支持 16:9 / 9:16 / 1:1",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "稳定满血视频模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "u(\"resolution\") == \"480p\" ? tier(\"480p\", u(\"seconds\") * 0.25) : u(\"resolution\") == \"720p\" ? tier(\"720p\", u(\"seconds\") * 0.399) : u(\"resolution\") == \"1080p\" ? tier(\"1080p\", u(\"seconds\") * 0.699) : u(\"resolution\") == \"480p_video\" ? tier(\"480p_video\", u(\"seconds\") * 0.32) : u(\"resolution\") == \"720p_video\" ? tier(\"720p_video\", u(\"seconds\") * 0.44) : tier(\"1080p_video\", u(\"seconds\") * 0.8)",
+      "billing_usage_schema": {
+        "resolution": {
+          "enum": [
+            "480p",
+            "720p",
+            "1080p",
+            "480p_video",
+            "720p_video",
+            "1080p_video"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "1080p": {
+              "en": "1080P",
+              "zh": "1080P"
+            },
+            "1080p_video": {
+              "en": "1080P (video ref)",
+              "zh": "1080P（含视频参考）"
+            },
+            "480p": {
+              "en": "480P",
+              "zh": "480P"
+            },
+            "480p_video": {
+              "en": "480P (video ref)",
+              "zh": "480P（含视频参考）"
+            },
+            "720p": {
+              "en": "720P",
+              "zh": "720P"
+            },
+            "720p_video": {
+              "en": "720P (video ref)",
+              "zh": "720P（含视频参考）"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "480P 4s",
+          "facts": {
+            "resolution": "480p",
+            "seconds": 4
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "gpt-image-2",
+      "description": "GPT Image 2 /2.5，固定 1K",
+      "icon": "OpenAI",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 2,
+      "enable_groups": [
+        "default",
+        "图片-GPT-image-2/2.5-1K"
+      ],
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai",
+        "openai-response",
+        "openai-response-compact",
+        "anthropic",
+        "gemini",
+        "openai-alpha-search"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"standard\", fixed(0.06))"
+    },
+    {
+      "model_name": "gpt-image-2.5-sunburst",
+      "description": "GPT Image 2 /2.5，固定 1K",
+      "icon": "OpenAI",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 2,
+      "enable_groups": [
+        "default",
+        "图片-GPT-image-2/2.5-1K"
+      ],
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai",
+        "openai-response",
+        "openai-response-compact",
+        "anthropic",
+        "gemini",
+        "openai-alpha-search"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"standard\", fixed(0.06))"
+    },
+    {
+      "model_name": "gemini-nano-banana-2.1",
+      "description": "Nano Banana 2.1 图片生成模型，支持 1K、2K、4K 分辨率和参考图。",
+      "icon": "Gemini.Color",
+      "tags": "图片模型",
+      "quota_type": 1,
+      "model_ratio": 0,
+      "model_price": 0.07,
+      "owner_by": "",
+      "completion_ratio": 0,
+      "enable_groups": [
+        "图片-香蕉Pro1K/2K/4K"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.1))"
+    },
+    {
+      "model_name": "稳定seedance-2.5参图参音F",
+      "description": "稳定seedance-2.5（低审核版），480p，支持30图10音频，不支持参考视频，按秒计费，输出视频时长4-30s",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "稳定满血视频模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.3)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "30s",
+          "facts": {
+            "seconds": 30
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.5特价301010线路一",
+      "description": "视频生成：480P / 720P / 1080P 三档按次计费 ¥5.5 / ¥6.5 / ¥8.5；时长 4-30 秒；支持参考图、参考视频、参考音频；画幅 16:9 / 9:16 / 1:1 / 4:3 / 3:4 / 21:9",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频SD2.5"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "(u(\"resolution\")==\"480p\" ? tier(\"480P\", u(\"video_count\")*5.5) : u(\"resolution\")==\"720p\" ? tier(\"720P\", u(\"video_count\")*6.5) : tier(\"1080P\", u(\"video_count\")*8.5))",
+      "billing_usage_schema": {
+        "resolution": {
+          "enum": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "description": {
+            "en": "Output resolution tier",
+            "zh": "输出分辨率档位"
+          },
+          "enumLabels": {
+            "1080p": {
+              "en": "1080P",
+              "zh": "1080P"
+            },
+            "480p": {
+              "en": "480P",
+              "zh": "480P"
+            },
+            "720p": {
+              "en": "720P",
+              "zh": "720P"
+            }
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "video_count": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "480P 5s",
+          "facts": {
+            "resolution": "480p",
+            "seconds": 5,
+            "video_count": 1
+          }
+        },
+        {
+          "label": "1080P 5s",
+          "facts": {
+            "resolution": "1080p",
+            "seconds": 5,
+            "video_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "SD2.0特价稳定903z",
+      "description": "视频生成：支持 9 张参考图 + 3 段参考音频，720P，时长 5-15 秒。按秒计费 ¥0.172/秒，素材不超过15mb",
+      "icon": "Jimeng.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频SD2.0"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-video"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.172)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "suno-v6-mini",
+      "description": "音乐生成模型（Suno V6 Mini）：根据文字描述创作歌曲或纯背景音乐，支持人声演唱与伴奏，可指定风格、情绪与时长；每次生成 2 首，返回 m4a 音频链接，单曲时长按提示词。按次计费 ¥0.8/次",
+      "icon": "Suno",
+      "tags": "音乐模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "音频音乐生成模型"
+      ],
+      "supported_endpoint_types": [
+        "openai",
+        "openai-response",
+        "openai-response-compact",
+        "anthropic",
+        "gemini",
+        "openai-alpha-search"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.8))"
+    },
+    {
+      "model_name": "gpt-6-sol",
+      "description": "GPT-6 Sol",
+      "icon": "OpenAI",
+      "tags": "语言模型",
+      "quota_type": 0,
+      "model_ratio": 1,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 5,
+      "cache_ratio": 0.1,
+      "enable_groups": [
+        "ChatGPT-Pro稳定号池"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "len <= 272000 ? tier(\"standard\", p * 2 + c * 10 + cr * 0.2 + cc * 2.5) : tier(\"long_context\", p * 4 + c * 15 + cr * 0.4 + cc * 5)"
+    },
+    {
+      "model_name": "Minimax-h3-933特价",
+      "description": "视频生成：支持 9 张参考图 + 3 段参考视频 + 3 段参考音频；固定 768P；5-30 秒；画幅 21:9/16:9/4:3/3:2/1:1/2:3/3:4/9:16；按秒计费 ¥0.05/秒",
+      "icon": "Minimax.Color",
+      "tags": "视频模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 1,
+      "enable_groups": [
+        "视频-MnimaxH3"
+      ],
+      "supported_endpoint_types": [
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", u(\"seconds\") * 0.05)",
+      "billing_usage_schema": {
+        "seconds": {
+          "type": "number",
+          "unit": "second",
+          "description": {
+            "en": "Video duration in seconds",
+            "zh": "视频时长（秒）"
+          }
+        },
+        "videos": {
+          "type": "number",
+          "unit": "count",
+          "description": {
+            "en": "Billable video count",
+            "zh": "计费条数"
+          }
+        }
+      },
+      "billing_usage_examples": [
+        {
+          "label": "5s",
+          "facts": {
+            "seconds": 5,
+            "videos": 1
+          }
+        },
+        {
+          "label": "15s",
+          "facts": {
+            "seconds": 15,
+            "videos": 1
+          }
+        },
+        {
+          "label": "30s",
+          "facts": {
+            "seconds": 30,
+            "videos": 1
+          }
+        }
+      ]
+    },
+    {
+      "model_name": "gemini-3-pro-image",
+      "description": "Nano Banana Pro 图片生成模型，支持 1K、2K、4K 分辨率和参考图。",
+      "icon": "Gemini.Color",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 60,
+      "enable_groups": [
+        "default",
+        "图片-香蕉Pro1K/2K/4K"
+      ],
+      "supported_endpoint_types": [
+        "gemini",
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.15))"
+    },
+    {
+      "model_name": "gemini-3.1-flash-image",
+      "description": "Nano Banana Pro 图片生成模型，支持 1K、2K、4K 分辨率和参考图。",
+      "icon": "Gemini.Color",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 4,
+      "enable_groups": [
+        "default",
+        "图片-香蕉Pro1K/2K/4K"
+      ],
+      "supported_endpoint_types": [
+        "gemini",
+        "openai"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.15))"
+    },
+    {
+      "model_name": "gpt-image-2-2K/4K",
+      "description": "GPT-Image2，支持 1K/2K/4K；支持参考图生图",
+      "icon": "OpenAI",
+      "tags": "图片模型",
+      "quota_type": 0,
+      "model_ratio": 37.5,
+      "model_price": 0,
+      "owner_by": "",
+      "completion_ratio": 2,
+      "enable_groups": [
+        "default",
+        "图片-GPT-image-2-2K/4K"
+      ],
+      "supported_endpoint_types": [
+        "image-generation",
+        "openai",
+        "openai-response",
+        "openai-response-compact",
+        "anthropic",
+        "gemini",
+        "openai-alpha-search"
+      ],
+      "billing_mode": "tiered_expr",
+      "billing_expr": "tier(\"base\", fixed(0.2))"
+    }
+  ],
+  "group_ratio": {
+    "ChatGPT-Pro稳定号池": 0.26,
+    "auto": 1,
+    "default": 1,
+    "图片-GPT-image-2-2K/4K": 1,
+    "图片-GPT-image-2/2.5-1K": 1,
+    "图片-香蕉Pro1K/2K/4K": 1,
+    "稳定满血视频模型": 1,
+    "视频-MnimaxH3": 1,
+    "视频SD2.0": 1,
+    "视频SD2.5": 1,
+    "视频WAN3": 1,
+    "音频音乐生成模型": 1
+  },
+  "pricing_version": "a42d372ccf0b5dd13ecf71203521f9d2",
+  "success": true,
+  "supported_endpoint": {
+    "anthropic": {
+      "path": "/v1/messages",
+      "method": "POST"
+    },
+    "gemini": {
+      "path": "/v1beta/models/{model}:generateContent",
+      "method": "POST"
+    },
+    "image-generation": {
+      "path": "/v1/images/generations",
+      "method": "POST"
+    },
+    "openai": {
+      "path": "/v1/chat/completions",
+      "method": "POST"
+    },
+    "openai-alpha-search": {
+      "path": "/v1/alpha/search",
+      "method": "POST"
+    },
+    "openai-response": {
+      "path": "/v1/responses",
+      "method": "POST"
+    },
+    "openai-response-compact": {
+      "path": "/v1/responses/compact",
+      "method": "POST"
+    },
+    "openai-video": {
+      "path": "/v1/video/generations",
+      "method": "POST"
+    }
+  },
+  "usable_group": {
+    "ChatGPT-Pro稳定号池": "ChatGPT-Pro稳定号池（0.26x）",
+    "auto": "自动（按分组顺序选）",
+    "default": "默认分组",
+    "图片-GPT-image-2-2K/4K": "",
+    "图片-GPT-image-2/2.5-1K": "",
+    "图片-香蕉Pro1K/2K/4K": "",
+    "稳定满血视频模型": "",
+    "视频-MnimaxH3": "",
+    "视频SD2.0": "",
+    "视频SD2.5": "",
+    "视频WAN3": "",
+    "音频音乐生成模型": ""
+  },
+  "vendors": []
+}

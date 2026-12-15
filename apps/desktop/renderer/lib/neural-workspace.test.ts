@@ -10,10 +10,6 @@ import {
   workspaceCount,
   workspaceTransition,
 } from "./neural-workspace";
-import {
-  saveWorkspaceAgentDraft,
-  takeWorkspaceAgentDraft,
-} from "./workspace-agent-draft";
 import type { ProviderConnectionView } from "./client-api";
 import type { SupplierRecord } from "./client-suppliers";
 
@@ -212,6 +208,18 @@ describe("read-only projections and search", () => {
     ).toBe("新组价格");
     expect(result.counts.models).toBe(1);
   });
+  it("separates a withdrawn offer, a retained Key and a model removed from that Key", () => {
+    const retired = { ...supplier.catalog.groups[0]!, status: "missing" as const };
+    const directory = { ...supplier, catalog: { groups: [retired] } };
+    expect(adaptWorkspaceData([], [directory], []).suppliers[0]?.groups).toEqual([]);
+    const key = { ...connection, config: { ...connection.config, scannedModelIds: [model.id] } };
+    expect(adaptWorkspaceData([], [directory], [key]).suppliers[0]?.groups[0]?.models)
+      .toMatchObject([{ id: model.id, available: true }]);
+    const withdrawn = { ...key, config: { ...key.config, scannedModelIds: ["other-image"] } };
+    expect(adaptWorkspaceData([], [supplier], [withdrawn]).suppliers[0]?.groups[0]?.models)
+      .toMatchObject([{ id: model.id, available: false }]);
+    expect(adaptWorkspaceData([], [directory], [withdrawn]).suppliers[0]?.groups[0]?.models).toEqual([]);
+  });
   it("keeps an unmatched stable ID separate from a matching display name", () => {
     const key = {
       ...connection,
@@ -224,6 +232,20 @@ describe("read-only projections and search", () => {
       id: "another-stable-id",
       supplierGroupId: "another-stable-id",
     });
+  });
+  it("binds an existing Key to the current group after a stable-ID rename", () => {
+    const oldGroup = { ...supplier.catalog.groups[0]!, supplierGroupId: "35", status: "missing" as const };
+    const currentGroup = { ...oldGroup, id: "new-group", label: "新组名", status: "available" as const,
+      models: [{ id: model.id, capability: "image" as const, priceLabel: "当前报价" }] };
+    const directory = { ...supplier, catalog: { groups: [oldGroup, currentGroup] } };
+    const key = { ...connection, config: { ...connection.config, accountKeyGroupId: "35" } };
+
+    const result = adaptWorkspaceData([], [directory], [key]);
+
+    expect(result.suppliers[0]?.groups).toHaveLength(1);
+    expect(result.suppliers[0]?.groups[0]).toMatchObject({ id: "new-group", supplierGroupId: "35",
+      models: [{ id: model.id, available: true, descriptor: { metadata: { priceLabel: "当前报价" } } }] });
+    expect(directory.catalog.groups).toEqual([oldGroup, currentGroup]);
   });
   it("does not use a catalogue UI ID when a different official stable ID exists", () => {
     const directory = {
@@ -318,18 +340,4 @@ it("generates finite umbrella geometry", () => {
     /^M 20 50 C /,
   );
   expect(umbrellaCurve({ x: 20, y: 50 }, { x: 0, y: 0 })).not.toContain("NaN");
-});
-it("transfers a draft once and keeps project identity isolated", () => {
-  const data = new Map<string, string>();
-  const storage = {
-    setItem: (key: string, value: string) => data.set(key, value),
-    getItem: (key: string) => data.get(key) ?? null,
-    removeItem: (key: string) => {
-      data.delete(key);
-    },
-  };
-  saveWorkspaceAgentDraft("a", "先聊想法", storage);
-  expect(takeWorkspaceAgentDraft("b", storage)).toBe("");
-  expect(takeWorkspaceAgentDraft("a", storage)).toBe("先聊想法");
-  expect(takeWorkspaceAgentDraft("a", storage)).toBe("");
 });

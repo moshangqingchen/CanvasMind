@@ -1,3 +1,4 @@
+import { routeSupplierButton } from "./helpers/route-picker";
 import {
   expect,
   test,
@@ -31,7 +32,7 @@ async function exposedCanvasPoint(page: Page, movement = { x: 0, y: 0 }) {
     const bounds = element.getBoundingClientRect();
     for (const x of [.3, .4, .2, .55]) for (const y of [.55, .7, .4]) {
       const point = { x: bounds.x + bounds.width * x, y: bounds.y + bounds.height * y };
-      // The root-owned card can sit beside Agent and cover formerly clear
+      // The root-owned card can cover formerly clear
       // world-space coordinates. Exercise the real pane, not a panel's text.
       if (document.elementFromPoint(point.x, point.y) === element &&
           document.elementFromPoint(point.x + delta.x, point.y + delta.y) === element) return point;
@@ -47,10 +48,9 @@ async function openPanel(
   request: APIRequestContext,
   modelDelay = 0,
 ) {
-  // This fixture needs a clear canvas beside the card. Persist that choice
-  // before hydration so the deferred desktop default cannot reopen Agent.
-  await page.addInitScript(() => localStorage.setItem("super-canvas:inspector-open", "false"));
   const connections: { id: string; supplierKey: string; group: string }[] = [];
+  let holdCatalogs = modelDelay > 0;
+  const releaseCatalogs = new Set<() => void>();
   for (const name of ["面板供应商甲", "面板供应商乙"]) {
     const response = await request.post("/api/suppliers", {
       data: {
@@ -90,6 +90,7 @@ async function openPanel(
         async (route) => {
           if (modelDelay)
             await new Promise((resolve) => setTimeout(resolve, modelDelay));
+          if (holdCatalogs) await new Promise<void>(resolve => releaseCatalogs.add(resolve));
           await route.fulfill({
             json: models,
             headers: { "X-Model-Scan-Status": "live" },
@@ -98,6 +99,26 @@ async function openPanel(
       );
     }
   }
+  // These cases intentionally model a successful saved Key observation. Keep
+  // the server's masked identity/epoch; a live response header alone is not
+  // positive membership and must not make manual rows appear in Available.
+  await page.route(url => url.pathname === "/api/providers", async route => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    const records = await response.json();
+    return route.fulfill({ response, json: records.map((connection: {
+      id: string; apiKeySet?: boolean; apiKeyUsable?: boolean; credentialEpoch?: string; config: Record<string, unknown>;
+    }) => {
+      if (!connections.some(candidate => candidate.id === connection.id)) return connection;
+      expect(connection.apiKeySet).toBe(true);
+      expect(connection.apiKeyUsable).toBe(true);
+      expect(connection.credentialEpoch).toMatch(/^[a-f0-9]{64}$/u);
+      return { ...connection, config: { ...connection.config, modelScanStatus: "live", modelScanComplete: true,
+        modelScanCheckedAt: "2026-11-16T12:00:00Z", modelScanLastSuccessAt: "2026-11-16T12:00:00Z",
+        scannedModelIds: models.map(model => model.id), modelCatalogModels: models } };
+    }) });
+  });
   // No test may submit a paid generation request, even if a click goes astray.
   let submitted = 0;
   await page.route("**/api/runs", async (route) => {
@@ -138,12 +159,6 @@ async function openPanel(
   expect(response.ok()).toBeTruthy();
   const canvas = await response.json();
   await page.goto(`/canvas/${canvas.id}`);
-  const sidebar = page.getByRole("button", {
-    name: "智能体面板",
-    exact: true,
-  });
-  if ((await sidebar.getAttribute("aria-expanded")) === "true")
-    await sidebar.click();
   await page
     .getByRole("button", { name: "打开 面板测试 模型与参数", exact: true })
     .click();
@@ -156,6 +171,12 @@ async function openPanel(
     connections,
     canvas,
     panel,
+    close: page.getByRole("button", { name: "关闭 面板测试 参数", exact: true }),
+    releaseCatalogs: () => {
+      holdCatalogs = false;
+      for (const release of releaseCatalogs) release();
+      releaseCatalogs.clear();
+    },
     route: panel.getByRole("button", { name: "面板测试 线路", exact: true }),
     model: panel.getByRole("combobox", { name: "面板测试 模型", exact: false }),
     quantity: panel.getByRole("spinbutton", { name: "数量", exact: true }),
@@ -166,7 +187,7 @@ async function openPanel(
 async function chooseRouteWithMouse(
   page: Page,
   panel: Locator,
-  connectionId: string,
+  connection: { id: string; supplierKey: string },
   control = false,
 ) {
   if (control) await page.keyboard.down("Control");
@@ -175,7 +196,8 @@ async function chooseRouteWithMouse(
     await trigger.click();
     const routes = panel.getByRole("dialog", { name: "面板测试 候选线路", exact: true });
     await expect(routes).toBeVisible();
-    await routes.locator(`[data-route-id="${connectionId}"] [data-route-choice]`).click();
+    await routeSupplierButton(routes, connection.supplierKey).click();
+    await routes.locator(`[data-route-id="${connection.id}"] [data-route-choice]`).click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
   } finally {
@@ -191,10 +213,10 @@ test("按住画布框选键切换供应商与模型后，面板仍可编辑和�
   await chooseRouteWithMouse(
     page,
     ui.panel,
-    ui.connections[2]!.id,
+    ui.connections[2]!,
     true,
   );
-  await chooseRouteWithMouse(page, ui.panel, ui.connections[3]!.id, true);
+  await chooseRouteWithMouse(page, ui.panel, ui.connections[3]!, true);
   await page.keyboard.down("Control");
   try {
     await ui.model.click();
@@ -211,7 +233,7 @@ test("按住画布框选键切换供应商与模型后，面板仍可编辑和�
   await expect(ui.quantity).toHaveValue("2");
   await page.keyboard.down("Control");
   try {
-    await ui.panel.getByRole("button", { name: "关闭模型与参数面板" }).click();
+    await ui.close.click();
     await expect(ui.panel).toBeHidden();
   } finally {
     await page.keyboard.up("Control");
@@ -219,7 +241,7 @@ test("按住画布框选键切换供应商与模型后，面板仍可编辑和�
   await expect
     .poll(
       async () =>
-        (await (await request.get(`/api/canvas/${ui.canvas.id}`)).json()).graph
+        (await (await request.get(`/api/canvas/${ui.canvas.id}`, { maxRetries: 2 })).json()).graph
           .nodes[0].data.parameters.n,
     )
     .toBe(2);
@@ -234,11 +256,11 @@ test("点击模型列表外的供应商输入会收起模型菜单并保留输�
   await ui.model.click();
   await expect(ui.panel.getByRole("listbox")).toBeVisible();
   // The route entry replaces the supplier select and stays outside the model
-  // menu. Its own surface focuses the current route until Escape restores it.
+  // menu. Its own surface focuses the current supplier until Escape restores it.
   await ui.route.click();
   await expect(ui.model).toHaveAttribute("aria-expanded", "false");
   const routes = ui.panel.getByRole("dialog", { name: "面板测试 候选线路", exact: true });
-  await expect(routes.locator(`[data-route-id="${ui.connections[0]!.id}"] [data-route-choice]`)).toBeFocused();
+  await expect(routeSupplierButton(routes, ui.connections[0]!.supplierKey)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(routes).toBeHidden();
   await expect(ui.route).toBeFocused();
@@ -257,7 +279,7 @@ test("参数面板上方用 Ctrl+/ 打开快捷键帮助后 Escape 只关闭帮�
   // Changing mode uses a canvas toolbar button and can dismiss the parameter
   // panel; open it again before testing the nested keyboard layer.
   if (!await ui.panel.isVisible()) await page.getByRole("button", { name: "打开 面板测试 模型与参数", exact: true }).click();
-  const closePanel = ui.panel.getByRole("button", { name: "关闭模型与参数面板", exact: true });
+  const closePanel = ui.close;
   // Focusing, rather than clicking elsewhere, preserves the open parameter
   // panel and follows the application's existing Ctrl+/ help shortcut.
   await closePanel.focus();
@@ -314,22 +336,32 @@ test("异步模型目录返回后反复切换供应商与群组仍可编辑参�
   request,
 }) => {
   const ui = await openPanel(page, request, 600);
-  for (const index of [2, 0, 2]) {
+  for (const [iteration, index] of [2, 0, 2].entries()) {
     await chooseRouteWithMouse(
       page,
       ui.panel,
-      ui.connections[index]!.id,
+      ui.connections[index]!,
     );
-    await chooseRouteWithMouse(page, ui.panel, ui.connections[index + 1]!.id);
+    await chooseRouteWithMouse(page, ui.panel, ui.connections[index + 1]!);
     await ui.model.click();
     await expect(ui.model).toHaveAttribute("aria-expanded", "true");
-    // Open before the delayed catalog arrives. Filling the automatic model
-    // must keep this menu open so the user's next click still has a target.
+    // Open while the same-identity response is still delayed. Its arrival must
+    // keep the menu and saved selection stable until the user's explicit click.
     const option = ui.panel.getByRole("option", {
       name: "图像模型乙",
       exact: true,
     });
     await expect(option).toBeVisible();
+    if (iteration === 0) {
+      // A cached saved catalog already supplies the rows. Deliberately release
+      // the first pending read only after opening, so this still proves that
+      // an actual late response cannot close the menu or select a fallback.
+      const returned = page.waitForResponse(response => response.request().method() === "GET" &&
+        new URL(response.url()).pathname === `/api/providers/${ui.connections[index + 1]!.id}/models`);
+      ui.releaseCatalogs();
+      expect((await returned).ok()).toBe(true);
+      await expect(ui.model).toContainText("图像模型甲");
+    }
     await expect(ui.model).toHaveAttribute("aria-expanded", "true");
     await option.click();
     await expect(ui.model).toHaveAttribute("aria-expanded", "false");
@@ -337,7 +369,7 @@ test("异步模型目录返回后反复切换供应商与群组仍可编辑参�
   await ui.quantity.click();
   await expect(ui.quantity).toBeFocused();
   await ui.quantity.fill("2");
-  await ui.panel.getByRole("button", { name: "关闭模型与参数面板" }).click();
+  await ui.close.click();
   await expect(ui.panel).toBeHidden();
   await page
     .getByRole("button", { name: "打开 面板测试 模型与参数", exact: true })
@@ -345,16 +377,17 @@ test("异步模型目录返回后反复切换供应商与群组仍可编辑参�
   await expect(ui.quantity).toHaveValue("2");
   await expect(ui.panel.getByLabel("当前线路", { exact: true })).toContainText("面板供应商乙 › 标准");
   await ui.route.click();
+  await routeSupplierButton(ui.panel, ui.connections[3]!.supplierKey).click();
   await expect(ui.panel.locator(`[data-route-id="${ui.connections[3]!.id}"] [data-route-choice]`)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect.poll(async () =>
-    (await (await request.get(`/api/canvas/${ui.canvas.id}`)).json()).graph.nodes[0].data.connectionId,
+    (await (await request.get(`/api/canvas/${ui.canvas.id}`, { maxRetries: 2 })).json()).graph.nodes[0].data.connectionId,
   ).toBe(ui.connections[3]!.id);
   ui.assertNoRuns();
 });
 
-test("参数浮卡不随节点平移与拖动，节点离屏后面板保持可操作", async ({ page, request }) => {
-  // Keep a clear world-space drag path beside the screen-space floating card.
+test("参数停靠不随节点平移与拖动，节点离屏后面板保持可操作", async ({ page, request }) => {
+  // Keep a clear world-space drag path beside the independent dock column.
   await page.setViewportSize({ width: 1440, height: 1600 });
   const ui = await openPanel(page, request);
   await page.getByRole("button", { name: "抓手模式", exact: true }).click();
@@ -452,8 +485,15 @@ test("参数浮卡不随节点平移与拖动，节点离屏后面板保持可�
   }
   await ui.quantity.fill("2");
   await expect(ui.quantity).toHaveValue("2");
-  await ui.panel.getByRole("button", { name: "关闭模型与参数面板", exact: true }).click({ trial: true });
-  // Escape closes the independently mounted card while its owner is offscreen.
+  await ui.close.click({ trial: true });
+  // S1 gives the active edit first refusal: cancel its draft without closing
+  // the offscreen owner's dock, then a second Escape dismisses the card.
+  await page.keyboard.press("Escape");
+  await expect(ui.panel).toBeVisible();
+  await expect(ui.quantity).toHaveValue("1");
+  await expect.poll(async () =>
+    (await (await request.get(`/api/canvas/${ui.canvas.id}`)).json()).graph.nodes[0].data.parameters.n,
+  ).toBe(1);
   await page.keyboard.press("Escape");
   await expect(ui.panel).toBeHidden();
   ui.assertNoRuns();

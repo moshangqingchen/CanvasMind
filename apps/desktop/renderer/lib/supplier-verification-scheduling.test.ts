@@ -22,8 +22,7 @@ beforeEach(() => {
 afterEach(() => { delete scope.__superCanvasSupplierVerification; vi.unstubAllEnvs(); });
 
 describe("durable automatic supplier onboarding", () => {
-  it.each(["canvas", "agent"])("prepares a saved %s Key on startup without granting paid permission and clears its marker only after the plan exists", async usage => {
-    connection.config.usage = usage;
+  it("prepares a saved canvas Key on startup without granting paid permission and clears its marker only after the plan exists", async () => {
     mocks.save.mockImplementation(async value => { expect(mocks.plan).toHaveBeenCalledWith("supplier", true, { onboarding: true }); connection = value; return value; });
     await resumeSupplierVerification();
     expect(mocks.plan).toHaveBeenCalledExactlyOnceWith("supplier", true, { onboarding: true });
@@ -32,16 +31,41 @@ describe("durable automatic supplier onboarding", () => {
     await resumeSupplierVerification();
     expect(mocks.plan).not.toHaveBeenCalled();
   });
+  it("retains a retired agent Key and pending marker without scheduling a new verification plan on startup", async () => {
+    connection.config.usage = "agent";
+    const before = structuredClone(connection);
+    await resumeSupplierVerification();
+    expect(mocks.plan).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(connection).toEqual(before);
+    // Startup may recover existing submitted tasks; it carries no paid drain permission.
+    expect(mocks.kick).toHaveBeenCalledExactlyOnceWith();
+  });
   it("keeps failed free scans pending without resubmitting an image on every read", async () => {
     mocks.plan.mockResolvedValue({ skipped: [{ connectionId: connection.id, modelId: "", reason: "offline" }] });
     await scheduleSupplierVerification("supplier");
     expect(connection.config.supplierVerificationRequestId).toBe("saved-request");
     expect(mocks.save).not.toHaveBeenCalled();
   });
-  it("does not turn a normal directory refresh into permission to release a preparation hold", async () => {
+  it("leaves historical verification and connection records untouched on an ordinary directory refresh", async () => {
     delete connection.config.supplierVerificationRequestId;
+    const before = structuredClone(connection);
     await scheduleSupplierVerification("supplier");
-    expect(mocks.plan).toHaveBeenCalledExactlyOnceWith("supplier", true);
+    expect(mocks.plan).not.toHaveBeenCalled();
+    expect(mocks.kick).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(connection).toEqual(before);
+  });
+  it.each(["disabled", "archived", "missing-key"])("does not rebuild history from an ineligible saved request: %s", async condition => {
+    if (condition === "disabled") connection.config.usage = "disabled";
+    if (condition === "archived") connection.config.supplierArchived = true;
+    if (condition === "missing-key") connection.encryptedSecret = null;
+    const before = structuredClone(connection);
+    await scheduleSupplierVerification("supplier");
+    expect(mocks.plan).not.toHaveBeenCalled();
+    expect(mocks.kick).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(connection).toEqual(before);
   });
   it("coalesces simultaneous saves while retaining a newer request during the first scan", async () => {
     let finish!: () => void;
@@ -57,9 +81,12 @@ describe("durable automatic supplier onboarding", () => {
     expect(connection.config.supplierVerificationRequestId).toBeUndefined();
     expect(mocks.kick).toHaveBeenCalledOnce();
   });
-  it("leaves smoke tests, builds and disabled automation unable to start paid work", async () => {
+  it("leaves all saved request markers and historical verification untouched while automation is disabled", async () => {
     vi.stubEnv("SUPPLIER_AUTO_VERIFY", "off");
+    const before = structuredClone(connection);
     await scheduleSupplierVerification("supplier"); await resumeSupplierVerification();
     expect(mocks.plan).not.toHaveBeenCalled(); expect(mocks.kick).not.toHaveBeenCalled();
+    expect(mocks.list).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
+    expect(connection).toEqual(before);
   });
 });

@@ -1,13 +1,16 @@
+import { matchedMiaowuImageEntries } from "./miaowu-image-tariff";
+import { cangyuanMidjourneyOffer, currentCangyuanPriceScopes, isCangyuanMidjourneyTariff, legacyMidjourneyPrice } from "./cangyuan-price-scopes";
 import type { ProviderConnectionRecord, SupplierRecord } from "@super-canvas/db";
 import { createHash } from "node:crypto";
 import type { CatalogPriceProvenance, ModelDescriptor, ProviderOperation, StructuredModelPricing, StructuredPriceTier } from "@super-canvas/providers";
+import { currentModelCatalog } from "@super-canvas/providers/model-product-scope";
 import { catalogPriceDescriptor } from "./supplier-catalog-price-merge";
 import { catalogConnectionScopes } from "./catalog-source-plan";
 import { applyWeAiLivePricing } from "./weai-catalog";
 import type { CatalogReadObservation } from "./catalog-read-contracts";
 import type { CatalogChange } from "./supplier-catalog-contracts";
 import { modelPickerPriceLabelData } from "./model-picker-data";
-import { normalizeTk1688CnyModel } from "@super-canvas/providers/tk1688-catalog";
+import { normalizeTk1688CnyModel, restrictTk1688MarketplaceInventory } from "@super-canvas/providers/tk1688-catalog";
 
 const DAY = 86_400_000;
 export const CATALOG_UNPUBLISHED_CYCLES = 3;
@@ -55,6 +58,7 @@ export interface CatalogPriceEntry {
   scopePriority?: number;
   lastObservationFingerprint?: string;
   billingMetadata?: Record<string, string | number | boolean>;
+  supplierPriceAlternatives?: Record<string, unknown>[];
   conflict?: boolean;
   history: CatalogPriceSample[];
   conditionStates?: Record<string, { status: "explicit-unpublished" | "unknown"; unpublishedCycles: number;
@@ -116,6 +120,29 @@ function history(entry: CatalogPriceEntry): CatalogPriceSample[] {
   return rows.slice(-32);
 }
 
+/** A formatting-only public quote can confirm an already structured tariff.
+ * Never derive a new amount from prose or borrow a historical conditional,
+ * metered, measured, other-source or other-operation price.
+ */
+function equivalentPublishedRequestPrice(entry: CatalogPriceEntry, label: string, sourceUrl: string,
+  model: ModelDescriptor, operation: ProviderOperation | undefined): StructuredModelPricing | undefined {
+  if (!operation || entry.operation !== operation || entry.modelId !== model.id || entry.unpublishedCycles ||
+    entry.status === "explicit-unpublished" || entry.conflict || entry.sourceUrl && entry.sourceUrl !== sourceUrl ||
+    Object.keys(entry.billingMetadata ?? {}).length) return;
+  const quoted = /^(?:\$\s*|USD\s+)(\d+(?:\.\d+)?)\s*\/\s*(?:请求|次|request)$/iu.exec(label.trim());
+  if (!quoted) return;
+  const prices = [entry.pricing, ...entry.history.slice().reverse().map(sample => sample.pricing)];
+  return prices.find(price => validPricing(price) && price.kind === "per-request" && price.currency === "USD" &&
+    (price.billingUnit === undefined || price.billingUnit === "request") && price.confidence === "exact" &&
+    price.sourceUrl === sourceUrl && price.unitAmount === Number(quoted[1]) && !price.tiers?.length &&
+    !price.timeMultipliers?.length && !price.validUntil && price.inputPerMillion === undefined &&
+    price.outputPerMillion === undefined && price.imageOutputPerMillion === undefined &&
+    (!price.evidence?.sourceKey || ["legacy", entry.sourceKey].includes(price.evidence.sourceKey)) &&
+    !price.evidence?.frameworkKey && !Object.keys(price.evidence?.dependencies ?? {}).length &&
+    (price.evidence?.operations?.length ? price.evidence.operations.length === 1 && price.evidence.operations[0] === operation
+      : model.operations.length === 1 && model.operations[0] === operation));
+}
+
 function mergePricing(previous: StructuredModelPricing | undefined, incoming: StructuredModelPricing,
   provenance: CatalogPriceProvenance, complete: boolean): StructuredModelPricing | undefined {
   const current = { ...clone(incoming), evidence: provenance };
@@ -138,7 +165,7 @@ function groupNames(connection: ProviderConnectionRecord, supplier: SupplierReco
   return [...new Set(names)];
 }
 function observationModels(observation: CatalogReadObservation, connection: ProviderConnectionRecord,
-  supplier: SupplierRecord | undefined, identity: string, observations: readonly CatalogReadObservation[] = []): ModelDescriptor[] {
+  supplier: SupplierRecord | undefined, identity: string, observations: readonly CatalogReadObservation[] = [], currentModels: readonly ModelDescriptor[] = []): ModelDescriptor[] {
   const names = groupNames(connection, supplier, identity), facts = observation.facts, source = facts.sourceFacts;
   if (facts.supplierGroups?.length) return facts.supplierGroups.filter(group =>
     (group.supplierGroupId !== undefined ? `site-id:${group.supplierGroupId}` : `name:${group.id}`) === identity)
@@ -167,8 +194,27 @@ function observationModels(observation: CatalogReadObservation, connection: Prov
       row.receipt.spec.authScope.credentialEpoch === scopes.anonymous.credentialEpoch);
     const status = dependency?.facts.sourceFacts?.kind === "tk1688" && dependency.facts.sourceFacts.value.source === "status"
       ? dependency.facts.sourceFacts.value : undefined;
-    return source.value.models?.map(value => {
-      const model = clone(value), raw = object(model.metadata?.tk1688OriginalPricing) as unknown as StructuredModelPricing;
+    return source.value.models?.flatMap(value => {
+      let model = clone(value);
+      if (source.value.source === "marketplace" && model.metadata?.tk1688Routing === "smart") {
+        const current = currentModels.find(item => item.id === model.id), metadata = object(current?.metadata);
+        const proof = object(metadata.catalogMembershipDerivation), market = object(proof.marketplace);
+        const aliases = metadata.tk1688EligibleMerchantAliases;
+        // A public smart offer alone cannot lend another Key's eligible set.
+        // Rebuild only from the same fresh market receipt used by this Key's
+        // authenticated membership projection, before joining its FX sample.
+        if (metadata.tk1688CatalogStale !== false || proof.kind !== "tk1688-three-way" ||
+          proof.observationCycleId !== observation.receipt.context.observationCycleId ||
+          market.sourceKey !== observation.receipt.spec.sourceKey || market.dispatchSeq !== observation.receipt.context.dispatchSeq ||
+          market.checkedAt !== observation.receipt.checkedAt || !Array.isArray(aliases) || !aliases.length ||
+          !aliases.every((alias): alias is string => typeof alias === "string")) return [];
+        const eligible = restrictTk1688MarketplaceInventory({ models: source.value.models ?? [], excludedModelIds: source.value.excludedModelIds ?? [],
+          complete: source.value.complete, checkedAt: source.value.checkedAt }, { keyModelIds: [model.id], accountModelIds: aliases });
+        const smart = eligible.models.find(item => item.id === model.id && item.metadata?.tk1688Routing === "smart");
+        if (!smart?.metadata?.tk1688OriginalPricing) return [];
+        model = clone(smart);
+      }
+      const raw = object(model.metadata?.tk1688OriginalPricing) as unknown as StructuredModelPricing;
       if (source.value.source !== "marketplace" || !status?.paymentFxRateCnyPerUsd || !validPricing(raw)) return model;
       return normalizeTk1688CnyModel({ ...model, pricing: raw, metadata: { ...model.metadata,
         priceLabel: model.metadata?.tk1688OriginalPriceLabel ?? model.metadata?.priceLabel,
@@ -233,7 +279,7 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     const scoped = stable([entry.sourceKey, identity, entry.modelId, entry.operation ?? "*"]);
     if (scoped !== key && !state.entries[scoped]) { state.entries[scoped] = entry; delete state.entries[key]; }
   }
-  const original = new Map((Array.isArray(connection.config.modelCatalogModels) ? connection.config.modelCatalogModels : []).map(value => {
+  const original = new Map(currentModelCatalog(connection.config).map(value => {
     const model = catalogPriceDescriptor(value); return [model.id, model] as const;
   }));
   const candidates = input.observations.filter(row => row.receipt.context.identityEpoch === input.identityEpoch &&
@@ -244,7 +290,7 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     .sort((a, b) => Date.parse(a.receipt.checkedAt) - Date.parse(b.receipt.checkedAt) || a.receipt.context.dispatchSeq - b.receipt.context.dispatchSeq);
   for (const observation of candidates) {
     const { receipt } = observation;
-    const projected = observationModels(observation, connection, input.supplier, identity, input.observations);
+    const projected = observationModels(observation, connection, input.supplier, identity, input.observations, input.models);
     const byId = new Map<string, ModelDescriptor[]>();
     for (const model of projected) { const rows = byId.get(model.id) ?? []; rows.push(model); byId.set(model.id, rows); }
     const oldSlots = new Map<string, Array<ProviderOperation | undefined>>();
@@ -272,8 +318,19 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     for (const { model, operation, next, conflicting } of slots) {
       const key = stable([receipt.spec.sourceKey, identity, model.id, operation ?? "*"]);
       let entry = state.entries[key];
+      const candidates = next?.metadata?.supplierPriceAlternatives;
+      const cangyuanConflict = model.id === "happywan-TE" && ["name:VIDEO", "name:全模型-无claude/gpt"].includes(identity) &&
+        ["https://ai.cangyuansuanli.cn/api/pricing", "https://direct-api.cangyuansuanli.cn/api/pricing"].includes(receipt.spec.sourceUrl) &&
+        Array.isArray(candidates) && candidates.length === 2 && candidates.every(item => typeof object(item).unitAmount === "number" &&
+          object(item).sourceUrl === receipt.spec.sourceUrl);
+      const monsterConflict = model.id === "gpt-image-2.6" && identity === "site-id:18" &&
+        receipt.spec.sourceUrl === "https://api.eaheng.com/api/v1/model-plaza" && next?.metadata?.supplierPriceGroupId === "18" &&
+        Array.isArray(candidates) && candidates.some(item => object(item).sourceUrl === receipt.spec.sourceUrl && Array.isArray(object(item).values)) &&
+        candidates.some(item => object(item).sourceUrl === "https://api.eaheng.com/api/v1/groups/available");
+      const alternatives = (cangyuanConflict || monsterConflict) && next?.metadata?.supplierPriceConflict === true &&
+        receipt.status === "succeeded" && receipt.complete && receipt.freshness === "live" ? candidates.map(object) : undefined;
       const fingerprint = createHash("sha256").update(stable({ pricing: priceSignature(next?.pricing), label: next?.metadata?.priceLabel, status: receipt.status,
-        complete: receipt.complete, priceStates: observation.facts.priceStates, conflicting })).digest("hex");
+        complete: receipt.complete, priceStates: observation.facts.priceStates, conflicting, alternatives })).digest("hex");
       if (entry && (receipt.context.dispatchSeq < entry.lastDispatchSeq || receipt.context.dispatchSeq === entry.lastDispatchSeq &&
         fingerprint === entry.lastObservationFingerprint)) continue;
       const explicitRows = ((observation.facts as typeof observation.facts & { priceStates?: Array<{ modelId: string; state: string; groupIdentity?: string; operation?: ProviderOperation; conditions?: StructuredPriceTier["conditions"] }> }).priceStates ?? [])
@@ -291,7 +348,7 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
         receipt.coverage.modelIds.includes(model.id);
       const savedPricing = original.get(model.id)?.pricing;
       const sameLegacySource = savedPricing?.sourceUrl === receipt.spec.sourceUrl || savedPricing?.evidence?.sourceKey === receipt.spec.sourceKey;
-      if (!entry && !published && !unpublished && !conflicting && !conditionDeclarations.length && (!sameLegacySource || !validPricing(savedPricing))) continue;
+      if (!entry && !published && !unpublished && !conflicting && !alternatives && !conditionDeclarations.length && (!sameLegacySource || !validPricing(savedPricing))) continue;
       if (!entry) {
         const old = original.get(model.id), savedPrice = old?.metadata?.priceSource === "generated-result" ? undefined : old?.pricing;
         const sameOperation = operation ? savedPrice?.evidence?.operations?.length === 1 && savedPrice.evidence.operations[0] === operation ||
@@ -306,25 +363,39 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
         if (entry.pricing && operation && !entry.pricing.evidence?.operations?.length)
           entry.pricing.evidence = { ...(entry.pricing.evidence ?? { sourceKey: "legacy", checkedAt: entry.pricing.checkedAt, status: "retained" }), operations: [operation] };
       }
-      if (published) {
+      if (alternatives) {
+        if (entry.pricing || entry.label) entry.history = history(entry);
+        delete entry.pricing; delete entry.label;
+        entry.status = "unknown";
+        entry.checkedAt = receipt.checkedAt;
+        entry.sourceUrl = receipt.spec.sourceUrl;
+        entry.supplierPriceAlternatives = clone(alternatives);
+      } else if (published) {
+        if (pricing && receipt.complete) delete entry.supplierPriceAlternatives;
         const dependencies = Object.fromEntries(Object.entries(next?.metadata ?? {}).filter(([key]) =>
-          /^(?:billingExpression|billingRuleVersion|billingIncludesInputDuration|tk1688FxRate|tk1688FxRateCheckedAt|tk1688FxRateSourceUrl|tk1688PlatformMarkupPercent|rateMultiplier)$/u.test(key)));
+          /^(?:miaowuSchemaUsdExchangeRate|billingExpression|billingRuleVersion|billingIncludesInputDuration|chentuCombinedVideoSeconds|tk1688FxRate|tk1688FxRateCheckedAt|tk1688FxRateSourceUrl|tk1688PlatformMarkupPercent|rateMultiplier)$/u.test(key)));
         const oldDependencies = Object.fromEntries(Object.entries(original.get(model.id)?.metadata ?? {}).filter(([key]) =>
-          /^(?:billingExpression|billingRuleVersion|billingIncludesInputDuration|tk1688FxRate|tk1688FxRateCheckedAt|tk1688FxRateSourceUrl|tk1688PlatformMarkupPercent|rateMultiplier)$/u.test(key)));
+          /^(?:miaowuSchemaUsdExchangeRate|billingExpression|billingRuleVersion|billingIncludesInputDuration|chentuCombinedVideoSeconds|tk1688FxRate|tk1688FxRateCheckedAt|tk1688FxRateSourceUrl|tk1688PlatformMarkupPercent|rateMultiplier)$/u.test(key)));
         const framework = (values: Row) => stable(Object.fromEntries(Object.entries(values).filter(([key]) => !/At$|SourceUrl$/u.test(key))));
         const scalarDependencies = (values: Row) => Object.fromEntries(Object.entries(values).filter((row): row is [string, string | number | boolean] =>
           typeof row[1] === "string" || typeof row[1] === "number" || typeof row[1] === "boolean"));
         const evidence: CatalogPriceProvenance = { sourceKey: receipt.spec.sourceKey, checkedAt: pricing?.checkedAt ?? receipt.checkedAt,
           status: "published", sourceUrl: pricing?.sourceUrl ?? receipt.spec.sourceUrl,
-          ...(operation ? { operations: [operation] } : {}),
+          ...(operation ? { operations: [operation] } : model.id === "midjourney" && isCangyuanMidjourneyTariff(pricing) &&
+            model.operations.includes("image.generate") && model.operations.includes("image.edit") ? { operations: ["image.generate", "image.edit"] } : {}),
           ...(Object.keys(dependencies).length ? { frameworkKey: framework(dependencies), dependencies: scalarDependencies(dependencies) } : {}) };
         if (entry.pricing && !entry.pricing.evidence && Object.keys(oldDependencies).length)
           entry.pricing.evidence = { sourceKey: entry.sourceKey, checkedAt: entry.pricing.checkedAt, status: "retained",
             frameworkKey: framework(oldDependencies), dependencies: scalarDependencies(oldDependencies) };
-        const merged = pricing ? mergePricing(entry.pricing, pricing, evidence, receipt.complete) : undefined;
+        const confirmed = !pricing && receipt.complete && !explicit && !conflicting &&
+          next?.metadata?.supplierPriceConflict !== true && next?.metadata?.priceStatus !== "conflict" &&
+          !Object.keys(dependencies).length && !Object.keys(oldDependencies).length
+          ? equivalentPublishedRequestPrice(entry, proseLabel, receipt.spec.sourceUrl, model, operation) : undefined;
+        const currentPrice = pricing ?? (confirmed ? { ...clone(confirmed), checkedAt: receipt.checkedAt } : undefined);
+        const merged = currentPrice ? mergePricing(entry.pricing, currentPrice, evidence, receipt.complete) : undefined;
         if (merged && priceSignature(merged) !== priceSignature(entry.pricing) || !pricing && proseLabel !== entry.label) entry.history = history(entry);
         // Text-only partial fragments cannot replace a numeric tariff.
-        const acceptedProse = !pricing && proseLabel !== "—" && receipt.complete;
+        const acceptedProse = !currentPrice && proseLabel !== "—" && receipt.complete;
         if (acceptedProse) delete entry.pricing;
         entry = { ...entry, ...(merged ? { pricing: merged } : {}), status: merged || acceptedProse ? "published" : "unknown",
           checkedAt: merged?.checkedAt ?? (acceptedProse ? receipt.checkedAt : entry.checkedAt), sourceUrl: receipt.spec.sourceUrl, unpublishedCycles: 0,
@@ -383,7 +454,7 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
         }
       }
       entry.lastDispatchSeq = receipt.context.dispatchSeq;
-      entry.conflict = conflicting;
+      entry.conflict = conflicting || !!entry.supplierPriceAlternatives;
       entry.lastObservationFingerprint = fingerprint;
       // A merchant SKU's published retail price includes the platform markup.
       // Generic account token expressions must not erase that exact numeric
@@ -401,6 +472,18 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     }
   }
   const changes: CatalogChange[] = [], retained = new Set<string>(), entriesByModel = new Map<string, CatalogPriceEntry[]>();
+  const offer = cangyuanMidjourneyOffer(connection, input.supplier, identity);
+  if (offer && input.models.some(model => model.id === "midjourney")) {
+    const key = stable([offer.sourceKey, identity, "midjourney", "*"]);
+    const entry = state.entries[key];
+    // Upgrade this exact source's old formatting-only sample. A later sample,
+    // competing tariff, explicit withdrawal or conflicting receipt remains authoritative.
+    if (entry && legacyMidjourneyPrice(entry) && Object.values(state.entries).filter(row => row.modelId === "midjourney").every(row =>
+      legacyMidjourneyPrice(row) && Date.parse(row.checkedAt) < Date.parse(offer.pricing.checkedAt))) {
+      state.entries[key] = { ...entry, pricing: clone(offer.pricing), label: offer.label, status: "published",
+        checkedAt: offer.pricing.checkedAt, history: history(entry) };
+    }
+  }
   for (const entry of Object.values(state.entries)) {
     const entries = entriesByModel.get(entry.modelId);
     if (entries) entries.push(entry); else entriesByModel.set(entry.modelId, [entry]);
@@ -411,7 +494,9 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     if (old.metadata?.priceSource === "manual" || old.metadata?.customBilling === true) {
       return { ...model, pricing: clone(old.pricing), metadata: { ...model.metadata, ...old.metadata } };
     }
-    const entries = entriesByModel.get(model.id) ?? [];
+    const allEntries = entriesByModel.get(model.id) ?? [];
+    const currentTariff = allEntries.find(entry => !entry.operation && entry.status === "published" && entry.pricing)?.pricing;
+    const entries = currentCangyuanPriceScopes(allEntries, currentTariff);
     if (!entries.length) return model;
     const latest = [...entries].sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt) || b.lastDispatchSeq - a.lastDispatchSeq)[0]!;
     const priced = entries.filter(entry => entry.pricing || entry.label).sort((a, b) =>
@@ -420,10 +505,15 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     const chosen = priced[0];
     const operationConflict = new Set(priced.map(entry => entry.operation ?? "*")).size > 1 &&
       new Set(priced.map(entry => stable([priceSignature(entry.pricing), entry.label]))).size > 1;
-    const conflict = entries.some(entry => entry.conflict) || operationConflict || !!chosen && priced.some(entry => entry !== chosen && (entry.scopePriority ?? 0) === (chosen.scopePriority ?? 0) &&
+    const measured = measuredEvidence(connection, model, input.supplier, identity);
+    const matchedImages = model.operations.includes("image.generate") && !old.metadata?.measuredPrice &&
+      !old.metadata?.catalogLegacyMeasuredPrice && !old.metadata?.supplierPriceAlternatives && !measured.length
+      ? matchedMiaowuImageEntries(model.id, entries) : undefined;
+    const conflict = !matchedImages && (entries.some(entry => entry.conflict) || operationConflict || !!chosen && priced.some(entry => entry !== chosen && (entry.scopePriority ?? 0) === (chosen.scopePriority ?? 0) &&
       entry.checkedAt === chosen.checkedAt && entry.status === "published" && chosen.status === "published" &&
-      (priceSignature(entry.pricing) !== priceSignature(chosen.pricing) || entry.label !== chosen.label));
-    const pricing = !conflict && chosen?.pricing ? clone(chosen.pricing) : undefined;
+      (priceSignature(entry.pricing) !== priceSignature(chosen.pricing) || entry.label !== chosen.label)));
+    const pricing = matchedImages ? { ...matchedImages.pricing, evidence: { status: "published" as const, checkedAt: matchedImages.pricing.checkedAt,
+      sourceUrl: matchedImages.pricing.sourceUrl, sourceKey: matchedImages.sourceKey } } : !conflict && chosen?.pricing ? clone(chosen.pricing) : undefined;
     const unknown = chosen?.status !== "published" || new Set(priced.map(entry => entry.operation ?? "*")).size > 1 && priced.some(entry => entry.status !== "published");
     if (pricing && !priced.some(entry => !entry.operation)) {
       const operations = [...new Set(priced.flatMap(entry => entry.operation ? [entry.operation] : []))];
@@ -437,8 +527,9 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
     }
     const partial = !!pricing && (unknown || pricing.tiers?.some(tier => tier.evidence?.status === "retained"));
     if (partial) retained.add(model.id);
-    const measured = measuredEvidence(connection, model, input.supplier, identity);
     const metadata: Row = { ...model.metadata, ...chosen?.billingMetadata,
+      ...(matchedImages ? { miaowuSchemaPriceSourceUrl: "https://api.miaowuai.store/v1/dream/model_schema?model=" + encodeURIComponent(model.id),
+        miaowuSchemaPriceCheckedAt: matchedImages.schemaCheckedAt } : {}),
       ...(old.metadata?.measuredPrice ? { measuredPrice: clone(old.metadata.measuredPrice) } : {}),
       ...(old.metadata?.priceSource === "generated-result" ? { catalogLegacyMeasuredPrice: {
         ...(old.pricing ? { pricing: clone(old.pricing) } : {}), ...(old.metadata.measuredPrice ? { evidence: clone(old.metadata.measuredPrice) } : {}),
@@ -449,15 +540,26 @@ export function reduceCatalogPrices(previous: CatalogPriceState | undefined, inp
       priceCheckedAt: pricing?.checkedAt ?? latest.checkedAt,
       priceLastAttemptAt: input.observedAt, supplierPriceGroupId: identity.startsWith("site-id:") ? identity.slice(8) : undefined,
       catalogUnavailablePriceOperations: [...new Set(entries.filter(entry => entry.operation && (entry.status !== "published" || entry.conflict)).map(entry => entry.operation))],
-      catalogPriceEvidence: { schemaVersion: 1, status: pricing ? "published" : latest.status, entries: entries.map(({ pricing: _pricing, billingMetadata: _billingMetadata,
+      catalogPriceEvidence: { schemaVersion: 1, status: pricing ? "published" : latest.status, entries: (model.id === "midjourney" ? entries : allEntries).map(({ pricing: _pricing, billingMetadata: _billingMetadata,
         lastObservationFingerprint: _fingerprint, ...entry }) => {
         void _pricing; void _billingMetadata; void _fingerprint;
         return { ...clone(entry), history: clone(entry.history.slice(-4)) };
       }) } satisfies CatalogModelPriceEvidence,
-      priceLabel: conflict ? "价格存在冲突，待确认" : chosen?.label ? `${chosen.label.replace(/（上次价格）$/u, "")}${unknown ? "（上次价格）" : ""}` : pricing ? partial ? "（上次价格）" : "" : "价格未公布",
+      priceLabel: conflict ? "价格存在冲突，待确认" : matchedImages ? matchedImages.priceLabel : chosen?.label ? `${chosen.label.replace(/（上次价格）$/u, "")}${unknown ? "（上次价格）" : ""}` : pricing ? partial ? "（上次价格）" : "" : "价格未公布",
     };
     if (conflict) metadata.supplierPriceConflict = true;
     else delete metadata.supplierPriceConflict;
+    const declaredConflict = entries.find(entry => entry.supplierPriceAlternatives);
+    if (declaredConflict) {
+      metadata.supplierPriceAlternatives = clone(declaredConflict.supplierPriceAlternatives);
+      metadata.priceLabel = model.id === "gpt-image-2.6" ? "按档与 Token 计费说明冲突" : "—";
+      delete metadata.officialCatalogPricing;
+      delete metadata.sub2apiPlazaPricing;
+    } else if (!conflict && pricing && latest.status === "published" && Array.isArray(metadata.supplierPriceAlternatives) &&
+        ((model.id === "gpt-image-2.6" && identity === "site-id:18" && pricing.sourceUrl === "https://api.eaheng.com/api/v1/model-plaza") ||
+         (model.id === "happywan-TE" && pricing.sourceUrl === "https://ai.cangyuansuanli.cn/api/pricing"))) {
+      delete metadata.supplierPriceAlternatives;
+    }
     const result = { ...model, ...(pricing ? { pricing } : { pricing: undefined }), metadata };
     const beforePricing = old.metadata?.priceSource === "generated-result" ? undefined : old.pricing;
     const oldLabel = modelPickerPriceLabelData(old.metadata?.priceLabel);

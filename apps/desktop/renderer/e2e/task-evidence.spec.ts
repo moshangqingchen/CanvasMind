@@ -26,6 +26,11 @@ for (const scenario of ["unknown", "capacity"] as const) {
     });
     await page.route(/\/api\/runs(?:\/[^/?]+)?(?:\?.*)?$/u, async route => {
       if (route.request().method() === "POST") submissions++;
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/runs/history") {
+        const original = await route.fetch({ url: `${url.origin}/api/runs?canvasId=${canvas.id}` });
+        return route.fulfill({ json: taskHistoryFixture((await original.json()).map(presentation), url.searchParams) });
+      }
       const response = await route.fetch();
       const payload = await response.json();
       await route.fulfill({ response, json: Array.isArray(payload) ? payload.map(presentation) : presentation(payload) });
@@ -63,3 +68,4 @@ for (const scenario of ["unknown", "capacity"] as const) {
     expect(submissions).toBe(1);
   });
 }
+import { taskHistoryFixture } from "./helpers/task-history-fixture";

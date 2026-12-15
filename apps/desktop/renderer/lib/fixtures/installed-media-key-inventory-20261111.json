@@ -1,0 +1,636 @@
+[
+  {
+    "supplierKey": "chuangxiang",
+    "baseUrl": "https://vapi.chuangxiangai.asia/v1",
+    "groupId": "27",
+    "group": "视频",
+    "sampledAt": "2026-11-11T09:55:22.059Z",
+    "ids": [
+      "gf1-gemini-omni-flash",
+      "grok-imagine-video",
+      "grok-imagine-video-1.5",
+      "kl1-kling-3.0",
+      "kling-o3",
+      "mm2-minimax-h3",
+      "mm2-minimax-h3-max",
+      "mm5-minimax-h3",
+      "mu1-muse-podcast",
+      "mu1-muse-video",
+      "mu1-muse-video-20s",
+      "mu1-muse-video-30s",
+      "mu1-muse-video-40s",
+      "mu1-muse-video-50s",
+      "mu1-muse-video-60s",
+      "omni-fast",
+      "omni-fast-no-water",
+      "omni-v2v",
+      "omni-v2v-no-water",
+      "sd10-seedance-2.0",
+      "sd10-seedance-2.5",
+      "sd11-seedance-2.0",
+      "sd11-seedance-2.0-fast",
+      "sd11-seedance-2.0-mini",
+      "sd11-seedance-2.5",
+      "sd14-seedance-2.0",
+      "sd16-seedance-2.0",
+      "sd16-seedance-2.0-fast",
+      "sd16-seedance-2.0-mini",
+      "sd16-seedance-2.0-x1",
+      "sd16-seedance-2.5-4",
+      "sd17-seedance-2.0",
+      "sd17-seedance-2.0-2",
+      "sd17-seedance-2.0-3",
+      "sd17-seedance-2.0-4",
+      "sd17-seedance-2.5-4",
+      "sd18-seedance-2.5",
+      "sd7-seedance-2.0-1080p",
+      "sd7-seedance-2.0-720p",
+      "sd8-seedance-2.0-mini",
+      "wan3.0-video-1080p",
+      "wan3.0-video-prime-1080p",
+      "wan3.0-video-prime-720p",
+      "wan4-wan3.0"
+    ],
+    "missing": [
+      "gf1-gemini-omni-flash",
+      "mu1-muse-video",
+      "mu1-muse-video-20s",
+      "mu1-muse-video-30s",
+      "mu1-muse-video-40s",
+      "mu1-muse-video-50s",
+      "mu1-muse-video-60s",
+      "omni-fast",
+      "omni-fast-no-water",
+      "omni-v2v",
+      "omni-v2v-no-water"
+    ]
+  },
+  {
+    "supplierKey": "miaowu",
+    "baseUrl": "https://api.miaowuai.store/v1",
+    "groupId": null,
+    "group": "default",
+    "sampledAt": "2026-11-11T09:55:21.271Z",
+    "ids": [
+      "DB-SD-2.5",
+      "doubao-seedance-2.0",
+      "doubao-seedance-2.0-fast",
+      "doubao-seedance-2.0-mini",
+      "doubao-seedance-2.5",
+      "flux-3-max",
+      "GPT Image 2.6 Flare",
+      "GPT Image 2.6 Sunburst",
+      "GPT-image-2",
+      "gpt-image-2.5-flare",
+      "gpt-image-2.5-sunburst",
+      "Image-nano-banana",
+      "Image-nano-banana-2",
+      "Image-nano-banana-pro",
+      "jimeng-seedance-2.5",
+      "kling-4.0-flash",
+      "Midjourney",
+      "midjourney-mj-v8.2",
+      "midjourney-niji-v7",
+      "minimax-h3",
+      "minimax-h3-max",
+      "mjv8.2",
+      "multi-cut-2.0",
+      "niji7",
+      "SD-2.0-916-f",
+      "SD-fast-916-f",
+      "SD-mini-916-f",
+      "seedance-2.0",
+      "seedance-2.0-916",
+      "seedance-2.0-deal",
+      "seedance-2.0-fast",
+      "seedance-2.0-fast-deal",
+      "seedance-2.0-mini",
+      "seedance-2.0-mini-deal",
+      "seedance-2.0-pro",
+      "seedance-2.5",
+      "seedance-2.5-cheap",
+      "seedance-2.5-deal",
+      "seedance-2.5-pro",
+      "seedance-2.5-slow",
+      "seedream-5-0-pro",
+      "shot-enhanced-2",
+      "sora-2",
+      "video-editing",
+      "vidu-q4",
+      "vidu-q4-nopeak",
+      "wan3.0-vedio-deal",
+      "wan3.0-video",
+      "wan3.0-video-prime-deal"
+    ],
+    "missing": [
+      "seedance-2.0-mini-deal",
+      "sora-2",
+      "wan3.0-video"
+    ],
+    "rows": [
+      {
+        "id": "DB-SD-2.5",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "doubao-seedance-2.0",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "doubao-seedance-2.0-fast",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "doubao-seedance-2.0-mini",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "doubao-seedance-2.5",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "flux-3-max",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "image-generation",
+          "openai"
+        ]
+      },
+      {
+        "id": "GPT Image 2.6 Flare",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "GPT Image 2.6 Sunburst",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "GPT-image-2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-flare",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "gpt-image-2.5-sunburst",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "Image-nano-banana",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "Image-nano-banana-2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "Image-nano-banana-pro",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "jimeng-seedance-2.5",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "kling-4.0-flash",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "Midjourney",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "midjourney-mj-v8.2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "midjourney-niji-v7",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "minimax-h3",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "minimax-h3-max",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "mjv8.2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "multi-cut-2.0",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "niji7",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "SD-2.0-916-f",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "SD-fast-916-f",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "SD-mini-916-f",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-916",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-fast",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-fast-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-mini",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-mini-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.0-pro",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.5",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.5-cheap",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.5-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.5-pro",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedance-2.5-slow",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "seedream-5-0-pro",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "shot-enhanced-2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "sora-2",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "video-editing",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "vidu-q4",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "vidu-q4-nopeak",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "wan3.0-vedio-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "wan3.0-video",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      },
+      {
+        "id": "wan3.0-video-prime-deal",
+        "object": "model",
+        "created": 1626777600,
+        "owned_by": "openai",
+        "supported_endpoint_types": [
+          "openai"
+        ]
+      }
+    ]
+  },
+  {
+    "supplierKey": "secure",
+    "baseUrl": "https://token.secure-skill.com/v1",
+    "groupId": "14",
+    "group": "veo&omni视频",
+    "sampledAt": "2026-11-11T09:55:22.626Z",
+    "ids": [
+      "gemini-3.0-pro-image",
+      "gemini-3.1-flash-image",
+      "gemini-3.1-flash-lite-image",
+      "nano-banana-2",
+      "nano-banana-pro",
+      "omni",
+      "omni-1.2-flash",
+      "omni_video_edit",
+      "veo_3_1_i2v_lite",
+      "veo_3_1_i2v_s",
+      "veo_3_1_i2v_s_fast_fl",
+      "veo_3_1_interpolation_lite",
+      "veo_3_1_r2v",
+      "veo_3_1_r2v_fast",
+      "veo_3_1_t2v",
+      "veo_3_1_t2v_fast",
+      "veo_3_1_t2v_lite",
+      "veo_fast",
+      "veo_lite",
+      "veo_quan"
+    ],
+    "missing": [
+      "omni",
+      "omni-1.2-flash"
+    ]
+  },
+  {
+    "supplierKey": "secure",
+    "baseUrl": "https://token.secure-skill.com/v1",
+    "groupId": "57",
+    "group": "muse-video",
+    "sampledAt": "2026-11-11T09:55:23.153Z",
+    "ids": [
+      "muse-video"
+    ],
+    "missing": [
+      "muse-video"
+    ]
+  },
+  {
+    "supplierKey": "secure",
+    "baseUrl": "https://token.secure-skill.com/v1",
+    "groupId": "60",
+    "group": "海外sd-fast/mini",
+    "sampledAt": "2026-11-11T09:55:23.403Z",
+    "ids": [
+      "dreamina-seedance-2-0-fast",
+      "dreamina-seedance-2-0-mini"
+    ],
+    "missing": [
+      "dreamina-seedance-2-0-fast",
+      "dreamina-seedance-2-0-mini"
+    ]
+  }
+]

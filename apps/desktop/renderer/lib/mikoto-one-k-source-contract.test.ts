@@ -10,7 +10,7 @@ import { effectiveImageCapabilities } from "./supplier-capabilities";
 import { nativeImageResolutionControl } from "./native-image-resolution";
 import { normalizedParametersForModel, setParameterValue } from "./model-parameters";
 import { modelEstimatedCost } from "./model-display";
-import { NodeParameterFields, setParameterValueWithSizeExclusivity } from "../components/node-parameter-fields";
+import { NodeParameterFields, setParameterValueWithSizeExclusivity } from "../features/canvas/parameters/parameter-fields";
 
 vi.stubGlobal("React", React);
 afterAll(() => vi.unstubAllGlobals());

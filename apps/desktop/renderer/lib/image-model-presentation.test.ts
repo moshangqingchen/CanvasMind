@@ -5,8 +5,8 @@ import { retainedImageModelForDisplay } from "./image-model-presentation";
 import { modelImageCapabilities } from "./model-image-capabilities";
 
 const model: ModelDescriptor = { id: "gpt-image-2-1k", name: "Image 2 1K", operations: ["image.generate", "image.edit"] };
-const connection: ProviderConnectionView = { id: "image", name: "IMAGE", provider: "rest", apiKey: "", apiKeySet: true,
-  config: { baseUrl: "https://ai.cangyuansuanli.cn", modelScanStatus: "live", modelCatalogModels: [model] } };
+const connection: ProviderConnectionView = { id: "image", name: "IMAGE-备用分组", provider: "rest", apiKey: "", apiKeySet: true,
+  config: { baseUrl: "https://ai.cangyuansuanli.cn", modelGroup: "IMAGE-备用分组", accountKeyGroup: "IMAGE-备用分组", modelScanStatus: "live", modelCatalogModels: [model] } };
 
 describe("selected image capability display while checking inventory", () => {
   it("retains only the exact previously confirmed selection during loading or failure", () => {

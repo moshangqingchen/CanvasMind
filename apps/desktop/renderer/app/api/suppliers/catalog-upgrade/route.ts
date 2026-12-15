@@ -5,6 +5,7 @@ import { repository } from "../../../../lib/server";
 import { scanSupplierRecord } from "../../../../lib/supplier-service";
 import { outsideCatalogRepository, withCatalogRepository } from "../../../../lib/catalog-repository-scope";
 import { CATALOG_MODE_SETTING } from "../../../../lib/supplier-catalog-policy";
+import { isCatalogCheckMode } from "../../../../lib/supplier-catalog-contracts";
 import { isDeepStrictEqual } from "node:util";
 import { SupplierConflictError, type SupplierRecord } from "@super-canvas/db";
 import { decryptSecret, providerFetch } from "@super-canvas/providers";
@@ -81,8 +82,19 @@ function service() {
     }),
     canContinue: () => globalThis.__superCanvasDesktopLifecycle?.draining !== true });
 }
+/** Only this route's completed JSON writes may release the HTTP lease before
+ * Next's framework response tail settles. Detached producers keep their own
+ * trackDesktopBackgroundWrite leases; no after()/waitUntil work belongs here. */
+function completedCatalogWrite(response: Response): Response {
+  if (response.headers.get("content-type")?.split(";", 1)[0] === "application/json")
+    response.headers.set("x-supercanvas-route-work-complete", "catalog-upgrade-v1");
+  return response;
+}
 // The desktop session proxy authorizes browser requests before this route.
 export async function POST(request?: Request): Promise<Response> {
+  return completedCatalogWrite(await postCatalogUpdate(request));
+}
+async function postCatalogUpdate(request?: Request): Promise<Response> {
   if (process.env.SUPERCANVAS_DESKTOP !== "true") return new Response(null, { status: 404 });
   if (request && new URL(request.url).searchParams.has("readPipeline")) {
     if (!catalogReadPreviewEnabled(process.env)) return new Response(null, { status: 404 });
@@ -139,6 +151,9 @@ export async function GET(request: Request): Promise<Response> {
 }
 let acknowledgement = Promise.resolve();
 export async function PATCH(request: Request): Promise<Response> {
+  return completedCatalogWrite(await patchCatalogUpdate(request));
+}
+async function patchCatalogUpdate(request: Request): Promise<Response> {
   if (process.env.SUPERCANVAS_DESKTOP !== "true") return new Response(null, { status: 404 });
   const body = await request.json().catch(() => null) as { mode?: unknown; noticeCursors?: unknown } | null;
   if (body?.noticeCursors && catalogReadPipelineEnabled(process.env)) {
@@ -151,10 +166,15 @@ export async function PATCH(request: Request): Promise<Response> {
     acknowledgement = work.catch(() => undefined); await work;
     return Response.json(await automaticCheck().status(), { headers: { "Cache-Control": "no-store" } });
   }
-  if (!body || !["off", "upgrade", "daily"].includes(String(body.mode)))
-    return Response.json({ error: "请选择关闭、仅软件升级后或每天一次" }, { status: 400 });
-  if (catalogReadPipelineEnabled(process.env)) await trackDesktopBackgroundWrite(() => repository.setApplicationSetting(CATALOG_MODE_SETTING, body.mode as "off" | "upgrade" | "daily"));
-  else await service().setMode(body.mode as "off" | "upgrade" | "daily");
-  if (body.mode === "off") stopReadPipeline();
+  const mode = body?.mode;
+  if (!isCatalogCheckMode(mode)) return Response.json({ error: "请选择有效的目录检查频率" }, { status: 400 });
+  if (catalogReadPipelineEnabled(process.env)) await trackDesktopBackgroundWrite(() => repository.setApplicationSetting(CATALOG_MODE_SETTING, mode));
+  else await service().setMode(mode);
+  if (mode === "off") stopReadPipeline();
+  else if (catalogReadPipelineEnabled(process.env) && scope.__supplierCatalogAutomaticCheck) {
+    // Re-arm an existing timer when its previous daily deadline is obsolete.
+    // HTTP dispatch is still reserved separately for each eligible source.
+    scope.__supplierCatalogAutomaticCheck.start();
+  }
   return Response.json(await (catalogReadPipelineEnabled(process.env) ? automaticCheck() : service()).status(), { headers: { "Cache-Control": "no-store" } });
 }

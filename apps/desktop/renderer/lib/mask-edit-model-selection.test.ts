@@ -12,7 +12,7 @@ const model = (id: string, overrides: Partial<ModelDescriptor> = {}): ModelDescr
 
 function source(models: ModelDescriptor[], overrides: Partial<ProviderConnectionView> = {}): ProviderConnectionView {
   return { id: "cangyuan", name: "沧元", provider: "rest", apiKeySet: true, apiKeyUsable: true, apiKey: "",
-    config: { baseUrl: "https://ai.cangyuansuanli.cn/", usage: "canvas", modelGroup: "IMAGE", accountKeyGroup: "IMAGE",
+    config: { baseUrl: "https://ai.cangyuansuanli.cn/", usage: "canvas", modelGroup: "IMAGE-备用分组", accountKeyGroup: "IMAGE-备用分组",
       modelScanStatus: "live", scannedModelIds: models.map(item => item.id), modelCatalogModels: models }, ...overrides };
 }
 
@@ -20,6 +20,12 @@ const options = (connection: ProviderConnectionView, models: ModelDescriptor[]):
   models.map(model => ({ connection, model }));
 
 describe("mask edit model selection", () => {
+  it("excludes models whose current group no longer declares a mask", () => {
+    const models = ["gpt-image-2-1k", "gpt-image-2-2k", "gpt-image-2-4k"].map(id => model(id));
+    const previous = source(models);
+    const connection = { ...previous, config: { ...previous.config, modelGroup: "IMAGE", accountKeyGroup: "IMAGE" } };
+    expect(selectMaskEditModel(options(connection, models))).toBeNull();
+  });
   it("selects available 4K at the highest declared quality instead of the catalog's first 1K model", () => {
     const models = ["gpt-image-2-1k", "gpt-image-2-2k", "gpt-image-2-4k"].map(id => model(id));
     const connection = source(models);

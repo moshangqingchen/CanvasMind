@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { join, relative, isAbsolute, basename } from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { stageMediaTools } from "./media-tools.mjs";
 import {
   runtimeDependencies,
@@ -137,11 +138,21 @@ const audit = async (directory) => {
 await audit(stage);
 await copyFile(process.execPath, join(stage, "node.exe"));
 const version = process.versions.node;
-const response = await fetch(
-  `https://nodejs.org/dist/v${version}/SHASUMS256.txt`,
-);
-if (!response.ok) throw new Error("Unable to verify bundled Node.js");
-const sums = await response.text();
+async function readReleaseText(url) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      if (response.ok) return await response.text();
+      const message = "Failed to download " + url + " (HTTP " + response.status + ")";
+      if (response.status < 500 && response.status !== 429) throw new RangeError(message);
+      throw new Error(message);
+    } catch (error) {
+      if (attempt >= 3 || error instanceof RangeError) throw error;
+      await delay(attempt * 750);
+    }
+  }
+}
+const sums = await readReleaseText(`https://nodejs.org/dist/v${version}/SHASUMS256.txt`);
 const expected = sums
   .split(/\r?\n/)
   .find((line) => line.trim().endsWith("win-x64/node.exe"))
@@ -151,11 +162,8 @@ const actual = createHash("sha256")
   .digest("hex");
 if (!expected || actual !== expected)
   throw new Error("Bundled Node.js does not match the official checksum");
-const license = await fetch(
-  `https://raw.githubusercontent.com/nodejs/node/v${version}/LICENSE`,
-);
-if (!license.ok) throw new Error("Unable to include Node.js license");
-await writeFile(join(stage, "NODE-LICENSE.txt"), await license.text());
+const license = await readReleaseText(`https://raw.githubusercontent.com/nodejs/node/v${version}/LICENSE`);
+await writeFile(join(stage, "NODE-LICENSE.txt"), license);
 await writeFile(
   join(stage, "runtime-manifest.json"),
   JSON.stringify(

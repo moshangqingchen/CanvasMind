@@ -48,12 +48,18 @@ describe("scanned model protocol binding", () => {
       expect(current.metadata?.videoReferenceImageLimit).toBe(String(officialGroupId) === "57" ? 9 : 10);
       expect(bindScannedModelProtocols(connection, [current]).models[0]?.metadata?.videoReferenceImageLimit)
         .toBe(current.metadata?.videoReferenceImageLimit);
-      expect(current.parameters?.find(parameter => parameter.key === "duration")?.max).toBe(30);
+      // A legacy connection without a stable ID still uses its saved Muse group
+      // name; an explicit different stable group must not acquire that contract.
+      expect(current.parameters?.find(parameter => parameter.key === "duration")?.max).toBe(String(officialGroupId) === "56" ? undefined : 30);
     }
     const current57 = bindScannedModelProtocols({ provider: "openai", config: { ...config, accountKeyGroupId: "57" } }, [cached]).models[0]!;
+    const before57 = structuredClone(current57);
     const otherGroup = bindScannedModelProtocols({ provider: "openai", config: { ...config, accountKeyGroupId: "56" } }, [current57]).models[0]!;
-    expect(otherGroup.metadata?.videoReferenceImageLimit).toBe(10);
-    expect(otherGroup.metadata?.videoReferenceImageLimitSource).toBeUndefined();
+    expect(otherGroup.metadata?.videoReferenceImageLimit).toBe(9);
+    expect(otherGroup.metadata?.videoReferenceImageLimitSource).toBe("official-group57-announcement63");
+    expect(otherGroup.metadata?.canvasRunnable).toBe(false);
+    expect(otherGroup.parameters).toEqual([]);
+    expect(current57).toEqual(before57);
     expect(cached).toEqual(before);
   });
   it("binds all seven exact Jijiu images and exposes high-tier GPT quality without inventing pixels", () => {
@@ -67,8 +73,8 @@ describe("scanned model protocol binding", () => {
         accountKeyGroup: group, usage: "canvas", modelScanStatus: "live", scannedModelIds: [row.model_name] } }, [scanned(row.model_name)]).models[0]!;
       expect(model.id).toBe(row.model_name);
       expect(model.metadata).toMatchObject({ jijiuImageContract: true, canvasRunnable: true, outputKindsSource: "declared", imagePixelBudgetPublished: false,
-        protocol: row.model_name.startsWith("gemini-") ? "gemini-generate-content" : "openai-images" });
-      expect(model.operations).toEqual(["image.generate", "image.edit"]);
+        protocol: row.model_name.startsWith("gemini-") && row.model_name !== "gemini-nano-banana-2.1" ? "gemini-generate-content" : "openai-images" });
+      expect(model.operations).toEqual(row.model_name === "gemini-nano-banana-2.1" ? ["image.generate"] : ["image.generate", "image.edit"]);
       expect(model.parameters?.some(parameter => ["output_format", "width", "height"].includes(parameter.key))).toBe(false);
       const quality = model.parameters?.find(parameter => parameter.key === "quality");
       if (row.model_name === "gpt-image-2-2K/4K") {
@@ -89,12 +95,10 @@ describe("scanned model protocol binding", () => {
     expect(image.metadata?.canvasRunnable).toBe(false);
     expect(image.metadata?.canvasUnavailableReason).toContain("分组");
     const declared: ModelDescriptor = { id: "gpt-image-2", name: "text only", operations: [], outputKinds: ["text"], metadata: { outputKindsSource: "declared", operationsSource: "declared", canvasRunnable: false } };
-    const chat = bindScannedModelProtocols({ ...connection, config: { ...connection.config, modelGroup: "default", accountKeyGroup: "default" } }, [declared]).models[0]!;
-    expect(chat.operations).toEqual([]);
-    expect(chat.outputKinds).toEqual(["text"]);
-    expect(chat.metadata?.canvasRunnable).toBe(false);
+    const chat = bindScannedModelProtocols({ ...connection, config: { ...connection.config, modelGroup: "default", accountKeyGroup: "default" } }, [declared]);
+    expect(chat.models).toEqual([]);
   });
-  it("repairs all 18 exact Jijiu video descriptors but retains the native wrong-group denial", () => {
+  it("retains the historical Jijiu descriptors but rejects the retired WAN3 ID and wrong groups", () => {
     const fixture = JSON.parse(readFileSync(new URL("../../../../packages/providers/src/fixtures/jijiu-billing-20261010.json", import.meta.url), "utf8")) as {
       data: Array<{ model_name: string; tags: string; enable_groups: string[] }>;
     };
@@ -105,7 +109,7 @@ describe("scanned model protocol binding", () => {
       const connection = { provider: "openai", config: { baseUrl: "https://newapi.jijiucanvas.com", modelGroup: group, accountKeyGroup: group } };
       const unknown = { ...scanned(row.model_name, []), outputKinds: ["text" as const], metadata: { ...scanned(row.model_name).metadata, operationsSource: "inferred", outputKindsSource: "inferred" } };
       const model = bindScannedModelProtocols(connection, [unknown]).models[0]!;
-      expect(model.metadata, row.model_name).toMatchObject({ canvasRunnable: true, protocol: "openai-videos", endpointPath: "/v1/videos", jijiuVideoContract: true });
+      expect(model.metadata, row.model_name).toMatchObject({ canvasRunnable: row.model_name !== "wan3.0-video", protocol: "openai-videos", endpointPath: "/v1/videos", jijiuVideoContract: true });
       expect(model.operations, row.model_name).toContain("video.generate");
       expect(model.parameters?.some(parameter => parameter.key === "duration"), row.model_name).toBe(true);
       const wrongGroup = bindScannedModelProtocols({ ...connection, config: { ...connection.config, modelGroup: "default", accountKeyGroup: "default" } }, [unknown]).models[0]!;
@@ -117,7 +121,7 @@ describe("scanned model protocol binding", () => {
       parameters: [{ key: "size", label: "尺寸", control: "dimensions", default: "3840x2160", options: [{ label: "4K", value: "3840x2160" }] }],
       metadata: { canvasRunnable: true } };
     const native = bindScannedModelProtocols({ provider: "openai", config: { baseUrl: "https://token.secure-skill.com", modelGroup: "gpt-image-2.5", accountKeyGroupId: "44" } }, [cached]).models[0]!;
-    expect(native.parameters?.find(p => p.key === "size")).toMatchObject({ control: "select", default: "auto", allowCustomValue: false });
+    expect(native.parameters?.find(p => p.key === "size")).toMatchObject({ control: "dimensions", default: "auto", allowCustomValue: true });
     expect(native.parameters?.find(p => p.key === "resolution")?.options?.map(o => o.value)).toEqual(["auto", "1K", "2K", "4K"]);
     expect(native.parameters?.find(p => p.key === "aspect_ratio")?.options?.map(o => o.value)).toContain("3:1");
     expect(native.parameters?.find(p => p.key === "quality")?.options?.map(o => o.value)).toContain("max");
@@ -172,19 +176,20 @@ describe("scanned model protocol binding", () => {
     const music = scanned("suno-v5", ["music.generate"]);
     const config = { baseUrl: "https://supplier.example", connector: { submit: { path: "/v1/images/generations", mappings: [{ target: "/model", source: { kind: "request", path: "$.model" } }] }, output: { kind: "image", path: "$.data" },
       models: [{ id: "suno-v5", name: "Old", operations: ["music.generate"], outputKinds: ["audio"], metadata: { canvasRunnable: true } }] } };
-    expect(bindScannedModelProtocols({ provider: "rest", config }, [music]).models[0]?.metadata?.canvasRunnable).toBe(false);
+    expect(bindScannedModelProtocols({ provider: "rest", config }, [music]).models).toEqual([]);
     const sameMedia = { ...config, connector: { ...config.connector, submit: { path: "/v1/music", mappings: config.connector.submit.mappings }, output: { kind: "audio", path: "$.audio_url" },
       models: [{ id: "suno-v4", name: "Old", operations: ["music.generate"], outputKinds: ["audio"], metadata: { canvasRunnable: true } }] } };
-    expect(bindScannedModelProtocols({ provider: "rest", config: sameMedia }, [music]).models[0]?.metadata?.canvasRunnable).toBe(false);
+    expect(bindScannedModelProtocols({ provider: "rest", config: sameMedia }, [music]).models).toEqual([]);
   });
-  it("preserves an exact saved music transport with audio output", () => {
+  it("does not bind an exact saved music transport into the active media catalog", () => {
     const music = scanned("suno-v5", ["music.generate"]);
     const config = { baseUrl: "https://supplier.example", connector: { submit: { path: "/v1/music", mappings: [{ target: "/model", source: { kind: "request", path: "$.model" } }] }, output: { kind: "audio", path: "$.audio_url" },
       models: [{ id: music.id, name: "Saved", operations: ["music.generate"], outputKinds: ["audio"], metadata: { canvasRunnable: true } }] } };
     const bound = bindScannedModelProtocols({ provider: "rest", config }, [music]);
-    expect(bound.models[0]?.metadata?.canvasRunnable).toBe(true);
+    expect(bound.models).toEqual([]);
     expect(bound.connector?.submit.path).toBe("/v1/music");
-    expect(bound.models[0]?.outputKinds).toEqual(["audio"]);
+    expect(bound.connector?.models).toEqual([]);
+    expect(config.connector.models).toHaveLength(1);
   });
   it("does not inherit an Omni or stale generic video body for We-AI SD2", () => {
     const seedance = scanned("seedance-2.0-1080p", ["video.generate"]);
@@ -213,9 +218,20 @@ describe("scanned model protocol binding", () => {
     const live: ModelDescriptor = { id: "gpt-image-2", name: "Live text", operations: [], outputKinds: ["text"],
       metadata: { canvasRunnable: false, canvasUnavailableReason: "尚未验证画布协议", outputKindsSource: "declared", operationsSource: "inferred" } };
     const bound = bindScannedModelProtocols(connection, [live]);
-    expect(bound.models[0]?.operations).toEqual([]);
-    expect(bound.models[0]?.outputKinds).toEqual(["text"]);
+    expect(bound.models).toEqual([]);
     expect(bound.connector?.models).toEqual([]);
+  });
+  it("keeps projected image models when the same inventory contains removed text and music rows", () => {
+    const image: ModelDescriptor = { id: "projected-image", name: "Image", operations: ["image.generate"], outputKinds: ["image"],
+      metadata: { catalogContractPolicy: 1, canvasRunnable: true } };
+    const text: ModelDescriptor = { id: "text-model", name: "Text", operations: [], outputKinds: ["text"],
+      metadata: { outputKindsSource: "declared", operationsSource: "declared" } };
+    const music = scanned("suno-v5", ["music.generate"]);
+    const connection = { provider: "rest", config: { connector: { submit: { path: "/images" }, output: { kind: "image", path: "$.data" },
+      models: [{ ...image }, { id: music.id, name: "Wrong old image", operations: ["image.generate"], outputKinds: ["image"] }] } } };
+    const bound = bindScannedModelProtocols(connection, [image, text, music]);
+    expect(bound.models.map(model => model.id)).toEqual([image.id]);
+    expect(bound.connector?.models?.map(model => model.id)).toEqual([image.id]);
   });
   it("adds documented video parameters for a returned FriModel ID but never repairs a permission denial", () => {
     const connection = { provider: "openai", config: { baseUrl: "https://api.frimodel.com/v1", modelGroup: "veo" } };
@@ -291,9 +307,8 @@ describe("scanned model protocol binding", () => {
       models: ["gpt-image-old", "gpt-image-template-only"].map(id => ({ id, name: id, operations: ["image.generate"] })),
     } } };
     const result = bindScannedModelProtocols(connection, [scanned("gpt-image-new", ["image.generate"]), scanned("gpt-6-astra", [])]);
-    expect(result.models.map(model => model.id)).toEqual(["gpt-image-new", "gpt-6-astra"]);
+    expect(result.models.map(model => model.id)).toEqual(["gpt-image-new"]);
     expect(result.models[0]?.metadata?.canvasRunnable).toBe(true);
-    expect(result.models[1]?.operations).toEqual([]);
     expect(result.connector?.models?.map(model => model.id)).toEqual(["gpt-image-new"]);
     expect(connection.config.protocol).toBe("responses");
   });

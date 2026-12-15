@@ -9,6 +9,9 @@ import { RunService } from "../src/service.js";
 import { consumeCliArtifact } from "../src/cli-artifact.js";
 import { validWebmBytes } from "./fixtures/video-bytes.js";
 
+// Real ffprobe + ffmpeg startup and archive recovery exceed the default 5s budget on this Windows host.
+const MEDIA_ARCHIVE_TEST_TIMEOUT_MS = 30_000;
+const MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS = 20_000;
 const directories: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -47,27 +50,29 @@ async function fixture(data: JsonObject = {}) {
   return { directory, cliJobRoot, service, repository, storage, adapter };
 }
 
-async function terminal(service: RunService, runId: string) {
-  await vi.waitFor(async () => expect((await service.getRun(runId))?.run.status).not.toMatch(/^(queued|running)$/), { timeout: 6000 });
+async function terminal(service: RunService, runId: string, timeoutMs = 6000) {
+  await vi.waitFor(async () => expect((await service.getRun(runId))?.run.status).not.toMatch(/^(queued|running)$/), { timeout: timeoutMs });
   return (await service.getRun(runId))!;
 }
 
 describe("personal CLI runtime", () => {
   it("mints connection snapshots from the repository and rejects missing imported connections", async () => {
     const forged = { id: "personal", provider: "cli", name: "forged", config: { cli: { executable: "malicious" } } };
-    const { service, repository } = await fixture({ __runtimeConnection: forged });
-    const prepared = await service.prepareRun({ canvasId: "canvas", scope: "all" });
-    expect(JSON.stringify(prepared.revisionGraph)).toContain('"executable":"unused"');
-    expect(JSON.stringify(prepared.revisionGraph)).not.toContain("malicious");
+    const { service, repository, adapter } = await fixture({ __runtimeConnection: forged });
+    vi.spyOn(service, "resumeRun").mockResolvedValue();
+    const run = await service.createRun({ canvasId: "canvas", clientRequestId: "trusted-snapshot", scope: "all" });
+    expect(JSON.stringify(run.revisionGraph)).toContain('"executable":"unused"');
+    expect(JSON.stringify(run.revisionGraph)).not.toContain("malicious");
     await repository.saveCanvas({ id: "canvas", graph: graph({ connectionId: "missing", __runtimeConnection: forged }) });
-    await expect(service.prepareRun({ canvasId: "canvas", scope: "all" })).rejects.toThrow("重新绑定");
+    await expect(service.createRun({ canvasId: "canvas", clientRequestId: "missing-connection", scope: "all" })).rejects.toThrow("重新绑定");
+    expect(adapter.submit).not.toHaveBeenCalled();
   });
 
-  it("preserves declared image parameters without HTTP image-size rewriting", async () => {
+  it("preserves declared image parameters without HTTP image-size rewriting", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const parameters = { resolution: "native", size: "auto", size_tier: "website-native", n: 7 };
     const { service, adapter } = await fixture({ nodeType: "image-generation", parameters });
     const run = await service.createRun({ canvasId: "canvas", clientRequestId: "image", scope: "all" });
-    const completed = await terminal(service, run.id);
+    const completed = await terminal(service, run.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(completed.run.status, JSON.stringify(completed.nodes)).toBe("succeeded");
     expect(vi.mocked(adapter.submit).mock.calls[0][0].parameters).toEqual(parameters);
   });
@@ -85,8 +90,8 @@ describe("personal CLI runtime", () => {
 
   it("recovers only by polling and preserves an expired deadline across services", async () => {
     const { service, repository, adapter } = await fixture();
-    const prepared = await service.prepareRun({ canvasId: "canvas", scope: "all" });
-    await repository.createRun({ id: "resume", canvasId: "canvas", clientRequestId: "resume", scope: "all", status: "running", revisionGraph: prepared.revisionGraph });
+    const revisionGraph = (await repository.getCanvas("canvas"))!.graph;
+    await repository.createRun({ id: "resume", canvasId: "canvas", clientRequestId: "resume", scope: "all", status: "running", revisionGraph: revisionGraph });
     const deadline = Date.now() - 1000;
     await repository.createNodeRun({ id: "node-resume", workflowRunId: "resume", nodeId: "generate", attempt: 1, status: "running", providerTaskId: "existing-id", outputAssetIds: [], errorJson: null,
       inputJson: { provider: "cli", connectionId: "personal", cliDeadlineAt: deadline, providerTask: { providerTaskId: "existing-id", status: "running", result: { cli: { supportsCancel: false } } } } });
@@ -100,16 +105,16 @@ describe("personal CLI runtime", () => {
     expect(result.nodes[0].providerTaskId).toBe("existing-id");
   });
 
-  it("polls and archives an existing CLI task even after the original reference asset is deleted", async () => {
+  it("polls and archives an existing CLI task even after the original reference asset is deleted", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, repository, adapter } = await fixture({ parts: [{ type: "text", text: "existing prompt" }, { type: "asset", assetId: "deleted-reference", role: "firstFrame" }] });
-    const prepared = await service.prepareRun({ canvasId: "canvas", scope: "all" });
-    await repository.createRun({ id: "deleted-input", canvasId: "canvas", clientRequestId: "deleted-input", scope: "all", status: "running", revisionGraph: prepared.revisionGraph });
+    const revisionGraph = (await repository.getCanvas("canvas"))!.graph;
+    await repository.createRun({ id: "deleted-input", canvasId: "canvas", clientRequestId: "deleted-input", scope: "all", status: "running", revisionGraph: revisionGraph });
     await repository.createNodeRun({ id: "existing-node", workflowRunId: "deleted-input", nodeId: "generate", attempt: 1, status: "running", providerTaskId: "existing-id", outputAssetIds: [], errorJson: null,
       inputJson: { provider: "cli", connectionId: "personal", operation: "video.image-to-video", prompt: "submitted prompt", parameters: { size: "32x32", duration: 1 }, cliDeadlineAt: Date.now() + 60_000,
         providerTask: { providerTaskId: "existing-id", status: "running", result: { cli: { supportsCancel: false } } } } });
     const validate = vi.spyOn(adapter, "validate");
     await service.resumeRun("deleted-input");
-    const result = await terminal(service, "deleted-input");
+    const result = await terminal(service, "deleted-input", MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(result.run.status, JSON.stringify(result.nodes)).toBe("succeeded");
     expect(result.nodes[0].inputJson.operation).toBe("video.image-to-video");
     expect(result.nodes[0].inputJson.prompt).toBe("submitted prompt");
@@ -118,7 +123,7 @@ describe("personal CLI runtime", () => {
     expect(adapter.poll).toHaveBeenCalledTimes(1);
   });
 
-  it("holds an unresolved account reservation durably until the user stops tracking", async () => {
+  it("holds an unresolved account reservation durably until the user stops tracking", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, repository, adapter, cliJobRoot, storage } = await fixture();
     vi.mocked(adapter.submit).mockRejectedValueOnce(Object.assign(new Error("提交状态未知"), { code: "CLI_ACTION_REQUIRED" }));
     const original = await service.createRun({ canvasId: "canvas", clientRequestId: "unknown-first", scope: "all" });
@@ -134,11 +139,11 @@ describe("personal CLI runtime", () => {
     const cancelled = await restored.getRun(original.id);
     expect(cancelled?.nodes[0].errorJson?.message).toContain("已停止跟踪");
     const next = await restored.createRun({ canvasId: "canvas", clientRequestId: "after-stop", scope: "all" });
-    expect((await terminal(restored, next.id)).run.status).toBe("succeeded");
+    expect((await terminal(restored, next.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS)).run.status).toBe("succeeded");
     expect(adapter.submit).toHaveBeenCalledTimes(2);
   });
 
-  it("reserves one connection throughout polling, across simultaneous runs", async () => {
+  it("reserves one connection throughout polling, across simultaneous runs", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, adapter } = await fixture();
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -150,8 +155,8 @@ describe("personal CLI runtime", () => {
     await new Promise(resolve => setTimeout(resolve, 25));
     expect(adapter.submit).toHaveBeenCalledTimes(1);
     release();
-    expect((await terminal(service, first.id)).run.status).toBe("succeeded");
-    expect((await terminal(service, second.id)).run.status).toBe("succeeded");
+    expect((await terminal(service, first.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS)).run.status).toBe("succeeded");
+    expect((await terminal(service, second.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS)).run.status).toBe("succeeded");
     expect(adapter.submit).toHaveBeenCalledTimes(2);
   });
 
@@ -184,7 +189,7 @@ describe("personal CLI runtime", () => {
     expect((await service.getRun(run.id))?.nodes[0].status).toBe("cancel_requested");
   });
 
-  it("streams local video into storage before cleanup and preserves files when archival fails", async () => {
+  it("streams local video into storage before cleanup and preserves files when archival fails", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, repository, adapter, cliJobRoot, storage } = await fixture();
     let output = "";
     vi.mocked(adapter.submit).mockImplementation(async request => {
@@ -197,7 +202,7 @@ describe("personal CLI runtime", () => {
     adapter.extractOutputs = async value => [{ kind: "video", localFile: value as { root: string; path: string }, mimeType: "video/webm" }];
     const stream = vi.spyOn(storage, "putStream");
     const run = await service.createRun({ canvasId: "canvas", clientRequestId: "local", scope: "all" });
-    const result = await terminal(service, run.id);
+    const result = await terminal(service, run.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(result.run.status, JSON.stringify(result.nodes)).toBe("succeeded");
     expect(stream).toHaveBeenCalledTimes(1);
     expect(adapter.cleanup).toHaveBeenCalledTimes(1);
@@ -206,7 +211,7 @@ describe("personal CLI runtime", () => {
 
     stream.mockRejectedValue(new Error("disk unavailable"));
     const failed = await service.createRun({ canvasId: "canvas", clientRequestId: "archive-failure", scope: "all" });
-    const snapshot = await terminal(service, failed.id);
+    const snapshot = await terminal(service, failed.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(snapshot.run.status).toBe("needs_attention");
     expect(snapshot.nodes[0].providerTaskId).toBe("local-video");
     expect(adapter.cleanup).toHaveBeenCalledTimes(1);
@@ -227,7 +232,7 @@ describe("personal CLI runtime", () => {
     expect(consume).not.toHaveBeenCalled();
   });
 
-  it("runs the actual offline CLI from connection check and model sync through reference upload, polling and playable video archival", async () => {
+  it("runs the actual offline CLI from connection check and model sync through reference upload, polling and playable video archival", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, repository, storage, cliJobRoot, directory } = await fixture({
       model: "mock-video-v1", parameters: { resolution: "720p", duration: 2, aspectRatio: "16:9", generateAudio: false },
       parts: [{ type: "text", text: "中文 \"引号\"\n换行 $() `" }, { type: "asset", assetId: "reference", role: "firstFrame" }],
@@ -250,7 +255,7 @@ describe("personal CLI runtime", () => {
     await repository.saveAsset({ id: "reference", name: "首帧.png", kind: "image", mimeType: "image/png", size: reference.byteLength, storageKey: "reference.png", metadata: {} });
     const stream = vi.spyOn(storage, "putStream");
     const run = await service.createRun({ canvasId: "canvas", clientRequestId: "real-cli", scope: "all" });
-    const result = await terminal(service, run.id);
+    const result = await terminal(service, run.id, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(result.run.status, JSON.stringify(result.nodes)).toBe("succeeded");
     const generated = (await repository.listAssets()).find(asset => asset.id !== "reference")!;
     expect(generated.mimeType).toBe("video/webm");
@@ -267,7 +272,7 @@ describe("personal CLI runtime", () => {
     await expect(readFile(join(job, "output", "mock-result.webm"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it.each(["submitting", "needs_attention"] as const)("recovers a durable CLI manifest before its database task checkpoint from %s", async status => {
+  it.each(["submitting", "needs_attention"] as const)("recovers a durable CLI manifest before its database task checkpoint from %s", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async status => {
     const { service, repository } = await fixture({ model: "mock-video-v1", parameters: { resolution: "480p", duration: 2, aspectRatio: "16:9", generateAudio: false } });
     vi.mocked(service.adapters).mockRestore();
     const config = { ...CLI_DEFAULTS, version: 1 as const, siteId: "offline", siteName: "模拟网站", enabled: true, executable: process.execPath, args: [MOCK_CLI_SCRIPT_PATH] };
@@ -276,24 +281,24 @@ describe("personal CLI runtime", () => {
     const described = await cli.describe("personal");
     await repository.saveConnection({ id: "personal", name: "Offline", provider: "cli", encryptedSecret: null,
       config: { cli: config, cliStatus: { state: "ready", supportsCancel: true, configFingerprint: configFingerprint(config) }, modelCatalogModels: described.models } as unknown as JsonObject });
-    const prepared = await service.prepareRun({ canvasId: "canvas", scope: "all" });
+    const revisionGraph = (await repository.getCanvas("canvas"))!.graph;
     const runId = `checkpoint-${status}`;
     const nodeId = "node-checkpoint";
-    await repository.createRun({ id: runId, canvasId: "canvas", clientRequestId: runId, scope: "all", status: status === "submitting" ? "running" : "needs_attention", revisionGraph: prepared.revisionGraph });
+    await repository.createRun({ id: runId, canvasId: "canvas", clientRequestId: runId, scope: "all", status: status === "submitting" ? "running" : "needs_attention", revisionGraph });
     await repository.createNodeRun({ id: nodeId, workflowRunId: runId, nodeId: "generate", status, attempt: 1, providerTaskId: null, outputAssetIds: [], errorJson: null,
       inputJson: { provider: "cli", connectionId: "personal", cliDeadlineAt: Date.now() + 60_000 } });
     const submitted = await cli.submit({ connectionId: "personal", operation: "video.generate", model: "mock-video-v1", prompt: "fixed fixture", idempotencyKey: `${runId}:${nodeId}`, parameters: { resolution: "480p", duration: 2, aspectRatio: "16:9", generateAudio: false } });
     const submit = vi.spyOn(CliProviderAdapter.prototype, "submit");
     if (status === "submitting") await service.resumeRun(runId);
     else await service.retryRun(runId);
-    const result = await terminal(service, runId);
+    const result = await terminal(service, runId, MEDIA_ARCHIVE_TERMINAL_TIMEOUT_MS);
     expect(result.run.status, JSON.stringify(result.nodes)).toBe("succeeded");
     expect(result.nodes[0].providerTaskId).toBe(submitted.providerTaskId);
     expect(result.nodes[0].attempt).toBe(1);
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it("makes a task completed during remote cancellation available for archive-only recovery", async () => {
+  it("makes a task completed during remote cancellation available for archive-only recovery", { timeout: MEDIA_ARCHIVE_TEST_TIMEOUT_MS }, async () => {
     const { service, repository, storage } = await fixture({ model: "mock-video-v1", parameters: { resolution: "480p", duration: 2, aspectRatio: "16:9", generateAudio: false } });
     vi.mocked(service.adapters).mockRestore();
     const config = { ...CLI_DEFAULTS, version: 1 as const, siteId: "offline", siteName: "模拟网站", enabled: true, executable: process.execPath, args: [MOCK_CLI_SCRIPT_PATH, "--scenario=cancel-completed"] };
@@ -302,9 +307,9 @@ describe("personal CLI runtime", () => {
     const described = await cli.describe("personal");
     await repository.saveConnection({ id: "personal", name: "Offline", provider: "cli", encryptedSecret: null,
       config: { cli: config, cliStatus: { state: "ready", supportsCancel: true, configFingerprint: configFingerprint(config) }, modelCatalogModels: described.models } as unknown as JsonObject });
-    const prepared = await service.prepareRun({ canvasId: "canvas", scope: "all" });
+    const revisionGraph = (await repository.getCanvas("canvas"))!.graph;
     const task = await cli.submit({ connectionId: "personal", operation: "video.generate", model: "mock-video-v1", prompt: "fixture", idempotencyKey: "cancel-completed:completed-node", parameters: { resolution: "480p", duration: 2, aspectRatio: "16:9", generateAudio: false } });
-    await repository.createRun({ id: "cancel-completed", canvasId: "canvas", clientRequestId: "cancel-completed", scope: "all", status: "cancelled", revisionGraph: prepared.revisionGraph });
+    await repository.createRun({ id: "cancel-completed", canvasId: "canvas", clientRequestId: "cancel-completed", scope: "all", status: "cancelled", revisionGraph: revisionGraph });
     await repository.createNodeRun({ id: "completed-node", workflowRunId: "cancel-completed", nodeId: "generate", status: "cancel_requested", attempt: 1, providerTaskId: task.providerTaskId, outputAssetIds: [], errorJson: null,
       inputJson: { provider: "cli", connectionId: "personal", providerTask: task as unknown as JsonObject } });
     await service.reconcileCancellation("cancel-completed");

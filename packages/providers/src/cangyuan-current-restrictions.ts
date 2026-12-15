@@ -3,7 +3,7 @@
  * fixed-tier, Azure, or other suppliers' same-name models.
  */
 export const CANGYUAN_NO_QUALITY_MODELS: readonly string[] = [
-  "gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst",
+  "gpt-image-2", "gpt-image-2.5", "gpt-image-2.5-flare", "gpt-image-2.5-sunburst", "gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst",
 ];
 export const cangyuanQualityParameterUnsupported = (id: string): boolean => CANGYUAN_NO_QUALITY_MODELS.includes(id);
 export const CANGYUAN_QUALITY_RESTRICTION_SOURCE = {

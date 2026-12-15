@@ -6,8 +6,37 @@ type ParameterModel = Pick<ModelDescriptor, "parameters" | "metadata">;
 type ParameterValues = Readonly<Record<string, unknown>>;
 type ParameterAliases = ReadonlyArray<readonly [string, readonly string[]]>;
 
+/** A current exact contract must also govern quote eligibility, before wire validation. */
+export function imageParameterPriceIssues(model: ParameterModel, parameters: ParameterValues): string[] {
+  const m = model.metadata;
+  if (m?.weaiCurrentImageContract !== "2026-10-28") return [];
+  const issues: string[] = [];
+  if (m.imageSizePresetsForbidden === true) {
+    for (const key of ["size", "quality", "size_tier", "resolution", "image_size", "imageSize", "aspect_ratio", "aspectRatio", "ratio", "width", "height"])
+      if (parameters[key] !== undefined && parameters[key] !== "auto" && parameters[key] !== "") issues.push(key);
+    if (parameters.n !== undefined && parameters.n !== 1) issues.push("n");
+    return issues;
+  }
+  for (const key of ["width", "height", "imageSize"]) if (parameters[key] !== undefined && parameters[key] !== "") issues.push(key);
+  if (m.fixedQuality !== undefined && parameters.quality !== undefined && parameters.quality !== m.fixedQuality) issues.push("quality");
+  if (m.weaiMaskFieldIgnored === true && ["mask", "mask_url", "maskAssetId"].some(key => parameters[key] !== undefined && parameters[key] !== "")) issues.push("mask");
+  if (parameters.background === "transparent" && parameters.output_format !== undefined && !["png", "webp", "auto"].includes(String(parameters.output_format))) issues.push("output_format");
+  const size = parameters.size;
+  if (size !== undefined && size !== "auto" && size !== "") {
+    const match = typeof size === "string" ? /^(\d+)[xX](\d+)$/u.exec(size) : null;
+    const w = Number(match?.[1]), h = Number(match?.[2]), rules = m.imageCustomDimensionRules as Record<string, number> | undefined;
+    if (!match || !Number.isSafeInteger(w) || !Number.isSafeInteger(h) || w <= 0 || h <= 0 || rules &&
+      (w % rules.alignment! !== 0 || h % rules.alignment! !== 0 || Math.max(w, h) > rules.maximumEdge! ||
+      Math.max(w / h, h / w) > rules.maximumAspectRatio! || w * h < rules.minimumPixels! || w * h > rules.maximumPixels!)) issues.push("size");
+  }
+  return issues;
+}
+
 /** Aliases belong to the exact supplier contract, never just a model family. */
 export function imageParameterAliases(model?: ParameterModel | null): ParameterAliases {
+  if (model?.metadata?.imageNativeResolutionParameter === "image_size" &&
+      ["open-size", "declared-tiers", "omit-size"].includes(String(model.metadata.imageSizeFieldContract)))
+    return [["aspect_ratio", ["aspectRatio", "ratio"]], ["image_size", ["imageSize", "resolution", "size_tier", "size"]]];
   if (model?.metadata?.genimageNativeSizeOpen === true ||
       model?.metadata?.mikotoImageContract === true && model.metadata.imageResolutionTierParameter === "size_tier")
     return [["aspect_ratio", ["aspectRatio", "ratio"]]];
@@ -64,6 +93,9 @@ export function evaluateImageParameters(
   const defaults = Object.fromEntries((model.parameters ?? []).filter(field => field.default !== undefined)
     .map(field => [field.key, field.default]));
   const pricingParameters = { ...defaults, ...requestParameters };
+  if (model.metadata?.chuangxiangSeriesContract === true) {
+    pricingParameters.chuangxiang_quality_band = ["xhigh", "max"].includes(String(pricingParameters.quality)) ? "high" : "standard";
+  }
   for (const [canonical, aliases] of imageParameterAliases(model)) {
     const alias = aliases.find(key => requestParameters[key] !== undefined);
     if (requestParameters[canonical] === undefined && alias) pricingParameters[canonical] = requestParameters[alias];
@@ -71,7 +103,7 @@ export function evaluateImageParameters(
   // Reuse the current contract's labelled sizes; do not classify arbitrary pixels
   // using another supplier's tier thresholds or turn examples into fixed enums.
   const selectedResolution = requestParameters.size_tier ?? requestParameters.resolution ?? requestParameters.image_size;
-  const resolutionTier = String(selectedResolution ?? "").toUpperCase()
+  let resolutionTier = String(selectedResolution ?? "").toUpperCase()
     || model.parameters?.find(field => field.key === "size")?.options
       ?.find(option => option.value === requestParameters.size)?.label.match(/\b[124]K\b/iu)?.[0]?.toUpperCase();
   const defaultResolution = pricingParameters.size_tier ?? pricingParameters.resolution ?? pricingParameters.image_size;
@@ -79,6 +111,13 @@ export function evaluateImageParameters(
   // Uppercase display labels must not replace an explicit "auto" or open value.
   const resolution = requestParameters.resolution ?? selectedResolution ?? (resolutionTier || defaultResolution);
   if (resolution !== undefined) pricingParameters.resolution = resolution;
+  if (model.metadata?.imageSizeContract === "weai-adobe-20261028") {
+    const size = requestParameters.size ?? defaults.size;
+    const match = typeof size === "string" ? /^(\d+)[xX](\d+)$/u.exec(size) : null;
+    resolutionTier = size === "auto" ? "2K" : match
+      ? Math.max(Number(match[1]), Number(match[2])) <= 1024 ? "1K" : Math.max(Number(match[1]), Number(match[2])) <= 2048 ? "2K" : "4K" : undefined;
+    if (resolutionTier) pricingParameters.resolution = pricingParameters.size_tier = pricingParameters.image_size = resolutionTier;
+  }
   return {
     model,
     controls: imageParameterControls(model, parameters, context.operation),

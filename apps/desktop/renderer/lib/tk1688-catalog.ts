@@ -2,13 +2,13 @@ import { fetchProviderJson, providerFetch, isTk1688ApiUrl, isTk1688CatalogSource
   parseTk1688Marketplace, normalizeTk1688CnyModel, supplierDirectoryPayloadComplete, TK1688_MARKETPLACE_URL, TK1688_STATUS_URL, type ModelDescriptor } from "@super-canvas/providers";
 import { getSupplierRecord } from "./supplier-service";
 import { openSupplierSiteSession, supplierSiteLoginCacheIdentity } from "./supplier-site-session";
-import { isAgentTextModel } from "./agent-model-capabilities";
 import { catalogScopedMap } from "./catalog-scope-cache";
 import { readCatalogLoaderJson, type CatalogLoaderReadOptions } from "./catalog-loader-http";
-import { restrictTk1688MarketplaceInventory } from "@super-canvas/providers/tk1688-catalog";
+import { restrictTk1688MarketplaceInventory, tk1688MarketplaceItems } from "@super-canvas/providers/tk1688-catalog";
 
-type Connection = { provider: string; config: Readonly<Record<string, unknown>> };
-type CatalogRead = { marketplace?: unknown; status?: unknown; accountModelIds?: string[]; checkedAt: string; complete: boolean };
+type Connection = { id?: string; provider: string; config: Readonly<Record<string, unknown>> };
+type CatalogRead = { marketplace?: unknown; status?: unknown; accountModelIds?: string[]; checkedAt: string; complete: boolean;
+  marketplaceCheckedAt?: string; accountCheckedAt?: string; marketplaceSha256?: string; accountModelIdsSha256?: string };
 const cache = catalogScopedMap<string, { until: number; result: Promise<CatalogRead> }>("tk1688-marketplace");
 
 export type Tk1688CatalogReadSource = "marketplace" | "status" | "account-models";
@@ -16,6 +16,9 @@ export const TK1688_CATALOG_READ_URLS = { marketplace: TK1688_MARKETPLACE_URL,
   status: TK1688_STATUS_URL, "account-models": "https://tk1688.com/api/user/models" } as const;
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const normalizedSha256 = async (value: unknown): Promise<string> => [...new Uint8Array(
+  await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value))))]
+  .map(byte => byte.toString(16).padStart(2, "0")).join("");
 
 /** Site-session transport is supplied only for account-models. Opening that
  * session is not a prerequisite for the two public reads or the Key read.
@@ -23,7 +26,7 @@ const object = (value: unknown): Record<string, unknown> | undefined =>
 export async function collectTk1688CatalogRead(source: Tk1688CatalogReadSource, options: CatalogLoaderReadOptions) {
   const checkedAt = options.checkedAt ?? new Date().toISOString();
   const sourceUrl = TK1688_CATALOG_READ_URLS[source];
-  const payload = await readCatalogLoaderJson(sourceUrl, options);
+  const payload = await readCatalogLoaderJson(sourceUrl, options, source === "marketplace" ? 16 * 1024 * 1024 : undefined);
   if (source === "account-models") {
     const accountVisibleModelIds = parseTk1688AccountModelIds(payload);
     return { source, sourceUrl, checkedAt, complete: accountVisibleModelIds !== undefined && supplierDirectoryPayloadComplete(payload),
@@ -39,7 +42,7 @@ export async function collectTk1688CatalogRead(source: Tk1688CatalogReadSource, 
       ...(fx !== undefined ? { paymentFxRateCnyPerUsd: fx } : {}), ...(markup !== undefined ? { platformMarkupPercent: markup } : {}) };
   }
   const parsed = parseTk1688Marketplace(payload, undefined, { checkedAt });
-  const data = object(object(payload)?.data), items = Array.isArray(data?.items) ? data.items : [];
+  const items = tk1688MarketplaceItems(payload);
   const offers = items.flatMap(value => {
     const row = object(value);
     return row && typeof row.alias === "string" && row.alias.trim() && typeof row.base_model === "string" && row.base_model.trim()
@@ -47,14 +50,6 @@ export async function collectTk1688CatalogRead(source: Tk1688CatalogReadSource, 
   });
   return { source, sourceUrl, checkedAt, complete: parsed.complete && offers.length === items.length && supplierDirectoryPayloadComplete(payload),
     catalogOffers: offers, models: parsed.models, excludedModelIds: parsed.excludedModelIds };
-}
-
-/** Text models deliberately have canvasRunnable=false. Refreshing a mixed
- * directory must validate the selection against this connection's consumer. */
-export function tk1688InventoryDefaultModel(connection: Connection, models: readonly ModelDescriptor[], selected: unknown): ModelDescriptor | undefined {
-  const eligible = connection.config.usage === "agent" ? isAgentTextModel
-    : (model: ModelDescriptor) => model.metadata?.canvasRunnable !== false && model.operations.length > 0;
-  return models.find(model => model.id === selected && eligible(model)) ?? models.find(eligible);
 }
 
 /** Pure three-way permission join: bare Key permission permits only account-
@@ -82,10 +77,14 @@ export function mergeTk1688NormalizedModelInventory(models: readonly ModelDescri
   const result = models.map(model => {
     const catalog = byId.get(model.id);
     if (!catalog) return model;
-    return { ...model, ...catalog, provider: model.provider, isDefault: model.isDefault,
+    const exact = ["merchant", "self-operated"].includes(String(catalog.metadata?.tk1688Routing));
+    const quote = options.accountModelIds !== undefined || exact;
+    return { ...model, ...catalog, provider: model.provider, isDefault: model.isDefault, pricing: quote ? catalog.pricing : model.pricing,
       metadata: { ...model.metadata, ...catalog.metadata,
-        tk1688PermissionSource: options.accountModelIds ? "key-inventory+account-inventory+marketplace" : "key-inventory+marketplace",
-        tk1688CatalogStale: options.accountModelIds === undefined } };
+        ...(!quote ? { priceLabel: model.metadata?.priceLabel ?? "价格未公布", priceStatus: model.pricing ? "partial" : "unpublished" } : {}),
+        tk1688PermissionSource: options.accountModelIds ? "key-inventory+account-inventory+marketplace"
+          : exact ? "key-inventory+marketplace-exact" : "key-inventory+marketplace",
+        tk1688CatalogStale: options.accountModelIds === undefined && !exact } };
   });
   const keys = new Set(models.map(model => model.id));
   for (const model of parsed.models) if (options.accountModelIds !== undefined && !keys.has(model.id)) result.push({ ...model, provider: models[0]?.provider,
@@ -106,7 +105,7 @@ function savedModels(connection: Connection): ModelDescriptor[] {
 
 /** GET-only; credential forwarding stays inside the existing site session. */
 export async function enrichTk1688ModelInventory(connection: Connection, models: readonly ModelDescriptor[],
-  options: { force?: boolean; allowNetwork?: boolean; refreshId?: string } = {}): Promise<ModelDescriptor[]> {
+  options: { force?: boolean; allowNetwork?: boolean; refreshId?: string; keyCheckedAt?: string; keySourceUrl?: string } = {}): Promise<ModelDescriptor[]> {
   const apiUrl = String(connection.config.baseUrl ?? "");
   if (!models.length || !isTk1688ApiUrl(apiUrl)) return [...models];
   const supplier = typeof connection.config.supplierId === "string" ? await getSupplierRecord(connection.config.supplierId) : null;
@@ -120,15 +119,28 @@ export async function enrichTk1688ModelInventory(connection: Connection, models:
     const result = (async (): Promise<CatalogRead> => {
       const checkedAt = new Date().toISOString();
       try {
-        const session = await openSupplierSiteSession(supplier);
-        const read = (url: string, fetcher = providerFetch) => fetchProviderJson(fetcher, url,
-          { method: "GET", cache: "no-store" }, { phase: "connect", timeoutMs: 12000, maxResponseBytes: 4 * 1024 * 1024 });
+        const read = async (url: string, fetcher = providerFetch) => ({ checkedAt: new Date().toISOString(),
+          payload: await fetchProviderJson(fetcher, url,
+            { method: "GET", cache: "no-store" }, { phase: "connect", timeoutMs: 12000,
+              maxResponseBytes: url === TK1688_MARKETPLACE_URL ? 16 * 1024 * 1024 : 4 * 1024 * 1024 }) });
+        // Invalid account credentials cannot prevent independent anonymous
+        // offers/status reads. No credential is sent to either public URL.
+        const account = (async () => {
+          const session = await openSupplierSiteSession(supplier);
+          return session ? read("https://tk1688.com/api/user/models", session.fetch) : undefined;
+        })();
         const reads = await Promise.allSettled([read(TK1688_MARKETPLACE_URL), read(TK1688_STATUS_URL),
-          session ? read("https://tk1688.com/api/user/models", session.fetch) : Promise.resolve(undefined)]);
-        const marketplace = reads[0].status === "fulfilled" ? reads[0].value : undefined;
-        const status = reads[1].status === "fulfilled" ? reads[1].value : undefined;
-        const accountModelIds = reads[2].status === "fulfilled" ? parseTk1688AccountModelIds(reads[2].value) : undefined;
-        return { marketplace, status, accountModelIds, checkedAt, complete: parseTk1688Marketplace(marketplace, status).complete };
+          account]);
+        const marketRead = reads[0].status === "fulfilled" ? reads[0].value : undefined;
+        const accountRead = reads[2].status === "fulfilled" ? reads[2].value : undefined;
+        const marketplace = marketRead?.payload;
+        const status = reads[1].status === "fulfilled" ? reads[1].value.payload : undefined;
+        const accountModelIds = accountRead && supplierDirectoryPayloadComplete(accountRead.payload)
+          ? parseTk1688AccountModelIds(accountRead.payload) : undefined;
+        return { marketplace, status, accountModelIds, checkedAt,
+          complete: parseTk1688Marketplace(marketplace, status).complete && supplierDirectoryPayloadComplete(marketplace),
+          ...(marketRead ? { marketplaceCheckedAt: marketRead.checkedAt, marketplaceSha256: await normalizedSha256(marketplace) } : {}),
+          ...(accountModelIds ? { accountCheckedAt: accountRead!.checkedAt, accountModelIdsSha256: await normalizedSha256([...accountModelIds].sort()) } : {}) };
       } catch { return { checkedAt, complete: false }; }
     })();
     cached = { until: Date.now() + 60_000, result };
@@ -137,8 +149,23 @@ export async function enrichTk1688ModelInventory(connection: Connection, models:
   }
   const read = await cached.result;
   if (!read.complete || !read.accountModelIds) cache.delete(scope);
-  return mergeTk1688ModelInventory(models, read.marketplace, read.status, { accountModelIds: read.accountModelIds,
+  const joined = mergeTk1688ModelInventory(models, read.complete ? read.marketplace : undefined, read.status, { accountModelIds: read.accountModelIds,
     checkedAt: read.checkedAt, savedModels: savedModels(connection) });
+  if (!read.complete || !read.accountModelIds || !connection.id || !options.keyCheckedAt || !options.keySourceUrl ||
+    new URL(options.keySourceUrl).origin !== new URL(apiUrl).origin) return joined;
+  const keyIds = new Set(models.map(model => model.id));
+  const evidence = { kind: "manual-three-way", supplierId: supplier.id, supplierSourceId: supplier.state?.sourceId,
+    connectionId: connection.id, groupIdentity: connection.config.accountKeyGroupId
+      ? `site-id:${connection.config.accountKeyGroupId}` : `name:${connection.config.accountKeyGroup ?? connection.config.modelGroup ?? ""}`,
+    key: { sourceUrl: options.keySourceUrl, checkedAt: options.keyCheckedAt, modelCount: keyIds.size,
+      normalizedModelIdsSha256: await normalizedSha256([...keyIds].sort()) },
+    account: { sourceUrl: TK1688_CATALOG_READ_URLS["account-models"], checkedAt: read.accountCheckedAt,
+      modelCount: read.accountModelIds.length, normalizedModelIdsSha256: read.accountModelIdsSha256 },
+    marketplace: { sourceUrl: TK1688_MARKETPLACE_URL, checkedAt: read.marketplaceCheckedAt,
+      normalizedPayloadSha256: read.marketplaceSha256 } };
+  return joined.map(model => model.metadata?.tk1688PermissionSource !== "key-inventory+account-inventory+marketplace" ? model : ({ ...model,
+    metadata: { ...model.metadata, tk1688MembershipEvidence: { ...evidence, rawKeyModel: keyIds.has(model.id),
+      matchedKeyModel: keyIds.has(model.id) ? model.id : model.metadata?.tk1688BaseModel } } }));
 }
 
 /** Directory facts only replace fields already attributed to the same catalog;
@@ -163,4 +190,32 @@ export function applyTk1688CatalogModel(model: ModelDescriptor, catalog: {
     ...(catalog.inputKinds ? { inputKinds: catalog.inputKinds } : {}), ...(catalog.outputKinds ? { outputKinds: catalog.outputKinds } : {}),
     pricing, metadata: { ...metadata, ...catalog.metadata, tk1688CatalogCheckedAt: checkedAt,
       canvasRunnable: model.metadata?.canvasRunnable, ...(model.metadata?.canvasUnavailableReason ? { canvasUnavailableReason: model.metadata.canvasUnavailableReason } : {}) } });
+}
+
+/** A public offer can describe a model, but cannot replace the exact Key's
+ * merchant intersection or turn a failed account read into current permission.
+ * Key refresh/pipeline projections own those contracts and their smart quotes. */
+export function applyTk1688PublicCatalogModel(model: ModelDescriptor, catalog: Parameters<typeof applyTk1688CatalogModel>[1],
+  checkedAt: string): ModelDescriptor {
+  if (catalog.id !== model.id || catalog.metadata?.tk1688Catalog !== true ||
+    ["manual", "paid-test"].includes(String(model.metadata?.source)) || model.metadata?.protocolEvidence === "paid-test") return model;
+  const owned = model.metadata?.tk1688Catalog === true;
+  const current = owned && model.metadata?.tk1688CatalogStale === false &&
+    ["key-inventory+account-inventory+marketplace", "key-inventory+marketplace-exact"].includes(String(model.metadata?.tk1688PermissionSource));
+  // In particular, a public smart aggregate can include merchants unavailable
+  // to this Key. Preserve the restricted model, including all price components.
+  const described = owned ? model : applyTk1688CatalogModel(model, catalog, checkedAt);
+  const metadata = { ...described.metadata };
+  if (!current && catalog.metadata.tk1688Routing === "smart") {
+    // Describing a raw Key ID may copy public metadata. That is not evidence
+    // for a new price label or a nested tariff that normalization could revive.
+    metadata.priceLabel = model.metadata?.priceLabel ?? "价格未公布";
+    if (model.pricing && model.metadata?.tk1688Pricing !== undefined) metadata.tk1688Pricing = model.metadata.tk1688Pricing;
+    else delete metadata.tk1688Pricing;
+  }
+  return { ...described, pricing: model.pricing,
+    metadata: { ...metadata, tk1688CatalogStale: !current,
+      priceStatus: current ? model.metadata?.priceStatus ?? "available" : "partial",
+      priceLastAttemptAt: Date.parse(String(model.metadata?.priceLastAttemptAt ?? "")) > Date.parse(checkedAt)
+        ? model.metadata?.priceLastAttemptAt : checkedAt } };
 }

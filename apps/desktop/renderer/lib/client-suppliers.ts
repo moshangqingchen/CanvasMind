@@ -1,3 +1,4 @@
+import { inventoryResponseCounts } from "./model-inventory-counts";
 import type { SupplierState, SupplierRecord as StoredSupplierRecord } from "@super-canvas/db";
 import type { ModelDescriptor } from "@super-canvas/providers";
 import { modelSupportsGenerationMedia } from "@super-canvas/providers/model-media";
@@ -13,6 +14,7 @@ import {
   providerConnectionUsage,
 } from "./provider-connection-options";
 import { createSharedRequest } from "./shared-request";
+import { SupplierRequestError, supplierHttpFailure } from "./supplier-request-error";
 
 export type SupplierKind = "auto" | "newapi" | "sub2api" | "langframe" | "openai-compatible";
 export type SupplierSiteAuthMode = "password" | "access-token";
@@ -43,6 +45,7 @@ export interface SupplierCatalogModel {
   capability: "image" | "video" | "music" | "chat" | "other";
   protocol?: SupplierModelProtocol;
   priceLabel?: string;
+  parameters?: ModelDescriptor["parameters"];
   inputKinds?: ModelDescriptor["inputKinds"];
   outputKinds?: ModelDescriptor["outputKinds"];
   limits?: ModelDescriptor["limits"];
@@ -85,7 +88,7 @@ export interface SupplierInput {
   kind?: SupplierKind;
 }
 export interface ManualSupplierModel extends SupplierCatalogModel {
-  capability: "image" | "video" | "music" | "chat";
+  capability: "image" | "video";
   protocol: SupplierModelProtocol;
 }
 
@@ -93,15 +96,7 @@ async function supplierRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error =
-      payload && typeof payload === "object" && "error" in payload
-        ? payload.error
-        : undefined;
-    throw new Error(
-      typeof error === "string"
-        ? error
-        : `供应商请求失败（HTTP ${response.status}）`,
-    );
+    throw new SupplierRequestError(supplierHttpFailure(response.status, url.endsWith("/scan") ? "scan" : "read"));
   }
   if (payload === null) throw new Error("供应商返回了无效响应，请重试。");
   if (init?.method && init.method !== "GET") {
@@ -117,9 +112,20 @@ const supplierRequests = createSharedRequest(() =>
   }),
 );
 
-export function fetchSuppliers(options: { fresh?: boolean } = {}): Promise<SupplierRecord[]> {
+export type AccountInfo = Pick<SupplierRecord, "id" | "name" | "supplierKey"> & {
+  siteLogin?: { configured: boolean };
+  state?: Pick<SupplierState, "billing" | "sourceId" | "visibility" | "revision">;
+};
+export function fetchSuppliers(options: { balancesOnly: true }): Promise<AccountInfo[]>;
+export function fetchSuppliers(options?: { fresh?: boolean }): Promise<SupplierRecord[]>;
+export function fetchSuppliers(options: { fresh?: boolean; balancesOnly?: boolean } = {}): Promise<AccountInfo[]> {
+  if (options.balancesOnly) return supplierRequest<AccountInfo[]>("/api/suppliers?view=balances", { signal: AbortSignal.timeout(15_000) });
   if (options.fresh) supplierRequests.invalidate();
   return supplierRequests.read();
+}
+/** A completed scan rereads only its own saved namespace, never the full 188-Key DTO. */
+export function readSupplierRefreshSnapshot(id: string): Promise<{ supplier: SupplierRecord | null; connections: ProviderConnectionView[] }> {
+  return supplierRequest(`/api/suppliers/${encodeURIComponent(id)}/refresh-snapshot`, { signal: AbortSignal.timeout(15_000) });
 }
 export function createSupplier(input: SupplierInput): Promise<SupplierRecord> {
   return supplierRequest("/api/suppliers", {
@@ -148,7 +154,7 @@ export function scanSupplier(
   id: string,
   token?: string,
   expectedRevision?: number,
-  options: { verifyCapabilities?: boolean } = {},
+  options: { verifyCapabilities?: boolean; catalogOnly?: boolean } = {},
 ): Promise<SupplierRecord> {
   return supplierRequest(`/api/suppliers/${encodeURIComponent(id)}/scan`, {
     method: "POST",
@@ -157,6 +163,7 @@ export function scanSupplier(
       ...(token?.trim() ? { token: token.trim() } : {}),
       expectedRevision,
       verifyCapabilities: options.verifyCapabilities,
+      catalogOnly: options.catalogOnly,
     }),
   });
 }
@@ -182,7 +189,7 @@ export async function readSupplierModels(
   id: string,
   refresh: boolean,
   options: { cachedOnly?: boolean } = {},
-): Promise<{ models: ModelDescriptor[]; status?: string; checkedAt?: string; lastSuccessAt?: string; source?: string }> {
+): Promise<{ models: ModelDescriptor[]; status?: string; checkedAt?: string; lastSuccessAt?: string; source?: string; rawModelCount?: number; visibleModelCount?: number }> {
   const query = new URLSearchParams({ fresh: String(Date.now()) });
   if (options.cachedOnly) query.set("cached", "1");
   else if (refresh) query.set("refresh", "1");
@@ -216,6 +223,7 @@ export async function readSupplierModels(
   if (refresh && !options.cachedOnly) invalidateModelCache(id);
   return {
     models: payload as ModelDescriptor[], status,
+    ...inventoryResponseCounts(response.headers),
     checkedAt: response.headers.get("X-Model-Scan-Checked-At") ?? undefined,
     lastSuccessAt: response.headers.get("X-Model-Scan-Last-Success-At") ?? undefined,
     source: response.headers.get("X-Model-Scan-Source") ?? undefined,
@@ -276,7 +284,7 @@ export function supplierOwnsConnection(
 export function findSupplierGroupConnection(
   connections: readonly ProviderConnectionView[],
   groupId: string,
-  usage: "canvas" | "agent" | "disabled",
+  usage: "canvas" | "disabled",
 ): ProviderConnectionView | undefined {
   return connections.find(
     (connection) =>
@@ -296,49 +304,35 @@ export function manualModelsForConnection(
       typeof value === "object" &&
       typeof value.id === "string" &&
       typeof value.protocol === "string" &&
-      ["image", "video", "chat"].includes(value.capability),
+      ["image", "video"].includes(value.capability),
     ),
   );
 }
 
 export function manualModelProtocols(
   provider: string,
-  usage: "canvas" | "agent" | "disabled",
+  usage: "canvas" | "disabled",
   config?: Record<string, unknown>,
-  capability?: "image" | "video" | "music" | "chat",
+  capability?: "image" | "video",
 ): SupplierModelProtocol[] {
   const capabilities = manualModelCapabilities(provider, usage, config);
-  if (capability && !capabilities.includes(capability)) return [];
-  const protocols: SupplierModelProtocol[] = [];
-  if (!capability || capability !== "chat") {
-    if (provider === "weai" && capabilities.includes("image")) protocols.push(
-      String(config?.protocol ?? "").startsWith("gemini") || config?.modelGroup === "gemini香蕉"
-        ? "gemini" : "openai-images",
-    );
-    if (provider === "openai" && capabilities.includes("image")) protocols.push("openai-images");
-    if (provider === "rest" && capabilities.some(value => value !== "chat")) protocols.push("rest");
-  }
-  if ((!capability || capability === "chat") && capabilities.includes("chat")) protocols.push(
-    "chat-completions", "responses", "google-generate-content",
-    "xai-responses", "generic-openai-compatible",
-  );
-  return protocols;
+  if (!capabilities.length || capability && !capabilities.includes(capability)) return [];
+  if (provider === "weai") return [String(config?.protocol ?? "").startsWith("gemini") || config?.modelGroup === "gemini香蕉" ? "gemini" : "openai-images"];
+  if (provider === "openai") return ["openai-images"];
+  return provider === "rest" ? ["rest"] : [];
 }
 
 export function manualModelCapabilities(
   provider: string,
-  usage: "canvas" | "agent" | "disabled",
+  usage: "canvas" | "disabled",
   config?: Record<string, unknown>,
-): Array<"image" | "video" | "music" | "chat"> {
+): Array<"image" | "video"> {
   if (usage === "disabled") return [];
-  if (provider === "openai" || provider === "weai") return ["image", "chat"];
+  if (provider === "openai" || provider === "weai") return ["image"];
   if (provider !== "rest") return [];
-  const connector = config?.connector as
-    { models?: ModelDescriptor[] } | undefined;
+  const connector = config?.connector as { models?: ModelDescriptor[] } | undefined;
   const models = Array.isArray(connector?.models) ? connector.models : [];
-  return [...(["image", "video", "music"] as const).filter((capability) =>
-    models.some((model) => modelSupportsGenerationMedia(model, capability)),
-  ), "chat"];
+  return (["image", "video"] as const).filter(capability => models.some(model => modelSupportsGenerationMedia(model, capability)));
 }
 
 export function cleanSupplierAddress(input: string): string {

@@ -13,6 +13,7 @@ import {
   type ModelDescriptor,
   type WeAIGeminiProtocol,
 } from "@super-canvas/providers/weai-models";
+import { applyUserImageSizePresets } from "@super-canvas/providers/image-size-presets";
 
 export const WEAI_BASE_URL = "https://asian-acc.we-token.cc/v1";
 
@@ -682,11 +683,13 @@ export type WeAiResolutionTier = "1k" | "2k" | "4k";
  * a saved 16:9 4K canvas into a square image during migration.
  */
 export function weAiSizePresetForTier(
-  model: Pick<ModelDescriptor, "parameters">,
+  model: Pick<ModelDescriptor, "parameters" | "metadata"> & Partial<Pick<ModelDescriptor, "operations">>,
   tier: WeAiResolutionTier,
   aspectRatio?: unknown,
 ): string | undefined {
-  const sizeParameter = model.parameters?.find(
+  const exact = model.metadata?.weaiCurrentImageContract === "2026-10-28";
+  const projected = exact ? applyUserImageSizePresets({ ...model, id: "preset", name: "preset", operations: model.operations ?? ["image.generate"] }) : model;
+  const sizeParameter = projected.parameters?.find(
     (parameter) => parameter.key === "size",
   );
   const tierPrefix = tier.toUpperCase();
@@ -697,7 +700,7 @@ export function weAiSizePresetForTier(
   const matched = savedRatio
     ? options.find((option) => option.label.includes(savedRatio))
     : undefined;
-  const value = matched?.value ?? options[0]?.value;
+  const value = exact && savedRatio ? matched?.value : matched?.value ?? options[0]?.value;
   return typeof value === "string" && value !== "auto" ? value : undefined;
 }
 

@@ -369,7 +369,7 @@ export function ImageMaskEditor({ imageSrc, imageName, initialMaskSrc, onSave, o
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className={styles.backdrop} onPointerDown={event => event.stopPropagation()}>
+    <div className={`canvas-design ${styles.backdrop}`} onPointerDown={event => event.stopPropagation()}>
       <section ref={dialogRef} className={styles.modal} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1}
         onKeyDown={event => {
           if (event.key !== "Escape") event.stopPropagation();

@@ -33,13 +33,20 @@ test("desktop forwards only bounded runtime concurrency settings", () => {
   assert.equal(make({ NODE_OPTIONS: "--require secret.cjs", MASTER_KEY: "foreign" }).NODE_OPTIONS, undefined);
 });
 
+test("packaged backend preserves the supplier verification opt-out without inheriting an enable flag", () => {
+  const make = (parent) => backendEnvironment(parent, resolve("fixture"), 43210, "fixture-token", { masterKey: "fixture-master" });
+  assert.equal(make({ SUPPLIER_AUTO_VERIFY: "off" }).SUPPLIER_AUTO_VERIFY, "off");
+  for (const value of [undefined, "on", "true", "", "off --require foreign.cjs"])
+    assert.equal(make({ SUPPLIER_AUTO_VERIFY: value }).SUPPLIER_AUTO_VERIFY, undefined);
+});
+
 test("development starts source Next on loopback with the hook and watches every shared package", () => {
   const workspace = resolve("fixture-workspace");
   const hook = resolve("runtime-hook.cjs");
   const plan = developmentCommands(workspace, process.execPath, hook, 43210);
   assert.deepEqual(plan.server.args.slice(-4), ["--hostname", "127.0.0.1", "--port", "43210"]);
   assert.ok(plan.server.args.includes("dev"));
-  assert.equal(plan.watchers.length, 6);
+  assert.equal(plan.watchers.length, 5);
   for (const command of [plan.server, ...plan.watchers]) {
     assert.equal(command.executable, process.execPath);
     assert.deepEqual(command.args.slice(0, 2), ["--require", hook]);

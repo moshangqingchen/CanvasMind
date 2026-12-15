@@ -2,6 +2,7 @@ import { CanvasAssetReferenceError, CanvasRevisionConflictError } from "@super-c
 import { isDeepStrictEqual } from "node:util";
 import {
   UpdateCanvasRequestSchema,
+  UpdateCanvasViewportSchema,
   graphValidationError,
   parseJsonRequest,
   parseRouteIdentifier,
@@ -19,7 +20,23 @@ export async function GET(
   if (!parsedId.success) return parsedId.response;
   const id = parsedId.data;
   const canvas = await repository.getCanvas(id);
-  return canvas ? Response.json(canvas) : jsonError("画布不存在", 404);
+  return canvas && !canvas.creativeThread ? Response.json(canvas) : jsonError("画布不存在", 404);
+}
+
+/** A viewport change never creates a canvas, saves a graph, or advances its revision. */
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const id = parseRouteIdentifier((await context.params).id, "画布 ID");
+  if (!id.success) return id.response;
+  const parsed = await parseJsonRequest(request, UpdateCanvasViewportSchema);
+  if (!parsed.success) return parsed.response;
+  try {
+    if (!await repository.saveCanvasViewport({ id: id.data, ...parsed.data })) return jsonError("画布不存在", 404);
+    return Response.json({ id: id.data, revision: parsed.data.expectedRevision });
+  } catch (error) {
+    if (error instanceof CanvasRevisionConflictError)
+      return Response.json({ code: error.code, currentRevision: error.currentRevision }, { status: 409 });
+    return jsonError("画布视图位置保存失败", 500);
+  }
 }
 
 export async function PUT(
@@ -59,7 +76,7 @@ export async function PUT(
       try {
         let current = await repository.getCanvas(parsedId.data);
         const matchesRequestedSave = (canvas: typeof current): boolean => Boolean(
-          canvas && parsed.data.expectedRevision !== undefined &&
+          canvas && !canvas.creativeThread && parsed.data.expectedRevision !== undefined &&
           parsed.data.expectedRevision < canvas.revision &&
           (parsed.data.title === undefined || parsed.data.title === canvas.title) &&
           isDeepStrictEqual(parsed.data.graph, canvas.graph),

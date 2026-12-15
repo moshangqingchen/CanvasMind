@@ -69,9 +69,6 @@ async function setup(page: Page, request: APIRequestContext, supplier: string) {
   const open = async () => {
     await page.getByRole("button", { name: `打开 ${label} 模型与参数`, exact: true }).click();
     await expect(panel).toBeVisible();
-    const sidebar = page.getByRole("button", { name: "智能体面板", exact: true });
-    if (await sidebar.getAttribute("aria-expanded") === "true") await sidebar.click();
-    await expect(sidebar).toHaveAttribute("aria-expanded", "false");
   };
   await page.goto(`/canvas/${canvas.id}`);
   await open();
@@ -89,6 +86,9 @@ for (const supplier of ["jiasu", "secure", "chentu", "cangyuan"]) {
     await expect(resolution).toHaveAttribute("list", /options$/u);
     await expect(f.panel).toContainText("API 示例：720p");
     await expect(f.panel).toContainText("API 示例：5");
+    await expect(duration).toHaveAttribute("min", "1");
+    await expect(duration).not.toHaveAttribute("max");
+    await expect(duration).toHaveAttribute("list", /options$/u);
     await resolution.fill("");
     await duration.fill("");
     await expect.poll(f.saved).toEqual({ materials: f.initial.materials });

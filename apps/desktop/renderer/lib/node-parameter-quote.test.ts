@@ -65,6 +65,29 @@ describe("node parameter quote projection", () => {
     expect(creditQuote.displayCost).toBe("3 额度");
   });
 
+  it("shows Jijiu WAN's selected resolution rate even with its required duration unset", () => {
+    const model: ModelDescriptor = {
+      id: "wan3.0-video", name: "wan3.0-video", operations: ["video.generate"],
+      metadata: { jijiuVideoContract: true, priceStatus: "available" },
+      parameters: [
+        { key: "duration", label: "视频时长", control: "number", valueType: "integer", min: 2, max: 30, required: true },
+        { key: "resolution", label: "输出分辨率", control: "select", options: [{ value: "720p", label: "720p" }, { value: "1080p", label: "1080p" }] },
+      ],
+      pricing: { kind: "tiered", confidence: "exact", billingUnit: "request", currency: "CNY",
+        checkedAt: "2026-12-02T09:35:30.113Z", sourceUrl: "https://newapi.jijiucanvas.com/api/pricing",
+        tiers: [{ id: "1080p", label: "1080p", dimension: "resolution", value: "1080p", price: 4.5 },
+          { id: "720p", label: "720p", dimension: "resolution", value: "720p", price: 3.5 }] },
+    };
+    expect(modelDisplay.currentSupplierUnitPrice(model, {})).toContain("3.5–4.5");
+    for (const [resolution, unit] of [["720p", "3.5"], ["1080p", "4.5"]]) {
+      const params = { resolution };
+      expect(modelDisplay.currentSupplierUnitPrice(model, params, "video.generate")).toBe(`${unit} CNY / 次`);
+      expect(createNodeParameterQuote(model, params, "video.generate").displayCost).toBe("—");
+      expect(createNodeParameterQuote(model, { ...params, duration: 5 }, "video.generate").displayCost).toBe(`${unit} CNY`);
+    }
+    expect(modelDisplay.currentSupplierUnitPrice(model, { resolution: "480p" })).toContain("3.5–4.5");
+  });
+
   it("does not promote token rates, measured charges or retained prices into current request estimates", () => {
     const models: ModelDescriptor[] = [
       { ...video, pricing: { kind: "token", currency: "USD", inputPerMillion: 1, outputPerMillion: 2, confidence: "exact", checkedAt } },
